@@ -245,6 +245,7 @@ export async function createView(
   let built = ''
   let builds = 0
   let framed: number | undefined
+  let count = 0
   let shown: number | undefined
 
   /** Drops what was of another document, or of other saved places. */
@@ -304,7 +305,13 @@ export async function createView(
     floor.show(state.grid ?? false)
     hud.update(state)
     // a run gives the graph in pieces: follow it while the camera was left alone
-    if (state.graph.nodes.length && (framed !== state.document || (changed && untouched()))) {
+    // but not when it shrinks: a node taken away leaves the view where it is
+    const shrunk = state.graph.nodes.length < count
+    if (changed) count = state.graph.nodes.length
+    if (
+      state.graph.nodes.length &&
+      (framed !== state.document || (changed && !shrunk && untouched()))
+    ) {
       frame()
       framed = state.document
     }

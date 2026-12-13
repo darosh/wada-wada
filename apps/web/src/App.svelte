@@ -224,11 +224,28 @@
 
   /** Where the nodes are is kept as it is, while the links or the nodes change. */
   let pinning = false
+  /** Nodes deleted by an edit, kept off the view until the graph no longer has them. */
+  let deleted = $state.raw<ReadonlySet<string>>(new Set())
+  const shown = $derived.by(() => {
+    if (!deleted.size) return session.graph
+    const { nodes, edges } = session.graph
+    return {
+      nodes: nodes.filter((n) => !deleted.has(n.id)),
+      edges: edges.filter((e) => !deleted.has(e.from) && !deleted.has(e.to)),
+    }
+  })
+  $effect(() => {
+    if (deleted.size && ![...deleted].some((id) => session.graph.nodes.some((n) => n.id === id)))
+      deleted = new Set()
+  })
   function pin(edit: Edit) {
     if (!['connect', 'disconnect', 'delete'].includes(edit.type) || !view3d) return true
     // the layout of the view follows the links, unless the cells are written down
     const cells = view3d.cells()
-    if (edit.type === 'delete') delete cells[edit.node]
+    if (edit.type === 'delete') {
+      delete cells[edit.node]
+      deleted = new Set([...deleted, edit.node])
+    }
     if (!Object.keys(cells).length) return true
     pinning = true
     const done = apply({ type: 'place', cells })
@@ -725,7 +742,7 @@
 <View3d
   bind:this={view3d}
   show={{
-    graph: session.graph,
+    graph: shown,
     selected,
     playing: session.playing,
     errors: session.errors.length,

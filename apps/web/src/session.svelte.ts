@@ -218,6 +218,8 @@ export class Session {
    * graph on screen until the new one is there, for a run after an edit.
    */
   async run(source: string, keep = false) {
+    // the graph on screen is of this very text: it stays until the run has its own
+    keep ||= this.ready && this.source === source
     this.stop()
     this.#over = this.#skeleton?.source === source ? this.#skeleton : undefined
     this.#reset(source, keep, this.#merged(emptyGraph()))

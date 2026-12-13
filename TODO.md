@@ -6,8 +6,10 @@
 - [x] move all selected nodes together
 - [x] add pad instrument
 - [x] keyboard range and pitch
-- [ ] fix glitch on run/stop
-- [ ] fix glitch on delete
+- [x] fix glitch on run/stop
+- [x] fix glitch on delete
+- [ ] missing monaco theme colors
+- [ ] context radial/flick menu
 - [ ] ~~add both types analyzer nodes to play-sample~~
 - [ ] ~~pad and keyboard rounded corners~~
 
