@@ -2,10 +2,10 @@
 
 - [ ] edited script persistence
 - [ ] gh pages deploy script
-- [ ] add both types analyzer nodes to play-sample
-- [x] add pad instruments
+- [x] add pad instrument
 - [x] keyboard range and pitch
-- [ ] pad and keybourd rounded corners
+- [ ] ~~add both types analyzer nodes to play-sample~~
+- [ ] ~~pad and keyboard rounded corners~~
 
 ## Missing visuals
 
@@ -24,4 +24,4 @@ Types of node the browser has (see the list in the README) that show only a labe
 ## Later
 
 - [ ] instrument could select code in the comment
-- [x] "keys2": {"instruments":["playGate"]} play-tone does not work: a keyboard only played instruments with a pitch
+- [x] gate trigger fix
