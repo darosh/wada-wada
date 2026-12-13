@@ -157,15 +157,12 @@
     const model = editor.getModel()!
     const length = model.getValueLength()
     // pieces that touch or overlap are one, or the mark would be cut at each of them
-    const joined = found
-      .filter((m) => m.end <= length)
-      .toSorted((a, b) => a.start - b.start)
-      .reduce<{ start: number; end: number }[]>((all, m) => {
-        const last = all.at(-1)
-        if (last && m.start <= last.end) last.end = Math.max(last.end, m.end)
-        else all.push({ ...m })
-        return all
-      }, [])
+    const joined: { start: number; end: number }[] = []
+    for (const m of found.filter((m) => m.end <= length).toSorted((a, b) => a.start - b.start)) {
+      const last = joined.at(-1)
+      if (last && m.start <= last.end) last.end = Math.max(last.end, m.end)
+      else joined.push({ start: m.start, end: m.end })
+    }
     const ranges = joined.map((m) => {
       const [start, end] = [model.getPositionAt(m.start), model.getPositionAt(m.end)]
       return {
