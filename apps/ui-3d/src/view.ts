@@ -10,6 +10,7 @@ import { nearFor } from './depth.ts'
 import { cursorCss, type CursorName } from './cursor.ts'
 import { createDrag } from './drag.ts'
 import { Floor } from './floor.ts'
+import { groupsOf } from './group.ts'
 import { cellKey, fromWorld, toWorld, type Hex } from './hex.ts'
 import { cellsOf, nearestShift, widthOf } from './footprint.ts'
 import { fits, paramsOf } from './connect.ts'
@@ -283,6 +284,34 @@ export async function createView(
     built = ''
   }
 
+  /** The outlines around the cells of nodes made in one function. */
+  function outline() {
+    if (!state) return
+    const chosen = new Set([...state.selected, scene.hoveredNode])
+    floor.group(
+      groupsOf(state.graph).map((ids) => {
+        const cells = ids.flatMap((id) => {
+          const anchor = scene.cells.get(id)
+          return anchor ? cellsOf(anchor, scene.widthOf(id)) : []
+        })
+        return {
+          cells,
+          chosen:
+            ids.some((id) => chosen.has(id)) ||
+            (overCell !== undefined && cells.some((c) => cellKey(c) === cellKey(overCell!))),
+        }
+      }),
+    )
+  }
+  /** The cell under the pointer: a group lights up over any of its cells, not only its balls. */
+  let overCell: Hex | undefined
+  function pointOver(next: Hex | undefined) {
+    if (next && overCell && cellKey(next) === cellKey(overCell)) return
+    if (!next && !overCell) return
+    overCell = next
+    outline()
+  }
+
   /** Brings the scene up to date with the last state. */
   function sync() {
     if (!state) return
@@ -303,6 +332,7 @@ export async function createView(
     scene.show(state.selected, state.wireframe ?? false, state.balls ?? false)
     scene.setFacingPorts(state.facingPorts ?? false)
     floor.show(state.grid ?? false)
+    outline()
     hud.update(state)
     // a run gives the graph in pieces: follow it while the camera was left alone
     // but not when it shrinks: a node taken away leaves the view where it is
@@ -631,8 +661,12 @@ export async function createView(
     const target = under(event)
     setCursor(state?.connectable && portNear(at!, isOutput) ? 'select' : cursorFor(target))
     light(target)
+    pointOver(clickedCell(new Point(at!.x, at!.y)))
   })
-  app.canvas.addEventListener('pointerleave', () => light(undefined))
+  app.canvas.addEventListener('pointerleave', () => {
+    light(undefined)
+    pointOver(undefined)
+  })
   // a press on an output starts a cable: from the window, before the view, the camera or
   // the node under the port can take the press
   const startWire = (event: PointerEvent) => {

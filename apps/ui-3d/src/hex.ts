@@ -7,6 +7,12 @@ export interface Hex {
   r: number
 }
 
+/** A corner of a cell, from its middle: `i` counts from the one just above the right side. */
+export const corner = (i: number, size: number): [number, number] => {
+  const angle = (i * Math.PI) / 3 + Math.PI / 6
+  return [size * Math.cos(angle), size * Math.sin(angle)]
+}
+
 export const toWorld = ({ q, r }: Hex) => ({
   x: GRID.cell * Math.sqrt(3) * (q + r / 2),
   y: GRID.cell * 1.5 * r,

@@ -115,6 +115,20 @@ export const GRID = {
   marker: 0.96,
 }
 
+/** The dashed outline around the cells of nodes that were made in the same function. */
+export const GROUP = {
+  /** How far inside the sides of the cells it runs: 0 on them, 1 on the ring of a selected node. */
+  margin: 0.5,
+  /** The radius of its corners, in cells. */
+  round: 0.3,
+  /** Gaps along one side of a cell. A dash is on every corner, so that the dashes join up. */
+  gaps: 4,
+  /** How much of one gap and dash together the dash is. */
+  fill: 0.55,
+  /** Pieces of one dash, so that it can follow a corner. */
+  points: 4,
+}
+
 export const LAYOUT = {
   /** Width over height that packed groups aim for. Not the window's, so layouts repeat. */
   aspect: 16 / 10,

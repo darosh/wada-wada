@@ -2,13 +2,15 @@
 
 - [x] edited script
 - [ ] gh pages deploy script
+- [ ] groups highlight
+- [ ] doc/tip node
 - [x] clipboard: copy and paste of selected nodes as code (cut, keyboards, pads and instruments are not taken yet)
 - [x] move all selected nodes together
 - [x] add pad instrument
 - [x] keyboard range and pitch
 - [x] fix glitch on run/stop
 - [x] fix glitch on delete
-- [ ] missing monaco theme colors
+- [ ] ~~missing monaco theme colors?~~ (I forgot the repro steps :-)
 - [ ] context radial/flick menu
 - [ ] ~~add both types analyzer nodes to play-sample~~
 - [ ] ~~pad and keyboard rounded corners~~
