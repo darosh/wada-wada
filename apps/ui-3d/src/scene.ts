@@ -302,8 +302,8 @@ export class Scene {
   #signals: Record<string, NodeLive> = {}
   /** How many of each node were made, as last told. */
   #made?: Map<string, number>
-  /** The node that is off the grid: its links are not routed. */
-  #moving?: string
+  /** The nodes that are off the grid: their links are not routed. */
+  #moving = new Set<string>()
   /** How many cells each node takes. */
   #widths = new Map<string, number>()
   /** Where each node is, and its anchor: the leftmost cell it takes. */
@@ -621,7 +621,7 @@ export class Scene {
     for (const { material } of this.#links.values()) material.destroy()
     this.#nodes.clear()
     this.#links.clear()
-    this.#moving = undefined
+    this.#moving.clear()
     this.centers.clear()
     this.cells.clear()
   }
@@ -750,19 +750,33 @@ export class Scene {
   }
 
   /** Puts a node at any point, off the grid. */
-  moveTo(id: string, { x, y, z }: Position) {
-    if (!this.#nodes.has(id)) return
-    this.#moving = id
-    this.centers.set(id, { x, y, z })
+  moveTo(id: string, at: Position) {
+    this.moveAll(new Map([[id, at]]))
+  }
+
+  /** Takes several nodes off the grid at once, and routes everything once. */
+  moveAll(places: ReadonlyMap<string, Position>) {
+    for (const [id, { x, y, z }] of places) {
+      if (!this.#nodes.has(id)) continue
+      this.#moving.add(id)
+      this.centers.set(id, { x, y, z })
+    }
     this.#arrange()
   }
 
   /** Puts a node in a cell and routes everything again. */
   settle(id: string, cell: Hex) {
-    if (!this.#nodes.has(id)) return
-    this.#moving = undefined
-    this.cells.set(id, cell)
-    this.centers.set(id, { ...centerOf(cell, this.widthOf(id)), z: 0 })
+    this.settleAll(new Map([[id, cell]]))
+  }
+
+  /** Puts several nodes in their cells and routes everything again. */
+  settleAll(cells: ReadonlyMap<string, Hex>) {
+    for (const [id, cell] of cells) {
+      if (!this.#nodes.has(id)) continue
+      this.#moving.delete(id)
+      this.cells.set(id, cell)
+      this.centers.set(id, { ...centerOf(cell, this.widthOf(id)), z: 0 })
+    }
     this.#arrange()
   }
 
@@ -782,13 +796,13 @@ export class Scene {
     }
     // a wide node is in the way with each of its cells
     const obstacles = [...this.cells]
-      .filter(([id]) => id !== this.#moving)
+      .filter(([id]) => !this.#moving.has(id))
       .flatMap(([id, anchor]) => cellsOf(anchor, this.widthOf(id)).map(toWorld))
     for (const link of this.#links.values()) {
       const { from, to } = link.edge
       const ids = endsOf(link.edge)
       const [a, b] = (link.ends = [end(from, ids.from), end(to, ids.to)])
-      const free = from === this.#moving || to === this.#moving
+      const free = this.#moving.has(from) || this.#moving.has(to)
       const path = free
         ? { points: linkCurve(a.at, a.angle, b.at, b.angle, SEGMENTS.link), routed: false }
         : pathBetween(a, b, obstacles)

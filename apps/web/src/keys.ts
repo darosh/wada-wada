@@ -1,7 +1,7 @@
 // The keys of the app itself, next to those that play notes.
 
 /** The code editor and other fields keep their keys. */
-const typed = ({ target }: KeyboardEvent) =>
+export const typed = ({ target }: Event) =>
   target instanceof Element &&
   !!target.closest('input, select, textarea, [contenteditable], .monaco-editor')
 

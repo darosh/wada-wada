@@ -2,8 +2,12 @@
 
 - [x] edited script
 - [ ] gh pages deploy script
+- [x] clipboard: copy and paste of selected nodes as code (cut, keyboards, pads and instruments are not taken yet)
+- [x] move all selected nodes together
 - [x] add pad instrument
 - [x] keyboard range and pitch
+- [ ] fix glitch on run/stop
+- [ ] fix glitch on delete
 - [ ] ~~add both types analyzer nodes to play-sample~~
 - [ ] ~~pad and keyboard rounded corners~~
 

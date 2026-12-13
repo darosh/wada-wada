@@ -8,9 +8,11 @@
     isMetaEdit,
     nodeTypes,
     paramEditing,
+    pasteSnippet,
     propEditing,
     readMeta,
     removalReason,
+    snippetOf,
     sourcesOf,
     wiringReason,
     type Edit,
@@ -39,7 +41,7 @@
   import fresh from './example-new.js?raw'
   import Instruments from './Instruments.svelte'
   import Loader from './Loader.svelte'
-  import { isRunKey, keyAction } from './keys.ts'
+  import { isRunKey, keyAction, typed } from './keys.ts'
   import { Session } from './session.svelte.ts'
   import View3d from './View3d.svelte'
 
@@ -218,7 +220,7 @@
 
   /** What the last `add` made, and where it is to go once the graph has it. */
   let added: string | undefined
-  let placing = $state.raw<{ id: string; cell: [number, number] }>()
+  let placing = $state.raw<Record<string, [number, number]>>()
 
   /** Where the nodes are is kept as it is, while the links or the nodes change. */
   let pinning = false
@@ -274,17 +276,50 @@
   /** Adds a node, in the cell last clicked or the first free one to its right. */
   function addNode(type: NodeType | EventType) {
     const cell = view3d?.freeCell(type)
-    if (apply({ type: 'add', nodeType: type }) && added && cell) placing = { id: added, cell }
+    if (apply({ type: 'add', nodeType: type }) && added && cell) placing = { [added]: cell }
   }
   $effect(() => {
     const wanted = placing
-    if (!wanted || !session.graph.nodes.some((n) => n.id === wanted.id)) return
+    if (!wanted || !Object.keys(wanted).every((id) => session.graph.nodes.some((n) => n.id === id)))
+      return
     placing = undefined
-    // the view has the node once it has drawn the graph
-    void tick().then(() =>
-      apply({ type: 'place', cells: { ...view3d?.cells(), [wanted.id]: wanted.cell } }),
-    )
+    // the view has the nodes once it has drawn the graph
+    void tick().then(() => apply({ type: 'place', cells: { ...view3d?.cells(), ...wanted } }))
   })
+
+  /** Takes the selected nodes to the clipboard as code, to paste here or in another window. */
+  function oncopy(event: ClipboardEvent) {
+    if (typed(event) || !selected.length || !session.ready || edited) return
+    const { text, skipped } = snippetOf(code, session.graph, selected, view3d?.cells())
+    if (!text) {
+      if (skipped.length) refused = `can't copy ${skipped[0]!.id}: ${skipped[0]!.why}`
+      return
+    }
+    event.clipboardData?.setData('text/plain', text)
+    event.preventDefault()
+    refused = skipped.length
+      ? `${skipped.map((s) => s.id).join(', ')} not copied: ${skipped[0]!.why}`
+      : ''
+  }
+
+  /** Adds the code on the clipboard to the document, and selects what it made. */
+  function onpaste(event: ClipboardEvent) {
+    const text = event.clipboardData?.getData('text/plain')
+    if (typed(event) || !text?.trim()) return
+    event.preventDefault()
+    refused = ''
+    let pasted: ReturnType<typeof pasteSnippet>
+    try {
+      pasted = pasteSnippet(code, text)
+    } catch (error) {
+      refused = (error as Error).message
+      return
+    }
+    const cells = view3d?.freeCells(pasted.cells) ?? pasted.cells
+    if (!apply({ type: 'paste', text })) return
+    selected = pasted.ids
+    placing = cells
+  }
 
   /** A property is first tried on what is playing: the browser knows what it takes. */
   async function setProp(edit: Extract<Edit, { type: 'setProp' }>) {
@@ -677,6 +712,8 @@
 </script>
 
 <svelte:window
+  {oncopy}
+  {onpaste}
   {onkeydown}
   {onkeyup}
   onpointermove={wake}

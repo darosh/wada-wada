@@ -41,3 +41,32 @@ export function nearestFree(
   }
   return found.toSorted((a, b) => far(a) - far(b))[0]!
 }
+
+/**
+ * The shift, in cells, closest to `wanted` that puts every member of a group on free cells.
+ * Members are given with their anchor and width, `taken` is what the others cover.
+ */
+export function nearestShift(
+  members: readonly { anchor: Hex; width: number }[],
+  wanted: Hex,
+  taken: ReadonlySet<string>,
+): Hex {
+  const fits = (by: Hex) =>
+    members.every(({ anchor, width }) =>
+      cellsOf({ q: anchor.q + by.q, r: anchor.r + by.r }, width).every(
+        (h) => !taken.has(cellKey(h)),
+      ),
+    )
+  const far = (by: Hex) => {
+    const a = toWorld(by)
+    const b = toWorld(wanted)
+    return Math.hypot(a.x - b.x, a.y - b.y)
+  }
+  const found: Hex[] = []
+  // one ring past the first with room, as for a single node
+  for (let k = 0, last = Infinity; k <= last; k++) {
+    found.push(...ring(wanted, k).filter(fits))
+    if (found.length && last === Infinity) last = k + 1
+  }
+  return found.toSorted((a, b) => far(a) - far(b))[0]!
+}

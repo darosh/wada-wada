@@ -93,6 +93,11 @@
     return view?.freeCell(type) ?? ([0, 0] as [number, number])
   }
 
+  /** Cells for a block of new nodes, near the last click. */
+  export function freeCells(relative: Record<string, [number, number]>) {
+    return view?.freeCells(relative) ?? relative
+  }
+
   $effect(() => view?.update(show))
   $effect(() => view?.live(live))
 </script>

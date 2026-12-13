@@ -17,6 +17,7 @@ import {
   without,
 } from './text.ts'
 import type { EventType } from './model.ts'
+import { pasteSnippet } from './snippet.ts'
 
 export * from './params.ts'
 
@@ -35,6 +36,8 @@ export type Edit =
   | { type: 'place'; cells: Record<string, [number, number]> }
   | { type: 'group'; name: string; members: string[] }
   | { type: 'ungroup'; name: string }
+  /** Adds the code of a snippet, see `snippetOf`, with its variables renamed where needed. */
+  | { type: 'paste'; text: string }
 
 /**
  * Nodes that can be added: variable name, whether it has to be started, and the options
@@ -494,6 +497,8 @@ function changes(document: string, graph: Graph, edit: Edit): Change[] {
       return disconnect(document, program, graph, edit.edge)
     case 'delete':
       return removeAndForget(document, program, graph, edit.node)
+    case 'paste':
+      return pasteSnippet(document, edit.text).changes
   }
 }
 

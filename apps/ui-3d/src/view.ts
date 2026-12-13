@@ -11,7 +11,7 @@ import { cursorCss, type CursorName } from './cursor.ts'
 import { createDrag } from './drag.ts'
 import { Floor } from './floor.ts'
 import { cellKey, fromWorld, toWorld, type Hex } from './hex.ts'
-import { cellsOf, widthOf } from './footprint.ts'
+import { cellsOf, nearestShift, widthOf } from './footprint.ts'
 import { fits, paramsOf } from './connect.ts'
 import { createHud } from './hud.ts'
 import { editable } from './nodes/index.ts'
@@ -44,6 +44,8 @@ export interface View {
   cells(): Record<string, [number, number]>
   /** The cell for a new node of this type: the cell last clicked, else the first free one to its right. */
   freeCell(type: string): [number, number]
+  /** Cells for new nodes that keep their places to each other: the block goes near the cell last clicked, on free cells. */
+  freeCells(relative: Record<string, [number, number]>): Record<string, [number, number]>
   /** How often the scene was rebuilt, for tests. */
   readonly builds: number
   destroy(): void
@@ -309,8 +311,8 @@ export async function createView(
   }
 
   const drag = createDrag(view, scene, floor, {
-    drop(id, cell) {
-      dropped.set(id, cell)
+    drop(cells) {
+      for (const [id, cell] of cells) dropped.set(id, cell)
       moved = true
       // the user is arranging: from now on the camera stays where it is
       placed.set(Infinity, Infinity, Infinity)
@@ -339,7 +341,10 @@ export async function createView(
   scene.onpress = (id, event) => {
     if (state?.playing && piano.press(id, event)) return
     piano.forget()
-    if (!knob.press(id, event)) drag.press(id, event)
+    if (knob.press(id, event)) return
+    // a selected node takes the other selected ones along
+    const together = state?.selected.includes(id) ? state.selected : [id]
+    drag.press(id, event, together)
   }
   /** The names around the first selected node, if it has values to name. */
   let named: string[] = []
@@ -695,6 +700,19 @@ export async function createView(
     },
     resetView: () => frame(),
     cells: () => Object.fromEntries([...scene.cells].map(([id, { q, r }]) => [id, [q, r]])),
+    freeCells(relative) {
+      const taken = new Set(scene.covered().map(cellKey))
+      const start = pointed ?? { q: 0, r: 0 }
+      const members = Object.values(relative).map(([q, r]) => ({ anchor: { q, r }, width: 1 }))
+      // next to the cell that was clicked
+      const by = nearestShift(members, { q: start.q + 1, r: start.r }, taken)
+      return Object.fromEntries(
+        Object.entries(relative).map(([id, [q, r]]) => [
+          id,
+          [q + by.q, r + by.r] as [number, number],
+        ]),
+      )
+    },
     freeCell(type) {
       const width = widthOf(type)
       const taken = new Set(scene.covered().map(cellKey))

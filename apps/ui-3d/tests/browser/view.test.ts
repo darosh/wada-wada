@@ -252,6 +252,41 @@ test('a dragged node drops into a cell and stays there', async () => {
   expect(warnings).not.toHaveBeenCalled()
 })
 
+test('selected nodes move together, and keep their places to each other', async () => {
+  const errors = vi.spyOn(console, 'error')
+  const element = mount()
+  const onmove = vi.fn()
+  const view = await createView(element, { onselect: vi.fn(), onmove })
+  const selected = ['osc', 'gain']
+  view.update({ ...idle, graph: drone, selected })
+  await frames(3)
+  const canvas = element.querySelector('canvas')!
+  const was = Object.fromEntries(selected.map((id) => [id, view.locate(id)!]))
+  const cells = view.cells()
+  const start = was.osc!
+  const to = { x: start.x + 20, y: start.y - 170 }
+  pointer(canvas, 'pointerdown', start)
+  pointer(canvas, 'pointermove', { x: start.x, y: start.y - 60 })
+  await frames(2)
+  pointer(canvas, 'pointermove', to)
+  await frames(3)
+  // all that are selected went by as much as the one in hand
+  for (const id of selected) {
+    const at = view.locate(id)!
+    expect(at.y - was[id]!.y).toBeCloseTo(to.y - start.y, 0)
+  }
+  pointer(canvas, 'pointerup', to)
+  await vi.waitFor(() => expect(onmove).toHaveBeenCalled())
+  const moved = onmove.mock.calls.at(-1)![0] as Record<string, [number, number]>
+  const shift = (id: string) => [moved[id]![0] - cells[id]![0], moved[id]![1] - cells[id]![1]]
+  expect(shift('osc')).not.toEqual([0, 0])
+  expect(shift('gain')).toEqual(shift('osc'))
+  // what was not selected stays
+  expect(moved.out).toEqual(cells.out)
+  view.destroy()
+  expect(errors).not.toHaveBeenCalled()
+})
+
 test('turned to the side, with cables that go around balls', async () => {
   const warnings = vi.spyOn(console, 'warn')
   const element = mount()
