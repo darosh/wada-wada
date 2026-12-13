@@ -2,7 +2,7 @@
 // connects them to each other, followed by a `@wada` block with their cells. It is plain
 // code, so it also pastes into an editor, and code from anywhere pastes as a snippet.
 import { applyChanges, type Change } from './changes.ts'
-import { isEventNode, type Graph } from './model.ts'
+import { isEventNode, type Graph, type GraphNode } from './model.ts'
 import { readMeta, stripMeta, writeMeta } from './meta.ts'
 import { declarationOf } from './params.ts'
 import { children, parseProgram, type AnyNode, type Program } from './program.ts'
@@ -103,6 +103,77 @@ function helperStatements(
   return [...result, statement]
 }
 
+type Taken = Map<string, { name: string; statement: AnyNode; context?: string }>
+
+/** The nodes of the ids that are a `const` of the top level, and why the others are not. */
+function takeNodes(
+  program: Program,
+  graph: Graph,
+  ids: readonly string[],
+  skip: (id: string, why: string) => void,
+) {
+  let withDestination = false
+  const taken: Taken = new Map()
+  for (const id of new Set(ids)) {
+    const node = graph.nodes.find((n) => n.id === id)
+    // the cables are not taken: the ones between nodes of the snippet are
+    if (!node) continue
+    if (node.type === 'AudioDestinationNode') {
+      withDestination = true
+      continue
+    }
+    const why = whyNot(program, node)
+    if (typeof why === 'string') {
+      skip(id, why)
+      continue
+    }
+    const creation = program.at(why.source.start, why.source.end)
+    const owner =
+      creation?.type === 'NewExpression' ? creation.arguments[0] : creation?.callee?.object
+    taken.set(why.found.name, {
+      name: why.found.name,
+      statement: why.found.statement,
+      context: owner?.type === 'Identifier' ? owner.name : undefined,
+    })
+  }
+  return { taken, withDestination }
+}
+
+/** Why a node can't be taken, or where its line is. */
+function whyNot(program: Program, node: GraphNode) {
+  if (isEventNode(node) || node.id.includes(':')) return 'it is not made by a line of code'
+  if (node.group) return 'it is part of a library object'
+  const source = node.source
+  const found = source && declarationOf(program, source)
+  if (!source || !found) return 'it is not a `const` of the top level'
+  if (found.statement.declarations.length > 1) return 'it is declared together with other variables'
+  return { source, found }
+}
+
+/** The statements of the snippet: the nodes, what they need, and the lines that connect them. */
+function statementsOf(
+  program: Program,
+  taken: Taken,
+  needs: (statement: AnyNode, own?: string) => AnyNode[] | string,
+) {
+  const statements = new Set<AnyNode>()
+  for (const [name, { statement }] of taken) {
+    statements.add(statement)
+    for (const helper of needs(statement, name) as AnyNode[]) statements.add(helper)
+    const variable = program.top.get(name)!
+    for (const { identifier } of variable.references) {
+      const at = topLevelOf(program, identifier as unknown as AnyNode)
+      if (at === statement || statements.has(at) || at.type !== 'ExpressionStatement') continue
+      const result = needs(at)
+      if (typeof result === 'string') continue
+      // `a.connect(b)` is in when both are: `needs` knows the others
+      statements.add(at)
+      for (const helper of result) statements.add(helper)
+    }
+  }
+  return statements
+}
+
 /** The code that makes some nodes, with the connections between them, and where they are. */
 export function snippetOf(
   document: string,
@@ -122,42 +193,7 @@ export function snippetOf(
   }
   const isNode = (name: string) => named.has(name)
 
-  let withDestination = false
-  const taken = new Map<string, { name: string; statement: AnyNode; context?: string }>()
-  for (const id of new Set(ids)) {
-    const node = graph.nodes.find((n) => n.id === id)
-    // the cables are not taken: the ones between nodes of the snippet are
-    if (!node) continue
-    if (node.type === 'AudioDestinationNode') {
-      withDestination = true
-      continue
-    }
-    if (isEventNode(node) || node.id.includes(':')) {
-      skip(id, 'it is not made by a line of code')
-      continue
-    }
-    if (node.group) {
-      skip(id, 'it is part of a library object')
-      continue
-    }
-    const found = node.source && declarationOf(program, node.source)
-    if (!node.source || !found) {
-      skip(id, 'it is not a `const` of the top level')
-      continue
-    }
-    if (found.statement.declarations.length > 1) {
-      skip(id, 'it is declared together with other variables')
-      continue
-    }
-    const creation = program.at(node.source.start, node.source.end)
-    const owner =
-      creation?.type === 'NewExpression' ? creation.arguments[0] : creation?.callee?.object
-    taken.set(found.name, {
-      name: found.name,
-      statement: found.statement,
-      context: owner?.type === 'Identifier' ? owner.name : undefined,
-    })
-  }
+  const { taken, withDestination } = takeNodes(program, graph, ids, skip)
   const contexts = new Set([...taken.values()].flatMap((t) => (t.context ? [t.context] : [])))
 
   /** What a statement needs of the top level, or why it can't go: other nodes are not there. */
@@ -191,21 +227,7 @@ export function snippetOf(
     }
   }
 
-  const statements = new Set<AnyNode>()
-  for (const [name, { statement }] of taken) {
-    statements.add(statement)
-    for (const helper of needs(statement, name) as AnyNode[]) statements.add(helper)
-    const variable = program.top.get(name)!
-    for (const { identifier } of variable.references) {
-      const at = topLevelOf(program, identifier as unknown as AnyNode)
-      if (at === statement || statements.has(at) || at.type !== 'ExpressionStatement') continue
-      const result = needs(at)
-      if (typeof result === 'string') continue
-      // `a.connect(b)` is in when both are: `needs` knows the others
-      statements.add(at)
-      for (const helper of result) statements.add(helper)
-    }
-  }
+  const statements = statementsOf(program, taken, needs)
   if (!taken.size) return { text: '', ids: [], skipped }
 
   const code = [...statements]
@@ -241,13 +263,79 @@ function contextsOf(program: Program) {
         (methodOf(parent) ?? '').startsWith('create'))
     if (argument || owner) free.add(use.name)
   }
+  if (declared) free.add(declared.name)
+  for (const name of contextVariables(program)) free.add(name)
   return { declared, free }
+}
+
+/** The variables of the top level that are made with `new …AudioContext(…)`. */
+function contextVariables(program: Program): string[] {
+  return [...program.top.values()]
+    .filter((variable) => {
+      const init = (variable.defs[0]?.node as unknown as AnyNode | undefined)?.init
+      const callee = init?.type === 'NewExpression' ? init.callee : undefined
+      return (callee?.property ?? callee)?.name?.endsWith('AudioContext')
+    })
+    .map((variable) => variable.name)
 }
 
 /** `new …Node(…)` or `….create…()`: a variable made like that is a node. */
 function isNodeMaker(init: AnyNode | undefined) {
   if (init?.type === 'NewExpression') return (init.callee.name ?? '').endsWith('Node')
   return init?.type === 'CallExpression' && (methodOf(init.callee) ?? '').startsWith('create')
+}
+
+/** The new names of the variables of a snippet that the document has already. */
+function renamesOf(snippet: Program, target: Program, own: string | undefined) {
+  const used = new Set([...target.names, ...snippet.names])
+  const renamed = new Map<string, string>()
+  for (const name of snippet.top.keys()) {
+    if (name === own || !target.names.has(name)) continue
+    const base = name.replace(/\d+$/, '')
+    let next = name
+    for (let i = 2; used.has(next); i++) next = `${base}${i}`
+    used.add(next)
+    renamed.set(name, next)
+  }
+  return renamed
+}
+
+/** Cells by the layout they came with, and else in a row. */
+function layoutOf(
+  names: string[],
+  renamed: Map<string, string>,
+  given: [string, Cell][],
+): Record<string, Cell> {
+  const at: Record<string, Cell> = {}
+  for (const [i, name] of names.entries()) at[renamed.get(name) ?? name] = [i, 0]
+  if (!given.length) return at
+  const q = Math.min(...given.map(([, c]) => c[0]))
+  const r = Math.min(...given.map(([, c]) => c[1]))
+  for (const [name, cell] of given) at[renamed.get(name) ?? name] = [cell[0] - q, cell[1] - r]
+  return at
+}
+
+/** The changes that give the uses of the variables of a snippet their new names. */
+function renameChanges(snippet: Program, renamed: Map<string, string>, gone?: AnyNode): Change[] {
+  const changes: Change[] = []
+  const places = snippet.body.flatMap((s) => usesIn(snippet, s))
+  // declarations are uses too, except for the one of the context: it is gone
+  for (const use of unique(places)) {
+    const name = use.name as string
+    const to = renamed.get(name)
+    const variable = snippet.variable(use)
+    const ours = variable ? snippet.top.get(name) === variable : true
+    if (to === undefined || !ours) continue
+    if (gone && use.start >= gone.start && use.end <= gone.end) continue
+    const parent = snippet.parent(use)
+    changes.push({
+      from: use.start,
+      to: use.end,
+      // `{ gain }` is `{ gain: gain }`
+      insert: parent?.type === 'Property' && parent.shorthand ? `${name}: ${to}` : to,
+    })
+  }
+  return changes
 }
 
 /** Code to add to a document, with its variables renamed where the document has them. */
@@ -272,25 +360,10 @@ export function pasteSnippet(document: string, text: string): Pasted {
   if (!context) refuse('there is no `const … = new AudioContext()` at the top level')
 
   const { declared, free } = contextsOf(snippet)
-  if (declared) free.add(declared.name)
-  for (const variable of snippet.top.values()) {
-    const init = (variable.defs[0]?.node as unknown as AnyNode | undefined)?.init
-    const callee = init?.type === 'NewExpression' ? init.callee : undefined
-    if ((callee?.property ?? callee)?.name?.endsWith('AudioContext')) free.add(variable.name)
-  }
   if (free.size > 1) refuse('the code uses more than one AudioContext')
   const [theirs] = free
 
-  const used = new Set([...target.names, ...snippet.names])
-  const renamed = new Map<string, string>()
-  for (const name of snippet.top.keys()) {
-    if (name === declared?.name || !target.names.has(name)) continue
-    const base = name.replace(/\d+$/, '')
-    let next = name
-    for (let i = 2; used.has(next); i++) next = `${base}${i}`
-    used.add(next)
-    renamed.set(name, next)
-  }
+  const renamed = renamesOf(snippet, target, declared?.name)
   if (theirs !== undefined && theirs !== context!.name) renamed.set(theirs, context!.name)
 
   const changes: Change[] = []
@@ -300,24 +373,7 @@ export function pasteSnippet(document: string, text: string): Pasted {
     if (ownStatement.declarations.length > 1) refuse('the AudioContext is declared with others')
     changes.push(remove(code, ownStatement))
   }
-  const places: AnyNode[] = []
-  for (const use of snippet.body.flatMap((s) => usesIn(snippet, s))) places.push(use)
-  // declarations are uses too, except for the one of the context: it is gone
-  for (const use of unique(places)) {
-    const name = use.name as string
-    const to = renamed.get(name)
-    const variable = snippet.variable(use)
-    const ours = variable ? snippet.top.get(name) === variable : true
-    if (to === undefined || !ours) continue
-    if (ownStatement && use.start >= ownStatement.start && use.end <= ownStatement.end) continue
-    const parent = snippet.parent(use)
-    changes.push({
-      from: use.start,
-      to: use.end,
-      // `{ gain }` is `{ gain: gain }`
-      insert: parent?.type === 'Property' && parent.shorthand ? `${name}: ${to}` : to,
-    })
-  }
+  changes.push(...renameChanges(snippet, renamed, ownStatement))
   const body = applyChanges(code, changes).trim()
   if (!body) refuse('there is nothing to add but an AudioContext')
 
@@ -326,15 +382,8 @@ export function pasteSnippet(document: string, text: string): Pasted {
     const declarator = variable.defs[0]?.node as unknown as AnyNode | undefined
     if (declarator?.type === 'VariableDeclarator' && isNodeMaker(declarator.init)) names.push(name)
   }
-  // by the layout they came with, and else in a row
-  const at: Record<string, Cell> = {}
-  for (const [i, name] of names.entries()) at[renamed.get(name) ?? name] = [i, 0]
   const given = Object.entries(meta?.cells ?? {}).filter(([name]) => names.includes(name))
-  if (given.length) {
-    const q = Math.min(...given.map(([, c]) => c[0]))
-    const r = Math.min(...given.map(([, c]) => c[1]))
-    for (const [name, cell] of given) at[renamed.get(name) ?? name] = [cell[0] - q, cell[1] - r]
-  }
+  const at = layoutOf(names, renamed, given)
   return {
     changes: [append(document, target, body)],
     ids: names.map((n) => renamed.get(n) ?? n),

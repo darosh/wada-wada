@@ -182,6 +182,27 @@ const make = (id: string, type: string, inputs: number, outputs: number): GraphN
   props: {},
 })
 
+type Sender = { id: string; type: string; event: EventInfo; played: string[] }
+
+/** The keyboards and pads of the metadata block. */
+function metaSenders(meta: ReturnType<typeof readMeta>['meta']): Sender[] {
+  const keyboards = Object.entries(meta?.keyboards ?? {}).map(([name, keyboard]): Sender => {
+    const event: EventInfo = {
+      kind: 'keyboard',
+      pitch: keyboard.pitch ?? KEYBOARD_PITCH,
+      range: keyboard.range ?? KEYBOARD_RANGE,
+    }
+    return { id: keyboardId(name), type: 'Keyboard', event, played: playedBy(keyboard) }
+  })
+  const pads = Object.entries(meta?.pads ?? {}).map(([name, pad]): Sender => ({
+    id: padId(name),
+    type: 'Pad',
+    event: { kind: 'pad', pitch: pad.pitch ?? PAD_PITCH },
+    played: pad.instruments ?? [],
+  }))
+  return [...keyboards, ...pads]
+}
+
 /** Nodes and cables of instruments, sequences and keyboards of a document. */
 export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
   const nodes: GraphNode[] = []
@@ -238,31 +259,12 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
     }
   }
 
-  const { meta } = readMeta(document)
   // what only the metadata block has, and sends notes to instruments
-  const sender = (id: string, type: string, event: EventInfo, played: string[]) => {
+  for (const { id, type, event, played } of metaSenders(readMeta(document).meta)) {
     nodes.push({ ...make(id, type, 0, 1), event })
     for (const instrument of played)
       if (instruments.some((i) => i.name === instrument)) cable(id, instrumentId(instrument), [])
   }
-  for (const [name, keyboard] of Object.entries(meta?.keyboards ?? {}))
-    sender(
-      keyboardId(name),
-      'Keyboard',
-      {
-        kind: 'keyboard',
-        pitch: keyboard.pitch ?? KEYBOARD_PITCH,
-        range: keyboard.range ?? KEYBOARD_RANGE,
-      },
-      playedBy(keyboard),
-    )
-  for (const [name, pad] of Object.entries(meta?.pads ?? {}))
-    sender(
-      padId(name),
-      'Pad',
-      { kind: 'pad', pitch: pad.pitch ?? PAD_PITCH },
-      pad.instruments ?? [],
-    )
   return { nodes, edges }
 }
 
