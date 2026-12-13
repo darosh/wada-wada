@@ -10,6 +10,7 @@ import { gain } from './gain.ts'
 import type { NodeKind } from './kind.ts'
 import { oscillator } from './oscillator.ts'
 import { output } from './output.ts'
+import { pad } from './pad.ts'
 import { pan } from './pan.ts'
 import { shaper } from './shaper.ts'
 import { worklet } from './worklet.ts'
@@ -20,6 +21,7 @@ export const kinds: Record<string, NodeKind> = {
   AudioDestinationNode: output,
   AudioWorkletNode: worklet,
   Clip: clip,
+  Pad: pad,
   ConstantSourceNode: constant,
   DynamicsCompressorNode: compressor,
   StereoPannerNode: pan,

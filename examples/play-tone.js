@@ -81,8 +81,10 @@ const playGate = (time, velocity = 1) => {
 {
   "version": 2,
   "keyboards": {
-    "keys": {"instruments":["playSynth"]},
-    "keys2": {"instruments":["playGate"]}
+    "keys": {"instruments":["playSynth"]}
+  },
+  "pads": {
+    "gate": {"pitch":60,"instruments":["playGate"]}
   },
   "cells": {
     "destination": [0,0],
@@ -132,7 +134,8 @@ const playGate = (time, velocity = 1) => {
     "synth#4": [1,-2],
     "synth/oscillator/oscillator/harmonicity/constantSource/source": [0,-4],
     "synth/oscillator/oscillator/harmonicity/constantSource/output": [1,-4],
-    "keyboard:keys2": [-10,1]
+    "keyboard:keys2": [-10,1],
+    "pad:gate": [-9,1]
   }
 }
 */

@@ -301,3 +301,65 @@ const hit = (time) => {};
   expect(next).not.toContain('const hit')
   expect(readMeta(next).meta?.keyboards).toEqual({ keys: {} })
 })
+
+test('pads come from the metadata block, with a note of their own', () => {
+  const document = `${drums}/* @wada\n{\n  "version": 2,\n  "pads": { "kick": { "pitch": 36, "instruments": ["playKick"] }, "pad": {} }\n}\n*/\n`
+  const { nodes, edges } = eventsOf(document)
+  expect(nodes.filter((n) => n.type === 'Pad')).toMatchObject([
+    { id: 'pad:kick', outputs: 1, event: { kind: 'pad', pitch: 36 } },
+    // middle C when it has none
+    { id: 'pad:pad', event: { kind: 'pad', pitch: 60 } },
+  ])
+  expect(edges.at(-1)).toMatchObject({ id: 'pad:kick>instrument:playKick', sources: [] })
+})
+
+test('pads are added, connected, set and deleted in the metadata block alone', () => {
+  const added = run(drums, { type: 'add', nodeType: 'Pad' })
+  expect(readMeta(added).meta?.pads).toEqual({ pad: {} })
+  expect(readMeta(run(added, { type: 'add', nodeType: 'Pad' })).meta?.pads).toEqual({
+    pad: {},
+    pad2: {},
+  })
+
+  // a gate has no pitch: a pad can play it all the same
+  const connected = run(added, { type: 'connect', from: 'pad:pad', to: 'instrument:playKick' })
+  expect(readMeta(connected).meta?.pads).toEqual({ pad: { instruments: ['playKick'] } })
+  const both = run(connected, { type: 'connect', from: 'pad:pad', to: 'instrument:playBass' })
+  expect(readMeta(both).meta?.pads).toEqual({ pad: { instruments: ['playKick', 'playBass'] } })
+  expect(refused(both, { type: 'connect', from: 'pad:pad', to: 'instrument:playBass' })).toBe(
+    'already connected',
+  )
+
+  // the note is kept while the cables change
+  const tuned = run(both, { type: 'setParam', node: 'pad:pad', param: 'pitch', value: 38.4 })
+  expect(readMeta(tuned).meta?.pads?.pad).toEqual({
+    pitch: 38,
+    instruments: ['playKick', 'playBass'],
+  })
+  expect(
+    readMeta(run(tuned, { type: 'setParam', node: 'pad:pad', param: 'pitch', value: 500 })).meta
+      ?.pads?.pad?.pitch,
+  ).toBe(127)
+  expect(
+    refused(tuned, { type: 'setParam', node: 'pad:pad', param: 'volume', value: 1 }),
+  ).toContain('no volume')
+
+  const cut = run(tuned, { type: 'disconnect', edge: 'pad:pad>instrument:playKick' })
+  expect(readMeta(cut).meta?.pads?.pad).toEqual({ pitch: 38, instruments: ['playBass'] })
+  const none = run(cut, { type: 'disconnect', edge: 'pad:pad>instrument:playBass' })
+  expect(readMeta(none).meta?.pads?.pad).toEqual({ pitch: 38 })
+
+  expect(readMeta(run(none, { type: 'delete', node: 'pad:pad' })).meta?.pads).toBeUndefined()
+
+  expect(isMetaEdit({ type: 'add', nodeType: 'Pad' })).toBe(true)
+  expect(isMetaEdit({ type: 'connect', from: 'pad:pad', to: 'x' })).toBe(true)
+  expect(isMetaEdit({ type: 'setParam', node: 'pad:pad', param: 'pitch', value: 1 })).toBe(true)
+  expect(isMetaEdit({ type: 'setParam', node: 'osc', param: 'frequency', value: 1 })).toBe(false)
+})
+
+test('deleting an instrument leaves the pads that played it with none', () => {
+  const alone = `/** @instrument */\nconst playKick = (time) => {};\n/** @instrument */\nconst playBass = (time) => {};\n`
+  const document = `${alone}/* @wada\n{\n  "version": 2,\n  "pads": { "p": { "pitch": 40, "instruments": ["playKick", "playBass"] } }\n}\n*/\n`
+  const next = run(document, { type: 'delete', node: 'instrument:playKick' })
+  expect(readMeta(next).meta?.pads).toEqual({ p: { pitch: 40, instruments: ['playBass'] } })
+})

@@ -3,9 +3,10 @@
 // of `@wada-wada/runtime`, and a keyboard is in the metadata block. Their cables are
 // `"event"` edges, from what sends notes to the instrument that plays them.
 import { instrumentsOf, type Instrument } from './instruments.ts'
-import { playedBy, readMeta } from './meta.ts'
+import { PAD_PITCH, playedBy, readMeta } from './meta.ts'
 import {
   isEventNode,
+  type EventInfo,
   type Graph,
   type GraphEdge,
   type GraphNode,
@@ -17,6 +18,7 @@ const RUNTIME = '@wada-wada/runtime'
 
 export const instrumentId = (name: string) => `instrument:${name}`
 export const keyboardId = (name: string) => `keyboard:${name}`
+export const padId = (name: string) => `pad:${name}`
 
 /** One entry of the voices of a pattern: `{ kick: playKick }` or `{ playKick }`. */
 export interface Voice {
@@ -237,12 +239,21 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
   }
 
   const { meta } = readMeta(document)
-  for (const [name, keyboard] of Object.entries(meta?.keyboards ?? {})) {
-    const id = keyboardId(name)
-    nodes.push({ ...make(id, 'Keyboard', 0, 1), event: { kind: 'keyboard' } })
-    for (const instrument of playedBy(keyboard))
+  // what only the metadata block has, and sends notes to instruments
+  const sender = (id: string, type: string, event: EventInfo, played: string[]) => {
+    nodes.push({ ...make(id, type, 0, 1), event })
+    for (const instrument of played)
       if (instruments.some((i) => i.name === instrument)) cable(id, instrumentId(instrument), [])
   }
+  for (const [name, keyboard] of Object.entries(meta?.keyboards ?? {}))
+    sender(keyboardId(name), 'Keyboard', { kind: 'keyboard' }, playedBy(keyboard))
+  for (const [name, pad] of Object.entries(meta?.pads ?? {}))
+    sender(
+      padId(name),
+      'Pad',
+      { kind: 'pad', pitch: pad.pitch ?? PAD_PITCH },
+      pad.instruments ?? [],
+    )
   return { nodes, edges }
 }
 

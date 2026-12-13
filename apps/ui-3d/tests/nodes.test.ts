@@ -209,3 +209,22 @@ test('a compressor drags the threshold up and down, the ratio across, the times 
       .toSorted(),
   ).toEqual(['attack', 'knee', 'ratio', 'release', 'threshold'])
 })
+
+test('a pad has the note it is set to, and a drag changes it by whole notes', async () => {
+  const { pad, noteName, onPad } = await import('../src/nodes/pad.ts')
+  expect(noteName(60)).toBe('C4')
+  expect(noteName(36)).toBe('C2')
+  expect(noteName(70)).toBe('A#4')
+  const none = new Set<string>()
+  expect(pad.drag('pitch', { pitch: 60 }, { x: 0, y: 80 }, none)).toEqual({ pitch: 70 })
+  // never past the ends of MIDI
+  expect(pad.drag('pitch', { pitch: 60 }, { x: 0, y: 9999 }, none)).toEqual({ pitch: 127 })
+  expect(pad.drag('pitch', { pitch: 60 }, { x: 0, y: -9999 }, none)).toEqual({ pitch: 0 })
+  expect(pad.drag('pitch', { pitch: 60 }, { x: 0, y: 80 }, new Set(['pitch']))).toEqual({
+    pitch: 60,
+  })
+  // the square, and not the corners of the disc
+  expect(onPad({ x: 0, y: 0 })).toBe(true)
+  expect(onPad({ x: 0.9, y: 0.9 })).toBe(false)
+  expect(pad.shapes({ pitch: 60 }, look).length).toBeGreaterThan(0)
+})

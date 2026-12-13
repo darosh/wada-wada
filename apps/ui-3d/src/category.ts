@@ -31,7 +31,7 @@ const listed: Record<Exclude<CategoryName, 'misc'>, readonly string[]> = {
     'StereoPannerNode',
     'WaveShaperNode',
   ],
-  instrument: ['Instrument', 'Clip', 'Keyboard'],
+  instrument: ['Instrument', 'Clip', 'Keyboard', 'Pad'],
   destination: ['AudioDestinationNode', 'MediaStreamAudioDestinationNode'],
 }
 

@@ -124,13 +124,14 @@ Comments at the very end of the file, after all sections, with only whitespace b
 
 ### Keys
 
-| Key         | Block   | Value                                                                        |
-| ----------- | ------- | ---------------------------------------------------------------------------- |
-| `version`   | `@wada` | `2`. `1` is read too                                                         |
-| `cells`     | `@wada` | 3D view: node id to a cell of the honeycomb, `[q, r]`. Not world coordinates |
-| `groups`    | `@wada` | name to `{ "members": [node ids], "kind"?: "instrument" \| "effect" }`       |
-| `keyboards` | `@wada` | name to `{ "instruments": [function names] }`. The node is `keyboard:<name>` |
-| other keys  | either  | kept as they are                                                             |
+| Key         | Block   | Value                                                                                                                        |
+| ----------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `version`   | `@wada` | `2`. `1` is read too                                                                                                         |
+| `cells`     | `@wada` | 3D view: node id to a cell of the honeycomb, `[q, r]`. Not world coordinates                                                 |
+| `groups`    | `@wada` | name to `{ "members": [node ids], "kind"?: "instrument" \| "effect" }`                                                       |
+| `keyboards` | `@wada` | name to `{ "instruments": [function names] }`. The node is `keyboard:<name>`                                                 |
+| `pads`      | `@wada` | name to `{ "pitch"?: MIDI note, "instruments": [function names] }`. The node is `pad:<name>`. The note is 60 without `pitch` |
+| other keys  | either  | kept as they are                                                                                                             |
 
 ### Rules
 

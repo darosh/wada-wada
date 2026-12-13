@@ -25,6 +25,7 @@ import { pathBetween, shifted, type End } from './route.ts'
 import { iconOf } from './nodes/icons.ts'
 import { kinds } from './nodes/index.ts'
 import { keyAt, keyShapes } from './nodes/keyboard.ts'
+import { onPad } from './nodes/pad.ts'
 import type { NodeKind } from './nodes/kind.ts'
 import type { Shape } from './nodes/shape.ts'
 import { level, smooth } from './signal.ts'
@@ -599,12 +600,20 @@ export class Scene {
   /** The note of the key at a place of a node, in discs from its middle, y down. */
   keyOf(id: string, at: { x: number; y: number }) {
     if (this.widthOf(id) > 1) return keyAt(at, this.#reach(id))
+    // a pad has one note, and all of its square plays it
+    const values = this.#values.get(id) as { pitch: number } | undefined
+    if (this.#graph?.nodes.find((n) => n.id === id)?.type === 'Pad' && values && onPad(at))
+      return values.pitch
   }
 
   /** Shows a key of a keyboard as held, or none of it. */
   hit(id: string, note?: number) {
     this.#key = note === undefined ? undefined : { id, note }
-    this.#keys(id)
+    const values = this.#values.get(id)
+    if (values && this.#graph?.nodes.find((n) => n.id === id)?.type === 'Pad') {
+      this.#values.set(id, { ...values, held: note !== undefined })
+      this.#draw(id)
+    } else this.#keys(id)
   }
 
   #clear() {
@@ -651,6 +660,10 @@ export class Scene {
       this.root.addChild(mesh)
       this.#links.set(id, { edge, mesh, material, level: 0, flat: [], routed: false, points: [] })
     }
+    // a pad is not in the code: its note is in the graph, and a press is kept
+    for (const { id, event } of graph.nodes)
+      if (event?.kind === 'pad')
+        this.#values.set(id, { pitch: event.pitch, held: this.#key?.id === id })
     this.#read(this.#signals)
     for (const id of this.#values.keys()) this.#draw(id)
     this.#arrange()

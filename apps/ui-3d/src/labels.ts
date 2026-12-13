@@ -25,6 +25,7 @@ const labels: Record<string, string> = {
   Instrument: 'INST',
   Clip: 'CLIP',
   Keyboard: 'KEYS',
+  Pad: 'PAD',
 }
 
 /** 2 to 5 capital letters. */

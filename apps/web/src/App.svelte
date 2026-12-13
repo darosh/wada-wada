@@ -172,11 +172,11 @@
 
   const block = $derived(readMeta(code))
 
-  /** The id of the keyboard that an `add` wrote to the block at the end of the document. */
-  function keyboardMade(next: string) {
-    const was = readMeta(code).meta?.keyboards ?? {}
-    const name = Object.keys(readMeta(next).meta?.keyboards ?? {}).find((n) => !(n in was))
-    return name === undefined ? undefined : `keyboard:${name}`
+  /** The id of the keyboard or pad that an `add` wrote to the block at the end of the document. */
+  function metaMade(next: string, list: 'keyboards' | 'pads', prefix: string) {
+    const was = readMeta(code).meta?.[list] ?? {}
+    const name = Object.keys(readMeta(next).meta?.[list] ?? {}).find((n) => !(n in was))
+    return name === undefined ? undefined : `${prefix}:${name}`
   }
 
   /** The id of what an `add` made, for it to be selected: those of the document have a prefix. */
@@ -189,6 +189,8 @@
 
   /** Whether the new value of a param or property can be applied to what is playing. */
   function isRamped(edit: Edit) {
+    // the note of a pad is in the metadata block, not in what plays
+    if (edit.type === 'setParam' && edit.node.startsWith('pad:')) return false
     if (edit.type === 'setParam')
       return paramEditing(code, session.graph, edit.node, edit.param).live
     if (edit.type === 'setProp') return propEditing(code, session.graph, edit.node, edit.prop).live
@@ -226,7 +228,12 @@
       ramped = isRamped(edit)
       if (edit.type === 'add')
         added =
-          addedId(edit, changes) ?? (edit.nodeType === 'Keyboard' ? keyboardMade(next) : undefined)
+          addedId(edit, changes) ??
+          (edit.nodeType === 'Keyboard'
+            ? metaMade(next, 'keyboards', 'keyboard')
+            : edit.nodeType === 'Pad'
+              ? metaMade(next, 'pads', 'pad')
+              : undefined)
     } catch (error) {
       refused = (error as Error).message
       return false
@@ -277,6 +284,7 @@
           document: code,
           edit: (edit) => (edit.type === 'setProp' ? setProp(edit) : void apply(edit)),
           preview: (node, param, value) => {
+            if (node.startsWith('pad:')) return
             const { main, live } = paramEditing(code, session.graph, node, param)
             if (live) session.setParam(node, param, value)
             if (main) session.preview(main.start, value)
@@ -339,6 +347,8 @@
       session.graph.nodes.flatMap(({ id, type }) => {
         const found = editable[type]
         if (!found) return []
+        // a pad is not in the code: nothing of it is fixed there
+        if (type === 'Pad') return [[id, []]]
         const { params, props } = found
         const off = [
           ...(editor ? params.filter((param) => fixed(editor.document, param, id)) : params),
@@ -383,13 +393,13 @@
     (name, note, velocity) => session.play(name, { note, velocity }),
     (voice) => session.release(voice),
   )
-  /** What the keys of one keyboard play: its instruments, of those that take a pitch. */
+  /** What the keys of one keyboard play: its instruments. A gate takes no pitch and opens on any key. */
   const playedBy = (keyboard: string) =>
     session.graph.edges
       .filter((e) => e.from === keyboard)
       .flatMap((e) => {
         const event = session.graph.nodes.find((n) => n.id === e.to)?.event
-        return event?.kind === 'instrument' && event.pitch ? [event.name] : []
+        return event?.kind === 'instrument' ? [event.name] : []
       })
 
   /** A click in either view. `add` is with Shift. */

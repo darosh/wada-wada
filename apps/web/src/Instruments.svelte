@@ -21,7 +21,7 @@
   )
 
   /** The selected keyboards decide: with none selected, the keys play nothing. */
-  const targets = $derived(instruments.filter((i) => i.pitch && routed.includes(i.name)))
+  const targets = $derived(instruments.filter((i) => routed.includes(i.name)))
   const names = $derived(targets.map((t) => t.name).join())
 
   const voices = createVoices(

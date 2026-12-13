@@ -48,7 +48,7 @@ export function append(document: string, program: Program, code: string): Change
   return { from: program.end, to: program.end, insert: `\n\n${code}${newline}` }
 }
 
-type Arranged = Required<Pick<Meta, 'nodes' | 'cells' | 'groups' | 'keyboards'>>
+type Arranged = Required<Pick<Meta, 'nodes' | 'cells' | 'groups' | 'keyboards' | 'pads'>>
 
 /** Changes the metadata block. Entries of nodes that don't exist now are kept. */
 export function arrange(document: string, change: (meta: Arranged) => void) {
@@ -58,13 +58,15 @@ export function arrange(document: string, change: (meta: Arranged) => void) {
   const cells = { ...meta?.cells }
   const groups = { ...meta?.groups }
   const keyboards = { ...meta?.keyboards }
-  change({ nodes, cells, groups, keyboards })
+  const pads = { ...meta?.pads }
+  change({ nodes, cells, groups, keyboards, pads })
   for (const [name, group] of Object.entries(groups)) if (!group.members.length) delete groups[name]
-  const next: Meta = { ...meta, version: 2, nodes, cells, groups, keyboards }
+  const next: Meta = { ...meta, version: 2, nodes, cells, groups, keyboards, pads }
   if (!Object.keys(nodes).length) delete next.nodes
   if (!Object.keys(cells).length) delete next.cells
   if (!Object.keys(groups).length) delete next.groups
   if (!Object.keys(keyboards).length) delete next.keyboards
+  if (!Object.keys(pads).length) delete next.pads
   return writeMeta(document, next)
 }
 

@@ -27,6 +27,16 @@ export interface MetaKeyboard {
 export const playedBy = (keyboard: MetaKeyboard): string[] =>
   keyboard.instruments ?? (keyboard.instrument ? [keyboard.instrument] : [])
 
+/** A pad of the graph: one note, sent to the instruments it is connected to. */
+export interface MetaPad {
+  /** The instruments it plays, functions of the code. */
+  instruments?: string[]
+  /** The note it plays, as a MIDI number. Middle C, 60, when it is missing. */
+  pitch?: number
+}
+
+export const PAD_PITCH = 60
+
 export interface Meta {
   version: number
   /** The places of a former 2D debug view, by node id. Kept, not used. */
@@ -37,6 +47,8 @@ export interface Meta {
   groups?: Record<string, MetaGroup>
   /** By name, the node is `keyboard:<name>`. */
   keyboards?: Record<string, MetaKeyboard>
+  /** By name, the node is `pad:<name>`. */
+  pads?: Record<string, MetaPad>
   /** Anything else is kept as it is. */
   [key: string]: unknown
 }
@@ -57,7 +69,7 @@ function check(meta: unknown): asserts meta is Meta {
   if (!isRecord(meta)) throw new Error('it is not an object')
   if (meta.version !== 1 && meta.version !== 2)
     throw new Error(`unknown version ${JSON.stringify(meta.version)}`)
-  const { nodes = {}, cells = {}, groups = {}, keyboards = {} } = meta
+  const { nodes = {}, cells = {}, groups = {}, keyboards = {}, pads = {} } = meta
   if (
     !isRecord(cells) ||
     !Object.values(cells).every(
@@ -86,6 +98,17 @@ function check(meta: unknown): asserts meta is Meta {
     )
   )
     throw new Error(`"keyboards" must give an object for each name`)
+  if (
+    !isRecord(pads) ||
+    !Object.values(pads).every(
+      (p) =>
+        isRecord(p) &&
+        (p.pitch === undefined || Number.isFinite(p.pitch)) &&
+        (p.instruments === undefined ||
+          (Array.isArray(p.instruments) && p.instruments.every((i) => typeof i === 'string'))),
+    )
+  )
+    throw new Error(`"pads" must give an object for each name`)
 }
 
 /** One `@wada` comment. */
