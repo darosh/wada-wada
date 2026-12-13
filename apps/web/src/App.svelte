@@ -247,7 +247,9 @@
   const tips = $derived(tipsOf(code))
   const shown = $derived.by(() => {
     const { nodes, edges } = session.graph
-    const all = [...nodes.filter((n) => n.type !== 'Tip'), ...tips]
+    // not before the graph is there: alone they would be laid out on a bare grid, under the loader
+    const waiting = !!session.loading || (!session.ready && !nodes.length)
+    const all = [...nodes.filter((n) => n.type !== 'Tip'), ...(waiting ? [] : tips)]
     return {
       nodes: all.filter((n) => !deleted.has(n.id)),
       edges: edges.filter((e) => !deleted.has(e.from) && !deleted.has(e.to)),
