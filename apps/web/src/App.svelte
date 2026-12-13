@@ -705,7 +705,12 @@
 
 <div class="over" class:hidden={!editing} inert={!editing}>
   <main>
-    <div class="code" style:--code-bg={themeOf(theme).background} style:width="{panel}px">
+    <div
+      class="code"
+      style:--code-bg={themeOf(theme).background}
+      style:--code-line={themeOf(theme).grid}
+      style:width="{panel}px"
+    >
       <Editor
         shown={editing}
         {theme}
@@ -842,7 +847,6 @@
   .over .code {
     pointer-events: auto;
     background: color-mix(in srgb, var(--code-bg) 94%, transparent);
-    border: 1px solid var(--panel-border);
   }
   .note {
     color: var(--warn);
@@ -905,7 +909,7 @@
     background: color-mix(in srgb, var(--code-bg) 98%, transparent);
     display: flex;
     flex-direction: column;
-    border-right: 1px solid var(--panel-border);
+    border-right: 1px solid var(--code-line);
   }
   .grip {
     position: absolute;
