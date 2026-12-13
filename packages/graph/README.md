@@ -92,6 +92,8 @@ Node ids come from names in the source, so they survive edits elsewhere in the f
 
 A node inside a library object is named after the way to it, such as `plucky/lfcf/input/filter`, and has that way in `group`.
 
+A function that setup code calls from several places makes a node for each call, and the caller goes in front of the name: `chorus/lfo/osc` and `tremolo/lfo/osc`. The calls that led to such a node are in `via`, outermost first, and a view can use them to group by call. A call written inside the function itself, such as a `map`, is no call in. A function that a timer or a note calls too is one node, as `ReportNode.voiced` says, and has no `via`.
+
 A node also has `inputs` and `outputs`, how many of each it has.
 
 A connection into a parameter is a `"modulation"` edge, with an id such as `amp>amp.gain`.
