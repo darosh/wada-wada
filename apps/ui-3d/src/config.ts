@@ -207,6 +207,26 @@ export const LABEL = {
   longFont: 58,
 }
 
+/**
+ * The text of a tip lives in the rectangle between two parallel sides of its cell: the
+ * cells have their corners up and down, so that is the full width of a cell, and as
+ * high as the side. Sizes are in cells, pixels are of the texture it is drawn on.
+ */
+export const TIP = {
+  /** The part of that rectangle that text may take. */
+  fill: 0.9,
+  /** Pixels for a cell of width. */
+  pixels: 220,
+  /** The most lines, and the largest and the smallest letters, in pixels. */
+  lines: 4,
+  maxFont: 130,
+  minFont: 26,
+  /** From one line to the next, in letter sizes. */
+  leading: 1.15,
+  /** The frame, in discs. */
+  stroke: 3 / 122,
+}
+
 /** Taking hold of the picture of a node and of the arcs around it. */
 export const KNOB = {
   /** The middle of a disc, as a part of its radius, is the picture. */

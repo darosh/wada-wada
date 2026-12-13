@@ -126,18 +126,18 @@ const next = applyChanges(document, changes)
 // … plus `const delay = new DelayNode(ctx);` at the end of index.js
 ```
 
-| Edit                                                                       | Does                                                              | Refused when                                                    |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------- |
-| `{ type: "set", field, value }`                                            | rewrites a number found with `paramEditing`                       | it would make the code throw, such as 0 for an exponential ramp |
-| `{ type: "setParam", node, param, value }`                                 | rewrites the value of a parameter, or adds `node.param.value = …` | it is computed or automated                                     |
-| `{ type: "setProp", node, prop, value }`                                   | rewrites a property such as `type`, or adds `node.prop = …`       | it is computed or set in several places                         |
-| `{ type: "add", nodeType }`                                                | adds a node, one of `nodeTypes`, and starts it if it is a source  | there is no top-level `AudioContext`                            |
-| `{ type: "add", nodeType: "Instrument" \| "Clip" \| "Keyboard" \| "Pad" }` | adds a template `@instrument`, a `play(…)`, a keyboard or a pad   | no top-level `AudioContext` (a keyboard and a pad need none)    |
-| `{ type: "connect", from, to, param? }`                                    | adds a `connect`                                                  | a node is not a top-level `const`, or has no input or output    |
-| `{ type: "disconnect", edge }`                                             | removes the `connect` lines                                       | it is inside a block or function, or disconnected again later   |
-| `{ type: "delete", node }`                                                 | removes the declaration and every statement about the node        | the variable is used in any other way                           |
-| `{ type: "move", positions }`                                              | saves node places in the metadata block                           | the block is broken                                             |
-| `{ type: "group", name, members }`, `{ type: "ungroup", name }`            | saves or drops a group                                            | the block is broken                                             |
+| Edit                                                                                | Does                                                              | Refused when                                                    |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------- |
+| `{ type: "set", field, value }`                                                     | rewrites a number found with `paramEditing`                       | it would make the code throw, such as 0 for an exponential ramp |
+| `{ type: "setParam", node, param, value }`                                          | rewrites the value of a parameter, or adds `node.param.value = …` | it is computed or automated                                     |
+| `{ type: "setProp", node, prop, value }`                                            | rewrites a property such as `type`, or adds `node.prop = …`       | it is computed or set in several places                         |
+| `{ type: "add", nodeType }`                                                         | adds a node, one of `nodeTypes`, and starts it if it is a source  | there is no top-level `AudioContext`                            |
+| `{ type: "add", nodeType: "Instrument" \| "Clip" \| "Keyboard" \| "Pad" \| "Tip" }` | adds a template `@instrument`, a `play(…)`, a keyboard or a pad   | no top-level `AudioContext` (a keyboard and a pad need none)    |
+| `{ type: "connect", from, to, param? }`                                             | adds a `connect`                                                  | a node is not a top-level `const`, or has no input or output    |
+| `{ type: "disconnect", edge }`                                                      | removes the `connect` lines                                       | it is inside a block or function, or disconnected again later   |
+| `{ type: "delete", node }`                                                          | removes the declaration and every statement about the node        | the variable is used in any other way                           |
+| `{ type: "move", positions }`                                                       | saves node places in the metadata block                           | the block is broken                                             |
+| `{ type: "group", name, members }`, `{ type: "ungroup", name }`                     | saves or drops a group                                            | the block is broken                                             |
 
 Edits of instruments, sequences and keyboards go through the same `connect`, `disconnect`, `delete` and `add`, see `eventsOf` below. `isMetaEdit(edit)` is true for those that only change the metadata block, which need no new run.
 
@@ -173,6 +173,7 @@ Instruments, sequences and keyboards as nodes, made from the document and not ob
 | `clip:left`, `clip:#1` | `Clip`       | a top-level `play(…)` of `@wada-wada/runtime`, named by its variable                    | out, to each instrument of its `voices` object or argument                                                                        |
 | `keyboard:keys`        | `Keyboard`   | `keyboards` of the metadata block: `{ "keys": { "instrument": "playKick" } }`           | out, to the one instrument it plays. `setParam` of `pitch` (lowest note, 60) or `range` (semitones up, 12, 1 to 48) sets its keys |
 | `pad:pad`              | `Pad`        | `pads` of the metadata block: `{ "pad": { "pitch": 36, "instruments": ["playKick"] } }` | out, to each instrument it plays. `setParam` of `pitch` sets its note                                                             |
+| `tip:tip`              | `Tip`        | `tips` of the metadata block: `{ "tip": { "text": "!" } }`                              | none. Its `source` is the string of its text. `tipsOf(document)` finds tips without parsing the code                              |
 
 A cable such as `clip:left>instrument:playPiano` has the entry of the voices as its source. In `connect`, a sequence gets a new entry `{ …, bass: playBass }` (the pattern is yours to change), and `disconnect` takes it out unless the pattern still uses the word. `connect` to a sequence that plays one instrument for all notes (`play("c3 e3", playPiano)`) points it at the new one; `disconnect` of it is refused, as its words are notes. Voices that are not a plain object, or a pattern that is not a plain string, are refused too, and an instrument declared below the sequence. `delete` is refused while a sequence plays an instrument, or the code uses the variable.
 

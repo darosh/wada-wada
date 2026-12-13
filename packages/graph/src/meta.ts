@@ -46,6 +46,14 @@ export interface MetaPad {
 
 export const PAD_PITCH = 60
 
+/** A tip of the graph: a text on a node, for whoever reads the graph. It does nothing. */
+export interface MetaTip {
+  /** What it says, `TIP_TEXT` when it is missing. */
+  text?: string
+}
+
+export const TIP_TEXT = '!'
+
 export interface Meta {
   version: number
   /** The places of a former 2D debug view, by node id. Kept, not used. */
@@ -58,6 +66,8 @@ export interface Meta {
   keyboards?: Record<string, MetaKeyboard>
   /** By name, the node is `pad:<name>`. */
   pads?: Record<string, MetaPad>
+  /** By name, the node is `tip:<name>`. */
+  tips?: Record<string, MetaTip>
   /** Anything else is kept as it is. */
   [key: string]: unknown
 }
@@ -74,11 +84,21 @@ export interface MetaBlock {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+function checkTips(tips: unknown) {
+  if (
+    !isRecord(tips) ||
+    !Object.values(tips).every(
+      (t) => isRecord(t) && (t.text === undefined || typeof t.text === 'string'),
+    )
+  )
+    throw new Error(`"tips" must give a text for each name`)
+}
+
 function check(meta: unknown): asserts meta is Meta {
   if (!isRecord(meta)) throw new Error('it is not an object')
   if (meta.version !== 1 && meta.version !== 2)
     throw new Error(`unknown version ${JSON.stringify(meta.version)}`)
-  const { nodes = {}, cells = {}, groups = {}, keyboards = {}, pads = {} } = meta
+  const { nodes = {}, cells = {}, groups = {}, keyboards = {}, pads = {}, tips = {} } = meta
   if (
     !isRecord(cells) ||
     !Object.values(cells).every(
@@ -120,6 +140,7 @@ function check(meta: unknown): asserts meta is Meta {
     )
   )
     throw new Error(`"pads" must give an object for each name`)
+  checkTips(tips)
 }
 
 /** One `@wada` comment. */

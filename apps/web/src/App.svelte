@@ -11,6 +11,7 @@
     pasteSnippet,
     propEditing,
     readMeta,
+    tipsOf,
     removalReason,
     snippetOf,
     sourcesOf,
@@ -186,15 +187,30 @@
 
   // while a run is under way, the graph on screen may be of the text before it
   const linked = $derived(session.ready && !edited)
-  const marks = $derived(!linked ? [] : selected.flatMap((id) => sourcesOf(session.graph, id)))
+  const marks = $derived(
+    selected.flatMap((id) =>
+      id.startsWith('tip:')
+        ? (tips.find((t) => t.id === id)?.source ?? [])
+        : linked
+          ? sourcesOf(session.graph, id)
+          : [],
+    ),
+  )
 
   const block = $derived(readMeta(code))
 
   /** The id of the keyboard or pad that an `add` wrote to the block at the end of the document. */
-  function metaMade(next: string, list: 'keyboards' | 'pads', prefix: string) {
+  function metaMade(next: string, list: 'keyboards' | 'pads' | 'tips', prefix: string) {
     const was = readMeta(code).meta?.[list] ?? {}
     const name = Object.keys(readMeta(next).meta?.[list] ?? {}).find((n) => !(n in was))
     return name === undefined ? undefined : `${prefix}:${name}`
+  }
+
+  /** The id of the keyboard, pad or tip that an `add` of this type made in the block. */
+  function metaAdded(nodeType: string, next: string) {
+    const lists = { Keyboard: 'keyboards', Pad: 'pads', Tip: 'tips' } as const
+    const list = lists[nodeType as keyof typeof lists]
+    return list && metaMade(next, list, nodeType.toLowerCase())
   }
 
   /** The id of what an `add` made, for it to be selected: those of the document have a prefix. */
@@ -206,7 +222,8 @@
   }
 
   /** Whether a node is a pad or a keyboard, which have their values in the metadata block. */
-  const inMeta = (id: string) => id.startsWith('pad:') || id.startsWith('keyboard:')
+  const inMeta = (id: string) =>
+    id.startsWith('pad:') || id.startsWith('keyboard:') || id.startsWith('tip:')
 
   /** Whether the new value of a param or property can be applied to what is playing. */
   function isRamped(edit: Edit) {
@@ -226,11 +243,13 @@
   let pinning = false
   /** Nodes deleted by an edit, kept off the view until the graph no longer has them. */
   let deleted = $state.raw<ReadonlySet<string>>(new Set())
+  /** The tips are always those of the text, as they need no run. */
+  const tips = $derived(tipsOf(code))
   const shown = $derived.by(() => {
-    if (!deleted.size) return session.graph
     const { nodes, edges } = session.graph
+    const all = [...nodes.filter((n) => n.type !== 'Tip'), ...tips]
     return {
-      nodes: nodes.filter((n) => !deleted.has(n.id)),
+      nodes: all.filter((n) => !deleted.has(n.id)),
       edges: edges.filter((e) => !deleted.has(e.from) && !deleted.has(e.to)),
     }
   })
@@ -264,14 +283,7 @@
       const changes = editChanges(code, session.graph, edit)
       next = applyChanges(code, changes)
       ramped = isRamped(edit)
-      if (edit.type === 'add')
-        added =
-          addedId(edit, changes) ??
-          (edit.nodeType === 'Keyboard'
-            ? metaMade(next, 'keyboards', 'keyboard')
-            : edit.nodeType === 'Pad'
-              ? metaMade(next, 'pads', 'pad')
-              : undefined)
+      if (edit.type === 'add') added = addedId(edit, changes) ?? metaAdded(edit.nodeType, next)
     } catch (error) {
       refused = (error as Error).message
       return false
@@ -419,7 +431,7 @@
         const found = editable[type]
         if (!found) return []
         // a pad and a keyboard are not in the code: nothing of them is fixed there
-        if (type === 'Pad' || type === 'Keyboard') return [[id, []]]
+        if (type === 'Pad' || type === 'Keyboard' || type === 'Tip') return [[id, []]]
         const { params, props } = found
         const off = [
           ...(editor ? params.filter((param) => fixed(editor.document, param, id)) : params),
@@ -475,6 +487,11 @@
 
   /** A click in either view. `add` is with Shift. */
   function select(id: string | undefined, add = false) {
+    // the text of a tip is only in the code: it is shown there
+    if (id?.startsWith('tip:') && !add && !editing) {
+      editing = true
+      void tick().then(() => editorView?.focus())
+    }
     selected = !id
       ? []
       : !add

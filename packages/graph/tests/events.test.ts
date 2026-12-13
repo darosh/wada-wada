@@ -363,3 +363,36 @@ test('deleting an instrument leaves the pads that played it with none', () => {
   const next = run(document, { type: 'delete', node: 'instrument:playKick' })
   expect(readMeta(next).meta?.pads).toEqual({ p: { pitch: 40, instruments: ['playBass'] } })
 })
+
+test('tips come from the metadata block, with their text found in it', () => {
+  const document = `${drums}/* @wada\n{\n  "version": 2,\n  "tips": {\n    "note": {"text":"Play \\"me\\""},\n    "tip2": {}\n  }\n}\n*/\n`
+  const { nodes } = eventsOf(document)
+  const tips = nodes.filter((n) => n.type === 'Tip')
+  expect(tips).toMatchObject([
+    { id: 'tip:note', inputs: 0, outputs: 0, event: { kind: 'tip', text: 'Play "me"' } },
+    // the default text, which is not written there: nothing to point at
+    { id: 'tip:tip2', event: { kind: 'tip', text: '!' } },
+  ])
+  const { start, end } = tips[0]!.source!
+  expect(JSON.parse(document.slice(start, end))).toBe('Play "me"')
+  expect(tips[1]!.source).toBeUndefined()
+})
+
+test('tips are added with their text written out, and deleted, in the metadata block alone', () => {
+  const added = run(drums, { type: 'add', nodeType: 'Tip' })
+  expect(readMeta(added).meta?.tips).toEqual({ tip: { text: '!' } })
+  expect(readMeta(run(added, { type: 'add', nodeType: 'Tip' })).meta?.tips).toHaveProperty('tip2')
+  const tip = eventsOf(added).nodes.find((n) => n.type === 'Tip')
+  expect(added.slice(tip!.source!.start, tip!.source!.end)).toBe('"!"')
+  expect(isMetaEdit({ type: 'add', nodeType: 'Tip' })).toBe(true)
+  expect(isMetaEdit({ type: 'delete', node: 'tip:tip' })).toBe(true)
+  // other edits of the block keep it
+  const moved = run(added, { type: 'move', positions: { 'tip:tip': { x: 1, y: 2 } } })
+  expect(readMeta(moved).meta?.tips).toEqual({ tip: { text: '!' } })
+  expect(readMeta(run(added, { type: 'delete', node: 'tip:tip' })).meta?.tips).toBeUndefined()
+})
+
+test('a broken tip makes the block ignored', () => {
+  const document = `${drums}/* @wada\n{\n  "version": 2,\n  "tips": { "a": { "text": 3 } }\n}\n*/\n`
+  expect(readMeta(document).error).toContain('"tips"')
+})

@@ -146,7 +146,10 @@ function portsFor(
   if (((node.inputs ?? 0) > 0 || takesNotes) && !found.size) add('in:0', 'in')
   for (const e of incoming) if (e.param) add(endsOf(e).to, 'param', e.from)
   for (const e of outgoing) add(endsOf(e).from, 'out', e.to)
-  if (((node.outputs ?? 0) > 0 || (node.event && !takesNotes)) && !outgoing.length)
+  if (
+    ((node.outputs ?? 0) > 0 || (node.event && !takesNotes && node.event.kind !== 'tip')) &&
+    !outgoing.length
+  )
     add('out:0', 'out')
 
   const here = centers.get(node.id)!

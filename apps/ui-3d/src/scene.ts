@@ -13,19 +13,29 @@ import {
   type Pointer3DEvent,
 } from '@pixi/3d'
 import type { Graph, GraphEdge, NodeLive } from '@wada-wada/graph'
-import { Color, Container, Rectangle, Text, type Renderer, type Texture } from 'pixi.js'
+import {
+  CanvasTextMetrics,
+  Color,
+  Container,
+  Rectangle,
+  Text,
+  TextStyle,
+  type Renderer,
+  type Texture,
+} from 'pixi.js'
 import { type Hex, toWorld } from './hex.ts'
 import { labelOf } from './labels.ts'
 import { cellsOf, centerOf, widthOf } from './footprint.ts'
 import { layoutGraph, pinned } from './layout.ts'
 import { basis, type Basis } from './basis.ts'
-import { BALL, LABEL, LINK, NODE, PORT, RING, SEGMENTS } from './config.ts'
+import { BALL, GRID, LABEL, LINK, NODE, PORT, RING, SEGMENTS, TIP } from './config.ts'
 import { endsOf, linkEnd, placeOf, portsOf, reachOf, type Port } from './ports.ts'
 import { pathBetween, shifted, type End } from './route.ts'
 import { iconOf } from './nodes/icons.ts'
 import { kinds } from './nodes/index.ts'
 import { DEFAULT as KEYBOARD, keyAt } from './nodes/keyboard.ts'
 import { onPad } from './nodes/pad.ts'
+import { lettering, TIP_BOX, TIP_PIXELS } from './nodes/tip.ts'
 import type { NodeKind } from './nodes/kind.ts'
 import type { Shape } from './nodes/shape.ts'
 import { level, smooth } from './signal.ts'
@@ -199,6 +209,8 @@ interface Node {
   body: Part[]
   /** The name, of a node that shows no picture. */
   label?: Sprite3D
+  /** The text of a tip, and the texture it was drawn as. */
+  said?: { sprite: Sprite3D; key: string }
   /** The picture of what the node does, by the key of each shape. */
   picture: Map<string, Drawn>
   /** What the picture was drawn from. */
@@ -408,6 +420,65 @@ export class Scene {
     return texture
   }
 
+  /** The text of a tip, in the rectangle between two sides of its cell, drawn once for each. */
+  #said(text: string, fill: string) {
+    const key = `tip\n${fill}\n${text}`
+    let texture = this.#labels.get(key)
+    if (texture) return { key, texture }
+    const style = (fontSize: number) => ({
+      fontFamily: LABEL.fontFamily,
+      fontWeight: '500' as const,
+      fontSize,
+      fill,
+    })
+    const { size, lines } = lettering(
+      text,
+      (line, fontSize) => CanvasTextMetrics.measureText(line, new TextStyle(style(fontSize))).width,
+    )
+    const tag = new Container()
+    const letters = new Text({
+      text: lines.join('\n'),
+      style: { ...style(size), align: 'center', lineHeight: size * TIP.leading },
+    })
+    letters.anchor.set(0.5)
+    letters.position.set(TIP_PIXELS.width / 2, TIP_PIXELS.height / 2)
+    tag.addChild(letters)
+    texture = this.#renderer.generateTexture({
+      target: tag,
+      frame: new Rectangle(0, 0, TIP_PIXELS.width, TIP_PIXELS.height),
+      antialias: true,
+    })
+    tag.destroy({ children: true })
+    this.#labels.set(key, texture)
+    return { key, texture }
+  }
+
+  /** Puts the text on a tip, and lets go of the textures of texts that no tip has now. */
+  #say(node: Node, text: string) {
+    const { key, texture } = this.#said(text, this.#theme.palette(node.type).text)
+    if (node.said?.key === key) return
+    if (node.said) node.said.sprite.texture = texture
+    else {
+      const sprite = new Sprite3D({
+        texture,
+        width: TIP_BOX.width,
+        height: TIP_BOX.height,
+        position: { x: 0, y: 0, z: NODE.above },
+        alphaMode: 'mask',
+        billboardMode: 'none',
+      })
+      node.face.addChild(sprite)
+      node.said = { sprite, key }
+    }
+    node.said.key = key
+    const wanted = new Set([...this.#nodes.values()].map((n) => n.said?.key))
+    for (const [key, texture] of this.#labels)
+      if (key.startsWith('tip\n') && !wanted.has(key)) {
+        texture.destroy(true)
+        this.#labels.delete(key)
+      }
+  }
+
   /** The front and the rim of the body of a node, with a rim of this colour. */
   #body(width: number, { ring: color, cap }: Palette): Part[] {
     let shapes = this.#bodies.get(width)
@@ -502,8 +573,15 @@ export class Scene {
     const half = centerOf({ q: 0, r: 0 }, width).x
     // not the balls: picking skips what is not visible
     const hit = new Container3D({ eventMode: 'static' })
-    hit.hitVolume =
-      width > 1
+    // a tip has no ball: all of the rectangle between two sides of its cell is its own
+    const tip = type === 'Tip'
+    const reach = (GRID.cell * Math.sqrt(3)) / 2
+    hit.hitVolume = tip
+      ? new Box(
+          new Vector3(-reach, -GRID.cell / 2, -NODE.depth),
+          new Vector3(reach, GRID.cell / 2, NODE.depth),
+        )
+      : width > 1
         ? new Box(
             new Vector3(-half - BALL.radius, -BALL.radius, -BALL.radius),
             new Vector3(half + BALL.radius, BALL.radius, BALL.radius),
@@ -513,7 +591,7 @@ export class Scene {
     const group = new Container3D()
     const face = new Container3D()
     face.quaternion.set(this.#turn.x, this.#turn.y, this.#turn.z, this.#turn.w)
-    const body = this.#body(width, palette)
+    const body = tip ? [] : this.#body(width, palette)
     const front = new Container3D({
       position: { x: 0, y: 0, z: NODE.depth / 2 + NODE.above },
       scale: { x: NODE.radius, y: NODE.radius, z: NODE.radius },
@@ -523,7 +601,7 @@ export class Scene {
     // picture
     let label: Sprite3D | undefined
     const icon = iconOf(type, this.#theme)
-    if (width === 1 && !icon) {
+    if (width === 1 && !icon && !tip) {
       label = new Sprite3D({
         texture: this.#label(labelOf(type), palette.name),
         height: 2 * NODE.radius,
@@ -539,15 +617,17 @@ export class Scene {
     const [solidShape, wireShape] = capsule
       ? [capsule.solid, capsule.wire]
       : [shapes.ball, shapes.ballWire]
-    const ball = new Mesh3D({ geometry: solidShape, material: skin.solid })
-    ;(capsule ? face : group).addChild(ball)
-    const balls: Part[] = [
-      {
-        mesh: ball,
-        solid: { geometry: solidShape, material: skin.solid },
-        wire: { geometry: wireShape, material: skin.wire },
-      },
-    ]
+    const ball = tip ? undefined : new Mesh3D({ geometry: solidShape, material: skin.solid })
+    if (ball) (capsule ? face : group).addChild(ball)
+    const balls: Part[] = !ball
+      ? []
+      : [
+          {
+            mesh: ball,
+            solid: { geometry: solidShape, material: skin.solid },
+            wire: { geometry: wireShape, material: skin.wire },
+          },
+        ]
     const dashes = ringDashes(half, BALL.radius, 0)
     const ring = new Mesh3D({
       geometry: new Geometry3D({
@@ -655,10 +735,18 @@ export class Scene {
       this.root.addChild(mesh)
       this.#links.set(id, { edge, mesh, material, level: 0, flat: [], routed: false, points: [] })
     }
-    // a pad and a keyboard are not in the code: their values are in the graph, and a press is kept
-    for (const { id, type, event } of graph.nodes) {
+    this.#readEvents(graph)
+    this.#read(this.#signals)
+    for (const id of this.#values.keys()) this.#draw(id)
+    this.#arrange()
+  }
+
+  /** What is not in the code has its values in the graph: a tip, a pad, a keyboard. A press is kept. */
+  #readEvents({ nodes }: Graph) {
+    for (const { id, type, event } of nodes) {
       const held = this.#key?.id === id
-      if (event?.kind === 'pad') this.#values.set(id, { pitch: event.pitch, held })
+      if (event?.kind === 'tip') this.#values.set(id, { text: event.text })
+      else if (event?.kind === 'pad') this.#values.set(id, { pitch: event.pitch, held })
       else if (type === 'Keyboard')
         this.#values.set(id, {
           pitch: event?.kind === 'keyboard' ? event.pitch : KEYBOARD.pitch,
@@ -666,9 +754,6 @@ export class Scene {
           down: held ? this.#key?.note : undefined,
         })
     }
-    this.#read(this.#signals)
-    for (const id of this.#values.keys()) this.#draw(id)
-    this.#arrange()
   }
 
   /** Forgets what is known of the nodes, which was of another document. */
@@ -735,6 +820,7 @@ export class Scene {
     if (node.drawn === drawn) return
     node.drawn = drawn
     if (node.label) node.label.visible = false
+    if (node.type === 'Tip') this.#say(node, (values as { text: string }).text)
     this.#sketch(
       node,
       kind.shapes(values, {
@@ -959,7 +1045,8 @@ export class Scene {
       const chosen = this.#chosen.has(id)
       const hovered = this.#hovered.node === id
       ring.material = chosen ? chosenLine : portLine
-      ring.visible = chosen || hovered
+      // a tip shows its frame instead
+      ring.visible = node.type !== 'Tip' && (chosen || hovered)
       // one that is only under the pointer stands still
       if (!chosen && node.phase) this.#turnRing(node, 0)
       for (const port of ports.values()) paint(port)

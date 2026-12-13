@@ -14,6 +14,7 @@ import { output } from './output.ts'
 import { pad } from './pad.ts'
 import { pan } from './pan.ts'
 import { shaper } from './shaper.ts'
+import { tip } from './tip.ts'
 import { worklet } from './worklet.ts'
 
 export const kinds: Record<string, NodeKind> = {
@@ -23,6 +24,7 @@ export const kinds: Record<string, NodeKind> = {
   AudioWorkletNode: worklet,
   Clip: clip,
   Pad: pad,
+  Tip: tip,
   Keyboard: keyboard,
   ConstantSourceNode: constant,
   DynamicsCompressorNode: compressor,

@@ -8,6 +8,7 @@ import {
   KEYBOARD_SPAN,
   KEYBOARD_PITCH,
   KEYBOARD_RANGE,
+  TIP_TEXT,
   playedBy,
   readMeta,
   type MetaKeyboard,
@@ -29,7 +30,7 @@ export function isMetaEdit(edit: Edit): boolean {
     case 'ungroup':
       return true
     case 'add':
-      return edit.nodeType === 'Keyboard' || edit.nodeType === 'Pad'
+      return edit.nodeType === 'Keyboard' || edit.nodeType === 'Pad' || edit.nodeType === 'Tip'
     case 'connect':
       return sends(edit.from)
     case 'disconnect':
@@ -43,8 +44,9 @@ export function isMetaEdit(edit: Edit): boolean {
   }
 }
 
-/** The id of a node, or of a cable from it, is of a keyboard or a pad: they are only in the metadata block. */
-const sends = (id: string) => id.startsWith('keyboard:') || id.startsWith('pad:')
+/** The id of a node, or of a cable from it, is of a keyboard, a pad or a tip: they are only in the metadata block. */
+const sends = (id: string) =>
+  id.startsWith('keyboard:') || id.startsWith('pad:') || id.startsWith('tip:')
 
 /** A keyboard that plays these, with nothing written for none. */
 const playing = (instruments: string[]) => (instruments.length ? { instruments } : {})
@@ -159,6 +161,15 @@ function addPad(document: string): Change[] {
     let name = 'pad'
     for (let i = 2; name in pads; i++) name = `pad${i}`
     pads[name] = {}
+  })
+}
+
+function addTip(document: string): Change[] {
+  return arrange(document, ({ tips }) => {
+    let name = 'tip'
+    for (let i = 2; name in tips; i++) name = `tip${i}`
+    // written out, so that there is a text to find and change
+    tips[name] = { text: TIP_TEXT }
   })
 }
 
@@ -438,6 +449,14 @@ function deleteEvent(
       without(groups, [id])
     })
 
+  if (node!.type === 'Tip')
+    return arrange(document, ({ tips, nodes, cells, groups }) => {
+      delete tips[name]
+      delete nodes[id]
+      delete cells[id]
+      without(groups, [id])
+    })
+
   const usedAt = (variable: string, from: number, to: number) => {
     for (const { identifier } of program().top.get(variable)?.references ?? []) {
       const at = (identifier as unknown as AnyNode).start
@@ -495,6 +514,7 @@ export function eventChanges(document: string, graph: Graph, edit: Edit): Change
     case 'add':
       if (edit.nodeType === 'Keyboard') return addKeyboard(document)
       if (edit.nodeType === 'Pad') return addPad(document)
+      if (edit.nodeType === 'Tip') return addTip(document)
       return edit.nodeType === 'Instrument'
         ? addInstrument(document, program())
         : addClip(document, program())

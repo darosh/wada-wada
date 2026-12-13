@@ -3,7 +3,7 @@
 // of `@wada-wada/runtime`, and a keyboard is in the metadata block. Their cables are
 // `"event"` edges, from what sends notes to the instrument that plays them.
 import { instrumentsOf, type Instrument } from './instruments.ts'
-import { KEYBOARD_PITCH, KEYBOARD_RANGE, PAD_PITCH, playedBy, readMeta } from './meta.ts'
+import { KEYBOARD_PITCH, KEYBOARD_RANGE, PAD_PITCH, TIP_TEXT, playedBy, readMeta } from './meta.ts'
 import {
   isEventNode,
   type EventInfo,
@@ -19,6 +19,7 @@ const RUNTIME = '@wada-wada/runtime'
 export const instrumentId = (name: string) => `instrument:${name}`
 export const keyboardId = (name: string) => `keyboard:${name}`
 export const padId = (name: string) => `pad:${name}`
+export const tipId = (name: string) => `tip:${name}`
 
 /** One entry of the voices of a pattern: `{ kick: playKick }` or `{ playKick }`. */
 export interface Voice {
@@ -203,6 +204,39 @@ function metaSenders(meta: ReturnType<typeof readMeta>['meta']): Sender[] {
   return [...keyboards, ...pads]
 }
 
+/**
+ * Where the text of a tip is in the document: its string, with the quotes. Nothing
+ * when it is not written there, such as a tip without `text`.
+ */
+function tipText(document: string, name: string): { start: number; end: number } | undefined {
+  const { meta, start } = readMeta(document)
+  if (!meta?.tips?.[name] || meta.tips[name]!.text === undefined) return
+  const block = document.slice(start)
+  const tips = block.indexOf('"tips"')
+  const entry = block.indexOf(`\n    ${JSON.stringify(name)}:`, tips)
+  if (tips < 0 || entry < 0) return
+  const line = block.slice(entry + 1, block.indexOf('\n', entry + 1))
+  const found = /"text"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(line)
+  if (!found) return
+  const from = start + entry + 1 + found.index + found[0].length - found[1]!.length
+  return { start: from, end: from + found[1]!.length }
+}
+
+/**
+ * The tips of a document: only a text of the metadata block, so they are found without
+ * running or parsing the code.
+ */
+export function tipsOf(document: string): GraphNode[] {
+  return Object.entries(readMeta(document).meta?.tips ?? {}).map(([name, tip]) => {
+    const at = tipText(document, name)
+    return {
+      ...make(tipId(name), 'Tip', 0, 0),
+      ...(at ? { source: site(document, at.start, at.end, 'declare') } : {}),
+      event: { kind: 'tip', text: tip.text ?? TIP_TEXT },
+    }
+  })
+}
+
 /** Nodes and cables of instruments, sequences and keyboards of a document. */
 export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
   const nodes: GraphNode[] = []
@@ -265,6 +299,7 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
     for (const instrument of played)
       if (instruments.some((i) => i.name === instrument)) cable(id, instrumentId(instrument), [])
   }
+  nodes.push(...tipsOf(document))
   return { nodes, edges }
 }
 
