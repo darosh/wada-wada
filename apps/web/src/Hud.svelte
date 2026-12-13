@@ -325,8 +325,6 @@
   }
   .entries {
     margin-left: 14px;
-    max-height: 40vh;
-    overflow-y: auto;
   }
   .heading {
     padding: 6px 8px 2px;
