@@ -18,7 +18,7 @@
     type NodeType,
   } from '@wada-wada/graph'
   import { scopeId, type ScopeTarget } from '@wada-wada/sandbox'
-  import { recall, remember } from './preferences.ts'
+  import { recall, recallScript, remember, rememberScript } from './preferences.ts'
   import {
     categoryNames,
     categoryOf,
@@ -75,17 +75,23 @@
     ('formant' in examples ? 'formant' : undefined) ??
     Object.keys(examples).find((n) => !/^(play|seq)-/.test(n)) ??
     Object.keys(examples)[0]
-  let name = $state(first ?? '')
+  /** The user's last edit, for an address without an example. */
+  const restored = wanted() ? undefined : recallScript()
+  let name = $state(restored ? '' : (first ?? ''))
+  /** The code as it was loaded: only a difference from it is an edit. */
+  let pristine = restored ? restored.code : first ? examples[first]! : undefined
   let code = $state.raw(
-    first
-      ? examples[first]!
-      : 'const ctx = new AudioContext();\nconst osc = new OscillatorNode(ctx);\nosc.connect(ctx.destination);\nosc.start();\n',
+    restored
+      ? restored.code
+      : first
+        ? examples[first]!
+        : 'const ctx = new AudioContext();\nconst osc = new OscillatorNode(ctx);\nosc.connect(ctx.destination);\nosc.start();\n',
   )
   /** What the user chose of the 3D view on an earlier visit. */
   const kept = recall(themeNames)
   let selected = $state.raw<string[]>([])
   let generation = $state(0)
-  let filename = $state(first ? filenames[first]! : 'untitled.js')
+  let filename = $state(restored ? restored.filename : first ? filenames[first]! : 'untitled.js')
   /** Why the last edit was not made. */
   let refused = $state('')
   /** The code is over the 3D view, which shows through it. */
@@ -111,6 +117,16 @@
   let showSpectrum = $state(kept.spectrum ?? true)
   /** The frame rate is shown in the corner. */
   let showFps = $state(kept.fps ?? false)
+  $effect(() => {
+    // typing, or a change made in 3D: kept for the next visit, and no longer the example of the address
+    const now = code
+    if (now === pristine) return
+    untrack(() => {
+      name = ''
+      address()
+      rememberScript(now, filename)
+    })
+  })
   $effect(() =>
     remember({
       names,
@@ -512,6 +528,7 @@
 
   function load(next: string, file: string) {
     session.stop()
+    pristine = next
     code = next
     filename = file
     generation++

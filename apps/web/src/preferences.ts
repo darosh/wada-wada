@@ -53,3 +53,26 @@ export function remember(preferences: Preferences) {
     // full or not allowed: the choice is only for this visit
   }
 }
+
+const SCRIPT = 'wada-wada:script'
+
+/** The script as the user last edited it, with the name of its file. */
+export function recallScript(): { code: string; filename: string } | undefined {
+  try {
+    const found: unknown = JSON.parse(localStorage.getItem(SCRIPT) ?? 'null')
+    if (!found || typeof found !== 'object') return undefined
+    const { code, filename } = found as Record<string, unknown>
+    if (typeof code !== 'string' || typeof filename !== 'string') return undefined
+    return { code, filename }
+  } catch {
+    return undefined
+  }
+}
+
+export function rememberScript(code: string, filename: string) {
+  try {
+    localStorage.setItem(SCRIPT, JSON.stringify({ code, filename }))
+  } catch {
+    // full or not allowed: the edit is only for this visit
+  }
+}

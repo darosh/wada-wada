@@ -1,6 +1,6 @@
 # TODO
 
-- [ ] edited script persistence
+- [x] edited script
 - [ ] gh pages deploy script
 - [x] add pad instrument
 - [x] keyboard range and pitch
