@@ -54,6 +54,7 @@ export function frame(
   }
   const clips = new Map<number, ClipLike>()
   const MAX_COPIES = 16 // a long loop must not flood the graph
+  const MAX_VIA = 6 // calls that tell two paths apart, nearest first
   const topLevel: Pick<Frame, 'made'> = {}
   // while the file runs for the first time, outside of timers
   let loading = false
@@ -240,6 +241,43 @@ export function frame(
     return n === 1 ? '' : `@${Math.min(n, MAX_COPIES)}`
   }
 
+  /**
+   * The calls that led to the function making a node, while the file loads. The same
+   * function called from two places in setup is two things, as an LFO in each effect.
+   * Nothing for what is made later, in timers or on a key: voices of one thing.
+   */
+  const via = (): number[] | undefined => {
+    const top = stack[stack.length - 1]
+    if (!loading || inTimer || top?.around === undefined) return undefined
+    return stack
+      .slice(0, stack.length - 1 - top.around)
+      .slice(-MAX_VIA)
+      .map((frame) => frame.id)
+  }
+  // by the key without calls: the node that voices use, and the first that setup made
+  const voiced = new Map<string, string>()
+  const firstCalled = new Map<string, string>()
+
+  /**
+   * The key of a node made by code, and the calls that told it apart: setup code gets a
+   * node for each way in, and what is made later is a voice, which takes the node that setup
+   * made first, or that the voices made before.
+   */
+  function keyOf(base: string) {
+    const calls = via()
+    const known = voiced.get(base)
+    if (!calls) {
+      const key = known ?? firstCalled.get(base) ?? base
+      voiced.set(base, key)
+      return { key, calls, voice: true }
+    }
+    if (known) return { key: known, calls: undefined, voice: false }
+    let key = calls.length ? `${base}^${calls.join('.')}` : base
+    key += copy(key)
+    if (calls.length && !firstCalled.has(base)) firstCalled.set(base, key)
+    return { key, calls, voice: false }
+  }
+
   function register<T extends AudioNode>(audioNode: T): T {
     if (instances.has(audioNode) || !heard(audioNode.context)) return audioNode
     const type = audioNode.constructor.name
@@ -247,8 +285,9 @@ export function frame(
     // for a note of a library object, the object matters and not the line playing it
     const at = owner ? owner.site : site()
     const from = owner ? `of ${at ?? owner.type}` : (at ?? '?')
-    let key = path ? `${from}:${type}:${path}` : `${from}:${type}`
-    if (!path && !owner) key += copy(key)
+    const base = path ? `${from}:${type}:${path}` : `${from}:${type}`
+    const { key, calls, voice } =
+      path || owner ? { key: base, calls: undefined, voice: false } : keyOf(base)
     let node = nodes.get(key)
     if (!node) {
       node = {
@@ -264,6 +303,7 @@ export function frame(
         params: {},
         props: {},
       }
+      if (key.includes('^')) node.via = calls
       if (owner) {
         const name = type.replace(/Node$/, '')
         node.part = { site: at, root: owner.type, steps: [], name }
@@ -272,6 +312,7 @@ export function frame(
       homes.set(key, audioNode.context)
       version++
     }
+    if (voice) node.voiced = true
     node.created++
     const instance: Instance = { id: ++nextId, node, outs: [] }
     instances.set(audioNode, instance)
@@ -831,9 +872,15 @@ export function frame(
       if (!fn) throw new Error(`no instrument named "${name}"`)
       const context = clock()
       if (!context) throw new Error('no AudioContext to play on')
-      const voice: any = await fn(
-        ...args.map((a) => (a === 'time' ? context.currentTime + LEAD : a)),
-      )
+      // a note played while the file still loads is a voice, as any other
+      inTimer++
+      let made: unknown
+      try {
+        made = fn(...args.map((a) => (a === 'time' ? context.currentTime + LEAD : a)))
+      } finally {
+        inTimer--
+      }
+      const voice: any = await made
       if (typeof voice?.release !== 'function') return undefined
       voices.set(++nextVoice, voice)
       return nextVoice

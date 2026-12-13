@@ -15,7 +15,7 @@ Keep the sound in the code. Nothing in a comment may change what the file sounds
 ## Code
 
 - One document is one program. It makes its own `AudioContext` and wires nodes with `connect`.
-- A node of the graph is a place in the source that creates a Web Audio node, not a live instance. A line inside a loop or function is one node.
+- A node of the graph is a place in the source that creates a Web Audio node, not a live instance. A line inside a loop or function is one node, except that a function called from several places while the file loads makes a node for each call, unless a timer or a note calls it too.
 - Imports are described in [the next section](#imports).
 - Edits from the graph change only the lines they must: a `connect`, a number, a declaration. They are refused when the code is too dynamic to change safely (see [`packages/graph`](./packages/graph/README.md)).
 

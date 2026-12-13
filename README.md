@@ -94,7 +94,7 @@ Object.getOwnPropertyNames(window)
 
 </details>
 
-A node of the graph is **one source place and node type**, not one instance. A node made 50 times by a timer or a library is one node with a count. Setup code that makes several nodes on one line, such as a filter bank, gets a node each (up to 16). Tracing also has a guess of its own, which only marks the places that probably make a node (`new …Node()`, `.create[A-Z]…()`), to know when the warm-up has seen all of them.
+A node of the graph is **one source place and node type**, not one instance. A node made 50 times by a timer or a library is one node with a count. Setup code that makes several nodes on one line, such as a filter bank, gets a node each (up to 16). So does a function that setup code calls from several places, such as an LFO made inside each effect: one node for each call, named by the caller (`chorus/lfo/osc`, `tremolo/lfo/osc`). A function that a timer or a note calls too is one thing, whoever called it first: the voices of it share one node. Tracing also has a guess of its own, which only marks the places that probably make a node (`new …Node()`, `.create[A-Z]…()`), to know when the warm-up has seen all of them.
 
 ### Parameters and properties
 

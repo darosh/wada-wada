@@ -22,6 +22,27 @@ describe('groupsOf', () => {
   })
 })
 
+const called = (id: string, fn: string, call: number) =>
+  ({ ...node(id), source: { fn }, via: [{ start: call }] }) as never
+
+describe('groupsOf with calls', () => {
+  it('is a group for each call of a function in setup, as an lfo in each effect', () => {
+    const groups = groupsOf({
+      nodes: [
+        called('a', 'lfo', 1),
+        called('b', 'lfo', 1),
+        called('c', 'lfo', 2),
+        called('d', 'lfo', 2),
+      ],
+      edges: [],
+    })
+    expect(groups).toEqual([
+      ['a', 'b'],
+      ['c', 'd'],
+    ])
+  })
+})
+
 describe('outline', () => {
   it('has a dash on every corner and the gaps in between: 5 to a side, 6 sides', () => {
     expect(dashes([{ q: 0, r: 0 }])).toBe(6 * GROUP.gaps)

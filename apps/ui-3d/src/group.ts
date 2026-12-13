@@ -6,13 +6,19 @@ import { corner, toWorld, type Hex } from './hex.ts'
 
 /**
  * The nodes that go together, as ids: those made by one function, or by one library
- * object. Two or more, and a node is in one only. What the info panel calls `inside`.
+ * object. A function called from several places in setup, as an LFO in each effect, is a
+ * group for each call. Two or more, and a node is in one only. What the info panel calls `inside`.
  */
 export function groupsOf(graph: Graph): string[][] {
   const found = new Map<string, string[]>()
-  for (const { id, type, source, group } of graph.nodes) {
+  for (const { id, type, source, group, via } of graph.nodes) {
     if (type === 'AudioDestinationNode') continue
-    const key = group?.[0] ? `object ${group[0].name}` : source?.fn ? `function ${source.fn}` : ''
+    const call = via?.map((site) => site.start).join('.') ?? ''
+    const key = group?.[0]
+      ? `object ${group[0].name}`
+      : source?.fn
+        ? `function ${source.fn} ${call}`
+        : ''
     if (!key) continue
     found.set(key, [...(found.get(key) ?? []), id])
   }

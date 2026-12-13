@@ -91,3 +91,46 @@ test('names the nodes of a library object after its parts', () => {
   expect(graph.nodes[0]!.source?.start).toBe(5)
   expect(graph.nodes[0]!.group).toEqual([{ name: 'plucky', type: 'PluckSynth' }, ...steps])
 })
+
+test('a line reached by several calls is a node for each, named by who called', () => {
+  const sites = [
+    site(5, 'mod', 'chorus'),
+    site(15, 'mod', 'phaser'),
+    site(30, 'osc', 'lfo'),
+    site(40, 'mod', 'chorus'),
+  ]
+  const via = (key: string, ...calls: number[]) => ({ ...node(key, 2), via: calls })
+  const graph = buildGraph(
+    {
+      contexts: [],
+      edges: [],
+      nodes: [via('a', 0), via('b', 1), { ...node('c', 2), via: [0, 3] }, via('d', 0, 3)],
+    },
+    sites,
+  )
+  expect(graph.nodes.map((n) => n.id)).toEqual([
+    'chorus/lfo/osc',
+    'phaser/lfo/osc',
+    'chorus/lfo/osc#2',
+    'chorus/lfo/osc#3',
+  ])
+  expect(graph.nodes[0]!.via).toEqual([sites[0]])
+})
+
+test('a line reached by one call keeps its plain name', () => {
+  const sites = [site(5, 'mod', 'chorus'), site(30, 'osc', 'lfo')]
+  const graph = buildGraph(
+    { contexts: [], edges: [], nodes: [{ ...node('a', 1), via: [0] }] },
+    sites,
+  )
+  expect(graph.nodes[0]!.id).toBe('lfo/osc')
+})
+
+test('calls written inside the function itself are no way in to it', () => {
+  const sites = [site(5, undefined, undefined), site(15, undefined, 'lfo'), site(30, 'osc', 'lfo')]
+  const graph = buildGraph(
+    { contexts: [], edges: [], nodes: [{ ...node('a', 2), via: [0, 1] }] },
+    sites,
+  )
+  expect(graph.nodes[0]!.via).toEqual([sites[0]])
+})

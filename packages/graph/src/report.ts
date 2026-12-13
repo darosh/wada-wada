@@ -21,6 +21,10 @@ export interface ReportNode {
   type: string
   site?: number
   part?: ReportPart
+  /** The calls that led to its function, as sites, outermost first. Only in setup code. */
+  via?: number[]
+  /** Made by a timer or a note too, and not only by setup code: the voices of one thing. */
+  voiced?: boolean
   inputs?: number
   outputs?: number
   created: number
@@ -49,7 +53,70 @@ export interface Report {
   edges: ReportEdge[]
 }
 
-export function buildGraph(report: Report, sites: SourceSite[]): Graph {
+const lineOf = (node: ReportNode) => `${node.site}:${node.type}`
+
+/** What `node` was and did, added to `target`. */
+function absorb(target: ReportNode, node: ReportNode) {
+  target.created += node.created
+  target.collected += node.collected
+  target.started += node.started
+  target.ended += node.ended
+  for (const [name, use] of Object.entries(node.params)) {
+    const mine = target.params[name] ?? { calls: {}, sites: [] }
+    const calls = { ...mine.calls }
+    for (const [call, n] of Object.entries(use.calls)) calls[call] = (calls[call] ?? 0) + n
+    target.params[name] = { calls, sites: [...new Set([...mine.sites, ...use.sites])] }
+  }
+  for (const [name, list] of Object.entries(node.props))
+    target.props[name] = [...new Set([...(target.props[name] ?? []), ...list])]
+}
+
+/** Edges with the same ends, after the nodes were folded, are one. */
+function joinEdges(edges: ReportEdge[], into: Map<string, string>): ReportEdge[] {
+  const joined = new Map<string, ReportEdge>()
+  for (const edge of edges) {
+    const from = into.get(edge.from) ?? edge.from
+    const to = into.get(edge.to) ?? edge.to
+    const key = `${from}>${to}.${edge.param ?? ''}:${edge.output}:${edge.input}`
+    const found = joined.get(key)
+    if (!found) joined.set(key, { ...edge, from, to })
+    else {
+      found.live += edge.live
+      found.total += edge.total
+      found.sites = [...new Set([...found.sites, ...edge.sites])]
+    }
+  }
+  return [...joined.values()]
+}
+
+/**
+ * A line that setup reached by several calls, and that timers or notes reach too, is one
+ * node: what setup made of it were early voices. The others are folded into the one the
+ * voices use, with their edges.
+ */
+function foldVoices(report: Report): Report {
+  const kept = new Map<string, ReportNode>()
+  for (const node of report.nodes)
+    if (node.voiced && !node.part && node.site !== undefined)
+      // the one that voices use is not told apart by who called it
+      kept.set(lineOf(node), { ...node, via: undefined })
+  if (!kept.size) return report
+  const into = new Map<string, string>()
+  const nodes: ReportNode[] = []
+  for (const node of report.nodes) {
+    const target = node.part ? undefined : kept.get(lineOf(node))
+    if (!target) nodes.push(node)
+    else if (target.key === node.key) nodes.push(target)
+    else {
+      into.set(node.key, target.key)
+      absorb(target, node)
+    }
+  }
+  return { ...report, nodes, edges: joinEdges(report.edges, into) }
+}
+
+export function buildGraph(input: Report, sites: SourceSite[]): Graph {
+  const report = foldVoices(input)
   const at = (site: number | undefined) => (site === undefined ? undefined : sites[site])
   const all = (ids: number[]) => ids.flatMap((id) => at(id) ?? [])
   const ids = new Map<string, string>()
@@ -61,11 +128,18 @@ export function buildGraph(report: Report, sites: SourceSite[]): Graph {
     return named && n === 1 ? base : `${base}#${n}`
   }
   // `playSnare/env`, or `BiquadFilterNode#2` without a variable
-  const name = (type: string, source?: SourceSite) => {
+  const name = (type: string, source?: SourceSite, caller?: SourceSite) => {
     const { variable, fn } = source ?? {}
     const local = variable ?? type
-    const base = fn && fn !== variable ? `${fn}/${local}` : local
+    const own = fn && fn !== variable ? `${fn}/${local}` : local
+    const base = caller ? `${caller.fn ?? caller.variable ?? ''}/${own}`.replace(/^\//, '') : own
     return unique(base, !!variable)
+  }
+  // a line that is reached by several calls makes a node for each, named by who called
+  const callers = new Map<string, Set<string>>()
+  for (const node of report.nodes) {
+    const line = `${node.site}:${node.type}`
+    callers.set(line, (callers.get(line) ?? new Set()).add((node.via ?? []).join('.')))
   }
 
   // destinations take their names first: a variable may be called `destination` too
@@ -95,9 +169,13 @@ export function buildGraph(report: Report, sites: SourceSite[]): Graph {
         { name: at(part.site)?.variable ?? part.root, type: part.root },
         ...part.steps,
       ]
+      // calls written inside the function itself, as a `map`, are no way in to it
+      const via = all(node.via ?? [])
+      while (source?.fn && via.at(-1)?.fn === source.fn) via.pop()
+      const split = (callers.get(`${node.site}:${node.type}`)?.size ?? 0) > 1
       const id = group
         ? unique([...group.map((step) => step.name), part.name].join('/'), true)
-        : name(node.type, source)
+        : name(node.type, source, split ? via.at(-1) : undefined)
       ids.set(node.key, id)
       const { created, collected, started, ended } = node
       return {
@@ -108,6 +186,7 @@ export function buildGraph(report: Report, sites: SourceSite[]): Graph {
         inputs: node.inputs,
         outputs: node.outputs,
         group,
+        via: via.length ? via : undefined,
         instances: { created, alive: created - collected, started, ended },
         params: Object.fromEntries(
           Object.entries(node.params).map(([param, use]) => [

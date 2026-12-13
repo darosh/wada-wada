@@ -95,8 +95,7 @@ scope.disconnect();`)
 test('an analyser of which there are several is not listened to', async () => {
   const nodes = await play(`const ctx = new AudioContext();
 const make = () => ctx.createAnalyser();
-make();
-make();`)
+for (let i = 0; i < 2; i++) make();`)
   const found = Object.values(nodes).filter((n) => n.settings.fftSize)
   expect(found).toHaveLength(1)
   expect(found[0]!.analysis).toBeUndefined()

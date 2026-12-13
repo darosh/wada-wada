@@ -79,6 +79,11 @@ export interface GraphNode {
   source?: SourceSite
   /** The library objects it is part of, outermost first, such as a synth. */
   group?: GroupStep[]
+  /**
+   * The calls that led to the function that makes it, outermost first, for setup code. A
+   * function called from two places makes two nodes with one source, told apart by this.
+   */
+  via?: SourceSite[]
   instances: { created: number; alive: number; started: number; ended: number }
   /** How many inputs and outputs it has. Unknown counts allow a connection. */
   inputs?: number

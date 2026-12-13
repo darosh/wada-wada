@@ -261,8 +261,7 @@ test('a line making several nodes during setup gets a node for each', async () =
     for (let i = 0; i < 2; i++) pushed.push(ctx.createDelay());
     for (let i = 0; i < 40; i++) { const many = ctx.createWaveShaper(); }
     const voice = () => { const env = new GainNode(ctx); };
-    voice();
-    voice();
+    for (let i = 0; i < 2; i++) voice();
     setTimeout(() => {
       for (let i = 0; i < 3; i++) { const late = new StereoPannerNode(ctx); }
     });
@@ -281,4 +280,34 @@ test('a line making several nodes during setup gets a node for each', async () =
     ['voice/env', 2],
   ])
   expect(of('StereoPannerNode').map((n) => n.instances.created)).toEqual([3])
+})
+
+test('a function called from two places in setup makes a node for each', async () => {
+  const { graph, errors } = await start(`
+    const ctx = new AudioContext();
+    const lfo = (rate) => { const osc = new OscillatorNode(ctx, { frequency: rate }); return osc; };
+    const chorus = () => { const mod = lfo(1); const wet = new GainNode(ctx); mod.connect(wet); return wet; };
+    const tremolo = () => { const mod = lfo(5); const amp = new GainNode(ctx); mod.connect(amp.gain); return amp; };
+    chorus().connect(ctx.destination);
+    tremolo().connect(ctx.destination);
+  `)
+  expect(errors).toEqual([])
+  const oscs = graph.nodes.filter((n) => n.type === 'OscillatorNode')
+  expect(oscs.map((n) => n.id).toSorted()).toEqual(['chorus/lfo/osc', 'tremolo/lfo/osc'])
+  expect(oscs.every((n) => n.instances.created === 1)).toBe(true)
+})
+
+test('a function called in setup and again by a timer is one node, as the voices of one thing', async () => {
+  const { errors } = await start(`
+    const ctx = new AudioContext();
+    const hit = () => { const env = new GainNode(ctx); return env; };
+    hit();
+    const again = () => { hit(); setTimeout(again, 30); };
+    again();
+  `)
+  await sleep(200)
+  expect(errors).toEqual([])
+  const envs = (await snapshot()).graph.nodes.filter((n) => n.type === 'GainNode')
+  expect(envs.map((n) => n.id)).toEqual(['hit/env'])
+  expect(envs[0]!.instances.created).toBeGreaterThan(3)
 })

@@ -139,3 +139,28 @@ describe.skipIf(!Object.keys(examples).length)('play examples', () => {
     expect(after).toEqual([])
   })
 })
+
+test('a note played while the file still loads is a voice like the others', async () => {
+  const run = fromClick(() => {
+    sandbox = createSandbox(`
+const ctx = new AudioContext();
+const envelope = (source) => { const env = new GainNode(ctx); source.connect(env); return env; };
+/** @instrument */
+const blip = (time) => {
+  const osc = new OscillatorNode(ctx);
+  envelope(osc);
+  osc.start(time);
+  osc.stop(time + 0.05);
+};
+await new Promise((resolve) => setTimeout(resolve, 600));
+`)
+    return sandbox.run()
+  })
+  await sleep(300)
+  await sandbox!.play('blip')
+  await run
+  await sandbox!.play('blip')
+  const { graph } = await sandbox!.snapshot()
+  const envs = graph.nodes.filter((n) => n.type === 'GainNode')
+  expect(envs.map((n) => [n.id, n.instances.created])).toEqual([['envelope/env', 2]])
+})
