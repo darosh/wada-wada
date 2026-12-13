@@ -46,6 +46,53 @@ declare const Tone: any
   'file:///wada.d.ts',
 )
 
+/** The icons of the suggestions, in the colours of the code instead of the defaults. */
+function symbols({ code, shell, text }: ReturnType<typeof themeOf>) {
+  const kinds: Record<string, string> = {
+    // what is called or declared
+    function: code.keyword,
+    method: code.keyword,
+    constructor: code.keyword,
+    // types
+    class: code.type,
+    interface: code.type,
+    struct: code.type,
+    enum: code.type,
+    enumMember: code.type,
+    module: code.type,
+    namespace: code.type,
+    typeParameter: code.type,
+    // values
+    variable: shell,
+    field: shell,
+    property: shell,
+    constant: code.number,
+    string: code.string,
+    number: code.number,
+    boolean: code.number,
+    // the rest
+    keyword: code.keyword,
+    snippet: code.punctuation,
+    event: code.keyword,
+    operator: code.punctuation,
+    reference: text,
+    file: text,
+    folder: text,
+    text,
+    unit: text,
+    value: text,
+    color: text,
+    array: text,
+    object: text,
+    key: text,
+    null: text,
+    package: text,
+  }
+  return Object.fromEntries(
+    Object.entries(kinds).map(([kind, color]) => [`symbolIcon.${kind}Foreground`, color]),
+  )
+}
+
 /** The editor in the colours of a theme of the 3D view, with its background left out. */
 export function paint(name: ThemeName) {
   const theme = themeOf(name)
@@ -95,7 +142,15 @@ export function paint(name: ThemeName) {
       'editorSuggestWidget.background': theme.label,
       'editorSuggestWidget.border': theme.grid,
       'editorSuggestWidget.selectedBackground': `${theme.shell}55`,
+      'editorSuggestWidget.foreground': theme.text,
+      'editorSuggestWidget.selectedForeground': theme.selected,
       'editorSuggestWidget.highlightForeground': theme.shell,
+      'editorSuggestWidget.focusHighlightForeground': theme.shell,
+      'editorSuggestWidget.selectedIconForeground': theme.selected,
+      'editorWidget.foreground': theme.text,
+      'list.highlightForeground': theme.shell,
+      'list.focusHighlightForeground': theme.shell,
+      ...symbols(theme),
       'editorHoverWidget.background': theme.label,
       'editorHoverWidget.border': theme.grid,
       focusBorder: theme.grid,
