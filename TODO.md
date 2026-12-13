@@ -4,7 +4,7 @@
 - [ ] gh pages deploy script
 - [ ] add both types analyzer nodes to play-sample
 - [x] add pad instruments
-- [ ] keyboard range and pitch
+- [x] keyboard range and pitch
 - [ ] pad and keybourd rounded corners
 
 ## Missing visuals

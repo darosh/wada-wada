@@ -24,7 +24,7 @@ import { endsOf, linkEnd, placeOf, portsOf, reachOf, type Port } from './ports.t
 import { pathBetween, shifted, type End } from './route.ts'
 import { iconOf } from './nodes/icons.ts'
 import { kinds } from './nodes/index.ts'
-import { keyAt, keyShapes } from './nodes/keyboard.ts'
+import { DEFAULT as KEYBOARD, keyAt } from './nodes/keyboard.ts'
 import { onPad } from './nodes/pad.ts'
 import type { NodeKind } from './nodes/kind.ts'
 import type { Shape } from './nodes/shape.ts'
@@ -578,7 +578,6 @@ export class Scene {
     }
     this.#nodes.set(id, node)
     if (icon) this.#sketch(node, icon)
-    this.#keys(id)
   }
 
   /** From the middle of a wide node to its end, in discs. */
@@ -586,20 +585,12 @@ export class Scene {
     return (this.halfOf(id) + NODE.radius) / NODE.radius
   }
 
-  /** Puts the keys on a node that has them. */
-  #keys(id: string) {
-    const node = this.#nodes.get(id)
-    if (!node || this.widthOf(id) === 1) return
-    const down = this.#key?.id === id ? this.#key.note : undefined
-    this.#sketch(
-      node,
-      keyShapes(this.#reach(id), this.#theme, this.#theme.palette('Keyboard'), down),
-    )
-  }
-
   /** The note of the key at a place of a node, in discs from its middle, y down. */
   keyOf(id: string, at: { x: number; y: number }) {
-    if (this.widthOf(id) > 1) return keyAt(at, this.#reach(id))
+    if (this.widthOf(id) > 1) {
+      const values = this.#values.get(id) as { pitch: number; range: number } | undefined
+      return keyAt(at, this.#reach(id), values ?? KEYBOARD)
+    }
     // a pad has one note, and all of its square plays it
     const values = this.#values.get(id) as { pitch: number } | undefined
     if (this.#graph?.nodes.find((n) => n.id === id)?.type === 'Pad' && values && onPad(at))
@@ -610,10 +601,14 @@ export class Scene {
   hit(id: string, note?: number) {
     this.#key = note === undefined ? undefined : { id, note }
     const values = this.#values.get(id)
-    if (values && this.#graph?.nodes.find((n) => n.id === id)?.type === 'Pad') {
-      this.#values.set(id, { ...values, held: note !== undefined })
-      this.#draw(id)
-    } else this.#keys(id)
+    if (!values) return
+    // the picture of a pad shows that it is held, that of a keyboard which key is
+    const type = this.#graph?.nodes.find((n) => n.id === id)?.type
+    this.#values.set(
+      id,
+      type === 'Pad' ? { ...values, held: note !== undefined } : { ...values, down: note },
+    )
+    this.#draw(id)
   }
 
   #clear() {
@@ -660,10 +655,17 @@ export class Scene {
       this.root.addChild(mesh)
       this.#links.set(id, { edge, mesh, material, level: 0, flat: [], routed: false, points: [] })
     }
-    // a pad is not in the code: its note is in the graph, and a press is kept
-    for (const { id, event } of graph.nodes)
-      if (event?.kind === 'pad')
-        this.#values.set(id, { pitch: event.pitch, held: this.#key?.id === id })
+    // a pad and a keyboard are not in the code: their values are in the graph, and a press is kept
+    for (const { id, type, event } of graph.nodes) {
+      const held = this.#key?.id === id
+      if (event?.kind === 'pad') this.#values.set(id, { pitch: event.pitch, held })
+      else if (type === 'Keyboard')
+        this.#values.set(id, {
+          pitch: event?.kind === 'keyboard' ? event.pitch : KEYBOARD.pitch,
+          range: event?.kind === 'keyboard' ? event.range : KEYBOARD.range,
+          down: held ? this.#key?.note : undefined,
+        })
+    }
     this.#read(this.#signals)
     for (const id of this.#values.keys()) this.#draw(id)
     this.#arrange()
@@ -742,6 +744,7 @@ export class Scene {
         chosen,
         time,
         hover,
+        reach: this.#reach(id),
       }),
     )
   }

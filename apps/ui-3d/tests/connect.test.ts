@@ -21,13 +21,13 @@ describe('wiring', () => {
       'frequency',
       'gain',
     ])
-    expect(paramsOf(node({ event: { kind: 'keyboard' } }), ['x'])).toEqual([])
+    expect(paramsOf(node({ event: { kind: 'keyboard', pitch: 60, range: 1 } }), ['x'])).toEqual([])
   })
 
   test('sound goes to sound or a parameter, notes to instruments, never to itself', () => {
     const a = node({ id: 'a' })
     const b = node({ id: 'b' })
-    const keys = node({ id: 'k', event: { kind: 'keyboard' } })
+    const keys = node({ id: 'k', event: { kind: 'keyboard', pitch: 60, range: 1 } })
     const player = node({ id: 'p', event: { kind: 'instrument', name: 'p' } as never })
     expect(fits(a, b, 'param')).toBe(true)
     expect(fits(a, a, 'in')).toBe(false)

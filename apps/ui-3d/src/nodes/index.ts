@@ -8,6 +8,7 @@ import { delay } from './delay.ts'
 import { filter } from './filter.ts'
 import { gain } from './gain.ts'
 import type { NodeKind } from './kind.ts'
+import { keyboard } from './keyboard.ts'
 import { oscillator } from './oscillator.ts'
 import { output } from './output.ts'
 import { pad } from './pad.ts'
@@ -22,6 +23,7 @@ export const kinds: Record<string, NodeKind> = {
   AudioWorkletNode: worklet,
   Clip: clip,
   Pad: pad,
+  Keyboard: keyboard,
   ConstantSourceNode: constant,
   DynamicsCompressorNode: compressor,
   StereoPannerNode: pan,

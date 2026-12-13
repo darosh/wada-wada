@@ -4,7 +4,14 @@ import type { Change } from './changes.ts'
 import type { Edit } from './edit.ts'
 import { clipSites, instrumentId, type ClipSite } from './events.ts'
 import { instrumentsOf, type Instrument } from './instruments.ts'
-import { playedBy, readMeta } from './meta.ts'
+import {
+  KEYBOARD_SPAN,
+  KEYBOARD_PITCH,
+  KEYBOARD_RANGE,
+  playedBy,
+  readMeta,
+  type MetaKeyboard,
+} from './meta.ts'
 import { eventTypes, isEventNode, type Graph } from './model.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
 import { append, arrange, audioContext, lineOf, refuse, remove, without } from './text.ts'
@@ -30,7 +37,7 @@ export function isMetaEdit(edit: Edit): boolean {
     case 'delete':
       return sends(edit.node)
     case 'setParam':
-      return edit.node.startsWith('pad:')
+      return sends(edit.node)
     default:
       return false
   }
@@ -41,6 +48,12 @@ const sends = (id: string) => id.startsWith('keyboard:') || id.startsWith('pad:'
 
 /** A keyboard that plays these, with nothing written for none. */
 const playing = (instruments: string[]) => (instruments.length ? { instruments } : {})
+
+/** A keyboard with other instruments, and the rest of it as it was. */
+function replaying(keyboard: MetaKeyboard, instruments: string[]): MetaKeyboard {
+  const { instruments: _, instrument: __, ...rest } = keyboard
+  return { ...rest, ...playing(instruments) }
+}
 
 const nameOf = (id: string) => id.slice(id.indexOf(':') + 1)
 
@@ -149,11 +162,29 @@ function addPad(document: string): Change[] {
   })
 }
 
-/** The note of a pad, a whole MIDI number. */
+/** The note of a pad, or the lowest key and the semitones of a keyboard: whole numbers. */
 function setPitch(document: string, id: string, param: string, value: number): Change[] {
-  if (param !== 'pitch') refuse(`a pad has no ${param}`)
+  const keyboard = id.startsWith('keyboard:')
+  if (param !== 'pitch' && !(keyboard && param === 'range'))
+    refuse(`a ${keyboard ? 'keyboard' : 'pad'} has no ${param}`)
   if (!Number.isFinite(value)) refuse('not a number')
-  const pitch = Math.max(0, Math.min(127, Math.round(value)))
+  const whole = Math.round(value)
+  if (keyboard)
+    return arrange(document, ({ keyboards }) => {
+      const was = keyboards[nameOf(id)] ?? refuse(`there is no node ${id}`)
+      const range =
+        param === 'range'
+          ? Math.max(1, Math.min(KEYBOARD_SPAN, whole))
+          : (was.range ?? KEYBOARD_RANGE)
+      // the top key is a MIDI note too
+      const top = 127 - range
+      const pitch = Math.max(
+        0,
+        Math.min(top, param === 'pitch' ? whole : (was.pitch ?? KEYBOARD_PITCH)),
+      )
+      keyboards[nameOf(id)] = { ...was, pitch, range }
+    })
+  const pitch = Math.max(0, Math.min(127, whole))
   return arrange(document, ({ pads }) => {
     const pad = pads[nameOf(id)] ?? refuse(`there is no node ${id}`)
     pads[nameOf(id)] = { ...pad, pitch }
@@ -232,9 +263,7 @@ function connectEvent(
   if (source!.type === 'Keyboard')
     return arrange(document, ({ keyboards }) => {
       const keyboard = keyboards[nameOf(from)] ?? {}
-      keyboards[nameOf(from)] = {
-        instruments: [...playedBy(keyboard), instrument.name],
-      }
+      keyboards[nameOf(from)] = replaying(keyboard, [...playedBy(keyboard), instrument.name])
     })
 
   if (source!.type === 'Pad')
@@ -293,7 +322,8 @@ function disconnectEvent(
     return arrange(document, ({ keyboards }) => {
       const keyboard = keyboards[nameOf(edge!.from)]
       if (keyboard)
-        keyboards[nameOf(edge!.from)] = playing(
+        keyboards[nameOf(edge!.from)] = replaying(
+          keyboard,
           playedBy(keyboard).filter((i) => i !== nameOf(edge!.to)),
         )
     })
@@ -370,7 +400,10 @@ function tidy(document: string, id: string, instrument?: string): Change[] {
     delete cells[id]
     without(groups, [id])
     for (const [keys, keyboard] of played)
-      keyboards[keys] = playing(playedBy(keyboard).filter((i) => i !== instrument))
+      keyboards[keys] = replaying(
+        keyboard,
+        playedBy(keyboard).filter((i) => i !== instrument),
+      )
     for (const [name, pad] of padded) {
       const { instruments: _, ...rest } = pad
       const left = (pad.instruments ?? []).filter((i) => i !== instrument)
@@ -444,7 +477,7 @@ function isEventEdit(graph: Graph, edit: Edit): boolean {
       return isEvent(edit.node)
     case 'setParam':
       // the note of a pad is in the metadata block, not in the code
-      return edit.node.startsWith('pad:')
+      return sends(edit.node)
     default:
       return false
   }

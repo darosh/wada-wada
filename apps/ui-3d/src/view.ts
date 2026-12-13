@@ -350,15 +350,17 @@ export async function createView(
     let notes: ReturnType<typeof annotate> = []
     if (disc) {
       const { middle, radius } = disc
-      const anchors = face.kind.anchors(face.values).map(({ param, text, x, y, slot }) => ({
-        param,
-        text,
-        slot,
-        disabled: face.off.has(param),
-        x: middle.x + x * radius,
-        y: middle.y + y * radius,
-      }))
-      notes = annotate(anchors, middle, radius)
+      const anchors = face.kind
+        .anchors(face.values, scene.halfOf(id!) / NODE.radius)
+        .map(({ param, text, x, y, slot }) => ({
+          param,
+          text,
+          slot,
+          disabled: face.off.has(param),
+          x: middle.x + x * radius,
+          y: middle.y + y * radius,
+        }))
+      notes = annotate(anchors, middle, radius, scene.halfOf(id!) / NODE.radius)
     }
     named = notes.map((n) => n.text)
     // the inputs on offer are named between those
@@ -370,7 +372,13 @@ export async function createView(
         const at = world && project(world)
         return at ? [{ param: `port:${node}:${name}`, text: name, x: at.x, y: at.y }] : []
       })
-      return annotateOffers(arrows, around.middle, around.radius, node === id ? notes : [])
+      return annotateOffers(
+        arrows,
+        around.middle,
+        around.radius,
+        node === id ? notes : [],
+        scene.halfOf(node) / NODE.radius,
+      )
     })
     hud.annotate([...notes, ...inputs])
   }

@@ -167,16 +167,16 @@ const hold = (time, frequency) => ({ release() {} });`)
 
 Instruments, sequences and keyboards as nodes, made from the document and not observed, so `sandbox.run()` and `sandbox.update()` both return them. Their ids have a prefix, so they never meet those of audio nodes, and `meta.nodes` can hold their places:
 
-| Node                   | Type         | Comes from                                                                              | Cable (`kind: "event"`)                                               |
-| ---------------------- | ------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `instrument:playKick`  | `Instrument` | a function with `@instrument`                                                           | in                                                                    |
-| `clip:left`, `clip:#1` | `Clip`       | a top-level `play(…)` of `@wada-wada/runtime`, named by its variable                    | out, to each instrument of its `voices` object or argument            |
-| `keyboard:keys`        | `Keyboard`   | `keyboards` of the metadata block: `{ "keys": { "instrument": "playKick" } }`           | out, to the one instrument it plays                                   |
-| `pad:pad`              | `Pad`        | `pads` of the metadata block: `{ "pad": { "pitch": 36, "instruments": ["playKick"] } }` | out, to each instrument it plays. `setParam` of `pitch` sets its note |
+| Node                   | Type         | Comes from                                                                              | Cable (`kind: "event"`)                                                                                                           |
+| ---------------------- | ------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `instrument:playKick`  | `Instrument` | a function with `@instrument`                                                           | in                                                                                                                                |
+| `clip:left`, `clip:#1` | `Clip`       | a top-level `play(…)` of `@wada-wada/runtime`, named by its variable                    | out, to each instrument of its `voices` object or argument                                                                        |
+| `keyboard:keys`        | `Keyboard`   | `keyboards` of the metadata block: `{ "keys": { "instrument": "playKick" } }`           | out, to the one instrument it plays. `setParam` of `pitch` (lowest note, 60) or `range` (semitones up, 12, 1 to 48) sets its keys |
+| `pad:pad`              | `Pad`        | `pads` of the metadata block: `{ "pad": { "pitch": 36, "instruments": ["playKick"] } }` | out, to each instrument it plays. `setParam` of `pitch` sets its note                                                             |
 
 A cable such as `clip:left>instrument:playPiano` has the entry of the voices as its source. In `connect`, a sequence gets a new entry `{ …, bass: playBass }` (the pattern is yours to change), and `disconnect` takes it out unless the pattern still uses the word. `connect` to a sequence that plays one instrument for all notes (`play("c3 e3", playPiano)`) points it at the new one; `disconnect` of it is refused, as its words are notes. Voices that are not a plain object, or a pattern that is not a plain string, are refused too, and an instrument declared below the sequence. `delete` is refused while a sequence plays an instrument, or the code uses the variable.
 
-The node has `event`: `{ kind: "instrument", name, pitch, gate, description }`, `{ kind: "clip", name, pattern }` (`name` is what the runtime lists the clip as), `{ kind: "keyboard" }` or `{ kind: "pad", pitch }` (a MIDI note).
+The node has `event`: `{ kind: "instrument", name, pitch, gate, description }`, `{ kind: "clip", name, pattern }` (`name` is what the runtime lists the clip as), `{ kind: "keyboard", pitch, range }` (lowest MIDI note and semitones up from it, C to C by default) or `{ kind: "pad", pitch }` (a MIDI note).
 
 ### `propEditing(document, graph, node, prop): PropEditing`
 

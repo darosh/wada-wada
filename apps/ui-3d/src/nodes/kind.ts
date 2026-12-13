@@ -32,6 +32,8 @@ export interface Look {
   time: number
   /** The zone under the pointer, which can be changed. */
   hover?: string
+  /** For a wide node: from its middle to its end, in discs. */
+  reach?: number
 }
 
 export interface NodeKind<V extends object = any> {
@@ -51,7 +53,8 @@ export interface NodeKind<V extends object = any> {
   read(live: NodeLive, last?: V): V | undefined
   /** Later shapes are on top. */
   shapes(values: V, look: Look): Shape[]
-  anchors(values: V): Anchor[]
+  /** `half` is the distance from the middle of a wide node to that of its end cells, in discs. */
+  anchors(values: V, half?: number): Anchor[]
   /** What these values make no use of, which cannot be changed either. */
   unused?(values: V): string[]
   /** What is at a place of the disc. Nothing where the node is taken. */

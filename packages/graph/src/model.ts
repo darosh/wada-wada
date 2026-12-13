@@ -61,7 +61,8 @@ export type EventInfo =
       name: string
       pattern?: string
     }
-  | { kind: 'keyboard' }
+  /** A keyboard reaches `range` octaves up from the MIDI note `pitch`. */
+  | { kind: 'keyboard'; pitch: number; range: number }
   /** A pad plays one note: `pitch` is a MIDI number. */
   | { kind: 'pad'; pitch: number }
 

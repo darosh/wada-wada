@@ -3,7 +3,7 @@
 // of `@wada-wada/runtime`, and a keyboard is in the metadata block. Their cables are
 // `"event"` edges, from what sends notes to the instrument that plays them.
 import { instrumentsOf, type Instrument } from './instruments.ts'
-import { PAD_PITCH, playedBy, readMeta } from './meta.ts'
+import { KEYBOARD_PITCH, KEYBOARD_RANGE, PAD_PITCH, playedBy, readMeta } from './meta.ts'
 import {
   isEventNode,
   type EventInfo,
@@ -246,7 +246,16 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
       if (instruments.some((i) => i.name === instrument)) cable(id, instrumentId(instrument), [])
   }
   for (const [name, keyboard] of Object.entries(meta?.keyboards ?? {}))
-    sender(keyboardId(name), 'Keyboard', { kind: 'keyboard' }, playedBy(keyboard))
+    sender(
+      keyboardId(name),
+      'Keyboard',
+      {
+        kind: 'keyboard',
+        pitch: keyboard.pitch ?? KEYBOARD_PITCH,
+        range: keyboard.range ?? KEYBOARD_RANGE,
+      },
+      playedBy(keyboard),
+    )
   for (const [name, pad] of Object.entries(meta?.pads ?? {}))
     sender(
       padId(name),

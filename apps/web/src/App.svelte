@@ -187,10 +187,13 @@
     return name
   }
 
+  /** Whether a node is a pad or a keyboard, which have their values in the metadata block. */
+  const inMeta = (id: string) => id.startsWith('pad:') || id.startsWith('keyboard:')
+
   /** Whether the new value of a param or property can be applied to what is playing. */
   function isRamped(edit: Edit) {
-    // the note of a pad is in the metadata block, not in what plays
-    if (edit.type === 'setParam' && edit.node.startsWith('pad:')) return false
+    // the note of a pad and the keys of a keyboard are in the metadata block, not in what plays
+    if (edit.type === 'setParam' && inMeta(edit.node)) return false
     if (edit.type === 'setParam')
       return paramEditing(code, session.graph, edit.node, edit.param).live
     if (edit.type === 'setProp') return propEditing(code, session.graph, edit.node, edit.prop).live
@@ -284,7 +287,7 @@
           document: code,
           edit: (edit) => (edit.type === 'setProp' ? setProp(edit) : void apply(edit)),
           preview: (node, param, value) => {
-            if (node.startsWith('pad:')) return
+            if (inMeta(node)) return
             const { main, live } = paramEditing(code, session.graph, node, param)
             if (live) session.setParam(node, param, value)
             if (main) session.preview(main.start, value)
@@ -347,8 +350,8 @@
       session.graph.nodes.flatMap(({ id, type }) => {
         const found = editable[type]
         if (!found) return []
-        // a pad is not in the code: nothing of it is fixed there
-        if (type === 'Pad') return [[id, []]]
+        // a pad and a keyboard are not in the code: nothing of them is fixed there
+        if (type === 'Pad' || type === 'Keyboard') return [[id, []]]
         const { params, props } = found
         const off = [
           ...(editor ? params.filter((param) => fixed(editor.document, param, id)) : params),

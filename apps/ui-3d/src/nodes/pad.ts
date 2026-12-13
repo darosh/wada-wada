@@ -22,10 +22,11 @@ const PER_NOTE = 8
 const clamp = (note: number) => Math.max(0, Math.min(127, Math.round(note)))
 
 /** Half the side of the square, in discs. */
-const HALF = PICTURE.high * 0.85
+const HALF = PICTURE.high * 0.85 * 1.15
 
-function shapes({ held }: Pad, { palette, off, hover }: Look): Shape[] {
-  const color = held ? palette.text : off.has('pitch') ? palette.offText : palette.cap
+function shapes({ held }: Pad, { theme, palette, off, hover }: Look): Shape[] {
+  // the colours of a white key
+  const color = held ? theme.marker : off.has('pitch') ? palette.offText : palette.text
   const edge = hover ? palette.text : palette.track
   return [
     { key: 'edge', color: edge, layer: 0, ...rectData(-HALF, -HALF, 2 * HALF, 2 * HALF) },

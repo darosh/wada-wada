@@ -32,12 +32,18 @@ interface Named extends Point {
  * is nor on the other names. `radius` is that of the disc on screen. The result is in
  * the order of the anchors.
  */
-export function annotate(anchors: Named[], center: Point, radius: number): Annotation[] {
+export function annotate(
+  anchors: Named[],
+  center: Point,
+  radius: number,
+  /** How far a wide node reaches past its middle cell, in discs. */
+  half = 0,
+): Annotation[] {
   const slope = Math.tan((LEGEND.angle * Math.PI) / 180)
   const placed = new Map<Named, Annotation>()
   for (const align of ['left', 'right'] as const) {
     const way = align === 'left' ? -1 : 1
-    const column = center.x + way * LEGEND.column * radius
+    const column = center.x + way * (LEGEND.column + half) * radius
     let above = -Infinity
     for (const anchor of anchors
       .filter((a) => a.slot.side === align)
@@ -78,6 +84,7 @@ export function annotateOffers(
   center: Point,
   radius: number,
   taken: readonly Annotation[] = [],
+  half = 0,
 ): Annotation[] {
   const slope = Math.tan((LEGEND.angle * Math.PI) / 180)
   const used = { left: [] as number[], right: [] as number[] }
@@ -86,7 +93,7 @@ export function annotateOffers(
   for (const offer of offers.toSorted((a, b) => a.y - b.y)) {
     const align = offer.x >= center.x ? 'right' : 'left'
     const way = align === 'left' ? -1 : 1
-    const column = center.x + way * LEGEND.column * radius
+    const column = center.x + way * (LEGEND.column + half) * radius
     // levels a step apart, around the node, the closest to the arrow that is free first
     const levels = Array.from({ length: 41 }, (_, i) => center.y + (i - 20) * LEGEND.apart)
     const level =

@@ -77,11 +77,13 @@ test('a drag changes the frequency of an oscillator from where it is', () => {
 
 test('the key at a place of a keyboard', () => {
   const reach = 3.06
-  const left = 0.56 - reach
-  const width = (-2 * left) / 7
+  const space = 2 * (reach - 0.56)
+  // C to C: eight white keys that fill the keyboard
+  const width = Math.min((0.8 * space) / 7, space / 8)
+  const left = -(8 * width) / 2
   const at = (keys: number, y: number) => keyAt({ x: left + keys * width, y }, reach)
   expect(at(0.2, 0.4)).toBe(60)
-  expect(at(6.8, 0.4)).toBe(71)
+  expect(at(7.8, 0.4)).toBe(72)
   // a black key is over the white ones, in its upper part
   expect(at(1, -0.4)).toBe(61)
   expect(at(1, 0.4)).toBe(62)
@@ -89,6 +91,45 @@ test('the key at a place of a keyboard', () => {
   expect(at(2.9, -0.4)).toBe(64)
   expect(keyAt({ x: -reach + 0.2, y: 0 }, reach)).toBeUndefined()
   expect(at(3.5, 0.8)).toBeUndefined()
+})
+
+test('a keyboard starts where its pitch is and reaches as many octaves as its range', () => {
+  const reach = 3.06
+  const keysOfFirst = (pitch: number) => {
+    for (let x = -reach; x < reach; x += 0.005)
+      if (keyAt({ x, y: -0.4 }, reach, { pitch, range: 12 }) === pitch) return x
+    return Number.NaN
+  }
+  const from = (pitch: number, range: number) => {
+    const notes = new Set<number>()
+    for (let x = -reach; x < reach; x += 0.01)
+      for (const y of [-0.4, 0.4]) {
+        const note = keyAt({ x, y }, reach, { pitch, range })
+        if (note !== undefined) notes.add(note)
+      }
+    return [Math.min(...notes), Math.max(...notes), notes.size]
+  }
+  expect(from(60, 12)).toEqual([60, 72, 13])
+  expect(from(48, 24)).toEqual([48, 72, 25])
+  expect(from(62, 12)).toEqual([62, 74, 13])
+  expect(from(60, 5)).toEqual([60, 65, 6])
+  // a black key at the start is over the line between white ones, inside the keyboard
+  const black = keysOfFirst(61)
+  expect(black).toBeGreaterThanOrEqual(-reach + 0.56)
+})
+
+test('a keyboard sets its pitch and its range by semitones, within MIDI', async () => {
+  const { keyboard } = await import('../src/nodes/keyboard.ts')
+  const keys = { pitch: 60, range: 12 }
+  expect(keyboard.step('pitch', keys, 80)).toEqual({ pitch: 70, range: 12 })
+  expect(keyboard.step('range', keys, 24)).toEqual({ pitch: 60, range: 15 })
+  expect(keyboard.step('range', keys, -999).range).toBe(1)
+  expect(keyboard.step('range', keys, 9999).range).toBe(48)
+  // the top key is still a note
+  expect(keyboard.step('pitch', keys, 9999).pitch).toBe(115)
+  expect(keyboard.step('pitch', keys, -9999).pitch).toBe(0)
+  expect(keyboard.step('range', { pitch: 120, range: 6 }, 999)).toEqual({ pitch: 79, range: 48 })
+  expect(keyboard.anchors(keys).map((a) => a.text)).toEqual(['pitch C4', 'range 12'])
 })
 
 test('however far it is dragged, the frequency of an oscillator stays one it can have', () => {

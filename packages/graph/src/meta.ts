@@ -21,7 +21,16 @@ export interface MetaKeyboard {
   instruments?: string[]
   /** One instrument, as keyboards were first kept. Read, and not written. */
   instrument?: string
+  /** The lowest key, as a MIDI number. Middle C, 60, when it is missing. */
+  pitch?: number
+  /** How many semitones it reaches up from the lowest key. 12, C to C, when it is missing. */
+  range?: number
 }
+
+export const KEYBOARD_PITCH = 60
+export const KEYBOARD_RANGE = 12
+/** The most semitones of a keyboard, from its lowest key to its highest. */
+export const KEYBOARD_SPAN = 48
 
 /** The instruments that a keyboard plays. */
 export const playedBy = (keyboard: MetaKeyboard): string[] =>
@@ -93,6 +102,8 @@ function check(meta: unknown): asserts meta is Meta {
       (k) =>
         isRecord(k) &&
         (k.instrument === undefined || typeof k.instrument === 'string') &&
+        (k.pitch === undefined || Number.isFinite(k.pitch)) &&
+        (k.range === undefined || Number.isFinite(k.range)) &&
         (k.instruments === undefined ||
           (Array.isArray(k.instruments) && k.instruments.every((i) => typeof i === 'string'))),
     )

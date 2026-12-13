@@ -1019,15 +1019,15 @@ test('a key is played while it is held, and sliding goes to the next', async () 
     const radius = (Math.abs(port.x - middle.x) * NODE.radius) / (Math.sqrt(3) / 2 + placeOf('out'))
     return { x: middle.x + x * radius, y: middle.y + y * radius }
   }
-  pointer(canvas, 'pointermove', at(0, 0.4), { button: 0, buttons: 0 })
+  pointer(canvas, 'pointermove', at(-0.1, 0.4), { button: 0, buttons: 0 })
   expect(element.dataset.cursor).toBe('play')
   const before = view.locate('keyboard:keys')!
-  pointer(canvas, 'pointerdown', at(0, 0.4))
+  pointer(canvas, 'pointerdown', at(-0.1, 0.4))
   await frames(3)
   await page.screenshot({ path: '__screenshots__/key.png' })
-  pointer(canvas, 'pointermove', at(0.72, 0.4))
+  pointer(canvas, 'pointermove', at(0.4, 0.4))
   await frames(2)
-  pointer(canvas, 'pointerup', at(0.72, 0.4))
+  pointer(canvas, 'pointerup', at(0.4, 0.4))
   await frames(3)
   const keys = ['+ 65', '- 65', '+ 67', '- 67'].map((k) => `keyboard:keys ${k}`)
   expect(heard).toEqual(keys)
@@ -1038,10 +1038,10 @@ test('a key is played while it is held, and sliding goes to the next', async () 
   expect(onselect).toHaveBeenLastCalledWith(undefined, false)
 
   // stopping lets a held key go
-  pointer(canvas, 'pointerdown', at(0, 0.4))
+  pointer(canvas, 'pointerdown', at(-0.1, 0.4))
   await show(false)
   expect(heard.slice(4)).toEqual(['keyboard:keys + 65', 'keyboard:keys - 65'])
-  pointer(canvas, 'pointerup', at(0, 0.4))
+  pointer(canvas, 'pointerup', at(-0.1, 0.4))
   // stopped, the keys are for moving and selecting
   pointer(canvas, 'pointermove', at(0, 0.4), { button: 0, buttons: 0 })
   expect(element.dataset.cursor).toBe('move')
@@ -1105,7 +1105,8 @@ test('no note hangs, and a turned keyboard plays the key under the pointer', asy
   const middle = () => view.locate('keyboard:keys')!
   const press = async () => {
     heard.length = 0
-    pointer(canvas, 'pointerdown', { x: middle().x, y: middle().y + 15 })
+    // left of the middle, which is the line between F and G
+    pointer(canvas, 'pointerdown', { x: middle().x - 5, y: middle().y + 15 })
     await frames(2)
     expect(heard).toEqual(['+65'])
   }
@@ -1147,7 +1148,7 @@ test('no note hangs, and a turned keyboard plays the key under the pointer', asy
   // beside the middle, so that where the keys are on the screen matters
   const port = view.locatePort('keyboard:keys', 'out:0')!
   const radius = (Math.abs(port.x - middle().x) * NODE.radius) / (Math.sqrt(3) / 2 + placeOf('out'))
-  const beside = { x: middle().x + 0.72 * radius, y: middle().y + 0.4 * radius }
+  const beside = { x: middle().x + 0.4 * radius, y: middle().y + 0.4 * radius }
   heard.length = 0
   pointer(canvas, 'pointerdown', beside)
   await frames(2)
