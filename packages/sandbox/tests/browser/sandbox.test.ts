@@ -214,6 +214,11 @@ source.start()`),
   await sleep(1000)
   expect(await loudest()).toBeGreaterThan(0.001)
   check(await snapshot())
+  const media = await start(`const a = new Audio()
+a.crossOrigin = 'anonymous'
+a.src = 'https://cdn.freesound.org/previews/681/681946_11173586-lq.mp3'
+await new Promise((ok, no) => { a.oncanplay = ok; a.onerror = () => no(new Error('blocked')); a.load() })`)
+  expect(media.errors).toEqual([])
   const { errors } = await start(`await fetch('https://example.com/')`)
   expect(errors.length).toBeGreaterThan(0)
 })
