@@ -40,18 +40,38 @@ export const frequencyAt = (x: number) => LOW * (HIGH / LOW) ** within(x, 0, 1)
 export const xOf = (hz: number) =>
   within(Math.log(within(hz, LOW, HIGH) / LOW) / Math.log(HIGH / LOW), 0, 1)
 
-/** Never connected: it is only asked what it would do. */
-let probe: BiquadFilterNode | undefined
+type Limits = Record<'frequency' | 'Q' | 'gain' | 'detune', { min: number; max: number }>
 
-/** The gain in dB at each of these places of the axis. */
+/** Never played: filters are only made in it, to be asked what they would do. */
+let context: OfflineAudioContext | undefined
+/** What each value may be, read once. */
+let limits: Limits | undefined
+
+/**
+ * The gain in dB at each of these places of the axis. Each time asks a filter that is
+ * new: a filter that has its values set again and again keeps a list of what was set,
+ * and every answer takes longer than the one before.
+ */
 export function responseAt(values: FilterValues, xs: readonly number[]): Float32Array {
-  probe ??= new BiquadFilterNode(new OfflineAudioContext(1, 1, 48_000))
-  probe.type = values.type
-  for (const name of ['frequency', 'Q', 'gain', 'detune'] as const) {
-    const param = probe[name]
-    const value = values[name]
-    param.value = Number.isFinite(value) ? within(value, param.minValue, param.maxValue) : 0
+  context ??= new OfflineAudioContext(1, 1, 48_000)
+  if (!limits) {
+    const fresh = new BiquadFilterNode(context)
+    limits = {
+      frequency: { min: fresh.frequency.minValue, max: fresh.frequency.maxValue },
+      Q: { min: fresh.Q.minValue, max: fresh.Q.maxValue },
+      gain: { min: fresh.gain.minValue, max: fresh.gain.maxValue },
+      detune: { min: fresh.detune.minValue, max: fresh.detune.maxValue },
+    }
   }
+  const taken = (name: keyof Limits) =>
+    Number.isFinite(values[name]) ? within(values[name], limits![name].min, limits![name].max) : 0
+  const probe = new BiquadFilterNode(context, {
+    type: values.type,
+    frequency: taken('frequency'),
+    Q: taken('Q'),
+    gain: taken('gain'),
+    detune: taken('detune'),
+  })
   const frequencies = Float32Array.from(xs, frequencyAt)
   const magnitude = new Float32Array(xs.length)
   probe.getFrequencyResponse(frequencies, magnitude, new Float32Array(xs.length))
