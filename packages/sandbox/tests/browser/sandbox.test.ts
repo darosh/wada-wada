@@ -191,11 +191,13 @@ test('an endless loop is given up on, and the next run works', async () => {
 
 // needs network access. These were fixed to the first context when the library loaded.
 test('Tone.Transport and Tone.Destination work with the replaced context', async () => {
-  await start(`import "https://cdnjs.cloudflare.com/ajax/libs/tone/15.5.79/Tone.min.js";
+  await fromClick(() =>
+    start(`import "https://cdnjs.cloudflare.com/ajax/libs/tone/15.5.79/Tone.min.js";
 Tone.Destination.volume.value = -6;
 const lead = new Tone.Synth().toDestination();
 new Tone.Loop((time) => lead.triggerAttackRelease("C4", "16n", time), "8n").start(0);
-Tone.Transport.start();`)
+Tone.Transport.start();`),
+  )
   await sleep(1000)
   expect(await loudest()).toBeGreaterThan(0.01)
   check(await snapshot())

@@ -54,9 +54,8 @@ describe.skipIf(!existsSync(examples))('production build', () => {
         ),
       )
     for (const [example, nodes] of [
-      ['drone', 30],
-      ['kick', 13],
-      ['machine', 10],
+      ['formant', 16],
+      ['all-types', 25],
     ] as const) {
       await pickExample(page, example)
       await page.click('[data-action="run"]')

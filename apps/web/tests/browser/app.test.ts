@@ -87,7 +87,7 @@ describe.skipIf(!Object.keys(examples).length)('3D view', () => {
   }, 40_000)
 
   test('a node dropped in 3D is written into the file, without a new run', async () => {
-    await play('drone', 30)
+    await play('dev/drone', 30)
     const sandbox = one('iframe')
     await dragIn3d('analyser', [0, -150])
     expect(code()).toContain('"cells"')
@@ -98,7 +98,7 @@ describe.skipIf(!Object.keys(examples).length)('3D view', () => {
   })
 
   test('the picture of a filter is dragged in 3D, and the code has the new frequency', async () => {
-    await play('drone', 30)
+    await play('dev/drone', 30)
     const sandbox = one('iframe')
     const before = code()
     await dragIn3d('filter', [60, 0])
@@ -114,7 +114,7 @@ describe.skipIf(!Object.keys(examples).length)('3D view', () => {
   })
 
   test('the level of a gain is dragged in 3D, and the code has the new number', async () => {
-    await play('drone', 30)
+    await play('dev/drone', 30)
     const sandbox = one('iframe')
     await dragIn3d('subGain', [0, -40])
     // 0.4 on a scale to 2, up by 40 of its 200 pixels

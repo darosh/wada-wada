@@ -17,5 +17,7 @@ export const chrome = {
   enabled: true,
   headless: true,
   provider: playwright({ launchOptions }),
+  // several browsers start together in a full run, and one of them may be slow to connect
+  connectTimeout: 180_000,
   instances: [{ browser: 'chromium' as const }],
 }

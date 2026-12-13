@@ -70,11 +70,15 @@ describe('adding a node', () => {
       )
     }
     // two nodes of our own, whatever the first example is
-    const count = Object.keys(view().cells()).length
+    const known = Object.keys(view().cells())
     await userEvent.click(one('[data-action="add-node"]'))
     await userEvent.click(one('[data-menu-item="Gain"]'))
-    await vi.waitFor(() => expect(Object.keys(view().cells())).toHaveLength(count + 1), 20_000)
-    await vi.waitFor(() => expect(Object.keys(view().cells())).toContain('gain'))
+    await vi.waitFor(
+      () => expect(Object.keys(view().cells())).toHaveLength(known.length + 1),
+      20_000,
+    )
+    // the example may have a `gain` already, and then the new one is `gain2`
+    const gainId = Object.keys(view().cells()).find((id) => !known.includes(id))!
     // a cable is drawn from the output that the node has already
     await vi.waitFor(() => expect(view().locatePort('delay', 'out:0')).toBeTruthy(), 10_000)
     const out = view().locatePort('delay', 'out:0')!
@@ -82,11 +86,11 @@ describe('adding a node', () => {
     // the run of the new nodes settles, and the camera with it
     await sleep(1500)
     const cellsBefore = view().cells()
-    const gain = view().locate('gain')
+    const gain = view().locate(gainId)
     pointer('pointermove', { x: gain.x + 20, y: gain.y }, 1)
-    await vi.waitFor(() => expect(view().locatePort('gain', 'param:gain')).toBeTruthy(), 5000)
+    await vi.waitFor(() => expect(view().locatePort(gainId, 'param:gain')).toBeTruthy(), 5000)
     await sleep(200)
-    const target = view().locatePort('gain', 'param:gain')!
+    const target = view().locatePort(gainId, 'param:gain')!
     pointer('pointermove', target, 1)
     await page.screenshot({ path: '__screenshots__/wiring.png' })
     pointer('pointerup', target)
@@ -96,7 +100,10 @@ describe('adding a node', () => {
       (one('.editor .host') as HTMLElement & { editor?: Monaco.editor.IStandaloneCodeEditor })
         .editor
     await vi.waitFor(() => expect(host()).toBeTruthy(), 20_000)
-    await vi.waitFor(() => expect(host()!.getValue()).toContain('delay.connect(gain.gain)'), 10_000)
+    await vi.waitFor(
+      () => expect(host()!.getValue()).toContain(`delay.connect(${gainId}.gain)`),
+      10_000,
+    )
     // the nodes stay where they were
     await sleep(1500)
     expect(view().cells()).toMatchObject(cellsBefore)

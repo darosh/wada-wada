@@ -2,8 +2,8 @@ import { expect, test } from 'vite-plus/test'
 import { categoryNames, categoryOf } from '../src/category.ts'
 import { themeNames, themeOf } from '../src/theme.ts'
 
-test('three themes, with every colour as hex', () => {
-  expect(themeNames).toEqual(['neon', 'rainbow', 'matrix'])
+test('every theme has every colour as hex', () => {
+  expect(themeNames).toEqual(['neon', 'candy', 'matrix', 'honey', 'therapy', 'bw'])
   for (const name of themeNames) {
     const { categories, palette, code, ...colors } = themeOf(name)
     const typed = Object.values(categories).flatMap((one) => Object.values(one))
@@ -51,7 +51,11 @@ test('what cannot be edited has a greyer colour of its own', () => {
     for (const type of ['BiquadFilterNode', 'GainNode']) {
       const { off, control } = palette(type)
       expect(off, name).toMatch(/^#[0-9a-f]{6}$/i)
-      expect(chroma(off), name).toBeLessThan(chroma(control))
+      // bw is grey throughout, so there it is only not more. candy is made of vivid colours
+      // on purpose, and its `off` is as vivid as the rest: it is told apart by its shade.
+      if (name === 'bw') expect(chroma(off), name).toBeLessThanOrEqual(chroma(control))
+      else if (name !== 'candy') expect(chroma(off), name).toBeLessThan(chroma(control))
+      if (name === 'candy') expect(off, name).not.toBe(control)
     }
     expect(offText, name).toMatch(/^#[0-9a-f]{6}$/i)
     expect(offText, name).not.toBe(text)

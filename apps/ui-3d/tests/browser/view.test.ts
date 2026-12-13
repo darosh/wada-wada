@@ -385,10 +385,15 @@ test('each theme gives its own picture, and keeps places, selection and ways of 
     expect(view.locate('gain')).toEqual(at)
     await page.screenshot({ path: `__screenshots__/theme-${theme}.png` })
   }
-  expect(seen.size).toBe(3)
+  expect(seen.size).toBe(themeNames.length)
   // often, also with balls and as lines
   for (let i = 0; i < 12; i++)
-    view.update({ ...shown, theme: themeNames[i % 3], balls: i % 2 > 0, wireframe: i % 4 > 1 })
+    view.update({
+      ...shown,
+      theme: themeNames[i % themeNames.length],
+      balls: i % 2 > 0,
+      wireframe: i % 4 > 1,
+    })
   view.update(shown)
   expect(await picture()).toBe(neon)
   view.destroy()
