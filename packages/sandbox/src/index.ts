@@ -143,7 +143,9 @@ const RUNTIME = '@wada-wada/runtime'
 // can still send data to them in a URL. See doc/concept/architecture.md.
 // Libraries such as Tone.js `fetch` their own blob URLs to load worklets.
 const LIBRARIES = 'https://cdnjs.cloudflare.com/ajax/libs/ https://cdn.jsdelivr.net/npm/'
-const CSP = `default-src 'none'; connect-src blob:; script-src 'unsafe-inline' blob: ${LIBRARIES} 'wasm-unsafe-eval'`
+// Samples may be fetched from this path of freesound's CDN (it sends CORS headers).
+const SAMPLES = 'https://cdn.freesound.org/previews/'
+const CSP = `default-src 'none'; connect-src blob: ${SAMPLES}; script-src 'unsafe-inline' blob: ${LIBRARIES} 'wasm-unsafe-eval'`
 
 // `import()` is written as text, because bundlers rewrite it in real code.
 const text = (fn: unknown) => String(fn).replaceAll('</script', '<\\/script')

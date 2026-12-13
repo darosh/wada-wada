@@ -201,6 +201,23 @@ Tone.Transport.start();`)
   check(await snapshot())
 })
 
+// needs network access. Samples may be fetched from freesound's CDN, and nowhere else.
+test('a file of freesound can be fetched and played, another host is blocked', async () => {
+  await fromClick(() =>
+    start(`const ctx = new AudioContext()
+const response = await fetch('https://cdn.freesound.org/previews/73/73617_157342-lq.mp3')
+const buffer = await ctx.decodeAudioData(await response.arrayBuffer())
+const source = new AudioBufferSourceNode(ctx, { buffer, loop: true })
+source.connect(ctx.destination)
+source.start()`),
+  )
+  await sleep(1000)
+  expect(await loudest()).toBeGreaterThan(0.001)
+  check(await snapshot())
+  const { errors } = await start(`await fetch('https://example.com/')`)
+  expect(errors.length).toBeGreaterThan(0)
+})
+
 test('offline rendering is not part of the graph', async () => {
   const { graph, errors } = await start(`
 const offline = new OfflineAudioContext(1, 128, 44100);
