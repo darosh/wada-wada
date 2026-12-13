@@ -1,0 +1,920 @@
+/* oxlint-disable unicorn/consistent-function-scoping -- `frame` is sent to the iframe as text, so its helpers have to stay inside it */
+// Runs inside the sandbox iframe, before any user code. It is sent there as
+// source text, so the function must not use anything declared outside of it
+// (types are fine).
+// Native methods are taken off their prototypes on purpose, and called with `this`.
+/* oxlint-disable typescript/unbound-method */
+import type {
+  NodeLive,
+  Primitive,
+  Report,
+  ReportEdge,
+  ReportNode,
+  ScopeData,
+  Setting,
+} from '@wada-wada/graph'
+import type { Host, libraries } from './libraries.ts'
+import type {
+  ClipLive,
+  FrameLive,
+  FrameState,
+  FrameStatus,
+  Request,
+  ScopeRequest,
+} from './protocol.ts'
+
+export function frame(
+  load: (url: string) => Promise<unknown>,
+  createLibraries: typeof libraries,
+): void {
+  const global = window as any
+  // set by the run, which comes before any user code
+  let warmup = false
+  // before anything is patched: how a context really is, and how to hold it
+  const nativeState = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state')!.get!
+  const nativeSuspend = AudioContext.prototype.suspend
+  // `around` is set for a call that makes a node, `made` counts the nodes made
+  // during one call, by node key
+  interface Frame {
+    id: number
+    around?: number
+    made?: Map<string, number>
+  }
+  const stack: Frame[] = []
+  // functions declared with `@instrument`, and the voices they returned that are held
+  const instruments = new Map<string, (...args: unknown[]) => unknown>()
+  const voices = new Map<number, { release(time: number): unknown }>()
+  let nextVoice = 0
+  // clips that the runtime library made, by id
+  interface ClipLike {
+    name: string
+    state: ClipLive['state']
+    start(): void
+    stop(): void
+  }
+  const clips = new Map<number, ClipLike>()
+  const MAX_COPIES = 16 // a long loop must not flood the graph
+  const topLevel: Pick<Frame, 'made'> = {}
+  // while the file runs for the first time, outside of timers
+  let loading = false
+  let inTimer = 0
+  let library: ReturnType<typeof libraries> | undefined
+  // a library we don't understand may cost its names, but must not stop the run
+  const adapt = (use: (known: ReturnType<typeof libraries>) => void) => {
+    try {
+      if (library) use(library)
+    } catch (error) {
+      library = undefined
+      fail(error)
+    }
+  }
+  // numbers changed while playing, and how often each has been read, by id
+  const changed: number[] = []
+  const reads: number[] = []
+  global.__w = {
+    n: (id: number, value: number) => {
+      reads[id] = (reads[id] ?? 0) + 1
+      return changed[id] ?? value
+    },
+    instrument: (name: string, fn: unknown, roles: unknown, gate: unknown) => {
+      if (typeof fn !== 'function') return
+      instruments.set(name, fn as (...args: unknown[]) => unknown)
+      // what the runtime reads, see `TAG` in `@wada-wada/runtime/roles`
+      Object.defineProperty(fn, Symbol.for('wada.instrument'), { value: { roles, gate } })
+    },
+    clip: (clip: ClipLike) => void clips.set(clips.size + 1, clip),
+    start: () => adapt((l) => l.prepare()),
+    enter: (id: number, around?: number) => {
+      adapt((l) => l.prepare())
+      return stack.push({ id, around }) - 1
+    },
+    exit: (depth: number, value: unknown) => {
+      adapt((l) => l.result(value, stack[depth]?.id))
+      stack.length = depth
+      return value
+    },
+  }
+  const site = (): number | undefined => stack[stack.length - 1]?.id
+  let version = 0
+  const addSite = (list: number[]) => {
+    const id = site()
+    if (id === undefined || list.includes(id)) return
+    list.push(id)
+    version++
+  }
+  const later = window.setTimeout.bind(window) // before timers are patched
+
+  // never holds a node or param strongly
+  interface Instance {
+    id: number
+    node: ReportNode
+    outs: { key: string; to: number | string; param?: string; output: number; input: number }[]
+  }
+  const nodes = new Map<string, ReportNode>()
+  const edges = new Map<string, ReportEdge>()
+  const instances = new WeakMap<AudioNode, Instance>()
+  const paramOwner = new WeakMap<AudioParam, { instance: Instance; name: string }>()
+  // a retired context keeps its place, because destinations are known by index
+  const contexts: {
+    context: AudioContext
+    tap: AnalyserNode
+    site?: number
+    retired?: boolean
+  }[] = []
+  const homes = new Map<string, BaseAudioContext>() // by node key
+  /** Offline rendering and retired contexts are not part of what plays. */
+  const heard = (context: BaseAudioContext) =>
+    contexts.some((c) => c.context === context && !c.retired)
+  const errors: string[] = []
+  let nextId = 0
+
+  // Measuring. A tap is an analyser on a node output, made and connected with the
+  // native methods, so it is no part of the graph. A connected tap can keep a
+  // voice in memory, so voices are only tapped while a scope is open.
+  const nativeConnect = AudioNode.prototype.connect as (...args: unknown[]) => unknown
+  const nativeDisconnect = AudioNode.prototype.disconnect as (...args: unknown[]) => void
+  interface Tap {
+    key: string
+    output: number
+    analyser?: AnalyserNode
+    /** Instances connected to it. */
+    inputs: Set<WeakRef<AudioNode>>
+  }
+  const latest = new Map<string, WeakRef<AudioNode>>()
+  const meters = new Map<string, Tap>() // by node key
+  const scopes = new Map<string, Tap>() // by "key|output"
+  /**
+   * Beside each analyser of the code, by node key: reading the code's own would move on
+   * its smoothing. As with meters, only of one with a single instance.
+   */
+  const ears = new Map<string, Tap>()
+
+  const attach = (tap: Tap, audioNode: AudioNode) => {
+    tap.analyser ??= createAnalyser.call(audioNode.context)
+    try {
+      nativeConnect.call(audioNode, tap.analyser, tap.output)
+    } catch {
+      return // no such output, or another context
+    }
+    const ref = new WeakRef(audioNode)
+    tap.inputs.add(ref)
+    if (audioNode instanceof AudioScheduledSourceNode)
+      audioNode.addEventListener('ended', () => detach(tap, ref))
+  }
+  const detach = (tap: Tap, ref: WeakRef<AudioNode>) => {
+    const audioNode = ref.deref()
+    tap.inputs.delete(ref)
+    if (!audioNode) return
+    try {
+      nativeDisconnect.call(audioNode, tap.analyser, tap.output)
+    } catch {
+      // the code already disconnected it
+    }
+  }
+  const close = (tap: Tap) => {
+    for (const ref of tap.inputs) detach(tap, ref)
+  }
+
+  /** A new instance: voices lose their meter, open scopes follow the newest one. */
+  const follow = (key: string, audioNode: AudioNode, created: number) => {
+    latest.set(key, new WeakRef(audioNode))
+    const meter = meters.get(key)
+    if (meter) {
+      close(meter)
+      meters.delete(key)
+    } else if (created === 1) {
+      const tap: Tap = { key, output: 0, inputs: new Set() }
+      meters.set(key, tap)
+      attach(tap, audioNode)
+    }
+    const ear = ears.get(key)
+    if (ear) {
+      close(ear)
+      ears.delete(key)
+    } else if (created === 1 && audioNode instanceof AnalyserNode) {
+      const tap: Tap = { key, output: 0, inputs: new Set() }
+      ears.set(key, tap)
+      attach(tap, audioNode)
+    }
+    for (const scope of scopes.values()) {
+      if (scope.key !== key) continue
+      const previous = [...scope.inputs]
+      // after the tail of the previous voice
+      later(() => {
+        for (const ref of previous) detach(scope, ref)
+      }, 4000)
+      attach(scope, audioNode)
+    }
+  }
+
+  const drop = (out: Instance['outs'][number]) => {
+    const edge = edges.get(out.key)
+    if (edge) edge.live--
+  }
+  const collected = new FinalizationRegistry<Instance>((instance) => {
+    instance.node.collected++
+    for (const out of instance.outs) drop(out)
+  })
+
+  const paramsOf = (audioNode: AudioNode) => {
+    const found: [string, AudioParam][] = []
+    for (const name in audioNode) {
+      const value = (audioNode as any)[name]
+      if (value instanceof AudioParam) found.push([name, value])
+    }
+    for (const [name, param] of (audioNode as any).parameters ?? []) found.push([name, param])
+    return found
+  }
+
+  /**
+   * Setup code making several nodes with one line, as for a filter bank, gets a
+   * node for each. Later ones are voices, which share one.
+   */
+  const copy = (key: string) => {
+    const top = stack[stack.length - 1]
+    if (!loading || inTimer || top?.around === undefined) return ''
+    const call = stack[stack.length - 2 - top.around] ?? topLevel
+    const made = (call.made ??= new Map())
+    const n = (made.get(key) ?? 0) + 1
+    made.set(key, n)
+    return n === 1 ? '' : `@${Math.min(n, MAX_COPIES)}`
+  }
+
+  function register<T extends AudioNode>(audioNode: T): T {
+    if (instances.has(audioNode) || !heard(audioNode.context)) return audioNode
+    const type = audioNode.constructor.name
+    const { path, owner } = library?.creating() ?? {}
+    // for a note of a library object, the object matters and not the line playing it
+    const at = owner ? owner.site : site()
+    const from = owner ? `of ${at ?? owner.type}` : (at ?? '?')
+    let key = path ? `${from}:${type}:${path}` : `${from}:${type}`
+    if (!path && !owner) key += copy(key)
+    let node = nodes.get(key)
+    if (!node) {
+      node = {
+        key,
+        type,
+        site: at,
+        inputs: audioNode.numberOfInputs,
+        outputs: audioNode.numberOfOutputs,
+        created: 0,
+        collected: 0,
+        started: 0,
+        ended: 0,
+        params: {},
+        props: {},
+      }
+      if (owner) {
+        const name = type.replace(/Node$/, '')
+        node.part = { site: at, root: owner.type, steps: [], name }
+      }
+      nodes.set(key, node)
+      homes.set(key, audioNode.context)
+      version++
+    }
+    node.created++
+    const instance: Instance = { id: ++nextId, node, outs: [] }
+    instances.set(audioNode, instance)
+    collected.register(audioNode, instance)
+    for (const [name, param] of paramsOf(audioNode)) paramOwner.set(param, { instance, name })
+    follow(key, audioNode, node.created)
+    if (audioNode instanceof AudioScheduledSourceNode) {
+      const template = node
+      audioNode.addEventListener('ended', () => template.ended++)
+    }
+    return audioNode
+  }
+
+  const host: Host = {
+    nodeOf: (audioNode) => instances.get(audioNode)?.node,
+    changed: () => version++,
+    retire(context) {
+      const found = contexts.find((c) => c.context === context)
+      if (!found || found.retired) return
+      found.retired = true
+      const gone = new Set([`destination:${contexts.indexOf(found)}`])
+      for (const [key, home] of homes) {
+        if (home !== context) continue
+        gone.add(key)
+        for (const map of [nodes, homes, latest, meters, ears]) map.delete(key)
+      }
+      for (const [key, edge] of edges)
+        if (gone.has(edge.from) || gone.has(edge.to)) edges.delete(key)
+      version++
+    },
+  }
+
+  // via descriptors: reading window.localStorage throws in an opaque origin
+  const classes = Object.getOwnPropertyNames(window)
+    .map((name) => [name, Object.getOwnPropertyDescriptor(window, name)!.value] as const)
+    .filter(([, C]) => typeof C === 'function' && C.prototype instanceof AudioNode)
+
+  // node properties, start
+  // the native setters of each class, which changes made from the app go through
+  const setters = new Map<object, [string, (value: unknown) => void][]>()
+  /** What can be assigned to a node: what its class adds first, `AudioNode` last. */
+  const settersOf = (audioNode: AudioNode) => {
+    const found: [string, (value: unknown) => void][] = []
+    for (let p = Object.getPrototypeOf(audioNode); p; p = Object.getPrototypeOf(p))
+      found.push(...(setters.get(p) ?? []))
+    return found
+  }
+  for (const proto of [AudioNode.prototype, ...classes.map(([, C]) => C.prototype)]) {
+    for (const prop of Object.getOwnPropertyNames(proto)) {
+      const descriptor = Object.getOwnPropertyDescriptor(proto, prop)!
+      const { set, value } = descriptor
+      if (set) {
+        if (!prop.startsWith('on')) {
+          const own = setters.get(proto) ?? []
+          setters.set(proto, own)
+          own.push([prop, set])
+        }
+        Object.defineProperty(proto, prop, {
+          ...descriptor,
+          set(this: AudioNode, next: unknown) {
+            const instance = instances.get(this)
+            if (instance) addSite((instance.node.props[prop] ??= []))
+            set.call(this, next)
+          },
+        })
+      } else if (prop === 'start') {
+        ;(proto as any).start = function (this: AudioNode, ...args: unknown[]) {
+          const result = value.apply(this, args)
+          const instance = instances.get(this)
+          if (instance) instance.node.started++
+          return result
+        }
+      }
+    }
+  }
+
+  // constructors
+  for (const [name, C] of classes) {
+    global[name] = new Proxy(C, {
+      construct: (target, args, newTarget) => {
+        const made = Reflect.construct(target, args, newTarget)
+        // a wave given right away
+        const given = (args[1] as OscillatorOptions | undefined)?.periodicWave
+        const cycle = given && cycles.get(given)
+        if (cycle) played.set(made, cycle)
+        return register(made)
+      },
+    })
+  }
+  const { createAnalyser } = BaseAudioContext.prototype
+  /**
+   * Keeps a context silent while the code takes it for running: its clock counts
+   * real seconds, so that the code's own scheduler calls its voices.
+   */
+  const hush = (context: AudioContext) => {
+    void nativeSuspend.call(context)
+    const made = performance.now()
+    const done = () => Promise.resolve()
+    Object.defineProperties(context, {
+      currentTime: { get: () => (performance.now() - made) / 1000 },
+      state: { get: () => 'running' },
+      resume: { value: done },
+      suspend: { value: done },
+    })
+  }
+  const NativeContext = window.AudioContext
+  global.AudioContext = new Proxy(NativeContext, {
+    construct(target, args, newTarget) {
+      const context = Reflect.construct(target, args, newTarget) as AudioContext
+      if (warmup) hush(context)
+      // listens to whatever reaches the destination, and is not part of the graph
+      contexts.push({ context, tap: createAnalyser.call(context), site: site() })
+      version++
+      return context
+    },
+  })
+  // periodic waves cannot be read back, so what they are made of is kept
+  /** One cycle of each, and of what plays on each oscillator. */
+  const cycles = new WeakMap<object, number[]>()
+  const played = new WeakMap<AudioNode, number[]>()
+  const cycleOf = (
+    real: ArrayLike<number> | undefined,
+    imag: ArrayLike<number> | undefined,
+    plain?: boolean,
+  ) => {
+    // the first harmonics are all that can be seen
+    const count = Math.min(64, Math.max(real?.length ?? 0, imag?.length ?? 0))
+    const wave = Array.from({ length: 128 }, (_, i) => {
+      let sum = 0
+      for (let n = 1; n < count; n++) {
+        const angle = (2 * Math.PI * n * i) / 128
+        sum += (real?.[n] ?? 0) * Math.cos(angle) + (imag?.[n] ?? 0) * Math.sin(angle)
+      }
+      return sum
+    })
+    // as the browser does, unless told not to; one that is too big is cut to fit
+    const peak = Math.max(...wave.map(Math.abs))
+    const scale = plain ? Math.max(1, peak) : peak || 1
+    return wave.map((x) => x / scale)
+  }
+  const NativeWave = window.PeriodicWave
+  global.PeriodicWave = new Proxy(NativeWave, {
+    construct(target, args, newTarget) {
+      const wave = Reflect.construct(target, args, newTarget)
+      const options = args[1] as PeriodicWaveOptions | undefined
+      cycles.set(wave, cycleOf(options?.real, options?.imag, options?.disableNormalization))
+      return wave
+    },
+  })
+  const { setPeriodicWave } = OscillatorNode.prototype
+  OscillatorNode.prototype.setPeriodicWave = function (wave) {
+    setPeriodicWave.call(this, wave)
+    const cycle = cycles.get(wave)
+    if (cycle) played.set(this, cycle)
+  }
+
+  // factories
+  for (const proto of [BaseAudioContext.prototype, NativeContext.prototype] as any[]) {
+    for (const name of Object.getOwnPropertyNames(proto)) {
+      if (!name.startsWith('create')) continue
+      const original = proto[name]
+      proto[name] = function (this: BaseAudioContext, ...args: unknown[]) {
+        const result = original.apply(this, args)
+        if (result instanceof NativeWave) {
+          const [real, imag, options] = args as [number[], number[], PeriodicWaveConstraints?]
+          cycles.set(result, cycleOf(real, imag, options?.disableNormalization))
+        }
+        return result instanceof AudioNode ? register(result) : result
+      }
+    }
+  }
+
+  // connections
+  const { connect, disconnect } = AudioNode.prototype as any
+  const targetOf = (destination: unknown) => {
+    if (destination instanceof AudioParam) {
+      const owner = paramOwner.get(destination)
+      return owner && { id: owner.instance.id, key: owner.instance.node.key, param: owner.name }
+    }
+    if (destination instanceof AudioDestinationNode) {
+      const i = contexts.findIndex((c) => c.context === destination.context)
+      const key = `destination:${i}`
+      return i < 0 ? undefined : { id: key, key, param: undefined }
+    }
+    const instance = instances.get(destination as AudioNode)
+    return instance && { id: instance.id, key: instance.node.key, param: undefined }
+  }
+  ;(AudioNode.prototype as any).connect = function (this: AudioNode, ...args: any[]) {
+    const result = connect.apply(this, args)
+    const instance = instances.get(this)
+    const to = targetOf(args[0])
+    if (!instance || !to) return result
+    const output: number = args[1] ?? 0
+    const input: number = args[2] ?? 0
+    const from = instance.node.key
+    const key = `${from}>${to.key}.${to.param ?? ''}:${output}:${input}`
+    let edge = edges.get(key)
+    if (!edge) {
+      edge = { from, to: to.key, param: to.param, output, input, sites: [], live: 0, total: 0 }
+      edges.set(key, edge)
+      version++
+    }
+    addSite(edge.sites)
+    // connecting again does nothing, but restores a tap that `disconnect()` removed
+    for (const tap of [meters.get(from), ears.get(from), ...scopes.values()]) {
+      if (tap?.key === from && tap.analyser) {
+        try {
+          connect.call(this, tap.analyser, tap.output)
+        } catch {
+          // another context
+        }
+      }
+    }
+    if (!instance.outs.some((o) => o.key === key && o.to === to.id)) {
+      edge.live++
+      edge.total++
+      instance.outs.push({ key, to: to.id, param: to.param, output, input })
+    }
+    if (args[0] instanceof AudioDestinationNode) {
+      const tap = contexts.find((c) => c.context === this.context)?.tap
+      if (tap) connect.call(this, tap, output)
+    }
+    return result
+  }
+  ;(AudioNode.prototype as any).disconnect = function (this: AudioNode, ...args: any[]) {
+    const result = disconnect.apply(this, args)
+    const instance = instances.get(this)
+    if (!instance) return result
+    // an analyser goes on being listened to, whatever the code takes off it
+    const ear = ears.get(instance.node.key)?.analyser
+    if (ear) connect.call(this, ear)
+    const [first, output, input] = args
+    const to = typeof first === 'object' ? targetOf(first) : undefined
+    instance.outs = instance.outs.filter((o) => {
+      const match =
+        first === undefined ||
+        (typeof first === 'number'
+          ? o.output === first
+          : o.to === to?.id &&
+            o.param === to?.param &&
+            (output === undefined || o.output === output) &&
+            (input === undefined || o.input === input))
+      if (match) drop(o)
+      return !match
+    })
+    return result
+  }
+
+  // before patching: changes made from the app are not part of what the code does
+  const { cancelScheduledValues, setValueAtTime, linearRampToValueAtTime } = AudioParam.prototype
+  /** A short ramp to the new value, to avoid a click. */
+  const set = (key: string, name: string, value: number) => {
+    const audioNode = latest.get(key)?.deref()
+    const param = audioNode && paramsOf(audioNode).find(([n]) => n === name)?.[1]
+    if (!param) return
+    const now = audioNode.context.currentTime
+    const to = Math.min(param.maxValue, Math.max(param.minValue, value))
+    const from = param.value
+    cancelScheduledValues.call(param, now)
+    setValueAtTime.call(param, from, now)
+    linearRampToValueAtTime.call(param, to, now + 0.03)
+  }
+
+  /**
+   * Sets a property, to hear it or only to learn whether the browser takes it.
+   * Returns why it doesn't.
+   */
+  const setProp = (key: string, name: string, value: Primitive, keep: boolean) => {
+    const audioNode = latest.get(key)?.deref()
+    const setter = audioNode && settersOf(audioNode).find(([n]) => n === name)?.[1]
+    if (!setter) return 'no node is there to try it on'
+    const before = (audioNode as any)[name]
+    try {
+      setter.call(audioNode, value)
+      if (!keep) setter.call(audioNode, before)
+    } catch (error) {
+      return (error as Error).message
+    }
+  }
+
+  // parameters
+  const noteParam = (param: AudioParam, how: string) => {
+    const owner = paramOwner.get(param)
+    if (!owner) return
+    const use = (owner.instance.node.params[owner.name] ??= { calls: {}, sites: [] })
+    use.calls[how] = (use.calls[how] ?? 0) + 1
+    addSite(use.sites)
+  }
+  // the earliest value scheduled on a param that may not have taken effect yet
+  const scheduled = new WeakMap<AudioParam, { value: number; time: number }>()
+  for (const name of Object.getOwnPropertyNames(AudioParam.prototype)) {
+    const { value } = Object.getOwnPropertyDescriptor(AudioParam.prototype, name)!
+    if (name === 'constructor' || typeof value !== 'function') continue
+    ;(AudioParam.prototype as any)[name] = function (this: AudioParam, ...args: unknown[]) {
+      noteParam(this, name)
+      const result = value.apply(this, args)
+      if (name === 'setValueAtTime') {
+        const [to, time] = args.map(Number) as [number, number]
+        const earliest = scheduled.get(this)?.time ?? Infinity
+        if (time < earliest) scheduled.set(this, { value: to, time })
+      }
+      return result
+    }
+  }
+  const valueProp = Object.getOwnPropertyDescriptor(AudioParam.prototype, 'value')!
+  Object.defineProperty(AudioParam.prototype, 'value', {
+    ...valueProp,
+    set(this: AudioParam, next: number) {
+      noteParam(this, 'value')
+      valueProp.set!.call(this, next)
+    },
+  })
+
+  // timers keep the site that was active when they were set up
+  for (const name of ['setTimeout', 'setInterval']) {
+    const original = global[name].bind(window)
+    global[name] = (callback: (...a: unknown[]) => unknown, ...rest: unknown[]) => {
+      const captured = stack.slice(-1)
+      return original(
+        (...args: unknown[]) => {
+          const previous = stack.splice(0, stack.length, ...captured)
+          inTimer++
+          try {
+            return callback(...args)
+          } finally {
+            inTimer--
+            stack.splice(0, stack.length, ...previous)
+          }
+        },
+        ...rest,
+      )
+    }
+  }
+
+  const fail = (error: any) => errors.push(String(error?.stack ?? error?.message ?? error))
+  addEventListener('error', (e) => fail(e.error ?? e.message))
+  addEventListener('unhandledrejection', (e) => fail(e.reason))
+  addEventListener('securitypolicyviolation', (e) =>
+    errors.push(`CSP blocked ${e.violatedDirective} ${e.blockedURI}`),
+  )
+
+  // virtual files: the blob URLs must be made inside the iframe
+  const files = new Map<string, string>()
+  const blobUrl = (source: string) =>
+    URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
+  const { addModule } = AudioWorklet.prototype
+  AudioWorklet.prototype.addModule = function (url, options) {
+    return addModule.call(this, files.get(String(url).replace(/^\.\//, '')) ?? url, options)
+  }
+
+  const samples = (analyser: AnalyserNode) => {
+    const data = new Float32Array(analyser.fftSize)
+    analyser.getFloatTimeDomainData(data)
+    return data
+  }
+  const peakOf = (data: Float32Array) => {
+    let peak = 0
+    for (const x of data) peak = Math.max(peak, Math.abs(x))
+    return peak
+  }
+
+  const status = (): FrameStatus => {
+    const active = contexts.filter((c) => !c.retired)
+    return {
+      version,
+      contexts: active.map(({ context }) => ({
+        state: nativeState.call(context),
+        time: context.currentTime,
+      })),
+      levels: active.map(({ tap }) => peakOf(samples(tap))),
+      errors,
+    }
+  }
+
+  const state = (): FrameState => {
+    adapt((l) => l.label())
+    const report: Report = {
+      contexts: contexts.map((c) => ({ site: c.site, retired: c.retired })),
+      nodes: [...nodes.values()],
+      edges: [...edges.values()],
+    }
+    return { ...status(), report }
+  }
+
+  const settingOf = (name: string, value: unknown): Setting => {
+    if (name === 'type' && value === 'custom') return { data: 'PeriodicWave' }
+    if (value instanceof AudioBuffer) return { data: `AudioBuffer, ${value.duration.toFixed(2)} s` }
+    if (ArrayBuffer.isView(value))
+      return { data: `${value.constructor.name}, ${(value as Float32Array).length} points` }
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
+      return { value }
+    const empty = { buffer: 'AudioBuffer', curve: 'Float32Array' }[name] ?? 'object'
+    return { data: value ? value.constructor.name : `${empty}, not set` }
+  }
+
+  /**
+   * What an analyser of the code hears, as it is set, thinned to what a picture of it can
+   * show. `analyser` is the one beside it.
+   */
+  const analysisOf = (theirs: AnalyserNode, analyser: AnalyserNode) => {
+    analyser.fftSize = theirs.fftSize
+    analyser.smoothingTimeConstant = theirs.smoothingTimeConstant
+    // the least is below the most at every step, or the browser refuses it
+    analyser.minDecibels = -10_000
+    analyser.maxDecibels = theirs.maxDecibels
+    analyser.minDecibels = theirs.minDecibels
+    const data = samples(analyser)
+    // from where the wave rises through zero, so that a steady tone stands still
+    let start = 0
+    for (let i = 1; i < data.length / 2; i++)
+      if (data[i - 1]! < 0 && data[i]! >= 0) {
+        start = i
+        break
+      }
+    const wave = Array.from(
+      { length: 128 },
+      (_, i) => data[start + Math.floor((i * (data.length - start)) / 128)]!,
+    )
+    const bins = new Uint8Array(analyser.frequencyBinCount)
+    analyser.getByteFrequencyData(bins)
+    const top = analyser.context.sampleRate / 2
+    /** The bin at a place of an axis from 20 Hz to the top. */
+    const binAt = (x: number) => Math.floor((20 * (top / 20) ** x * bins.length) / top)
+    const spectrum = Array.from({ length: 64 }, (_, i) => {
+      let most = 0
+      const from = Math.min(bins.length - 1, binAt(i / 64))
+      for (let bin = from; bin <= Math.max(from, binAt((i + 1) / 64) - 1); bin++)
+        most = Math.max(most, bins[bin] ?? 0)
+      return most / 255
+    })
+    return { wave, spectrum }
+  }
+
+  /** The peaks of each buffer, found once. */
+  const peaksFound = new WeakMap<AudioBuffer, number[]>()
+  const peaksOf = (buffer: AudioBuffer) => {
+    let found = peaksFound.get(buffer)
+    if (!found) {
+      const data = buffer.getChannelData(0)
+      found = Array.from({ length: 48 }, (_, i) =>
+        peakOf(data.subarray((i * data.length) / 48, ((i + 1) * data.length) / 48)),
+      )
+      peaksFound.set(buffer, found)
+    }
+    return found
+  }
+
+  /** 64 points of each curve of a wave shaper, found once. */
+  const curvesFound = new WeakMap<Float32Array, number[]>()
+  const curveOf = (curve: Float32Array) => {
+    let found = curvesFound.get(curve)
+    if (!found) {
+      found = Array.from(
+        { length: 64 },
+        (_, i) => curve[Math.round((i * (curve.length - 1)) / 63)]!,
+      )
+      curvesFound.set(curve, found)
+    }
+    return found
+  }
+
+  const liveNode = (node: ReportNode): NodeLive => {
+    const { key, created, started, ended } = node
+    const result: NodeLive = { created, started, ended, params: {}, settings: {} }
+    const audioNode = latest.get(key)?.deref()
+    if (audioNode) {
+      for (const [name, param] of paramsOf(audioNode)) {
+        // a voice is often set up to start a moment later: show what it will play with
+        const next = scheduled.get(param)
+        const waiting =
+          next && next.time > audioNode.context.currentTime && param.value === param.defaultValue
+        const value = waiting ? next.value : param.value
+        result.params[name] = { value, default: param.defaultValue }
+      }
+      for (const [name] of settersOf(audioNode))
+        result.settings[name] = settingOf(name, (audioNode as any)[name])
+      const ear = ears.get(key)?.analyser
+      if (ear) result.analysis = analysisOf(audioNode as AnalyserNode, ear)
+      if (audioNode instanceof OscillatorNode && audioNode.type === 'custom') {
+        const cycle = played.get(audioNode)
+        if (cycle) result.cycle = cycle
+      }
+      if (audioNode instanceof AudioBufferSourceNode && audioNode.buffer)
+        result.peaks = peaksOf(audioNode.buffer)
+      if (audioNode instanceof WaveShaperNode && audioNode.curve?.length)
+        result.curve = curveOf(audioNode.curve)
+    }
+    const meter = meters.get(key)?.analyser
+    if (meter) {
+      const data = samples(meter)
+      result.signal = { peak: peakOf(data), value: data[data.length - 1]! }
+    }
+    return result
+  }
+
+  const scopeData = (analyser: AnalyserNode): ScopeData => {
+    const spectrum = new Uint8Array(analyser.frequencyBinCount)
+    analyser.getByteFrequencyData(spectrum)
+    return { wave: samples(analyser), spectrum, sampleRate: analyser.context.sampleRate }
+  }
+
+  const live = (wanted: ScopeRequest[]): FrameLive => {
+    const ids = wanted.map((s) => `${s.key}|${s.output}`)
+    for (const [id, tap] of scopes) {
+      if (ids.includes(id)) continue
+      close(tap)
+      scopes.delete(id)
+    }
+    const found: Record<string, ScopeData> = {}
+    for (const [i, { key, output }] of wanted.entries()) {
+      const id = ids[i]!
+      const destination = key.startsWith('destination:') && contexts[Number(key.split(':')[1])]
+      if (destination) {
+        found[id] = scopeData(destination.tap)
+        continue
+      }
+      let tap = scopes.get(id)
+      if (!tap) {
+        tap = { key, output, inputs: new Set() }
+        scopes.set(id, tap)
+        const audioNode = latest.get(key)?.deref()
+        if (audioNode) attach(tap, audioNode)
+      }
+      if (tap.analyser) found[id] = scopeData(tap.analyser)
+    }
+    const all = Object.fromEntries([...nodes].map(([key, node]) => [key, liveNode(node)]))
+    for (const [i, { context, tap }] of contexts.entries()) {
+      const signal = { peak: peakOf(samples(tap)), value: 0 }
+      const output = {
+        sampleRate: context.sampleRate,
+        baseLatency: context.baseLatency,
+        outputLatency: context.outputLatency ?? 0,
+        channels: context.destination.channelCount,
+        maxChannels: context.destination.maxChannelCount,
+      }
+      all[`destination:${i}`] = {
+        output,
+        created: 1,
+        started: 0,
+        ended: 0,
+        params: {},
+        settings: {},
+        signal,
+      }
+    }
+    const clipList = [...clips].map(([id, { name, state }]) => ({ id, name, state }))
+    return { ...status(), clips: clipList, nodes: all, scopes: found }
+  }
+
+  /** Time shortly ahead, so the first samples of a note are not missed. */
+  const LEAD = 0.02
+  const clock = () => contexts.findLast((c) => !c.retired)?.context
+
+  async function play(name: string, args: (number | 'time' | undefined)[], silent?: boolean) {
+    try {
+      const fn = instruments.get(name)
+      if (!fn) throw new Error(`no instrument named "${name}"`)
+      const context = clock()
+      if (!context) throw new Error('no AudioContext to play on')
+      const voice: any = await fn(
+        ...args.map((a) => (a === 'time' ? context.currentTime + LEAD : a)),
+      )
+      if (typeof voice?.release !== 'function') return undefined
+      voices.set(++nextVoice, voice)
+      return nextVoice
+    } catch (error) {
+      if (!silent) fail(error)
+    }
+  }
+
+  async function release(id: number) {
+    const voice = voices.get(id)
+    voices.delete(id)
+    try {
+      await voice?.release(clock()?.currentTime ?? 0)
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  const handle = async (request: Request) => {
+    if (request.type === 'report') return state()
+    if (request.type === 'set') return set(request.key, request.param, request.value)
+    if (request.type === 'setProp')
+      return setProp(request.key, request.prop, request.value, request.keep)
+    if (request.type === 'numbers') {
+      for (const [id, value] of request.values) changed[id] = value
+      // read just once: likely set up at the start, and not to be read again
+      return request.values.map(([id]) => id).filter((id) => reads[id] === 1)
+    }
+    if (request.type === 'live') return live(request.scopes)
+    if (request.type === 'play') return play(request.name, request.args, request.silent)
+    if (request.type === 'release') return release(request.voice)
+    if (request.type === 'clip') {
+      try {
+        clips.get(request.id)?.[request.action]()
+      } catch (error) {
+        fail(error)
+      }
+      return
+    }
+    if (request.type === 'resume') {
+      // without a user gesture `resume` never settles, so don't wait for it
+      for (const { context, retired } of contexts) if (!retired) void context.resume()
+      // in a warm-up `resume` was replaced, and does nothing
+      return
+    }
+    warmup = request.warmup
+    // other ways to make a sound
+    if (warmup) {
+      HTMLMediaElement.prototype.play = () => Promise.resolve()
+      if (global.speechSynthesis) global.speechSynthesis.speak = () => {}
+    }
+    if (request.libraryTweaks) library = createLibraries(host)
+    for (const [name, source] of Object.entries(request.files)) files.set(name, blobUrl(source))
+    if (request.runtime) {
+      // the map must be there before the first module is loaded
+      const map = document.createElement('script')
+      map.type = 'importmap'
+      map.textContent = JSON.stringify({
+        imports: { '@wada-wada/runtime': blobUrl(request.runtime) },
+      })
+      document.head.append(map)
+    }
+    loading = true
+    await load(blobUrl(request.code)).catch(fail)
+    loading = false
+    return state()
+  }
+
+  addEventListener('message', (event) => {
+    if (event.source !== parent || event.data !== 'port') return
+    const port = event.ports[0]!
+    port.addEventListener('message', async ({ data }) => {
+      const value = await handle(data.request)
+      // sample buffers are moved, not copied
+      const buffers = Object.values((value as Partial<FrameLive>)?.scopes ?? {}).flatMap((s) => [
+        s.wave.buffer,
+        s.spectrum.buffer,
+      ])
+      port.postMessage({ id: data.id, value }, buffers)
+    })
+    port.start()
+    port.postMessage({ id: 0 })
+  })
+}

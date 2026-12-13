@@ -1,0 +1,128 @@
+// The honeycomb itself: its lines, and the cell that a dragged node will drop into.
+import { Container3D, FlatMaterial, Geometry3D, Mesh3D } from '@pixi/3d'
+import { GRID } from './config.ts'
+import { cellKey, ring, toWorld, type Hex } from './hex.ts'
+import type { Theme } from './theme.ts'
+
+const corner = (i: number, size: number) => {
+  const angle = (i * Math.PI) / 3 + Math.PI / 6
+  return [size * Math.cos(angle), size * Math.sin(angle)]
+}
+
+/** The outlines of cells, as pairs of points. */
+function outlines(cells: Hex[], size: number) {
+  const positions = new Float32Array(cells.length * 6 * 2 * 3)
+  let at = 0
+  for (const cell of cells) {
+    const { x, y } = toWorld(cell)
+    for (let i = 0; i < 6; i++)
+      for (const [dx, dy] of [corner(i, size), corner(i + 1, size)]) {
+        positions.set([x + dx!, y + dy!, GRID.depth], at)
+        at += 3
+      }
+  }
+  return positions
+}
+
+const lines = (positions: Float32Array) =>
+  new Geometry3D({
+    positions,
+    indices: Uint32Array.from({ length: positions.length / 3 }, (_, i) => i),
+    topology: 'line-list',
+  })
+
+/** One flat cell around the origin. */
+const hexagon = (size: number) =>
+  new Geometry3D({
+    positions: new Float32Array([
+      0,
+      0,
+      GRID.depth,
+      ...Array.from({ length: 6 }, (_, i) => [...corner(i, size), GRID.depth]).flat(),
+    ]),
+    indices: new Uint32Array(
+      Array.from({ length: 6 }, (_, i) => [0, i + 1, ((i + 1) % 6) + 1]).flat(),
+    ),
+  })
+
+export class Floor {
+  readonly root = new Container3D()
+  #lineMaterial = new FlatMaterial()
+  #edgeMaterial = new FlatMaterial()
+  #fillMaterial = new FlatMaterial({ alphaMode: 'blend', alpha: 0.12 })
+  #fill = hexagon(GRID.marker * GRID.cell)
+  #edge = lines(outlines([{ q: 0, r: 0 }], GRID.marker * GRID.cell))
+  /** Of the cells there are now. */
+  #grid?: Mesh3D
+  #shown = false
+  /** One highlight for each cell of the node that is held. */
+  #marker = new Container3D()
+
+  constructor(theme: Theme) {
+    this.setTheme(theme)
+    this.#marker.visible = false
+    this.root.addChild(this.#marker)
+  }
+
+  setTheme({ grid, marker }: Theme) {
+    this.#lineMaterial.baseColor = grid
+    this.#edgeMaterial.baseColor = marker
+    this.#fillMaterial.baseColor = marker
+  }
+
+  /** Draws the cells around these. */
+  cover(cells: Iterable<Hex>) {
+    const all = new Map<string, Hex>()
+    for (const cell of cells)
+      for (let k = 0; k <= GRID.around; k++)
+        for (const near of ring(cell, k)) all.set(cellKey(near), near)
+    this.#drop()
+    if (!all.size) return
+    this.#grid = new Mesh3D({
+      geometry: lines(outlines([...all.values()], GRID.cell)),
+      material: this.#lineMaterial,
+    })
+    this.#grid.visible = this.#shown
+    this.root.addChild(this.#grid)
+  }
+
+  /** The lines go, and their geometry with them. */
+  #drop() {
+    const geometry = this.#grid?.geometry
+    this.#grid?.destroy()
+    geometry?.destroy(true)
+    this.#grid = undefined
+  }
+
+  show(grid: boolean) {
+    this.#shown = grid
+    if (this.#grid) this.#grid.visible = grid
+  }
+
+  /** Highlights cells, or none. */
+  mark(cells?: Hex[]) {
+    this.#marker.visible = cells !== undefined
+    for (const [i, cell] of (cells ?? []).entries()) {
+      let one = this.#marker.children[i]
+      if (!one) {
+        one = new Container3D()
+        one.addChild(
+          new Mesh3D({ geometry: this.#fill, material: this.#fillMaterial }),
+          new Mesh3D({ geometry: this.#edge, material: this.#edgeMaterial }),
+        )
+        this.#marker.addChild(one)
+      }
+      one.visible = true
+      one.position.set(toWorld(cell).x, toWorld(cell).y, 0)
+    }
+    for (const one of this.#marker.children.slice(cells?.length ?? 0)) one.visible = false
+  }
+
+  destroy() {
+    this.#drop()
+    this.root.destroy({ children: true })
+    for (const geometry of [this.#fill, this.#edge]) geometry.destroy(true)
+    for (const material of [this.#lineMaterial, this.#edgeMaterial, this.#fillMaterial])
+      material.destroy()
+  }
+}

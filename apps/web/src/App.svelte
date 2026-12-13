@@ -1,0 +1,928 @@
+<script lang="ts">
+  import {
+    applyChanges,
+    editChanges,
+    eventTypes,
+    findAt,
+    isEventNode,
+    isMetaEdit,
+    nodeTypes,
+    paramEditing,
+    propEditing,
+    readMeta,
+    removalReason,
+    sourcesOf,
+    wiringReason,
+    type Edit,
+    type EventType,
+    type NodeType,
+  } from '@wada-wada/graph'
+  import { scopeId, type ScopeTarget } from '@wada-wada/sandbox'
+  import { recall, remember } from './preferences.ts'
+  import {
+    categoryNames,
+    categoryOf,
+    editable,
+    themeNames,
+    themeOf,
+    type CategoryName,
+    type ThemeName,
+  } from '@wada-wada/ui-3d'
+  import { createVoices } from './voices.ts'
+  import { onMount, tick, untrack } from 'svelte'
+  import { AUTO_RUN, REPOSITORY } from './config.ts'
+  import Editor from './Editor.svelte'
+  import type { Editor as GraphEditor } from './edits.ts'
+  import Hud, { type MenuItem } from './Hud.svelte'
+  import Info from './Info.svelte'
+  import Scopes from './Scopes.svelte'
+  import fresh from './example-new.js?raw'
+  import Instruments from './Instruments.svelte'
+  import Loader from './Loader.svelte'
+  import { isRunKey, keyAction } from './keys.ts'
+  import { Session } from './session.svelte.ts'
+  import View3d from './View3d.svelte'
+
+  // `examples/` and its subfolders; the ones in `dev/` are not in the production build
+  const files = {
+    ...import.meta.glob<string>(['../../../examples/**/*.js', '!../../../examples/dev/**'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }),
+    ...(import.meta.env.DEV
+      ? import.meta.glob<string>('../../../examples/dev/**/*.js', {
+          query: '?raw',
+          import: 'default',
+          eager: true,
+        })
+      : {}),
+  }
+  // `example-drone.js` is "drone", `play-kick.js` is "play-kick", and `dev/a.js` is "dev/a"
+  const examples: Record<string, string> = {}
+  const filenames: Record<string, string> = {}
+  for (const [path, code] of Object.entries(files)) {
+    const [, folder = '', file] = /examples\/(?:(.*)\/)?([^/]+)$/.exec(path) ?? []
+    const name = `${folder ? `${folder}/` : ''}${file!.replace(/^example-|\.js$/g, '')}`
+    examples[name] = code
+    filenames[name] = file!
+  }
+
+  /** The example that the address asks for: `#bach`. */
+  const wanted = () => decodeURIComponent(location.hash.slice(1))
+  const first =
+    (wanted() in examples ? wanted() : undefined) ??
+    ('formant' in examples ? 'formant' : undefined) ??
+    Object.keys(examples).find((n) => !/^(play|seq)-/.test(n)) ??
+    Object.keys(examples)[0]
+  let name = $state(first ?? '')
+  let code = $state.raw(
+    first
+      ? examples[first]!
+      : 'const ctx = new AudioContext();\nconst osc = new OscillatorNode(ctx);\nosc.connect(ctx.destination);\nosc.start();\n',
+  )
+  /** What the user chose of the 3D view on an earlier visit. */
+  const kept = recall(themeNames)
+  let selected = $state.raw<string[]>([])
+  let generation = $state(0)
+  let filename = $state(first ? filenames[first]! : 'untitled.js')
+  /** Why the last edit was not made. */
+  let refused = $state('')
+  /** The code is over the 3D view, which shows through it. */
+  let editing = $state(false)
+  let editorView = $state<Editor>()
+  /** The 3D view draws each node in a ball. */
+  let balls = $state(kept.balls ?? false)
+  /** The 3D view shows the triangles of its meshes. */
+  let wireframe = $state(false)
+  /** The 3D view shows its honeycomb. */
+  let grid = $state(kept.grid ?? true)
+  /** The connection points of the 3D view face their peer as the camera turns. */
+  let facingPorts = $state(false)
+  /** The colours of the 3D view. */
+  let theme = $state<ThemeName>((kept.theme as ThemeName | undefined) ?? 'neon')
+  /** Every node shows its name, or its type: the selected one and the one under the pointer always do. */
+  let names = $state(kept.names ?? false)
+  let types = $state(kept.types ?? false)
+  /** The panel of the selected node, and the pictures of its signal along the bottom. */
+  let info = $state(kept.info ?? false)
+  let showWave = $state(kept.wave ?? true)
+  let showHistory = $state(kept.history ?? true)
+  let showSpectrum = $state(kept.spectrum ?? true)
+  /** The frame rate is shown in the corner. */
+  let showFps = $state(kept.fps ?? false)
+  $effect(() =>
+    remember({
+      names,
+      types,
+      balls,
+      grid,
+      theme,
+      info,
+      wave: showWave,
+      history: showHistory,
+      spectrum: showSpectrum,
+      fps: showFps,
+    }),
+  )
+  /** Why there is no 3D view. */
+  let unavailable = $state('')
+  /** The width of the code, in pixels, as the user dragged it, or as it is at first. */
+  let panel = $state(Math.min(1024, Math.round(innerWidth / 3)))
+  /** The buttons and the frame rate are there, until the user has done nothing for a while. */
+  let awake = $state(true)
+  let menuOpen = $state(false)
+  let fullscreen = $state(!!document.fullscreenElement)
+  let view3d = $state<View3d>()
+
+  const session = new Session()
+  const edited = $derived(session.source !== undefined && session.source !== code)
+
+  /** A node is watched at its output, a cable at the output it comes from. */
+  const target = (id: string): ScopeTarget | undefined => {
+    const edge = session.graph.edges.find((e) => e.id === id)
+    if (edge) return edge.kind === 'event' ? undefined : { node: edge.from, output: edge.output }
+    const node = session.graph.nodes.find((n) => n.id === id)
+    // notes have no signal to look at
+    return node && !isEventNode(node) ? { node: id, output: 0 } : undefined
+  }
+  // notes have no signal, but they can be looked at and removed
+  const inspected = $derived(
+    selected
+      .slice(0, 1)
+      .filter(
+        (id) =>
+          session.graph.nodes.some((n) => n.id === id) ||
+          session.graph.edges.some((e) => e.id === id),
+      ),
+  )
+  /** Some picture of the signal is on. */
+  const scoped = $derived(showWave || showHistory || showSpectrum)
+  session.wanted = () => (scoped ? inspected.flatMap((id) => target(id) ?? []) : [])
+  /** The node or link that the panel and the pictures are of. */
+  const lead = $derived(selected.find((id) => inspected.includes(id)))
+  const leadData = $derived.by(() => {
+    const at = lead === undefined ? undefined : target(lead)
+    return at ? session.scopes[scopeId(at)] : undefined
+  })
+
+  // while a run is under way, the graph on screen may be of the text before it
+  const linked = $derived(session.ready && !edited)
+  const marks = $derived(!linked ? [] : selected.flatMap((id) => sourcesOf(session.graph, id)))
+
+  const block = $derived(readMeta(code))
+
+  /** The id of the keyboard that an `add` wrote to the block at the end of the document. */
+  function keyboardMade(next: string) {
+    const was = readMeta(code).meta?.keyboards ?? {}
+    const name = Object.keys(readMeta(next).meta?.keyboards ?? {}).find((n) => !(n in was))
+    return name === undefined ? undefined : `keyboard:${name}`
+  }
+
+  /** The id of what an `add` made, for it to be selected: those of the document have a prefix. */
+  function addedId(edit: Extract<Edit, { type: 'add' }>, changes: { insert: string }[]) {
+    const name = /const (\w+)/.exec(changes.at(-1)!.insert)?.[1]
+    if (name && edit.nodeType === 'Instrument') return `instrument:${name}`
+    if (name && edit.nodeType === 'Clip') return `clip:${name}`
+    return name
+  }
+
+  /** Whether the new value of a param or property can be applied to what is playing. */
+  function isRamped(edit: Edit) {
+    if (edit.type === 'setParam')
+      return paramEditing(code, session.graph, edit.node, edit.param).live
+    if (edit.type === 'setProp') return propEditing(code, session.graph, edit.node, edit.prop).live
+    return false
+  }
+
+  /** What the last `add` made, and where it is to go once the graph has it. */
+  let added: string | undefined
+  let placing = $state.raw<{ id: string; cell: [number, number] }>()
+
+  /** Where the nodes are is kept as it is, while the links or the nodes change. */
+  let pinning = false
+  function pin(edit: Edit) {
+    if (!['connect', 'disconnect', 'delete'].includes(edit.type) || !view3d) return true
+    // the layout of the view follows the links, unless the cells are written down
+    const cells = view3d.cells()
+    if (edit.type === 'delete') delete cells[edit.node]
+    if (!Object.keys(cells).length) return true
+    pinning = true
+    const done = apply({ type: 'place', cells })
+    pinning = false
+    return done
+  }
+  function apply(edit: Edit) {
+    if (!pinning && !pin(edit)) return false
+    refused = ''
+    const stale = edited
+    if ((stale || !session.ready) && !isMetaEdit(edit)) return false
+    let next: string
+    let ramped: boolean
+    added = undefined
+    try {
+      const changes = editChanges(code, session.graph, edit)
+      next = applyChanges(code, changes)
+      ramped = isRamped(edit)
+      if (edit.type === 'add')
+        added =
+          addedId(edit, changes) ?? (edit.nodeType === 'Keyboard' ? keyboardMade(next) : undefined)
+    } catch (error) {
+      refused = (error as Error).message
+      return false
+    }
+    code = next
+    if (added) selected = [added]
+    if (stale || session.source === undefined) return true
+    if (session.update(next, ramped)) {
+      if (edit.type === 'setParam' && ramped) session.setParam(edit.node, edit.param, edit.value)
+      return true
+    }
+    // lines came or went: only running tells what the graph is now
+    if (edit.type === 'delete' || edit.type === 'disconnect') selected = []
+    if (session.playing) void session.run(next, true)
+    else void session.warmup(next, true)
+    return true
+  }
+
+  /** Adds a node, in the cell last clicked or the first free one to its right. */
+  function addNode(type: NodeType | EventType) {
+    const cell = view3d?.freeCell(type)
+    if (apply({ type: 'add', nodeType: type }) && added && cell) placing = { id: added, cell }
+  }
+  $effect(() => {
+    const wanted = placing
+    if (!wanted || !session.graph.nodes.some((n) => n.id === wanted.id)) return
+    placing = undefined
+    // the view has the node once it has drawn the graph
+    void tick().then(() =>
+      apply({ type: 'place', cells: { ...view3d?.cells(), [wanted.id]: wanted.cell } }),
+    )
+  })
+
+  /** A property is first tried on what is playing: the browser knows what it takes. */
+  async function setProp(edit: Extract<Edit, { type: 'setProp' }>) {
+    refused = ''
+    const document = code
+    const { live } = propEditing(document, session.graph, edit.node, edit.prop)
+    const reason = await session.setProp(edit.node, edit.prop, edit.value, live)
+    if (reason) refused = reason
+    if (reason || code !== document) return false
+    return apply(edit)
+  }
+
+  const editor = $derived<GraphEditor | undefined>(
+    session.ready && !edited && session.source !== undefined
+      ? {
+          document: code,
+          edit: (edit) => (edit.type === 'setProp' ? setProp(edit) : void apply(edit)),
+          preview: (node, param, value) => {
+            const { main, live } = paramEditing(code, session.graph, node, param)
+            if (live) session.setParam(node, param, value)
+            if (main) session.preview(main.start, value)
+          },
+        }
+      : undefined,
+  )
+
+  /** The edit that the X in the corner makes: of the first selected node or cable. */
+  const removal = $derived.by(() => {
+    const [id] = selected
+    if (id === undefined || !editor) return
+    if (session.graph.nodes.some((n) => n.id === id)) return { type: 'delete', node: id } as const
+    if (session.graph.edges.some((e) => e.id === id))
+      return { type: 'disconnect', edge: id } as const
+  })
+  /** Why the selected cannot be removed, or empty. */
+  const whyKept = $derived(
+    !removal
+      ? ''
+      : !editor
+        ? 'run the code first'
+        : (removalReason(code, session.graph, removal) ?? ''),
+  )
+  const removable = $derived(!!removal && editor !== undefined && !whyKept)
+
+  /**
+   * Values chosen in 3D that are yet to be written. One drag can choose two, and
+   * writing the first can add a line: the second then waits for the run after it.
+   */
+  let chosen: Extract<Edit, { type: 'setParam' }>[] = []
+  function write() {
+    while (editor && chosen.length) void editor.edit(chosen.shift()!)
+  }
+  $effect(() => {
+    // typed text since then: what was chosen is for the text before it
+    if (edited) chosen = []
+    else if (editor) untrack(write)
+  })
+
+  /** The values of nodes in 3D that can't be changed, by node. */
+  const fixed = (document: string, param: string, node: string) => {
+    try {
+      const { main, addable } = paramEditing(document, session.graph, node, param)
+      return !main && !addable
+    } catch {
+      return true
+    }
+  }
+  const fixedProp = (document: string, prop: string, node: string) => {
+    try {
+      const { main, addable } = propEditing(document, session.graph, node, prop)
+      return !main && !addable
+    } catch {
+      return true
+    }
+  }
+  const locked = $derived(
+    Object.fromEntries(
+      session.graph.nodes.flatMap(({ id, type }) => {
+        const found = editable[type]
+        if (!found) return []
+        const { params, props } = found
+        const off = [
+          ...(editor ? params.filter((param) => fixed(editor.document, param, id)) : params),
+          // only what plays can tell whether a property is taken
+          ...(editor && session.playing
+            ? props.filter((prop) => fixedProp(editor.document, prop, id))
+            : props),
+        ]
+        return [[id, off]]
+      }),
+    ),
+  )
+
+  /** The nodes that no cable can be drawn from or to, with why: say, a node made in a loop. */
+  const unwired = $derived(
+    editor
+      ? Object.fromEntries(
+          session.graph.nodes.flatMap(({ id }) => {
+            const why = wiringReason(editor.document, session.graph, id)
+            return why ? [[id, why]] : []
+          }),
+        )
+      : {},
+  )
+  /** What the computer keyboard plays: the instruments of the selected keyboards of the graph. */
+  const keyboards = $derived(
+    selected.filter((id) =>
+      session.graph.nodes.some((n) => n.id === id && n.event?.kind === 'keyboard'),
+    ),
+  )
+  const routed = $derived(
+    session.graph.edges
+      .filter((e) => keyboards.includes(e.from))
+      .flatMap((e) => {
+        const event = session.graph.nodes.find((n) => n.id === e.to)?.event
+        return event?.kind === 'instrument' ? [event.name] : []
+      }),
+  )
+
+  /** The notes held on keyboards of the 3D view. */
+  const voices = createVoices(
+    (name, note, velocity) => session.play(name, { note, velocity }),
+    (voice) => session.release(voice),
+  )
+  /** What the keys of one keyboard play: its instruments, of those that take a pitch. */
+  const playedBy = (keyboard: string) =>
+    session.graph.edges
+      .filter((e) => e.from === keyboard)
+      .flatMap((e) => {
+        const event = session.graph.nodes.find((n) => n.id === e.to)?.event
+        return event?.kind === 'instrument' && event.pitch ? [event.name] : []
+      })
+
+  /** A click in either view. `add` is with Shift. */
+  function select(id: string | undefined, add = false) {
+    selected = !id
+      ? []
+      : !add
+        ? [id]
+        : selected.includes(id)
+          ? selected.filter((s) => s !== id)
+          : [...selected, id]
+  }
+
+  /** Puts the name of the example in the address, or takes it out for a file that is not one. */
+  function address(example?: string) {
+    const next = example === undefined ? '' : `#${encodeURIComponent(example)}`
+    if (location.hash !== next)
+      history.replaceState(null, '', `${location.pathname}${location.search}${next}`)
+  }
+
+  function pick(example: string) {
+    name = example
+    address(example)
+    load(examples[example]!, filenames[example]!)
+  }
+
+  /** A document of an oscillator, a gain and the output. */
+  function create() {
+    name = ''
+    address()
+    load(fresh, 'untitled.js')
+  }
+
+  /** Loads the example before or after this one, going round at the ends. */
+  function step(by: 1 | -1) {
+    const names = Object.keys(examples)
+    if (!names.length) return
+    const at = names.indexOf(name)
+    // after an opened file, from the first or the last
+    const from = at < 0 && by < 0 ? 0 : at
+    pick(names[(from + by + names.length) % names.length]!)
+  }
+
+  /** Shows the code, to type in, or hides it. */
+  function toggleEditor(event: KeyboardEvent) {
+    // or the letter would be typed
+    event.preventDefault()
+    editing = !editing
+    if (editing) void tick().then(() => editorView?.focus())
+  }
+
+  const cycleTheme = () =>
+    (theme = themeNames[(themeNames.indexOf(theme) + 1) % themeNames.length]!)
+  /** What the letters that only turn something on or off, or round, do. */
+  const switches = {
+    balls: () => (balls = !balls),
+    wireframe: () => (wireframe = !wireframe),
+    grid: () => (grid = !grid),
+    ports: () => (facingPorts = !facingPorts),
+    theme: cycleTheme,
+    fullscreen: toggleFullscreen,
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    // also when held, or the focused button would take the repeats
+    if (isRunKey(event)) event.preventDefault()
+    const action = keyAction(event, keyboards.length > 0)
+    // meant for the editor that is on its way: none of them is to change anything
+    if (editing && !editorView?.ready() && action !== 'escape') return
+    if (action === 'run') {
+      if (session.playing) session.stop()
+      else void session.run(code)
+    } else if (action && action in switches) switches[action as keyof typeof switches]()
+    else if (action === 'previous') step(-1)
+    else if (action === 'next') step(1)
+    else if (action === 'escape') toggleEditor(event)
+    else if (action === 'remove') {
+      if (removable && removal) apply(removal)
+    }
+  }
+
+  /** Chrome clicks a focused button when Space is let go. */
+  function onkeyup(event: KeyboardEvent) {
+    if (isRunKey(event)) event.preventDefault()
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else void document.documentElement.requestFullscreen().catch(() => {})
+  }
+
+  let sleep: ReturnType<typeof setTimeout> | undefined
+  /** Anything the user does: the buttons stay for 4 seconds more. */
+  function wake() {
+    awake = true
+    clearTimeout(sleep)
+    sleep = setTimeout(() => (awake = false), 4000)
+  }
+
+  function save() {
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))
+    link.download = filename
+    link.click()
+    URL.revokeObjectURL(link.href)
+  }
+
+  function load(next: string, file: string) {
+    session.stop()
+    code = next
+    filename = file
+    generation++
+    refused = ''
+    selected = []
+    chosen = []
+    void (AUTO_RUN ? session.run(next) : session.warmup(next))
+  }
+
+  onMount(() => {
+    if (!AUTO_RUN) void session.warmup(code)
+    wake()
+    document.addEventListener('fullscreenchange', onfullscreen)
+    addEventListener('hashchange', onhash)
+    return () => {
+      clearTimeout(sleep)
+      document.removeEventListener('fullscreenchange', onfullscreen)
+      removeEventListener('hashchange', onhash)
+    }
+  })
+
+  function onfullscreen() {
+    fullscreen = !!document.fullscreenElement
+  }
+
+  /** The user typed another address, or went back. */
+  function onhash() {
+    const to = wanted()
+    if (to in examples && to !== name) pick(to)
+  }
+
+  /** The lines of the menu of the hexagon. */
+  const menu = $derived<MenuItem[]>([
+    {
+      kind: 'check',
+      label: 'Editor',
+      hint: 'Esc',
+      checked: editing,
+      run: () => ((editing = !editing), editing && void tick().then(() => editorView?.focus())),
+    },
+    { kind: 'rule' },
+    { kind: 'check', label: 'Show info', checked: info, run: () => (info = !info) },
+    {
+      kind: 'check',
+      label: 'Show history',
+      checked: showHistory,
+      run: () => (showHistory = !showHistory),
+    },
+    { kind: 'check', label: 'Show wave', checked: showWave, run: () => (showWave = !showWave) },
+    {
+      kind: 'check',
+      label: 'Show spectrum',
+      checked: showSpectrum,
+      run: () => (showSpectrum = !showSpectrum),
+    },
+    { kind: 'check', label: 'Show FPS', checked: showFps, run: () => (showFps = !showFps) },
+    { kind: 'rule' },
+    { kind: 'check', label: 'Show names', checked: names, run: () => (names = !names) },
+    { kind: 'check', label: 'Show types', checked: types, run: () => (types = !types) },
+    { kind: 'check', label: 'Grid', hint: 'G', checked: grid, run: () => (grid = !grid) },
+    { kind: 'check', label: 'Balls', hint: 'B', checked: balls, run: () => (balls = !balls) },
+    {
+      kind: 'check',
+      label: 'Wireframe',
+      hint: 'W',
+      checked: wireframe,
+      run: () => (wireframe = !wireframe),
+    },
+    {
+      kind: 'check',
+      label: 'Facing ports',
+      hint: 'P',
+      checked: facingPorts,
+      run: () => (facingPorts = !facingPorts),
+    },
+    { kind: 'check', label: 'Fullscreen', hint: 'F', checked: fullscreen, run: toggleFullscreen },
+    {
+      kind: 'action',
+      label: `Theme: ${theme}`,
+      hint: 'T',
+      run: cycleTheme,
+    },
+    { kind: 'rule' },
+    { kind: 'action', label: 'Reset view', run: () => view3d?.resetView() },
+    { kind: 'action', label: 'Reset layout', run: () => void apply({ type: 'place', cells: {} }) },
+    { kind: 'rule' },
+    { kind: 'action', label: 'New file', run: create },
+    { kind: 'action', label: 'Open file…', run: () => fileInput?.click() },
+    { kind: 'action', label: 'Save file', run: save },
+    {
+      kind: 'list',
+      label: 'Load example',
+      hint: 'N / M',
+      entries: Object.keys(examples).map((id) => ({ id, label: id, active: id === name })),
+      run: pick,
+    },
+    { kind: 'rule' },
+    {
+      kind: 'action',
+      label: 'GitHub',
+      run: () => window.open(REPOSITORY, '_blank', 'noopener'),
+    },
+  ])
+  /** The groups of the menu of the add button, in order: the categories of the view. */
+  const GROUP_TITLES: Partial<Record<CategoryName, string>> = {
+    source: 'Sources',
+    effect: 'Effects',
+    misc: 'Miscellaneous',
+    instrument: 'Instruments',
+  }
+  const menuGroups = Object.fromEntries(
+    categoryNames.flatMap((category) => {
+      const title = GROUP_TITLES[category]
+      const types = [...nodeTypes, ...eventTypes].filter((type) => categoryOf(type) === category)
+      return title && types.length ? [[title, types]] : []
+    }),
+  ) as Record<string, readonly (NodeType | EventType)[]>
+  const labelOf = (type: string) => type.replace(/Node$/, '')
+
+  /** The lines of the menu of the add button: the node types that can be added. */
+  const additions = $derived<MenuItem[] | undefined>(
+    editor
+      ? Object.entries(menuGroups).flatMap(([group, types], i): MenuItem[] => [
+          ...(i ? [{ kind: 'rule' as const }] : []),
+          { kind: 'heading', label: group },
+          ...types
+            .toSorted((x, y) => labelOf(x).localeCompare(labelOf(y)))
+            .map((type) => ({
+              kind: 'action' as const,
+              label: labelOf(type),
+              run: () => addNode(type),
+            })),
+        ])
+      : undefined,
+  )
+  let fileInput = $state<HTMLInputElement>()
+
+  async function open(input: HTMLInputElement) {
+    const file = input.files?.[0]
+    if (!file) return
+    name = ''
+    address()
+    load(await file.text(), file.name)
+    input.value = ''
+  }
+</script>
+
+<svelte:window
+  {onkeydown}
+  {onkeyup}
+  onpointermove={wake}
+  onpointerdown={wake}
+  onwheel={wake}
+  onkeydowncapture={wake}
+/>
+
+<View3d
+  bind:this={view3d}
+  show={{
+    graph: session.graph,
+    selected,
+    playing: session.playing,
+    errors: session.errors.length,
+    document: generation,
+    loading: session.loading,
+    cells: block.meta?.cells,
+    locked,
+    balls,
+    wireframe,
+    grid,
+    facingPorts,
+    theme,
+    title: name || filename,
+    hud: showFps && (awake || menuOpen),
+    inset: editing ? panel : 0,
+    names,
+    types,
+    connectable: !!editor,
+    unwired,
+  }}
+  live={session.live}
+  onconnect={(from, to, param) => apply({ type: 'connect', from, to, param })}
+  onselect={select}
+  onmove={(cells) => apply({ type: 'place', cells })}
+  onpreview={(node, param, value) => editor?.preview(node, param, value)}
+  onedit={(node, param, value) => {
+    chosen.push({ type: 'setParam', node, param, value })
+    write()
+  }}
+  onprop={(node, prop, value) => editor?.edit({ type: 'setProp', node, prop, value })}
+  onplay={(node, note) => voices.down(`${node} ${note}`, playedBy(node), note)}
+  onrelease={(node, note) => voices.up(`${node} ${note}`)}
+  onclip={(node) => {
+    const clip = session.live[node]?.clip
+    if (clip)
+      session.clip(clip.id, clip.state === 'playing' || clip.state === 'queued' ? 'stop' : 'start')
+  }}
+  onfail={(error) => {
+    unavailable = error.message
+    // the code is all there is to show
+    editing = true
+  }}
+/>
+
+<div class="over" class:hidden={!editing} inert={!editing}>
+  <main>
+    <div class="code" style:--code-bg={themeOf(theme).background} style:width="{panel}px">
+      <Editor
+        shown={editing}
+        {theme}
+        bind:this={editorView}
+        value={code}
+        {generation}
+        {marks}
+        onchange={(next) => (code = next)}
+        onescape={() => (editing = false)}
+        oncursor={(position) => {
+          if (linked) selected = findAt(session.graph, position)
+        }}
+      />
+      {#if session.errors.length}
+        <pre class="errors" style:--error={themeOf(theme).error}>{session.errors.join('\n')}</pre>
+      {/if}
+      <!-- drag to change the width of the code -->
+      <div
+        class="grip"
+        role="separator"
+        aria-orientation="vertical"
+        onpointerdown={(event) => {
+          event.preventDefault()
+          const grip = event.currentTarget
+          grip.setPointerCapture(event.pointerId)
+          const move = (e: PointerEvent) =>
+            (panel = Math.round(Math.min(innerWidth * 0.8, Math.max(240, e.clientX))))
+          const up = () => {
+            grip.removeEventListener('pointermove', move)
+            grip.removeEventListener('pointerup', up)
+          }
+          grip.addEventListener('pointermove', move)
+          grip.addEventListener('pointerup', up)
+        }}
+      ></div>
+    </div>
+  </main>
+</div>
+
+<!-- no picture: the computer keyboard plays the instruments of the selected keyboards -->
+<Instruments
+  instruments={session.instruments}
+  enabled={session.playing && session.ready}
+  play={(name, note, velocity) => session.play(name, { note, velocity })}
+  release={(voice) => session.release(voice)}
+  {routed}
+/>
+
+<input
+  bind:this={fileInput}
+  type="file"
+  accept=".js"
+  hidden
+  onchange={(e) => open(e.currentTarget)}
+/>
+
+{#if info && lead !== undefined}
+  <Info
+    graph={session.graph}
+    live={session.live}
+    id={lead}
+    theme={themeOf(theme)}
+    kept={whyKept}
+    faded={!awake && !menuOpen}
+  />
+{/if}
+{#if scoped && lead !== undefined && leadData}
+  <Scopes
+    data={leadData}
+    theme={themeOf(theme)}
+    show={{ wave: showWave, history: showHistory, spectrum: showSpectrum }}
+    inset={editing ? panel : 0}
+    left={(editing ? panel : 0) + (showFps ? 64 : 0)}
+    right={12 + (3 + (selected.length ? 1 : 0)) * 56 - 8}
+    faded={false}
+  />
+{/if}
+
+<Hud
+  theme={themeOf(theme)}
+  playing={session.playing}
+  faded={!awake}
+  items={menu}
+  {additions}
+  {removable}
+  removeTitle={whyKept ? `Cannot remove: ${whyKept}` : 'Remove'}
+  selected={selected.length > 0}
+  onrun={() => session.run(code)}
+  onstop={() => session.stop()}
+  onremove={() => removal && apply(removal)}
+  onmenu={(open) => (menuOpen = open)}
+/>
+
+<div class="notes" style:--warn={themeOf(theme).warn}>
+  {#if unavailable}<span class="note">3D view unavailable: {unavailable}</span>{/if}
+  {#if session.errors.length && !editing}<span class="note"
+      >{session.errors.length} error{session.errors.length > 1 ? 's' : ''}: press Esc</span
+    >{/if}
+  {#if refused}<span class="note" data-note="refused">Not done: {refused}</span>
+  {:else if block.error}<span class="note">{block.error}</span>
+  {:else if edited}<span class="note">Code changed: run again to update the graph.</span>
+  {:else if session.pending}<span class="note">Run again to hear all changes.</span>{/if}
+</div>
+
+{#if session.loading}
+  {@const { found, expected } = session.loading}
+  <div class="loading" data-note="loading">
+    <Loader
+      done={expected ? found / expected : undefined}
+      accent={themeOf(theme).categories.misc.ring}
+      dim={themeOf(theme).grid}
+    />
+    <!-- not to be seen, but there to be read -->
+    <span class="reader">{expected ? `${found} of ${expected} nodes` : 'Loading…'}</span>
+  </div>
+{/if}
+
+<style>
+  .over {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* the code alone, with the 3D view around it and behind it */
+  .over {
+    pointer-events: none;
+  }
+  .over .code {
+    pointer-events: auto;
+    background: color-mix(in srgb, var(--code-bg) 94%, transparent);
+    border: 1px solid var(--panel-border);
+  }
+  .note {
+    color: var(--warn);
+  }
+  main {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+  /* at the bottom, over everything: the corner below has the frame rate */
+  .notes {
+    position: absolute;
+    bottom: 76px;
+    left: 50%;
+    z-index: 6;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 12px;
+    white-space: nowrap;
+    font-size: 13px;
+    pointer-events: none;
+  }
+  .notes:not(:empty) {
+    padding: 4px 10px;
+  }
+  /* in the middle of the page, over everything, and out of the way of the pointer */
+  .loading {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 9;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text);
+    pointer-events: none;
+    /* a load that is quick is not to flash it */
+    animation: appear 0.4s ease-out 0.3s backwards;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+  .reader {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .code {
+    position: relative;
+    flex: none;
+    background: color-mix(in srgb, var(--code-bg) 98%, transparent);
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--panel-border);
+  }
+  .grip {
+    position: absolute;
+    top: 0;
+    right: -4px;
+    bottom: 0;
+    width: 8px;
+    cursor: col-resize;
+    z-index: 3;
+  }
+  .errors {
+    margin: 0;
+    padding: 8px;
+    max-height: 30%;
+    overflow: auto;
+    color: var(--error);
+    font-size: 11px;
+    white-space: pre-wrap;
+  }
+</style>

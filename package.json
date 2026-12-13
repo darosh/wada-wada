@@ -1,0 +1,27 @@
+{
+  "name": "wada-wada-monorepo",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vp run @wada-wada/web#dev",
+    "test:all": "vp test",
+    "ready": "vp check && vp run -r check && vp test && vp run -r build",
+    "prepare": "vp config"
+  },
+  "devDependencies": {
+    "svelte": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.26.0",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}

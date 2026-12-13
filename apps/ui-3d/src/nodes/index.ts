@@ -1,0 +1,37 @@
+// The types of node that show more than their name.
+import { analyser } from './analyser.ts'
+import { buffer } from './buffer.ts'
+import { clip } from './clip.ts'
+import { compressor } from './compressor.ts'
+import { constant } from './constant.ts'
+import { delay } from './delay.ts'
+import { filter } from './filter.ts'
+import { gain } from './gain.ts'
+import type { NodeKind } from './kind.ts'
+import { oscillator } from './oscillator.ts'
+import { output } from './output.ts'
+import { pan } from './pan.ts'
+import { shaper } from './shaper.ts'
+import { worklet } from './worklet.ts'
+
+export const kinds: Record<string, NodeKind> = {
+  AnalyserNode: analyser,
+  AudioBufferSourceNode: buffer,
+  AudioDestinationNode: output,
+  AudioWorkletNode: worklet,
+  Clip: clip,
+  ConstantSourceNode: constant,
+  DynamicsCompressorNode: compressor,
+  StereoPannerNode: pan,
+  DelayNode: delay,
+  WaveShaperNode: shaper,
+  BiquadFilterNode: filter,
+  GainNode: gain,
+  OscillatorNode: oscillator,
+}
+
+/** What of each such type can be edited in the view: numbers and strings of the code. */
+export const editable: Record<string, { params: readonly string[]; props: readonly string[] }> =
+  Object.fromEntries(
+    Object.entries(kinds).map(([type, { params, props }]) => [type, { params, props }]),
+  )

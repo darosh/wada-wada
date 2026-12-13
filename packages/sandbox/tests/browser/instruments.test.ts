@@ -1,0 +1,141 @@
+// Playing instruments declared with `@instrument`, see doc/concept/instruments.md.
+import type { Graph } from '@wada-wada/graph'
+import { afterEach, describe, expect, test } from 'vite-plus/test'
+import { fromClick } from './click.ts'
+import { createSandbox, type Sandbox } from '../../src/index.ts'
+
+// doc/ is not in git, so a fresh clone has no examples
+const files = import.meta.glob<string>('../../../../doc/initial-branstorming/play-*.js', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+})
+const examples = Object.fromEntries(
+  Object.entries(files).map(([path, code]) => [path.replace(/^.*play-|\.js$/g, ''), code]),
+)
+
+let sandbox: Sandbox | undefined
+afterEach(() => sandbox?.dispose())
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const created = (graph: Graph) => graph.nodes.reduce((sum, n) => sum + n.instances.created, 0)
+
+/** Runs code from a real click, which is what allows audio to start. */
+async function start(code: string) {
+  return fromClick(() => (sandbox = createSandbox(code)).run())
+}
+
+test('roles turn a MIDI note into what the function takes, and a voice is released', async () => {
+  await start(`
+const ctx = new AudioContext();
+/**
+ * @instrument
+ * @param {number} when  @time
+ * @param {number} f  @hz
+ * @param {number} gain  @velocity
+ * @returns {{ release(time: number): void }}
+ */
+const hold = (when, f, gain) => {
+  const osc = new OscillatorNode(ctx, { frequency: f });
+  const amp = new GainNode(ctx, { gain });
+  osc.connect(amp).connect(ctx.destination);
+  osc.start(when);
+  return { release: (t) => osc.stop(t) };
+};
+`)
+  expect(sandbox!.instruments.map((i) => [i.name, i.gate, i.pitch])).toEqual([['hold', true, 'hz']])
+  const voice = await sandbox!.play('hold', { note: 81, velocity: 0.25 })
+  expect(voice).toBeTypeOf('number')
+  const { graph, errors } = await sandbox!.snapshot()
+  expect(errors).toEqual([])
+  const live = await sandbox!.live()
+  expect(live.nodes['hold/osc']!.params.frequency!.value).toBeCloseTo(880)
+  expect(live.nodes['hold/amp']!.params.gain!.value).toBeCloseTo(0.25)
+  expect(graph.nodes.find((n) => n.id === 'hold/osc')!.instances.created).toBe(1)
+
+  await sandbox!.release(voice!)
+  await sleep(300)
+  expect((await sandbox!.live()).nodes['hold/osc']!.ended).toBe(1)
+  // a second release, or an unknown voice, is nothing
+  await sandbox!.release(voice!)
+  expect((await sandbox!.snapshot()).errors).toEqual([])
+})
+
+test('a one-shot gives no voice, and an unknown name is refused', async () => {
+  await start(`
+const ctx = new AudioContext();
+/** @instrument */
+const blip = (time) => {
+  const osc = new OscillatorNode(ctx);
+  osc.connect(ctx.destination);
+  osc.start(time);
+  osc.stop(time + 0.05);
+};
+`)
+  expect(await sandbox!.play('blip')).toBeUndefined()
+  expect(await sandbox!.play('blip')).toBeUndefined()
+  const { graph } = await sandbox!.snapshot()
+  expect(graph.nodes.find((n) => n.id === 'blip/osc')!.instances.created).toBe(2)
+  await expect(sandbox!.play('nothing')).rejects.toThrow('no instrument')
+})
+
+test('an error in an instrument is reported and does not stop the sandbox', async () => {
+  await start(
+    "const ctx = new AudioContext();\n/** @instrument */\nconst bad = (time) => { throw new Error('boom') };\n",
+  )
+  expect(await sandbox!.play('bad')).toBeUndefined()
+  expect((await sandbox!.snapshot()).errors.join()).toContain('boom')
+})
+
+describe.skipIf(!Object.keys(examples).length)('play examples', () => {
+  test('kick: one-shot, each hit makes a voice of the same nodes', async () => {
+    const { errors, graph } = await start(examples.kick!)
+    expect(errors).toEqual([])
+    expect(sandbox!.instruments.map((i) => [i.name, i.gate, i.pitch])).toEqual([
+      ['playKick', false, undefined],
+    ])
+    const before = created(graph)
+    for (let i = 0; i < 3; i++) {
+      expect(await sandbox!.play('playKick')).toBeUndefined()
+      await sleep(100)
+    }
+    const after = await sandbox!.snapshot()
+    expect(after.errors).toEqual([])
+    // an envelope and its choke for each hit, and always the same two nodes
+    expect(created(after.graph)).toBe(before + 6)
+    expect(after.graph.nodes.length).toBe(graph.nodes.length + 2)
+  })
+
+  test('piano: a held note rings until it is released', async () => {
+    await start(examples.piano!)
+    const voice = await sandbox!.play('playPiano', { note: 60 })
+    expect(voice).toBeTypeOf('number')
+    await sleep(200)
+    await sandbox!.snapshot() // live values are keyed by the graph of the last one
+    const live = await sandbox!.live()
+    expect(live.nodes['playPiano/string1']!.params.frequency!.value).toBeCloseTo(261.63, 1)
+    await sandbox!.release(voice!)
+    await sleep(800)
+    await sandbox!.snapshot()
+    expect((await sandbox!.live()).nodes['playPiano/string1']!.ended).toBe(1)
+    expect((await sandbox!.snapshot()).errors).toEqual([])
+  })
+
+  test('tone: a synth and an envelope, played and released', async () => {
+    const { errors } = await start(examples.tone!)
+    expect(errors).toEqual([])
+    expect(sandbox!.instruments.map((i) => [i.name, i.gate, i.pitch])).toEqual([
+      ['playSynth', true, 'hz'],
+      ['playGate', true, undefined],
+    ])
+    const synth = await sandbox!.play('playSynth', { note: 69 })
+    const gate = await sandbox!.play('playGate')
+    expect([synth, gate].every((v) => typeof v === 'number')).toBe(true)
+    await sleep(400)
+    await sandbox!.release(synth!)
+    await sandbox!.release(gate!)
+    await sleep(300)
+    const { errors: after } = await sandbox!.snapshot()
+    expect(after).toEqual([])
+  })
+})

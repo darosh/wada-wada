@@ -1,0 +1,143 @@
+# File format
+
+A wada-wada file is ordinary JavaScript, readable and runnable without wada-wada. wada-wada adds three optional things on top, all of them comments:
+
+| Part                                      | Where             | Holds                                              |
+| ----------------------------------------- | ----------------- | -------------------------------------------------- |
+| [`/// name` lines](#several-files-in-one) | anywhere          | splits the file into several virtual files         |
+| [`@instrument` JSDoc](#instruments)       | before a function | marks a function that plays one note               |
+| [`/* @wada */` blocks](#layout-blocks)    | at the very end   | where nodes sit in the views, groups and keyboards |
+
+The app does not parse the file into a structure of its own. It runs the code in a sandbox and sees which Web Audio nodes and connections the code makes. The source is read with a JavaScript parser only to link each node to its lines, and to edit them when you change the graph. The only part read as data is the JSON in the layout blocks.
+
+Keep the sound in the code. Nothing in a comment may change what the file sounds like.
+
+## Code
+
+- One document is one program. It makes its own `AudioContext` and wires nodes with `connect`.
+- A node of the graph is a place in the source that creates a Web Audio node, not a live instance. A line inside a loop or function is one node.
+- Imports are described in [the next section](#imports).
+- Edits from the graph change only the lines they must: a `connect`, a number, a declaration. They are refused when the code is too dynamic to change safely (see [`packages/graph`](./packages/graph/README.md)).
+
+## Imports
+
+The code runs in the browser as an ES module in a sandboxed `<iframe>`, so `import` is the browser's own. What it can load is limited:
+
+| Import                                       | Works | How                                                                                  |
+| -------------------------------------------- | ----- | ------------------------------------------------------------------------------------ |
+| `'@wada-wada/runtime'`                       | yes   | [special case](#wada-wadaruntime): mapped by wada-wada, nothing is fetched           |
+| `'https://cdnjs.cloudflare.com/ajax/libs/…'` | yes   | loaded from the CDN                                                                  |
+| `'https://cdn.jsdelivr.net/npm/…'`           | yes   | loaded from the CDN, any npm package                                                 |
+| any other URL                                | no    | blocked by the Content Security Policy of the iframe and listed as an error          |
+| other bare names (`'tone'`)                  | no    | there is no package manager or bundler, use a CDN URL                                |
+| relative paths (`'./other.js'`)              | no    | [sections](#several-files-in-one) are not importable, only usable as worklet modules |
+
+```js
+// a library that is an ES module: import what you need
+import {
+  note,
+  sound,
+} from 'https://cdn.jsdelivr.net/npm/@liminal-hq/undertone@0.3.0/dist/index.min.js'
+
+// a library that is not a module (Tone.js) sets a global: import it without a name
+import 'https://cdnjs.cloudflare.com/ajax/libs/tone/15.5.79/Tone.min.js'
+```
+
+- The CDN must send CORS headers, and it is better to pin the version in the URL.
+- Imports are the only network access. The iframe cannot `fetch` or load anything else.
+- **Libraries that build their own graph** are supported as far as nodes are concerned: the nodes they create show up in the graph, grouped under the object that owns them, and one template per source line for the nodes made for each note. Tone.js also gets a plain `AudioContext`. Details in [`packages/sandbox`](./packages/sandbox/README.md).
+- Outside wada-wada the same file runs as it is in any browser page with `type="module"`, except for the runtime below.
+
+### `@wada-wada/runtime`
+
+The one name that is not a URL. It gives patterns (`play`, with mini-notation such as `'[kick <hat hat*2>]*2'`) and a `Clock`, see [its README](./packages/runtime/README.md).
+
+```js
+import { Clock, play } from '@wada-wada/runtime'
+```
+
+- wada-wada bundles it into the iframe and maps the name with an import map. This happens only when the code mentions it.
+- It is a package of this repository (`packages/runtime`, not published to npm). It does not use the DOM, so it can be used elsewhere with an `AudioContext`.
+- What it plays shows up in the app: `play()` makes clips, which become nodes of their own and can be started and stopped, and the instruments they call are found by `@instrument`.
+- A file that imports it does not run in a plain browser page, because the name means nothing there without an import map.
+
+## Several files in one
+
+A line of the form `/// name` starts a section, which the sandbox turns into a virtual file of that name. A name such as `"white-noise-processor.js"` given to `audioWorklet.addModule` resolves to it. Other uses of the name, such as `import` or `fetch`, do not.
+
+```js
+/// index.js
+const ctx = new AudioContext()
+await ctx.audioWorklet.addModule('white-noise-processor.js')
+
+/// white-noise-processor.js
+registerProcessor(
+  'white-noise-processor',
+  class extends AudioWorkletProcessor {
+    /* ... */
+  },
+)
+```
+
+- Text before the first marker is `index.js`. A file without markers is a single `index.js`.
+- The marker must start the line and have one name after it.
+- Layout blocks belong to the whole document, and are removed before it is split.
+- Only `index.js` is read for instruments and shown as a graph.
+- Outside wada-wada such a file runs as one script, so the sections would have to be saved as separate files first. Whether to keep this or to use real files is still open.
+
+## Instruments
+
+A function of the top level of the main file (`index.js`) with a `/** */` comment that has `@instrument` plays one note. The keyboard and pads of the UI call it.
+
+```js
+/**
+ * @instrument
+ * @param {number} time       @time
+ * @param {number} frequency  @hz
+ * @param {number} [velocity] @velocity  0..1
+ * @returns {{ release(time: number): void }}
+ */
+const playPiano = (time, frequency, velocity = 0.7) => {
+  /* … */
+}
+```
+
+- Roles of parameters: `@time`, `@midi`, `@hz`, `@velocity`, `@duration`. Without a tag, names such as `time`, `note`, `freq` or `vel` give the role.
+- With `@returns` (an object with `release(time)`) a note lasts until released. Without it a note is a one-shot.
+
+The functions are found by [`instrumentsOf`](./packages/graph/README.md), and played from the UI with the roles turned into arguments.
+
+## Layout blocks
+
+Comments at the very end of the file, after all sections, with only whitespace between them. Each starts at the beginning of a line with `/* @wada`, and holds JSON.
+
+```js
+/* @wada
+{
+  "version": 2,
+  "cells": { "osc": [0, 0], "amp": [1, 0] },
+  "groups": { "echo": { "kind": "effect", "members": ["delayL", "delayR"] } },
+  "keyboards": { "keys": { "instruments": ["playKick"] } }
+}
+*/
+```
+
+### Keys
+
+| Key         | Block   | Value                                                                        |
+| ----------- | ------- | ---------------------------------------------------------------------------- |
+| `version`   | `@wada` | `2`. `1` is read too                                                         |
+| `cells`     | `@wada` | 3D view: node id to a cell of the honeycomb, `[q, r]`. Not world coordinates |
+| `groups`    | `@wada` | name to `{ "members": [node ids], "kind"?: "instrument" \| "effect" }`       |
+| `keyboards` | `@wada` | name to `{ "instruments": [function names] }`. The node is `keyboard:<name>` |
+| other keys  | either  | kept as they are                                                             |
+
+### Rules
+
+- **Optional.** Without a block the graph is laid out automatically. Places are written when you first move something, and then for all nodes, so the rest stays where it was.
+- **Names, not offsets.** A node id is the variable name, prefixed by the function name when inside one. A node without a variable gets its type and order, such as `BiquadFilterNode#2`.
+- **Renames** in another editor leave an entry without a node. It is not matched to a new name yet.
+- **A broken block never blocks the code.** It is reported and ignored, and is not written over without asking. This covers invalid JSON, an unknown `version`, and values of the wrong shape.
+- **`@wada debug`** held `nodes`, the 2D places of a debug view that no longer exists: `{ "osc": { "x": 420, "y": 120 } }`. It is still read and kept as it is, and nothing uses or writes it.
+- **Version 1** had a single block with `nodes` in it. It is read as such, and split into the two blocks on the next write.
+- **`*/` must not appear** inside the JSON, so the comment can't end early. Escape it in strings as `*\/`.

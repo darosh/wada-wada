@@ -1,0 +1,244 @@
+import { emptyGraph, type Graph } from '@wada-wada/graph'
+import { expect, test } from 'vite-plus/test'
+import { hudLines, type ViewState } from '../src/hud-text.ts'
+import { labelOf, typeName } from '../src/labels.ts'
+import type { Basis } from '../src/basis.ts'
+import { LINK, NODE, PORT } from '../src/config.ts'
+import { endsOf, linkEnd, placeOf, portsOf, reachOf, type Port } from '../src/ports.ts'
+import { edgesOf } from '../src/line.ts'
+import { edge, node } from './graph.ts'
+
+test('labels', () => {
+  expect(
+    ['OscillatorNode', 'BiquadFilterNode', 'AudioDestinationNode', 'Keyboard'].map(labelOf),
+  ).toEqual(['OSC', 'FILT', 'OUT', 'KEYS'])
+  expect(labelOf('FooBarBazNode')).toBe('FOOBA')
+  // the nodes that a browser has, all different
+  const types = [
+    'AnalyserNode',
+    'AudioBufferSourceNode',
+    'AudioDestinationNode',
+    'AudioWorkletNode',
+    'BiquadFilterNode',
+    'ChannelMergerNode',
+    'ChannelSplitterNode',
+    'ConstantSourceNode',
+    'ConvolverNode',
+    'DelayNode',
+    'DynamicsCompressorNode',
+    'GainNode',
+    'IIRFilterNode',
+    'MediaElementAudioSourceNode',
+    'MediaStreamAudioDestinationNode',
+    'MediaStreamAudioSourceNode',
+    'OscillatorNode',
+    'PannerNode',
+    'ScriptProcessorNode',
+    'StereoPannerNode',
+    'WaveShaperNode',
+  ]
+  expect(new Set(types.map(labelOf)).size).toBe(types.length)
+  expect(labelOf('XNode')).toBe('XX')
+})
+
+const centers = new Map([
+  ['a', { x: -2, y: 0 }],
+  ['b', { x: -2, y: 0 }],
+  ['g', { x: 0, y: 0 }],
+  ['out', { x: 2, y: 0 }],
+])
+const fixture: Graph = {
+  nodes: [node('a'), node('b'), node('g'), node('out', 'AudioDestinationNode', 1, 0)],
+  edges: [edge('a', 'g'), edge('b', 'g', 'gain'), edge('g', 'out'), edge('g', 'gone')],
+}
+
+test('ports face their peers and keep apart', () => {
+  const ports = portsOf(fixture, centers).get('g')!
+  expect(ports.map((p) => p.id).toSorted((a, b) => a.localeCompare(b))).toEqual([
+    'in:0',
+    'out:0',
+    'param:gain',
+  ])
+  const angle = (id: string) => ports.find((p) => p.id === id)!.angle
+  expect(Math.cos(angle('out:0'))).toBeCloseTo(1)
+  expect(Math.abs(angle('in:0') - angle('param:gain'))).toBeGreaterThanOrEqual(0.35 - 1e-9)
+  // both still face left
+  expect(Math.cos(angle('in:0'))).toBeLessThan(-0.9)
+  expect(Math.cos(angle('param:gain'))).toBeLessThan(-0.9)
+})
+
+const pair: Graph = { nodes: [node('a'), node('b')], edges: [edge('a', 'b')] }
+const anglesOf = (
+  b: { x: number; y: number },
+  view?: Basis,
+  graph = pair,
+  more: [string, { x: number; y: number }][] = [],
+) => portsOf(graph, new Map([['a', { x: 0, y: 0 }], ['b', b], ...more]), view)
+const out = (b: { x: number; y: number }, view: Basis) =>
+  anglesOf(b, view)
+    .get('a')!
+    .find((p) => p.id === 'out:0')!.angle
+
+test('head on, the camera changes no angle', () => {
+  expect(anglesOf({ x: 1, y: 1 }, { right: [1, 0, 0], up: [0, 1, 0] })).toEqual(
+    anglesOf({ x: 1, y: 1 }),
+  )
+})
+
+test('a tilted camera sees the direction to a peer foreshortened', () => {
+  const view: Basis = { right: [1, 0, 0], up: [0, 0.5, 0.866] }
+  const diagonal = Math.SQRT1_2
+  expect(out({ x: 1, y: 1 }, view)).toBeCloseTo(Math.atan2(0.5 * diagonal, diagonal))
+})
+
+/** Looking along x, turned a little off it. */
+const turned = (degrees: number): Basis => {
+  const a = (degrees * Math.PI) / 180
+  return { right: [Math.sin(a), 0, -Math.cos(a)], up: [0, 1, 0] }
+}
+
+test('looking along a link its points do not jitter', () => {
+  expect(out({ x: 1, y: 0 }, turned(0))).toBeCloseTo(0)
+  expect(Math.abs(out({ x: 1, y: 0 }, turned(0.5)) - out({ x: 1, y: 0 }, turned(0)))).toBeLessThan(
+    0.05,
+  )
+  expect(Math.abs(out({ x: 1, y: 0 }, turned(-0.5)))).toBeLessThan(0.05)
+})
+
+test('two peers in the same direction on screen keep their points apart', () => {
+  const graph: Graph = {
+    nodes: [node('a'), node('b'), node('c')],
+    edges: [edge('b', 'a'), edge('c', 'a', 'gain')],
+  }
+  const found = anglesOf({ x: 1, y: 0 }, { right: [1, 0, 0], up: [0, 0.5, 0.866] }, graph, [
+    ['c', { x: 2, y: 0 }],
+  ]).get('a')!
+  const [one, two] = ['in:0', 'param:gain'].map((id) => found.find((p) => p.id === id)!.angle)
+  expect(Math.abs(one! - two!)).toBeGreaterThanOrEqual(0.35 - 1e-9)
+})
+
+test('many ports share the rim evenly', () => {
+  const g: Graph = {
+    nodes: [node('a'), node('g')],
+    edges: Array.from({ length: 24 }, (_, i) => edge('a', 'g', `p${i}`)),
+  }
+  const angles = portsOf(g, centers)
+    .get('g')!
+    .map((p) => (p.angle + 4 * Math.PI) % (2 * Math.PI))
+    .toSorted((a, b) => a - b)
+  const gaps = angles.map((a, i) => (angles[i + 1] ?? angles[0]! + 2 * Math.PI) - a)
+  expect(Math.min(...gaps)).toBeCloseTo((2 * Math.PI) / angles.length)
+})
+
+test('an unlinked node shows default points', () => {
+  expect(portsOf({ nodes: [node('g')], edges: [] }, centers).get('g')).toEqual([
+    { id: 'in:0', kind: 'in', angle: Math.PI, connected: false, center: centers.get('g') },
+    { id: 'out:0', kind: 'out', angle: 0, connected: false, center: centers.get('g') },
+  ])
+})
+
+test('the ends of a link are ports', () => {
+  expect(endsOf(edge('a', 'g'))).toEqual({ from: 'out:0', to: 'in:0' })
+  expect(endsOf(edge('a', 'g', 'gain'))).toEqual({ from: 'out:0', to: 'param:gain' })
+})
+
+const empty: ViewState = {
+  graph: emptyGraph(),
+  selected: [],
+  playing: false,
+  errors: 0,
+  document: 0,
+}
+
+test('the corner says the frame rate, when the hud is shown', () => {
+  expect(hudLines(empty)).toEqual([])
+  expect(hudLines(empty, 59)).toEqual(['59'])
+  expect(hudLines({ ...empty, hud: false }, 59)).toEqual([])
+})
+
+const port = (kind: 'in' | 'out', angle: number): Port => ({
+  id: `${kind}:0`,
+  kind,
+  angle,
+  connected: true,
+  center: { x: 1, y: 2 },
+})
+
+test('a cable ends on the ring of an input, not in its hole, and at the middle of an output', () => {
+  const [x, y] = linkEnd(port('in', Math.PI))
+  expect([x, y]).toEqual([expect.closeTo(1 - reachOf('in')), expect.closeTo(2)])
+  expect(linkEnd(port('out', 0))).toEqual([1 + reachOf('out'), 2, 0])
+})
+
+test('the edges of triangles, each once', () => {
+  // two triangles that share the edge 1-2
+  expect([...edgesOf([0, 1, 2, 2, 1, 3])]).toEqual([0, 1, 1, 2, 2, 0, 1, 3, 3, 2])
+})
+
+test('an input of a parameter is a kind of its own', () => {
+  const g: Graph = {
+    nodes: [node('lfo'), node('amp')],
+    edges: [edge('lfo', 'amp', 'gain'), edge('lfo', 'amp')],
+  }
+  const centers = new Map([
+    ['lfo', { x: -2, y: 0 }],
+    ['amp', { x: 0, y: 0 }],
+  ])
+  const ports = portsOf(g, centers).get('amp')!
+  expect(ports.map((p) => [p.id, p.kind])).toEqual([
+    ['in:0', 'in'],
+    ['param:gain', 'param'],
+    ['out:0', 'out'],
+  ])
+  // a cable stops at the base of the cone
+  const param = ports[1]!
+  expect(Math.hypot(...linkEnd(param))).toBeCloseTo(reachOf('param'))
+})
+
+test('a wide node has the ports of each side on the cell of that side', () => {
+  const g: Graph = {
+    nodes: [node('in'), node('keys', 'Keyboard'), node('out')],
+    edges: [edge('in', 'keys'), edge('keys', 'out')],
+  }
+  const centers = new Map([
+    ['in', { x: -3, y: 0 }],
+    ['keys', { x: 0, y: 0 }],
+    ['out', { x: 3, y: 0 }],
+  ])
+  const half = Math.sqrt(3) / 2
+  const [one, two] = portsOf(g, centers).get('keys')!
+  expect([one!.center.x, two!.center.x]).toEqual([expect.closeTo(-half), expect.closeTo(half)])
+  expect(linkEnd(two!)[0]).toBeCloseTo(half + reachOf('out'))
+})
+
+test('connection points touch the rim of their node, and hold the thickest cable', () => {
+  const thick = LINK.width / 2
+  const inner = { in: PORT.ring, out: PORT.column, param: PORT.arrowLong / 2 }
+  for (const kind of ['in', 'out', 'param'] as const) {
+    const gap = placeOf(kind) - inner[kind] - NODE.radius
+    expect(gap, kind).toBeLessThanOrEqual(0)
+    expect(gap, kind).toBeGreaterThan(-0.01)
+  }
+  expect(PORT.depth).toBeGreaterThan(2.5 * thick)
+  // a cable ends in the mass of each: of a ring between its hole and its edge
+  const into = reachOf('in') - placeOf('in')
+  expect(into).toBeGreaterThan(PORT.ring * PORT.hole)
+  expect(Math.hypot(into, thick)).toBeLessThan(PORT.ring)
+  expect(reachOf('out')).toBe(placeOf('out'))
+  expect(PORT.column).toBeGreaterThan(1.5 * thick)
+  // a triangle is half as wide in its middle as at its base
+  expect(reachOf('param')).toBe(placeOf('param'))
+  expect(PORT.arrowWide / 4).toBeGreaterThan(thick)
+})
+
+test('a type is written as words', () => {
+  expect(
+    [
+      'AudioBufferSourceNode',
+      'BiquadFilterNode',
+      'GainNode',
+      'Instrument',
+      'AudioDestinationNode',
+    ].map(typeName),
+  ).toEqual(['Buffer Source', 'Biquad Filter', 'Gain', 'Instrument', 'Destination'])
+})

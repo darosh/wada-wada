@@ -1,0 +1,55 @@
+// What the user chose of the 3D view, kept in the browser for the next visit.
+
+export interface Preferences {
+  names: boolean
+  types: boolean
+  balls: boolean
+  grid: boolean
+  /** The panel with the facts of the selected node or link. */
+  info: boolean
+  /** The pictures of its signal, along the bottom. */
+  wave: boolean
+  history: boolean
+  spectrum: boolean
+  /** The frame rate in the corner. */
+  fps: boolean
+  theme: string
+}
+
+const KEY = 'wada-wada:view'
+
+/** What was kept, as far as it is of the right kind. Never throws: storage may be off. */
+export function recall(themes: readonly string[]): Partial<Preferences> {
+  try {
+    const found: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}')
+    if (!found || typeof found !== 'object') return {}
+    const kept: Partial<Preferences> = {}
+    for (const key of [
+      'names',
+      'types',
+      'balls',
+      'grid',
+      'info',
+      'wave',
+      'history',
+      'spectrum',
+      'fps',
+    ] as const) {
+      const value = (found as Record<string, unknown>)[key]
+      if (typeof value === 'boolean') kept[key] = value
+    }
+    const { theme } = found as Record<string, unknown>
+    if (typeof theme === 'string' && themes.includes(theme)) kept.theme = theme
+    return kept
+  } catch {
+    return {}
+  }
+}
+
+export function remember(preferences: Preferences) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(preferences))
+  } catch {
+    // full or not allowed: the choice is only for this visit
+  }
+}

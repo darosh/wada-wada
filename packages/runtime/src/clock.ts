@@ -1,0 +1,233 @@
+// A clock that runs clips: patterns that start and stop on its cycles. See
+// doc/concept/patterns.md.
+import { Fraction, hasOnset, type Hap, type Pattern } from '@liminal-hq/undertone'
+
+/** Windows of a cycle that are looked at, each on its own. Exact, unlike seconds. */
+export const GRID = 64
+
+/** What a clock needs of an `AudioContext`. */
+export interface TimeSource {
+  readonly currentTime: number
+}
+
+export interface ClockOptions {
+  /** Cycles per second. Default 0.5, a cycle of two seconds. */
+  cps?: number
+  /** How far ahead of the audio clock events are made, in seconds. Default 0.1. */
+  lookahead?: number
+  /** How often to look, in ms. Default 25. */
+  interval?: number
+  /**
+   * Calls `tick` every `interval` ms and returns what stops it. Default
+   * `setInterval`. Tests drive `tick` themselves.
+   */
+  timer?: (tick: () => void, interval: number) => () => void
+}
+
+/** One event of a pattern that starts now. Times are in seconds of the audio clock. */
+export interface Onset<T> {
+  value: T
+  time: number
+  /** How long the event lasts. */
+  length: number
+}
+
+export type ClipState = 'stopped' | 'queued' | 'playing' | 'stopping'
+
+export interface ClipOptions<T> {
+  /** Called for each event that starts. */
+  trigger: (onset: Onset<T>) => void
+  /**
+   * Whole cycles of the clock that a start or stop waits for, as when launching a
+   * clip in a session view. 0 is at once, the default is 1.
+   */
+  quantize?: number
+  /** Starts it right away. Default `true`. */
+  autostart?: boolean
+  /** For display. */
+  name?: string
+}
+
+const timeout = (tick: () => void, interval: number) => {
+  const id = setInterval(tick, interval)
+  return () => clearInterval(id)
+}
+
+export class Clock {
+  readonly context: TimeSource
+  readonly lookahead: number
+  readonly interval: number
+  #timer: NonNullable<ClockOptions['timer']>
+  #stopTimer?: () => void
+  #cps: number
+  /** Window `anchor` starts at `anchorTime`. */
+  #anchor = 0
+  #anchorTime = 0
+  /** The next window to make events for. */
+  #next = 0
+  #clips = new Set<Clip<any>>()
+
+  constructor(context: TimeSource, options: ClockOptions = {}) {
+    this.context = context
+    this.#cps = options.cps ?? 0.5
+    this.lookahead = options.lookahead ?? 0.1
+    this.interval = options.interval ?? 25
+    this.#timer = options.timer ?? timeout
+  }
+
+  get running() {
+    return !!this.#stopTimer
+  }
+
+  get cps() {
+    return this.#cps
+  }
+
+  /**
+   * Changes the tempo. What was already made for the next 0.1 s or so stays as it
+   * was, and the clock goes on from there. Cycles are not skipped or repeated.
+   */
+  set cps(value: number) {
+    if (!(value > 0)) throw new RangeError('cps must be above 0')
+    if (this.running) {
+      this.#anchorTime = this.#timeOf(this.#next)
+      this.#anchor = this.#next
+    }
+    this.#cps = value
+  }
+
+  /** The cycle at the next window to be made, which is what a start waits for. */
+  get cycle() {
+    return this.#next / GRID
+  }
+
+  /** Starts counting cycles, from 0 a moment from now. Does nothing when it runs. */
+  start() {
+    if (this.running) return
+    this.#anchor = this.#next = 0
+    this.#anchorTime = this.context.currentTime + 0.05
+    this.#stopTimer = this.#timer(() => this.tick(), this.interval)
+  }
+
+  /** Stops the clock and all clips on it. A clip can be started again. */
+  stop() {
+    this.#stopTimer?.()
+    this.#stopTimer = undefined
+    for (const clip of this.#clips) clip.reset()
+  }
+
+  #timeOf(window: number) {
+    return this.#anchorTime + (window - this.#anchor) / GRID / this.#cps
+  }
+
+  /** Makes the events that start before now plus the lookahead. */
+  tick() {
+    if (!this.running) return
+    const now = this.context.currentTime
+    while (this.#timeOf(this.#next) < now + this.lookahead) {
+      const window = this.#next++
+      const time = this.#timeOf(window)
+      for (const clip of this.#clips) clip.window(window, time, this.#cps, now)
+    }
+  }
+
+  /** @internal */
+  _attach(clip: Clip<any>) {
+    this.#clips.add(clip)
+  }
+
+  /** @internal The first window that a start or stop at this quantization waits for. */
+  _boundary(quantize: number) {
+    const step = Math.round(quantize * GRID)
+    return step > 0 ? Math.ceil(this.#next / step) * step : this.#next
+  }
+
+  /** @internal */
+  _forget(clip: Clip<any>) {
+    this.#clips.delete(clip)
+  }
+}
+
+/** A pattern on a clock, that can be started and stopped. */
+export class Clip<T> {
+  readonly clock: Clock
+  readonly pattern: Pattern<T>
+  readonly name: string
+  quantize: number
+  #trigger: ClipOptions<T>['trigger']
+  #state: ClipState = 'stopped'
+  #startWindow = 0
+  #stopWindow = Infinity
+
+  constructor(clock: Clock, pattern: Pattern<T>, options: ClipOptions<T>) {
+    this.clock = clock
+    this.pattern = pattern
+    this.name = options.name ?? ''
+    this.quantize = options.quantize ?? 1
+    this.#trigger = options.trigger
+    clock._attach(this)
+    if (options.autostart ?? true) this.start()
+  }
+
+  get state() {
+    return this.#state
+  }
+
+  /**
+   * Starts from the first cycle of the pattern at the next boundary of the clock.
+   * While it plays or is about to, nothing happens, except that a stop is taken back.
+   */
+  start({ quantize = this.quantize }: { quantize?: number } = {}) {
+    if (this.#state === 'playing' || this.#state === 'queued') return
+    if (this.#state === 'stopping') {
+      this.#stopWindow = Infinity
+      this.#state = 'playing'
+      return
+    }
+    this.clock.start()
+    this.#startWindow = this.clock._boundary(quantize)
+    this.#stopWindow = Infinity
+    this.#state = 'queued'
+  }
+
+  /** Stops at the next boundary of the clock. Notes already made still sound. */
+  stop({ quantize = this.quantize }: { quantize?: number } = {}) {
+    if (this.#state === 'queued') return void (this.#state = 'stopped')
+    if (this.#state !== 'playing') return
+    this.#stopWindow = this.clock._boundary(quantize)
+    this.#state = 'stopping'
+  }
+
+  /** Takes it off the clock for good. */
+  dispose() {
+    this.#state = 'stopped'
+    this.clock._forget(this)
+  }
+
+  /** @internal */
+  reset() {
+    this.#state = 'stopped'
+  }
+
+  /** @internal */
+  window(window: number, time: number, cps: number, now: number) {
+    if (this.#state === 'stopped') return
+    if (window >= this.#stopWindow) return void (this.#state = 'stopped')
+    if (window < this.#startWindow) return
+    if (this.#state === 'queued') this.#state = 'playing'
+    const local = window - this.#startWindow
+    const begin = new Fraction(local, GRID)
+    const haps: Hap<T>[] = this.pattern.query({ begin, end: new Fraction(local + 1, GRID) })
+    for (const hap of haps) {
+      if (!hasOnset(hap) || !hap.whole) continue
+      const at = time + hap.whole.begin.sub(begin).toNumber() / cps
+      // a timer that was late must not make a burst of old notes
+      if (at < now - 0.05) continue
+      this.#trigger({
+        value: hap.value,
+        time: at,
+        length: hap.whole.end.sub(hap.whole.begin).toNumber() / cps,
+      })
+    }
+  }
+}

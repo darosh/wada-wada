@@ -1,0 +1,22 @@
+{
+  "name": "@wada-wada/graph",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Graph model, source links, metadata block and code edits.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test"
+  },
+  "dependencies": {
+    "@wada-wada/runtime": "workspace:*",
+    "acorn": "catalog:",
+    "eslint-scope": "catalog:"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  }
+}

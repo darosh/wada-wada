@@ -1,0 +1,25 @@
+{
+  "name": "@wada-wada/ui-3d",
+  "version": "0.0.0",
+  "private": true,
+  "description": "PixiJS 3D instrument view.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test --passWithNoTests"
+  },
+  "dependencies": {
+    "@darosh/twlch": "catalog:",
+    "@pixi/3d": "catalog:",
+    "@wada-wada/graph": "workspace:*",
+    "pixi.js": "catalog:"
+  },
+  "devDependencies": {
+    "@vitest/browser-playwright": "catalog:",
+    "playwright": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

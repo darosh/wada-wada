@@ -1,0 +1,211 @@
+// Nodes that need no Web Audio to be tested.
+import { expect, test } from 'vite-plus/test'
+import { gain, scaleOf } from '../src/nodes/gain.ts'
+import { cyclesOf, oscillator, wavePoints } from '../src/nodes/oscillator.ts'
+import { clip } from '../src/nodes/clip.ts'
+import { compressor, outputOf } from '../src/nodes/compressor.ts'
+import { constant } from '../src/nodes/constant.ts'
+import { pan } from '../src/nodes/pan.ts'
+import { delay, delayScale } from '../src/nodes/delay.ts'
+import { shaper } from '../src/nodes/shaper.ts'
+import { keyAt } from '../src/nodes/keyboard.ts'
+import { themeOf } from '../src/theme.ts'
+
+const look = {
+  theme: themeOf('neon'),
+  palette: themeOf('neon').palette('GainNode'),
+  off: new Set<string>(),
+  chosen: false,
+  time: 0,
+}
+const up = (value: number, y: number) =>
+  gain.drag('gain', { gain: value }, { x: 0, y }, new Set()).gain
+const counts = (value: number) =>
+  gain.shapes({ gain: value }, look).map((shape) => [shape.key, shape.positions.length])
+
+test('the scale of a gain fits its value', () => {
+  expect([0.01, 1, 3, 500].map(scaleOf)).toEqual([2, 2, 5, 1000])
+  expect(scaleOf(-3)).toBe(5)
+})
+
+test('a drag up on a gain raises it, and never takes it through zero', () => {
+  expect(up(1, 100)).toBe(2)
+  expect(up(1, -1000)).toBe(0)
+  expect(up(-1, 50)).toBe(-0.5)
+  expect(up(0, 50)).toBe(0.5)
+  expect(gain.drag('gain', { gain: 1 }, { x: 0, y: 100 }, new Set(['gain']))).toEqual({ gain: 1 })
+})
+
+test('whatever a gain is, its picture has the same vertices', () => {
+  for (const value of [0, -2, 0.01, 500]) {
+    expect(counts(value)).toEqual(counts(1))
+    expect(
+      gain.shapes({ gain: value }, look).every((s) => s.positions.every(Number.isFinite)),
+    ).toBe(true)
+  }
+  expect(gain.anchors({ gain: 0.5 })[0]!.text).toBe('gain 0.5')
+})
+
+test('a wave has more cycles the higher it is', () => {
+  expect([0, 20, 20_000, -20].map(cyclesOf)).toEqual([1, 1, 5, 1])
+})
+
+test('every wave is as many points, with its jumps exactly on them', () => {
+  for (const type of ['sine', 'square', 'sawtooth', 'triangle', 'custom'] as const)
+    for (const phase of [0, 0.37, 0.5, 7.25]) {
+      const points = wavePoints(type, 3.3, phase)
+      expect(points).toHaveLength(128)
+      expect(points.flat().every(Number.isFinite)).toBe(true)
+      expect([points[0]![0], points.at(-1)![0]]).toEqual([-1, 1])
+    }
+  const square = wavePoints('square', 2, 0)
+  const jumps = square.filter(([x, y], i) => y === 1 && square[i + 1]?.[0] === x)
+  expect(jumps.length).toBeGreaterThan(0)
+  expect(Math.max(...wavePoints('triangle', 2, 0.1).map(([, y]) => y))).toBe(1)
+})
+
+test('a drag changes the frequency of an oscillator from where it is', () => {
+  const lfo = { type: 'sine' as const, frequency: 0.5, detune: 0 }
+  const by = (frequency: number, x: number) =>
+    oscillator.drag('picture', { ...lfo, frequency }, { x, y: 0 }, new Set()).frequency
+  expect(by(0.5, 60)).toBe(1)
+  expect(by(-100, 60)).toBe(-200)
+  expect(by(0, 60)).toBe(2)
+  expect(oscillator.unused!({ ...lfo, type: 'custom' })).toEqual(['type'])
+  expect(oscillator.anchors({ ...lfo, frequency: 0.08 })[0]!.text).toBe('0.08 Hz')
+})
+
+test('the key at a place of a keyboard', () => {
+  const reach = 3.06
+  const left = 0.56 - reach
+  const width = (-2 * left) / 7
+  const at = (keys: number, y: number) => keyAt({ x: left + keys * width, y }, reach)
+  expect(at(0.2, 0.4)).toBe(60)
+  expect(at(6.8, 0.4)).toBe(71)
+  // a black key is over the white ones, in its upper part
+  expect(at(1, -0.4)).toBe(61)
+  expect(at(1, 0.4)).toBe(62)
+  // between E and F there is none
+  expect(at(2.9, -0.4)).toBe(64)
+  expect(keyAt({ x: -reach + 0.2, y: 0 }, reach)).toBeUndefined()
+  expect(at(3.5, 0.8)).toBeUndefined()
+})
+
+test('however far it is dragged, the frequency of an oscillator stays one it can have', () => {
+  const from = { type: 'sine' as const, frequency: 440, detune: 0 }
+  expect(oscillator.step('frequency', from, 2000).frequency).toBe(20_000)
+  expect(oscillator.step('frequency', { ...from, frequency: -440 }, 2000).frequency).toBe(-20_000)
+})
+
+const delayUp = (delayTime: number, y: number) =>
+  delay.drag('delayTime', { delayTime }, { x: 0, y }, new Set()).delayTime
+const delayParts = (delayTime: number) =>
+  delay.shapes({ delayTime }, look).map((shape) => [shape.key, shape.positions.length])
+const clipLook = (state: 'off' | 'stopped' | 'playing') => clip.shapes({ state }, look)[0]!
+
+test('a delay is dragged up for more, on a scale that fits it', () => {
+  expect([0.2, 1, 3].map(delayScale)).toEqual([1, 2, 5])
+  expect(delayUp(0.5, 100)).toBe(1)
+  expect(delayUp(0.5, -1000)).toBe(0)
+  // empty, half and full: the same parts
+  expect(delayParts(0)).toEqual(delayParts(0.5))
+  expect(delayParts(2)).toEqual(delayParts(0.5))
+})
+
+test('a clip looks pressed while it plays, and dim while the code does not run', () => {
+  expect(clipLook('off').color).toBe(look.palette.offText)
+  expect(clipLook('stopped').color).toBe(look.palette.text)
+  // a square, in place of a triangle
+  expect(clipLook('playing').positions.length).toBe(12)
+  expect(clipLook('stopped').positions.length).toBe(9)
+})
+
+test('a wave shaper without a curve shows a straight one, and names its oversampling', () => {
+  const [, , line] = shaper.shapes({ oversample: 'none' }, look)
+  expect(line?.key).toBe('curve')
+  expect(shaper.anchors({ oversample: '4x' })[0]?.text).toBe('oversample 4x')
+})
+
+const across = (from: number, x: number) =>
+  pan.drag('pan', { pan: from }, { x, y: 0 }, new Set()).pan
+
+test('a pan moves across, and stays between the sides', () => {
+  expect(across(0, 60)).toBe(0.5)
+  expect(across(0.9, 100)).toBe(1)
+  expect(across(-0.9, -100)).toBe(-1)
+  expect(pan.drag('pan', { pan: 0 }, { x: 60, y: 0 }, new Set(['pan']))).toEqual({ pan: 0 })
+  for (const value of [-1, 0, 1, 7]) {
+    const shapes = pan.shapes({ pan: value }, look)
+    expect(shapes.map((s) => s.positions.length)).toEqual(
+      pan.shapes({ pan: 0 }, look).map((s) => s.positions.length),
+    )
+    expect(shapes.every((s) => s.positions.every(Number.isFinite))).toBe(true)
+  }
+})
+
+const raise = (from: number, y: number) =>
+  constant.drag('offset', { offset: from }, { x: 0, y }, new Set()).offset
+
+test('a constant goes up and down, through zero', () => {
+  expect(raise(1, 100)).toBe(3)
+  expect(raise(0, -50)).toBe(-1)
+  expect(constant.anchors({ offset: -3 })[0]!.text).toBe('offset -3')
+  for (const value of [-500, 0, 1, 1e6]) {
+    expect(
+      constant.shapes({ offset: value }, look).every((s) => s.positions.every(Number.isFinite)),
+    ).toBe(true)
+  }
+})
+
+const squeeze = { threshold: -24, knee: 30, ratio: 12, attack: 0.003, release: 0.25 }
+
+test('a compressor passes what is below the threshold, and squeezes what is above', () => {
+  expect(outputOf(squeeze, -80)).toBe(-80)
+  expect(outputOf(squeeze, 0)).toBeCloseTo(-24 + 24 / 12)
+  // the knee joins them without a step
+  expect(outputOf(squeeze, -39 - 1e-9)).toBeCloseTo(outputOf(squeeze, -39 + 1e-9))
+  expect(outputOf(squeeze, -9 - 1e-9)).toBeCloseTo(outputOf(squeeze, -9 + 1e-9))
+  // no knee is no division by zero
+  expect(outputOf({ ...squeeze, knee: 0 }, -24)).toBe(-24)
+})
+
+const at = (knee: number, pixels: number) => compressor.step('knee', { ...squeeze, knee }, pixels)
+
+test('a compressor knee is moved in dB, on its arc, from 0 to 40', () => {
+  // a knee above 1 stays above it, and a drag across 240 pixels is the whole 40 dB
+  expect(at(12, 0).knee).toBe(12)
+  expect(at(12, 6).knee).toBe(13)
+  expect(at(0, 1e6).knee).toBe(40)
+  expect(at(12, -1e6).knee).toBe(0)
+  expect(compressor.zoneAt({ x: 0, y: -1.1 }, true)).toBeUndefined()
+  expect(compressor.zoneAt({ x: 0, y: 0 }, false)).toBe('picture')
+  expect(compressor.params).toContain('knee')
+})
+
+test('a compressor drags the threshold up and down, the ratio across, the times on their arcs', () => {
+  const by = (zone: string, x: number, y: number) =>
+    compressor.drag(zone, squeeze, { x, y }, new Set())
+  expect(by('picture', 0, 24.0).threshold).toBe(-14)
+  expect(by('picture', 0, 1e6).threshold).toBe(0)
+  expect(by('picture', 240, 0).ratio).toBe(20)
+  expect(by('picture', -1e6, 0).ratio).toBe(1)
+  expect(by('attack', 80, 0).attack).toBeGreaterThan(0.003)
+  expect(by('release', -80, 0).release).toBeLessThan(0.25)
+  expect(
+    compressor.drag('picture', squeeze, { x: 50, y: 50 }, new Set(['threshold', 'ratio'])),
+  ).toEqual(squeeze)
+  const counts = (v: typeof squeeze) => compressor.shapes(v, look).map((s) => s.positions.length)
+  for (const v of [
+    { ...squeeze, threshold: 0, knee: 0, ratio: 1 },
+    { ...squeeze, threshold: -100, knee: 40, ratio: 20, attack: 0, release: 1 },
+  ]) {
+    expect(counts(v)).toEqual(counts(squeeze))
+    expect(compressor.shapes(v, look).every((s) => s.positions.every(Number.isFinite))).toBe(true)
+  }
+  expect(
+    compressor
+      .anchors(squeeze)
+      .map((a) => a.param)
+      .toSorted(),
+  ).toEqual(['attack', 'knee', 'ratio', 'release', 'threshold'])
+})

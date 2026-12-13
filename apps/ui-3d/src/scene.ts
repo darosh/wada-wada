@@ -1,0 +1,1088 @@
+// The nodes and links of the graph as 3D objects.
+import {
+  Box,
+  Container3D,
+  FlatMaterial,
+  Geometry3D,
+  Material3D,
+  Mesh3D,
+  Sphere,
+  SphereGeometry,
+  Sprite3D,
+  Vector3,
+  type Pointer3DEvent,
+} from '@pixi/3d'
+import type { Graph, GraphEdge, NodeLive } from '@wada-wada/graph'
+import { Color, Container, Rectangle, Text, type Renderer, type Texture } from 'pixi.js'
+import { type Hex, toWorld } from './hex.ts'
+import { labelOf } from './labels.ts'
+import { cellsOf, centerOf, widthOf } from './footprint.ts'
+import { layoutGraph, pinned } from './layout.ts'
+import { basis, type Basis } from './basis.ts'
+import { BALL, LABEL, LINK, NODE, PORT, RING, SEGMENTS } from './config.ts'
+import { endsOf, linkEnd, placeOf, portsOf, reachOf, type Port } from './ports.ts'
+import { pathBetween, shifted, type End } from './route.ts'
+import { iconOf } from './nodes/icons.ts'
+import { kinds } from './nodes/index.ts'
+import { keyAt, keyShapes } from './nodes/keyboard.ts'
+import type { NodeKind } from './nodes/kind.ts'
+import type { Shape } from './nodes/shape.ts'
+import { level, smooth } from './signal.ts'
+import { extrudeData, puckData, type Point } from './solid.ts'
+import type { Palette, Theme } from './theme.ts'
+import {
+  curveBetween,
+  edgesOf,
+  linkCurve,
+  linkPieces,
+  ribbonOf,
+  ringDashes,
+  type Vec3,
+} from './line.ts'
+
+/** How bright a link is without a signal, and what a full one adds. */
+const DIM = 0.15
+const BRIGHT = 1.5
+/** How much of its colour a link has by itself: the rest comes with the signal. */
+const OWN = 0.4
+/** The least that a link under the pointer glows. */
+const HOVER = 0.5
+
+/** The look of one link. Darker than its colour, so that the glow can be told. */
+const linkMaterial = (color: string) =>
+  new Material3D({
+    baseColor: new Color(color).multiply([OWN, OWN, OWN]).toNumber(),
+    roughness: 0.5,
+    metallic: 0,
+    emissive: { color, strength: DIM },
+  })
+
+const glow = (color: string, strength: number) =>
+  new Material3D({
+    baseColor: color,
+    roughness: 0.5,
+    metallic: 0,
+    emissive: { color, strength },
+  })
+
+const shell = (color: string, alpha: number, emissive = 0) =>
+  new Material3D({
+    baseColor: color,
+    roughness: 0.2,
+    metallic: 0,
+    alphaMode: 'blend',
+    alpha,
+    emissive: { color, strength: emissive },
+  })
+
+/** The same shape as lines. */
+const wireOf = (positions: Float32Array, triangles: ArrayLike<number>) =>
+  new Geometry3D({ positions, indices: edgesOf(triangles), topology: 'line-list' })
+
+const wired = (geometry: Geometry3D) => wireOf(geometry.positions as Float32Array, geometry.indices)
+
+const line = (color: string) => new FlatMaterial({ baseColor: color })
+
+/** A mesh in both ways of drawing it. */
+interface Part {
+  mesh: Mesh3D
+  solid: { geometry: Geometry3D; material: Material3D | FlatMaterial }
+  wire: { geometry: Geometry3D; material: FlatMaterial }
+}
+
+/** The body of a node this wide, which many share. */
+function bodyOf(width: number) {
+  const half = centerOf({ q: 0, r: 0 }, width).x
+  const { cap, rim } = puckData(half, NODE.radius, NODE.depth, NODE.bevel, SEGMENTS.body)
+  const coarse = puckData(half, NODE.radius, NODE.depth, NODE.bevel, SEGMENTS.bodyWire)
+  return {
+    cap: new Geometry3D(cap),
+    rim: new Geometry3D(rim),
+    capWire: wireOf(coarse.cap.positions, coarse.cap.indices),
+    rimWire: wireOf(coarse.rim.positions, coarse.rim.indices),
+  }
+}
+
+/** An extrusion in both ways of drawing it. */
+const extruded = (data: ReturnType<typeof extrudeData>) => ({
+  solid: new Geometry3D({ ...data, quantizeNormals: false }),
+  wire: wireOf(data.positions, data.indices),
+})
+
+const circle = (radius: number) =>
+  Array.from({ length: PORT.sides }, (_, i): Point => {
+    const angle = (2 * Math.PI * i) / PORT.sides
+    return [radius * Math.cos(angle), radius * Math.sin(angle)]
+  })
+
+/** The shape of each kind of connection point, which many share. */
+function portShapes() {
+  // pointing along x
+  const arrow: Point[] = [
+    [PORT.arrowLong / 2, 0],
+    [-PORT.arrowLong / 2, PORT.arrowWide / 2],
+    [-PORT.arrowLong / 2, -PORT.arrowWide / 2],
+  ]
+  return {
+    out: extruded(extrudeData(circle(PORT.column), PORT.depth)),
+    in: extruded(extrudeData(circle(PORT.ring), PORT.depth, PORT.hole)),
+    param: extruded(extrudeData(arrow, PORT.depth)),
+  }
+}
+
+/** A shape of a picture as drawn. */
+interface Drawn extends Part {
+  wire: { geometry: Geometry3D; material: FlatMaterial }
+  solid: { geometry: Geometry3D; material: FlatMaterial }
+}
+
+/** The shapes that many meshes share. */
+function geometries() {
+  // fewer segments, so that the lines can be told apart
+  const coarse = new SphereGeometry({
+    radius: BALL.radius,
+    widthSegments: SEGMENTS.ballWire,
+    heightSegments: SEGMENTS.ballWireRows,
+  })
+  const ballWire = wired(coarse)
+  coarse.destroy(true)
+  return { ball: new SphereGeometry({ radius: BALL.radius }), ballWire }
+}
+
+/** A ball stretched by `half` to each side, along x: one volume for the cells of a wide node. */
+function capsuleOf(half: number) {
+  const make = (geometry: SphereGeometry) => {
+    const positions = Float32Array.from(geometry.positions as Float32Array)
+    for (let i = 0; i < positions.length; i += 3) positions[i] += Math.sign(positions[i]!) * half
+    return new Geometry3D({
+      positions,
+      normals: geometry.normals as Float32Array,
+      indices: geometry.indices as Uint16Array,
+    })
+  }
+  const fine = new SphereGeometry({ radius: BALL.radius })
+  const coarse = new SphereGeometry({
+    radius: BALL.radius,
+    widthSegments: SEGMENTS.ballWire,
+    heightSegments: SEGMENTS.ballWireRows,
+  })
+  const [solid, wire] = [make(fine), make(coarse)]
+  const wireGeometry = wired(wire)
+  fine.destroy(true)
+  coarse.destroy(true)
+  wire.destroy(true)
+  return { solid, wire: wireGeometry }
+}
+
+/** The looks that many meshes share, in the colours of a theme. */
+function materials(theme: Theme) {
+  return {
+    portLine: line(theme.port),
+    linkLine: line(theme.link),
+    chosenLine: line(theme.selected),
+    destinationLine: line(theme.palette('AudioDestinationNode').ring),
+    destination: shell(theme.palette('AudioDestinationNode').ball, 0.3),
+    port: glow(theme.port, 0.35),
+    chosenLink: glow(theme.selected, 1),
+  }
+}
+
+/** A node: everything of it moves with `group`, and `face` turns to the camera. */
+interface Node {
+  type: string
+  group: Container3D
+  face: Container3D
+  /** What is clicked and dragged. It is there also while the ball is not drawn. */
+  hit: Container3D
+  /** The front and the rim of its body. */
+  body: Part[]
+  /** The name, of a node that shows no picture. */
+  label?: Sprite3D
+  /** The picture of what the node does, by the key of each shape. */
+  picture: Map<string, Drawn>
+  /** What the picture was drawn from. */
+  drawn?: string
+  /** On the front of the body, measured in discs. */
+  front: Container3D
+  /** The volume of the node: one ball, or one capsule over all its cells. */
+  balls: Part[]
+  /** How many cells it takes. */
+  width: number
+  /** The dashed outline, of a selected node or one under the pointer. */
+  ring: Mesh3D
+  /** Where its dashes have moved to. */
+  phase: number
+  /** By port id. */
+  ports: Map<string, Part>
+}
+
+interface Link {
+  edge: GraphEdge
+  mesh: Mesh3D
+  part?: Part
+  /** Its own, as each link glows with its own signal. */
+  material: Material3D
+  /** How strongly it glows now, 0 to 1. */
+  level: number
+  /** The path as it is with the camera head on. */
+  flat: Vec3[]
+  /** It goes around nodes in the way. */
+  routed: boolean
+  /** The path as drawn. */
+  points: Vec3[]
+  ends?: [End, End]
+}
+
+type Position = { x: number; y: number; z: number }
+
+const minus = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const cross = (a: Vec3, b: Vec3): Vec3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+]
+
+/** How far along an axis a place in the plane is. */
+const along = (x: number, y: number, [a, b]: Vec3) => x * a + y * b
+
+export class Scene {
+  readonly root = new Container3D()
+  #renderer: Renderer
+  #shapes = geometries()
+  /** The capsules of wide nodes, by half length. */
+  #capsules = new Map<number, ReturnType<typeof capsuleOf>>()
+  #capsule(half: number) {
+    let found = this.#capsules.get(half)
+    if (!found) this.#capsules.set(half, (found = capsuleOf(half)))
+    return found
+  }
+  #theme: Theme
+  /** The next build draws with another theme. */
+  #next?: Theme
+  #looks: ReturnType<typeof materials>
+  /** Of the balls, by colour: a theme can give each type its own. */
+  #shells = new Map<string, { solid: Material3D; wire: FlatMaterial }>()
+  #labels = new Map<string, Texture>()
+  /** The looks of bodies and pictures, by colour. */
+  #flats = new Map<string, FlatMaterial>()
+  #rims = new Map<string, Material3D>()
+  #lines = new Map<string, FlatMaterial>()
+  #bodies = new Map<number, ReturnType<typeof bodyOf>>()
+  /** The last known values of nodes that show them, which outlive their instances. */
+  #values = new Map<string, object>()
+  /** What cannot be edited, by node. */
+  #locked: Record<string, readonly string[]> = {}
+  /** What is under the pointer: a node with the zone that can be changed, or a link. */
+  #hovered: { node?: string; zone?: string; link?: string } = {}
+  /** The key that is held on a keyboard. */
+  #key?: { id: string; note: number }
+  /** How far the dashes around selected nodes have moved. */
+  #march = 0
+  /** Seconds that it has played, for pictures that move. */
+  #time = 0
+  /** The node that is being changed by hand: what plays does not move it. */
+  #holding?: string
+  /** By node and link id. */
+  #nodes = new Map<string, Node>()
+  #links = new Map<string, Link>()
+  #graph?: Graph
+  /** How the camera is turned. */
+  #turn = { x: 0, y: 0, z: 0, w: 1 }
+  #chosen = new Set<string>()
+  #wireframe = false
+  #balls = false
+  #facingPorts = false
+  /** Parameters that nothing is connected to, shown as inputs for a node: to be wired to. */
+  #offers: ReadonlyMap<string, readonly string[]> = new Map()
+  #portShapes = portShapes()
+  /** The ports as they are drawn, by node. */
+  #seen = new Map<string, Port[]>()
+  /** What the nodes are doing now, by id. */
+  #signals: Record<string, NodeLive> = {}
+  /** How many of each node were made, as last told. */
+  #made?: Map<string, number>
+  /** The node that is off the grid: its links are not routed. */
+  #moving?: string
+  /** How many cells each node takes. */
+  #widths = new Map<string, number>()
+  /** Where each node is, and its anchor: the leftmost cell it takes. */
+  readonly centers = new Map<string, Position>()
+  readonly cells = new Map<string, Hex>()
+  /** A button went down on a node. */
+  onpress?: (id: string, event: Pointer3DEvent) => void
+
+  constructor(renderer: Renderer, theme: Theme) {
+    this.#renderer = renderer
+    this.#theme = theme
+    this.#looks = materials(theme)
+  }
+
+  widthOf(id: string) {
+    return this.#widths.get(id) ?? 1
+  }
+
+  /** From the middle of a node to that of its first and last cell, in the world. */
+  halfOf(id: string) {
+    return centerOf({ q: 0, r: 0 }, this.widthOf(id)).x
+  }
+
+  /** The cells that all nodes take, or all but one. */
+  covered(but?: string) {
+    return [...this.cells].flatMap(([id, anchor]) =>
+      id === but ? [] : cellsOf(anchor, this.widthOf(id)),
+    )
+  }
+
+  /** Takes effect with the next `build`: what is on screen is drawn with the old one. */
+  setTheme(theme: Theme) {
+    this.#next = theme
+  }
+
+  /** Drops what is coloured. Nothing must be drawn with it any more. */
+  #dropLooks() {
+    for (const texture of this.#labels.values()) texture.destroy(true)
+    this.#labels.clear()
+    for (const looks of [this.#flats, this.#rims, this.#lines]) {
+      for (const material of looks.values()) material.destroy()
+      looks.clear()
+    }
+    for (const { solid, wire } of this.#shells.values()) {
+      solid.destroy()
+      wire.destroy()
+    }
+    this.#shells.clear()
+    for (const material of Object.values(this.#looks)) material.destroy()
+  }
+
+  #shell(color: string) {
+    let found = this.#shells.get(color)
+    if (!found) {
+      found = { solid: shell(color, 0.26), wire: line(color) }
+      this.#shells.set(color, found)
+    }
+    return found
+  }
+
+  /** A material for a colour, made once. */
+  #look<T>(kept: Map<string, T>, color: string, make: (color: string) => T) {
+    let found = kept.get(color)
+    if (!found) kept.set(color, (found = make(color)))
+    return found
+  }
+
+  #flat(color: string) {
+    return this.#look(this.#flats, color, (c) => new FlatMaterial({ baseColor: c }))
+  }
+
+  #line(color: string) {
+    return this.#look(this.#lines, color, line)
+  }
+
+  /** The letters of a name, drawn once for each. */
+  #label(text: string, fill: string) {
+    const key = `${text} ${fill}`
+    let texture = this.#labels.get(key)
+    if (texture) return texture
+    const tag = new Container()
+    const letters = new Text({
+      text,
+      style: {
+        fontFamily: LABEL.fontFamily,
+        letterSpacing: LABEL.letterSpacing,
+        fontSize: text.length > 4 ? LABEL.longFont : LABEL.font,
+        fontWeight: LABEL.fontWeight,
+        fill,
+      },
+    })
+    letters.anchor.set(0.5)
+    letters.position.set(LABEL.texture / 2, LABEL.texture / 2)
+    tag.addChild(letters)
+    texture = this.#renderer.generateTexture({
+      target: tag,
+      frame: new Rectangle(0, 0, LABEL.texture, LABEL.texture),
+      antialias: true,
+    })
+    tag.destroy({ children: true })
+    this.#labels.set(key, texture)
+    return texture
+  }
+
+  /** The front and the rim of the body of a node, with a rim of this colour. */
+  #body(width: number, { ring: color, cap }: Palette): Part[] {
+    let shapes = this.#bodies.get(width)
+    if (!shapes) this.#bodies.set(width, (shapes = bodyOf(width)))
+    const rim = this.#look(this.#rims, color, (c) => glow(c, 0.35))
+    return [
+      { geometry: shapes.cap, wire: shapes.capWire, material: this.#flat(cap) },
+      { geometry: shapes.rim, wire: shapes.rimWire, material: rim },
+    ].map(({ geometry, wire, material }) => ({
+      mesh: new Mesh3D({ geometry, material }),
+      solid: { geometry, material },
+      wire: { geometry: wire, material: this.#line(color) },
+    }))
+  }
+
+  /** Gives a part the shape and look of the way of drawing, or the look of a selected one. */
+  #apply(part: Part, highlight?: Material3D) {
+    const wireframe = this.#wireframe
+    const { geometry, material } = wireframe ? part.wire : part.solid
+    part.mesh.geometry = geometry
+    part.mesh.material = highlight ? (wireframe ? this.#looks.chosenLine : highlight) : material
+  }
+
+  /** Puts these shapes on the front of a node, in place of what was there. */
+  #sketch(node: Node, shapes: Shape[]) {
+    const kept = new Map<string, Drawn>()
+    for (const { key, color, layer, positions, indices } of shapes) {
+      let part = node.picture.get(key)
+      // the same number of points: only move them
+      if (part && part.solid.geometry.positions.length === positions.length) {
+        part.solid.geometry.positions = positions
+        part.wire.geometry.positions = positions
+      } else {
+        if (part) this.#erase(part)
+        const geometry = new Geometry3D({ positions, indices, dynamic: true })
+        const wire = new Geometry3D({
+          positions,
+          indices: edgesOf(indices),
+          topology: 'line-list',
+          dynamic: true,
+        })
+        const mesh = new Mesh3D({ geometry, material: this.#flat(color) })
+        node.front.addChild(mesh)
+        part = {
+          mesh,
+          solid: { geometry, material: this.#flat(color) },
+          wire: { geometry: wire, material: this.#line(color) },
+        }
+      }
+      part.mesh.position.set(0, 0, (layer * NODE.layer) / NODE.radius)
+      part.solid.material = this.#flat(color)
+      part.wire.material = this.#line(color)
+      this.#apply(part)
+      kept.set(key, part)
+    }
+    for (const [key, part] of node.picture) if (!kept.has(key)) this.#erase(part)
+    node.picture = kept
+  }
+
+  #erase({ mesh, solid, wire }: Drawn) {
+    mesh.destroy()
+    solid.geometry.destroy(true)
+    wire.geometry.destroy(true)
+  }
+
+  #port(port: Port): Part {
+    const { port: material, portLine } = this.#looks
+    const { solid: geometry, wire } = this.#portShapes[port.kind]
+    const place = placeOf(port.kind)
+    const mesh = new Mesh3D({
+      geometry,
+      material,
+      position: { x: place * Math.cos(port.angle), y: place * Math.sin(port.angle), z: 0 },
+    })
+    return {
+      mesh,
+      solid: { geometry, material },
+      wire: { geometry: wire, material: portLine },
+    }
+  }
+
+  #node(id: string, type: string) {
+    const shapes = this.#shapes
+    const looks = this.#looks
+    const destination = type === 'AudioDestinationNode'
+    const palette = this.#theme.palette(type)
+    const skin = destination
+      ? { solid: looks.destination, wire: looks.destinationLine }
+      : this.#shell(palette.ball)
+    const width = this.widthOf(id)
+    /** From the middle of the node to that of its first and last cell. */
+    const half = centerOf({ q: 0, r: 0 }, width).x
+    // not the balls: picking skips what is not visible
+    const hit = new Container3D({ eventMode: 'static' })
+    hit.hitVolume =
+      width > 1
+        ? new Box(
+            new Vector3(-half - BALL.radius, -BALL.radius, -BALL.radius),
+            new Vector3(half + BALL.radius, BALL.radius, BALL.radius),
+          )
+        : new Sphere(new Vector3(0, 0, 0), BALL.radius)
+    hit.on('pointerdown', (event: Pointer3DEvent) => this.onpress?.(id, event))
+    const group = new Container3D()
+    const face = new Container3D()
+    face.quaternion.set(this.#turn.x, this.#turn.y, this.#turn.z, this.#turn.w)
+    const body = this.#body(width, palette)
+    const front = new Container3D({
+      position: { x: 0, y: 0, z: NODE.depth / 2 + NODE.above },
+      scale: { x: NODE.radius, y: NODE.radius, z: NODE.radius },
+    })
+    face.addChild(hit, ...body.map((part) => part.mesh), front)
+    // a wide node shows its keys, any other its sign, or else its name until it has a
+    // picture
+    let label: Sprite3D | undefined
+    const icon = iconOf(type, this.#theme)
+    if (width === 1 && !icon) {
+      label = new Sprite3D({
+        texture: this.#label(labelOf(type), palette.name),
+        height: 2 * NODE.radius,
+        position: { x: 0, y: 0, z: NODE.depth / 2 + NODE.above },
+        alphaMode: 'mask',
+        billboardMode: 'none',
+      })
+      face.addChild(label)
+    }
+    group.addChild(face)
+    // one ball, or for a wide node one capsule along the right of the camera
+    const capsule = width > 1 ? this.#capsule(half) : undefined
+    const [solidShape, wireShape] = capsule
+      ? [capsule.solid, capsule.wire]
+      : [shapes.ball, shapes.ballWire]
+    const ball = new Mesh3D({ geometry: solidShape, material: skin.solid })
+    ;(capsule ? face : group).addChild(ball)
+    const balls: Part[] = [
+      {
+        mesh: ball,
+        solid: { geometry: solidShape, material: skin.solid },
+        wire: { geometry: wireShape, material: skin.wire },
+      },
+    ]
+    const dashes = ringDashes(half, BALL.radius, 0)
+    const ring = new Mesh3D({
+      geometry: new Geometry3D({
+        positions: dashes,
+        indices: Uint32Array.from({ length: dashes.length / 3 }, (_, i) => i),
+        topology: 'line-list',
+        dynamic: true,
+      }),
+      material: looks.chosenLine,
+    })
+    // in `face`, so it turns to the camera
+    face.addChild(ring)
+    this.root.addChild(group)
+    const node = {
+      group,
+      type,
+      face,
+      hit,
+      body,
+      label,
+      front,
+      picture: new Map(),
+      balls,
+      width,
+      ring,
+      phase: 0,
+      ports: new Map(),
+    }
+    this.#nodes.set(id, node)
+    if (icon) this.#sketch(node, icon)
+    this.#keys(id)
+  }
+
+  /** From the middle of a wide node to its end, in discs. */
+  #reach(id: string) {
+    return (this.halfOf(id) + NODE.radius) / NODE.radius
+  }
+
+  /** Puts the keys on a node that has them. */
+  #keys(id: string) {
+    const node = this.#nodes.get(id)
+    if (!node || this.widthOf(id) === 1) return
+    const down = this.#key?.id === id ? this.#key.note : undefined
+    this.#sketch(
+      node,
+      keyShapes(this.#reach(id), this.#theme, this.#theme.palette('Keyboard'), down),
+    )
+  }
+
+  /** The note of the key at a place of a node, in discs from its middle, y down. */
+  keyOf(id: string, at: { x: number; y: number }) {
+    if (this.widthOf(id) > 1) return keyAt(at, this.#reach(id))
+  }
+
+  /** Shows a key of a keyboard as held, or none of it. */
+  hit(id: string, note?: number) {
+    this.#key = note === undefined ? undefined : { id, note }
+    this.#keys(id)
+  }
+
+  #clear() {
+    for (const link of this.#links.values()) this.#destroyShapes(link)
+    for (const { picture, ring } of this.#nodes.values()) {
+      for (const part of picture.values()) this.#erase(part)
+      ring.geometry.destroy(true)
+    }
+    for (const child of this.root.removeChildren()) child.destroy({ children: true })
+    for (const { material } of this.#links.values()) material.destroy()
+    this.#nodes.clear()
+    this.#links.clear()
+    this.#moving = undefined
+    this.centers.clear()
+    this.cells.clear()
+  }
+
+  #destroyShapes({ part }: Link) {
+    part?.solid.geometry.destroy(true)
+    part?.wire.geometry.destroy(true)
+  }
+
+  build(graph: Graph, pins: ReadonlyMap<string, Hex>) {
+    this.#clear()
+    if (this.#next) {
+      this.#dropLooks()
+      this.#theme = this.#next
+      this.#next = undefined
+      this.#looks = materials(this.#theme)
+    }
+    this.#outdate(graph)
+    this.#graph = graph
+    this.#widths = new Map(graph.nodes.map((n) => [n.id, widthOf(n.type)]))
+    for (const [id, hex] of pinned(layoutGraph(graph), pins, this.#widths)) {
+      this.cells.set(id, hex)
+      this.centers.set(id, { ...centerOf(hex, this.widthOf(id)), z: 0 })
+    }
+    for (const node of graph.nodes) this.#node(node.id, node.type)
+    for (const edge of graph.edges) {
+      const { id, from, to } = edge
+      if (from === to || !this.centers.has(from) || !this.centers.has(to)) continue
+      const material = linkMaterial(this.#theme.link)
+      const mesh = new Mesh3D({ material })
+      this.root.addChild(mesh)
+      this.#links.set(id, { edge, mesh, material, level: 0, flat: [], routed: false, points: [] })
+    }
+    this.#read(this.#signals)
+    for (const id of this.#values.keys()) this.#draw(id)
+    this.#arrange()
+  }
+
+  /** Forgets what is known of the nodes, which was of another document. */
+  forget() {
+    this.#values.clear()
+    this.#signals = {}
+  }
+
+  /** Drops what is known of nodes that are of another type now. */
+  #outdate({ nodes }: Graph) {
+    const types = new Map(this.#graph?.nodes.map((n) => [n.id, n.type]))
+    for (const { id, type } of nodes) {
+      if (!types.has(id) || types.get(id) === type) continue
+      this.#values.delete(id)
+      const { [id]: _, ...rest } = this.#signals
+      this.#signals = rest
+    }
+  }
+
+  #kindOf(id: string): NodeKind | undefined {
+    const type = this.#graph?.nodes.find((n) => n.id === id)?.type
+    return type === undefined ? undefined : kinds[type]
+  }
+
+  /** What a node shows, when its type shows more than a name and the values are known. */
+  faceOf(id: string) {
+    const kind = this.#kindOf(id)
+    const values = this.#values.get(id)
+    if (!kind || !values) return
+    // locked by the code, or of no use with these values
+    const off = new Set([...(this.#locked[id] ?? []), ...(kind.unused?.(values) ?? [])])
+    return { kind, values, off }
+  }
+
+  setValues(id: string, values: object) {
+    this.#values.set(id, values)
+    this.#draw(id)
+  }
+
+  /** Keeps a node as it is set here, or lets go. */
+  hold(id?: string) {
+    this.#holding = id
+  }
+
+  setLocked(locked: Record<string, readonly string[]>) {
+    this.#locked = locked
+    for (const id of this.#values.keys()) this.#draw(id)
+  }
+
+  isChosen(id: string) {
+    return this.#chosen.has(id)
+  }
+
+  /** Puts the picture of a node on it, drawn again only when what it shows changed. */
+  #draw(id: string) {
+    const node = this.#nodes.get(id)
+    const face = this.faceOf(id)
+    if (!node || !face) return
+    const { kind, values, off } = face
+    const chosen = this.#chosen.has(id)
+    const time = kind.moves ? this.#time : 0
+    const hover = this.#hovered.node === id ? this.#hovered.zone : undefined
+    const drawn = JSON.stringify([values, [...off], chosen, time, hover])
+    if (node.drawn === drawn) return
+    node.drawn = drawn
+    if (node.label) node.label.visible = false
+    this.#sketch(
+      node,
+      kind.shapes(values, {
+        theme: this.#theme,
+        palette: this.#theme.palette(node.type),
+        off,
+        chosen,
+        time,
+        hover,
+      }),
+    )
+  }
+
+  /** Puts a node at any point, off the grid. */
+  moveTo(id: string, { x, y, z }: Position) {
+    if (!this.#nodes.has(id)) return
+    this.#moving = id
+    this.centers.set(id, { x, y, z })
+    this.#arrange()
+  }
+
+  /** Puts a node in a cell and routes everything again. */
+  settle(id: string, cell: Hex) {
+    if (!this.#nodes.has(id)) return
+    this.#moving = undefined
+    this.cells.set(id, cell)
+    this.centers.set(id, { ...centerOf(cell, this.widthOf(id)), z: 0 })
+    this.#arrange()
+  }
+
+  /** Places the nodes, their ports and the paths of the links. */
+  #arrange() {
+    const graph = this.#graph!
+    for (const [id, { group }] of this.#nodes) {
+      const { x, y, z } = this.centers.get(id)!
+      group.position.set(x, y, z)
+    }
+    // head on, which decides what goes around what
+    const ports = portsOf(graph, this.centers, undefined, this.#offers)
+    for (const [id, node] of this.#nodes) this.#keepPorts(node, ports.get(id)!)
+    const end = (node: string, id: string): End => {
+      const port = ports.get(node)!.find((p) => p.id === id)!
+      return { at: linkEnd(port), angle: port.angle, center: port.center }
+    }
+    // a wide node is in the way with each of its cells
+    const obstacles = [...this.cells]
+      .filter(([id]) => id !== this.#moving)
+      .flatMap(([id, anchor]) => cellsOf(anchor, this.widthOf(id)).map(toWorld))
+    for (const link of this.#links.values()) {
+      const { from, to } = link.edge
+      const ids = endsOf(link.edge)
+      const [a, b] = (link.ends = [end(from, ids.from), end(to, ids.to)])
+      const free = from === this.#moving || to === this.#moving
+      const path = free
+        ? { points: linkCurve(a.at, a.angle, b.at, b.angle, SEGMENTS.link), routed: false }
+        : pathBetween(a, b, obstacles)
+      link.flat = path.points
+      link.routed = path.routed
+    }
+    this.#aim()
+    this.#paint()
+  }
+
+  /** A mesh for each port of a node, and none besides. */
+  #keepPorts(node: Node, ports: Port[]) {
+    const kept = new Map<string, Part>()
+    for (const port of ports) {
+      const part = node.ports.get(port.id) ?? this.#port(port)
+      if (!node.ports.has(port.id)) node.face.addChild(part.mesh)
+      kept.set(port.id, part)
+    }
+    for (const [id, { mesh }] of node.ports) if (!kept.has(id)) mesh.destroy()
+    node.ports = kept
+  }
+
+  /**
+   * Places the ports and shapes the links for how the camera is turned. Ports stay
+   * where they are head on, and only turn with the camera. With facing ports they
+   * face their peer as seen.
+   */
+  #aim() {
+    const { right, up } = basis(this.#turn)
+    const back = cross(right, up)
+    const view = this.#facingPorts ? { right, up } : undefined
+    this.#seen = portsOf(this.#graph!, this.centers, view, this.#offers)
+    for (const [id, { ports }] of this.#nodes) {
+      for (const port of this.#seen.get(id)!) {
+        const x = placeOf(port.kind) * Math.cos(port.angle)
+        const y = placeOf(port.kind) * Math.sin(port.angle)
+        const mesh = ports.get(port.id)!.mesh
+        // from the middle of the node to that of the cell of the port
+        const cell = port.center.x - this.centers.get(id)!.x
+        // inside `face`, which has the turn of the camera: a place in the world is
+        // expressed in the camera's frame
+        const [rx, ry, rz] = this.#facingPorts
+          ? [x, y, 0]
+          : [right, up, back].map((axis) => along(x, y, axis))
+        mesh.position.set(cell + rx!, ry!, rz!)
+        // a triangle points the way of the signal, into the node
+        if (port.kind === 'param') {
+          const turn = Math.atan2(ry!, rx!) + Math.PI
+          mesh.quaternion.set(0, 0, Math.sin(turn / 2), Math.cos(turn / 2))
+        }
+      }
+    }
+    for (const link of this.#links.values()) this.#shape(link, { right, up })
+  }
+
+  /** From where the cell of a port is in the plane to where the turned node has it. */
+  #swing(node: string, port: Port, { right }: Basis): Vec3 {
+    const cell = port.center.x - this.centers.get(node)!.x
+    return [cell * (right[0] - 1), cell * right[1], cell * right[2]]
+  }
+
+  /** The points of a link, which ends at its ports wherever the camera has them. */
+  #pointsOf(link: Link, view: Basis) {
+    const { right, up } = view
+    const ids = endsOf(link.edge)
+    const seen = (node: string, id: string) => {
+      const port = this.#seen.get(node)!.find((p) => p.id === id)!
+      const swing = this.#swing(node, port, view)
+      const { x, y } = port.center
+      const { z } = this.centers.get(node)!
+      const [cos, sin] = [Math.cos(port.angle), Math.sin(port.angle)]
+      const out: Vec3 = [
+        cos * right[0] + sin * up[0],
+        cos * right[1] + sin * up[1],
+        cos * right[2] + sin * up[2],
+      ]
+      const reach = reachOf(port.kind)
+      const at: Vec3 = [
+        x + swing[0] + reach * out[0],
+        y + swing[1] + reach * out[1],
+        z + swing[2] + reach * out[2],
+      ]
+      return { at, out, swing }
+    }
+    const a = seen(link.edge.from, ids.from)
+    const b = seen(link.edge.to, ids.to)
+    if (!this.#facingPorts) {
+      const still = [...a.swing, ...b.swing].every((d) => Math.abs(d) < 1e-9)
+      return still ? link.flat : shifted(link.flat, a.swing, b.swing)
+    }
+    if (!link.routed) return curveBetween(a.at, a.out, b.at, b.out, SEGMENTS.link)
+    // a way around stays in the plane, with a bend into each port
+    const [one, two] = link.ends!
+    return shifted(link.flat, minus(a.at, one.at), minus(b.at, two.at))
+  }
+
+  /** The ribbon of a link, turned to the camera. */
+  #shape(link: Link, view: Basis) {
+    link.points = this.#pointsOf(link, view)
+    const back = cross(view.right, view.up)
+    const data = ribbonOf(linkPieces(link.points, link.edge.kind), LINK.width, back)
+    const { part } = link
+    // the same number of points: only move them
+    if (part && part.solid.geometry.positions.length === data.positions.length) {
+      part.solid.geometry.positions = data.positions
+      part.solid.geometry.normals = data.normals
+      part.wire.geometry.positions = data.positions
+      return
+    }
+    const geometry = new Geometry3D({ ...data, dynamic: true, quantizeNormals: false })
+    const wire = new Geometry3D({
+      positions: data.positions,
+      indices: edgesOf(data.indices),
+      topology: 'line-list',
+      dynamic: true,
+    })
+    link.part = {
+      mesh: link.mesh,
+      solid: { geometry, material: link.material },
+      wire: { geometry: wire, material: this.#looks.linkLine },
+    }
+    link.mesh.geometry = this.#wireframe ? wire : geometry
+    part?.solid.geometry.destroy(true)
+    part?.wire.geometry.destroy(true)
+  }
+
+  /** Turns the ports to the camera. */
+  orient({ x, y, z, w }: { x: number; y: number; z: number; w: number }) {
+    const last = this.#turn
+    if (Math.hypot(x - last.x, y - last.y, z - last.z, w - last.w) < 1e-5) return
+    this.#turn = { x, y, z, w }
+    for (const { face } of this.#nodes.values()) face.quaternion.set(x, y, z, w)
+    if (this.#graph) this.#aim()
+  }
+
+  /** Ports that face their peer as seen, instead of staying in the plane. */
+  setFacingPorts(facing: boolean) {
+    if (facing === this.#facingPorts) return
+    this.#facingPorts = facing
+    if (this.#graph) this.#aim()
+  }
+
+  /** Gives each mesh its shape and look, for the way of drawing and the selection. */
+  #paint() {
+    const { chosenLink, chosenLine, portLine } = this.#looks
+    const paint = (part: Part, highlight?: Material3D) => this.#apply(part, highlight)
+    for (const [id, node] of this.#nodes) {
+      const { body, picture, balls, ring, ports } = node
+      for (const part of [...body, ...picture.values()]) paint(part)
+      for (const ball of balls) {
+        paint(ball)
+        ball.mesh.visible = this.#balls
+      }
+      const chosen = this.#chosen.has(id)
+      const hovered = this.#hovered.node === id
+      ring.material = chosen ? chosenLine : portLine
+      ring.visible = chosen || hovered
+      // one that is only under the pointer stands still
+      if (!chosen && node.phase) this.#turnRing(node, 0)
+      for (const port of ports.values()) paint(port)
+    }
+    for (const [id, { part }] of this.#links)
+      paint(part!, this.#chosen.has(id) ? chosenLink : undefined)
+  }
+
+  /** Moves the dashes of the outline of a node to a phase. */
+  #turnRing(node: Node, phase: number) {
+    const { ring, width } = node
+    node.phase = phase
+    const half = width > 1 ? centerOf({ q: 0, r: 0 }, width).x : 0
+    ring.geometry.positions = ringDashes(half, BALL.radius, phase)
+  }
+
+  show(selected: readonly string[], wireframe: boolean, balls: boolean) {
+    this.#chosen = new Set(selected)
+    this.#wireframe = wireframe
+    this.#balls = balls
+    for (const id of this.#values.keys()) this.#draw(id)
+    this.#paint()
+  }
+
+  /**
+   * Takes what the nodes are doing. A node with many instances has no meter: when
+   * another one was made while playing, its links flash.
+   */
+  live(nodes: Record<string, NodeLive>, playing: boolean) {
+    this.#signals = nodes
+    this.#read(nodes)
+    for (const id of this.#values.keys()) this.#draw(id)
+    const before = this.#made
+    this.#made = new Map(Object.entries(nodes).map(([id, node]) => [id, node.created]))
+    if (!before || !playing) return
+    for (const link of this.#links.values()) {
+      const node = nodes[link.edge.from]
+      if (node && !node.signal && node.created > (before.get(link.edge.from) ?? 0)) link.level = 1
+    }
+  }
+
+  /** Takes the values of the nodes that show them. */
+  #read(nodes: Record<string, NodeLive>) {
+    for (const [id, node] of Object.entries(nodes)) {
+      const kind = this.#kindOf(id)
+      // what has an idle look keeps it until the code runs
+      const values =
+        id === this.#holding || (kind?.idle && !this.#running)
+          ? undefined
+          : kind?.read(node, this.#values.get(id))
+      if (values) this.#values.set(id, values)
+    }
+  }
+
+  #running = false
+
+  /** Nodes that look different while the code does not run take their idle look, or let go of it. */
+  #run(playing: boolean) {
+    this.#running = playing
+    for (const id of this.#nodes.keys()) {
+      const idle = this.#kindOf(id)?.idle
+      if (!idle) continue
+      if (!playing) this.#values.set(id, idle)
+      else this.#values.delete(id)
+      this.#draw(id)
+    }
+  }
+
+  /** The node under the pointer, if any. */
+  get hoveredNode() {
+    return this.#hovered.node
+  }
+
+  /** Lights up what is under the pointer, or nothing. */
+  hover(next: { node?: string; zone?: string; link?: string }) {
+    const { node, zone, link } = this.#hovered
+    if (next.node === node && next.zone === zone && next.link === link) return
+    this.#hovered = next
+    for (const id of [node, next.node]) if (id !== undefined) this.#draw(id)
+    if (this.#graph) this.#paint()
+  }
+
+  /** Brings the glow of the links closer to their signals, `ms` after the last time. */
+  tick(ms: number, playing: boolean) {
+    if (playing !== this.#running) this.#run(playing)
+    this.#march = (this.#march + (ms / 1000) * RING.speed) % 1
+    for (const [id, node] of this.#nodes)
+      if (this.#chosen.has(id)) this.#turnRing(node, this.#march)
+    if (playing) {
+      this.#time += ms / 1000
+      for (const id of this.#values.keys()) if (this.#kindOf(id)?.moves) this.#draw(id)
+    }
+    for (const [id, link] of this.#links) {
+      const { from, kind, output } = link.edge
+      // only output 0 is metered
+      const peak = playing && output === 0 ? this.#signals[from]?.signal?.peak : undefined
+      link.level = smooth(link.level, level(peak ?? 0, kind), ms)
+      const lit = id === this.#hovered.link ? HOVER : 0
+      const strength = DIM + BRIGHT * Math.max(link.level, lit)
+      const { emissive } = link.material
+      if (emissive && emissive.strength !== strength) emissive.strength = strength
+    }
+  }
+
+  /** How strongly a link glows. */
+  glow(id: string) {
+    return this.#links.get(id)?.level
+  }
+
+  /** The node that was hit. */
+  idOf(target: unknown) {
+    for (const [id, { hit }] of this.#nodes) if (hit === target) return id
+  }
+
+  /** Shows these parameters as inputs, by node, besides the ports that links have. */
+  setOffers(offers: ReadonlyMap<string, readonly string[]>) {
+    if (JSON.stringify([...offers]) === JSON.stringify([...this.#offers])) return
+    this.#offers = offers
+    if (this.#graph) this.#arrange()
+  }
+
+  /** The ports of a node, as drawn. */
+  portsOf(id: string): readonly { id: string; kind: 'in' | 'param' | 'out'; connected: boolean }[] {
+    return this.#seen.get(id) ?? []
+  }
+
+  /** Where a port of a node is in the world. */
+  portAt(id: string, port: string): Vec3 | undefined {
+    const node = this.#nodes.get(id)
+    const mesh = node?.ports.get(port)?.mesh
+    const center = this.centers.get(id)
+    if (!mesh || !center) return
+    const { right, up } = basis(this.#turn)
+    const back = cross(right, up)
+    const { x, y, z } = mesh.position
+    const at = (k: 0 | 1 | 2) => x * right[k] + y * up[k] + z * back[k]
+    return [center.x + at(0), center.y + at(1), center.z + at(2)]
+  }
+
+  /** The points along each link, as drawn. */
+  *paths(): Iterable<[string, Vec3[]]> {
+    for (const [id, { points }] of this.#links) yield [id, points]
+  }
+
+  destroy() {
+    this.#clear()
+    this.#dropLooks()
+    for (const geometry of Object.values(this.#shapes)) geometry.destroy()
+    for (const { solid, wire } of this.#capsules.values()) {
+      solid.destroy(true)
+      wire.destroy(true)
+    }
+    for (const shared of [...this.#bodies.values(), ...Object.values(this.#portShapes)])
+      for (const geometry of Object.values(shared)) geometry.destroy()
+  }
+}

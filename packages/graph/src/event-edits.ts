@@ -1,0 +1,415 @@
+// Edits of instruments, sequences and keyboards. See events.ts for what they are.
+// Keyboards are only in the metadata block, so editing them needs no new run.
+import type { Change } from './changes.ts'
+import type { Edit } from './edit.ts'
+import { clipSites, instrumentId, type ClipSite } from './events.ts'
+import { instrumentsOf, type Instrument } from './instruments.ts'
+import { playedBy, readMeta } from './meta.ts'
+import { eventTypes, isEventNode, type Graph } from './model.ts'
+import { parseProgram, type AnyNode, type Program } from './program.ts'
+import { append, arrange, audioContext, lineOf, refuse, remove, without } from './text.ts'
+import { splitFiles } from './files.ts'
+import { stripMeta } from './meta.ts'
+
+const RUNTIME = '@wada-wada/runtime'
+
+/** Edits that only change the metadata block, so they work while the code is not run. */
+export function isMetaEdit(edit: Edit): boolean {
+  switch (edit.type) {
+    case 'move':
+    case 'place':
+    case 'group':
+    case 'ungroup':
+      return true
+    case 'add':
+      return edit.nodeType === 'Keyboard'
+    case 'connect':
+      return edit.from.startsWith('keyboard:')
+    case 'disconnect':
+      return edit.edge.startsWith('keyboard:')
+    case 'delete':
+      return edit.node.startsWith('keyboard:')
+    default:
+      return false
+  }
+}
+
+/** A keyboard that plays these, with nothing written for none. */
+const playing = (instruments: string[]) => (instruments.length ? { instruments } : {})
+
+const nameOf = (id: string) => id.slice(id.indexOf(':') + 1)
+
+/** A name for what is new, which no variable has. */
+const fresh = (program: Program, base: string) => {
+  let name = base
+  for (let i = 2; program.names.has(name); i++) name = `${base}${i}`
+  return name
+}
+
+const instrumentOf = (instruments: Instrument[], id: string) =>
+  instruments.find((i) => instrumentId(i.name) === id)
+
+/** The word for an instrument in a pattern: `playKick` is `kick`. */
+const wordFor = (name: string) => {
+  const word = name.replace(/^play(?=[A-Z])/, '')
+  return word[0]!.toLowerCase() + word.slice(1)
+}
+
+/** Words of a mini-notation pattern, with what operators stick to them taken off. */
+const wordsOf = (pattern: string) => pattern.match(/[^\s[\]<>{}(),*/!@~?:|]+/g) ?? []
+
+/** Where the code of index.js starts. */
+const startOf = (document: string) =>
+  splitFiles(stripMeta(document)).find((s) => s.file === 'index.js')?.offset ?? 0
+
+function addInstrument(document: string, program: Program): Change[] {
+  const context = audioContext(program)
+  if (!context) refuse('there is no `const … = new AudioContext()` at the top level')
+  const name = fresh(program, 'playVoice')
+  const ctx = context!.name
+  return [
+    append(
+      document,
+      program,
+      `/**
+ * @instrument
+ * @param {number} time       @time
+ * @param {number} frequency  @hz
+ * @param {number} duration   @duration
+ */
+const ${name} = (time, frequency, duration) => {
+  const osc = new OscillatorNode(${ctx}, { frequency });
+  const env = new GainNode(${ctx}, { gain: 0 });
+  env.gain.setValueAtTime(0.2, time);
+  env.gain.linearRampToValueAtTime(0, time + duration);
+  osc.connect(env).connect(${ctx}.destination);
+  osc.start(time);
+  osc.stop(time + duration);
+};`,
+    ),
+  ]
+}
+
+/** `clock` of `{ clock }`, or `ctx: audio` of a different name. */
+const option = (key: string, name: string) => (key === name ? key : `${key}: ${name}`)
+
+function addClip(document: string, program: Program): Change[] {
+  const context = audioContext(program)
+  if (!context) refuse('there is no `const … = new AudioContext()` at the top level')
+  const changes: Change[] = []
+
+  // how the code names `play`
+  let play: string | undefined
+  for (const statement of program.body) {
+    if (statement.type !== 'ImportDeclaration' || statement.source.value !== RUNTIME) continue
+    for (const specifier of statement.specifiers as AnyNode[]) {
+      if (specifier.type === 'ImportNamespaceSpecifier') play ??= `${specifier.local.name}.play`
+      else if (specifier.imported?.name === 'play') play = specifier.local.name
+    }
+  }
+  if (!play) {
+    play = 'play'
+    if (program.names.has('play')) refuse('`play` is already used for something else')
+    const at = startOf(document)
+    changes.push({ from: at, to: at, insert: `import { play } from "${RUNTIME}";\n` })
+  }
+
+  const clock = [...program.top.values()].find((variable) => {
+    const init = (variable.defs[0]?.node as unknown as AnyNode | undefined)?.init as AnyNode
+    return init?.type === 'NewExpression' && init.callee.name === 'Clock'
+  })
+  const options = clock
+    ? `{ ${option('clock', clock.name)} }`
+    : `{ ${option('ctx', context!.name)} }`
+
+  // not connected to anything: that is for the graph to do, and an instrument may not be the one
+  const call = `${play}("~", null, ${options})`
+  changes.push(append(document, program, `const ${fresh(program, 'sequence')} = ${call};`))
+  return changes
+}
+
+function addKeyboard(document: string): Change[] {
+  return arrange(document, ({ keyboards }) => {
+    let name = 'keys'
+    for (let i = 2; name in keyboards; i++) name = `keys${i}`
+    keyboards[name] = {}
+  })
+}
+
+/** Where a new entry goes in an object of voices. */
+function addVoice(document: string, clip: ClipSite, word: string, name: string): Change {
+  const object = clip.voices!
+  const entry = word === name ? name : `${word}: ${name}`
+  const properties = object.properties as AnyNode[]
+  const last = properties.at(-1)
+  if (!last) return { from: object.start, to: object.end, insert: `{ ${entry} }` }
+  // as the others are laid out: one to a line, or all on one
+  const lineStart = document.lastIndexOf('\n', last.start - 1) + 1
+  const indent = document.slice(lineStart, last.start)
+  if (/^\s+$/.test(indent) && document.slice(object.start, last.start).includes('\n'))
+    return { from: last.end, to: last.end, insert: `,\n${indent}${entry}` }
+  return { from: last.end, to: last.end, insert: `, ${entry}` }
+}
+
+/**
+ * Moves an instrument that is declared below a sequence to just above it, so the sequence
+ * can use it. That is refused when the instrument uses something declared further down.
+ */
+function raise(
+  document: string,
+  program: Program,
+  instrument: Instrument,
+  clip: ClipSite,
+  name: string,
+): Change[] {
+  const variable = program.top.get(instrument.name)
+  if (variable?.defs[0]?.node.type === 'FunctionDeclaration') return [] // hoisted
+  if (instrument.end <= clip.call.start) return []
+  const above = clip.statement.start
+  for (const other of program.top.values()) {
+    const def = other.defs[0]?.node as unknown as AnyNode | undefined
+    if (other === variable || !def || def.type === 'FunctionDeclaration' || def.start < above)
+      continue
+    const used = other.references.some((r) => {
+      const at = (r.identifier as unknown as AnyNode).start
+      return at >= instrument.start && at < instrument.end
+    })
+    if (used)
+      refuse(`${instrument.name} is declared below ${name} and uses ${other.name}, which is`)
+  }
+  const lineStart = document.lastIndexOf('\n', above - 1) + 1
+  return [
+    {
+      from: lineStart,
+      to: lineStart,
+      insert: `${document.slice(instrument.start, instrument.end)}\n\n`,
+    },
+    remove(document, instrument),
+  ]
+}
+
+function connectEvent(
+  document: string,
+  program: () => Program,
+  graph: Graph,
+  instruments: Instrument[],
+  { from, to }: Extract<Edit, { type: 'connect' }>,
+): Change[] {
+  const source = graph.nodes.find((n) => n.id === from)
+  const target = graph.nodes.find((n) => n.id === to)
+  if (!source || !target) refuse(`there is no node ${source ? to : from}`)
+  if (!isEventNode(source!) || !isEventNode(target!))
+    refuse("notes and audio can't be mixed: connect sequences and keyboards to instruments")
+  if (source!.type === 'Instrument' || target!.type !== 'Instrument')
+    refuse('notes go from a sequence or a keyboard to an instrument')
+  if (graph.edges.some((e) => e.from === from && e.to === to)) refuse('already connected')
+  const instrument = instrumentOf(instruments, to)!
+
+  if (source!.type === 'Keyboard')
+    return arrange(document, ({ keyboards }) => {
+      const keyboard = keyboards[nameOf(from)] ?? {}
+      keyboards[nameOf(from)] = {
+        instruments: [...playedBy(keyboard), instrument.name],
+      }
+    })
+
+  const clip = clipSites(program()).find((c) => c.id === from) ?? refuse(`there is no node ${from}`)
+  if (!clip!.voices) refuse(`${nameOf(from)} has no voices`)
+  // an instrument below the sequence is moved above it, if what it uses is there already
+  const reorder = raise(document, program(), instrument, clip!, nameOf(from))
+  // `play("c3 e3", null)` has nothing: a pitched instrument plays all notes, others get a word
+  if (clip!.none && instrument.pitch)
+    return [
+      { from: clip!.voices!.start, to: clip!.voices!.end, insert: instrument.name },
+      ...reorder,
+    ]
+  if (clip!.none)
+    return [
+      {
+        from: clip!.voices!.start,
+        to: clip!.voices!.end,
+        insert: `{ ${wordFor(instrument.name)}: ${instrument.name} }`.replace(
+          /^\{ (\w+): \1 \}$/,
+          '{ $1 }',
+        ),
+      },
+      ...reorder,
+    ]
+  // `play("c3 e3", playPiano)`: all notes go to one instrument, and it is another now
+  if (clip!.voices!.type === 'Identifier') {
+    // a map kept in a variable is not one instrument
+    if (!instruments.some((i) => i.name === clip!.voices!.name))
+      refuse(`the voices of ${nameOf(from)} are not a plain object`)
+    return [
+      { from: clip!.voices!.start, to: clip!.voices!.end, insert: instrument.name },
+      ...reorder,
+    ]
+  }
+  if (!clip!.entries) refuse(`the voices of ${nameOf(from)} are not a plain object`)
+  const taken = new Set(clip!.entries!.map((e) => e.word))
+  let word = wordFor(instrument.name)
+  for (let i = 2; taken.has(word); i++) word = `${wordFor(instrument.name)}${i}`
+  return [addVoice(document, clip!, word, instrument.name), ...reorder]
+}
+
+function disconnectEvent(
+  document: string,
+  program: () => Program,
+  graph: Graph,
+  id: string,
+): Change[] {
+  const edge = graph.edges.find((e) => e.id === id) ?? refuse(`there is no cable ${id}`)
+  if (edge!.from.startsWith('keyboard:'))
+    return arrange(document, ({ keyboards }) => {
+      const keyboard = keyboards[nameOf(edge!.from)]
+      if (keyboard)
+        keyboards[nameOf(edge!.from)] = playing(
+          playedBy(keyboard).filter((i) => i !== nameOf(edge!.to)),
+        )
+    })
+
+  const clip = clipSites(program()).find((c) => c.id === edge!.from) ?? refuse('no such sequence')
+  const name = nameOf(edge!.from)
+  // all notes go to one instrument: it is none then
+  if (clip!.voices?.type === 'Identifier')
+    return [{ from: clip!.voices.start, to: clip!.voices.end, insert: 'null' }]
+  if (!clip!.entries) refuse(`the voices of ${name} are not a plain object`)
+  const instrument = nameOf(edge!.to)
+  const entries = clip!.entries!.filter((e) => e.name === instrument)
+  if (!entries.length) refuse('the connection is not in the voices')
+  if (clip!.pattern === undefined) refuse(`the pattern of ${name} is not a plain string`)
+  const words = new Set(wordsOf(clip!.pattern!))
+  for (const { word } of entries) if (words.has(word)) refuse(`the pattern still uses "${word}"`)
+
+  const all = clip!.entries!
+  const kept = all.filter((e) => !entries.includes(e))
+  if (!kept.length)
+    return [{ from: all[0]!.property.start, to: all.at(-1)!.property.end, insert: '' }]
+  // the text up to the next entry goes with a removed one, the last takes the comma before it
+  const changes: Change[] = []
+  for (const [i, entry] of all.entries()) {
+    if (!entries.includes(entry)) continue
+    const next = all.slice(i + 1).find((e) => !entries.includes(e))
+    if (next) {
+      const to = all[i + 1]!.property.start
+      changes.push({ from: entry.property.start, to, insert: '' })
+    } else {
+      // after the last that stays
+      const before = all.slice(0, i).findLast((e) => !entries.includes(e))!
+      changes.push({ from: before.property.end, to: entry.property.end, insert: '' })
+    }
+  }
+  // removed entries in a row would overlap, so they are joined
+  const merged: Change[] = []
+  for (const change of changes.toSorted((a, b) => a.from - b.from)) {
+    const prev = merged.at(-1)
+    if (prev && change.from <= prev.to) prev.to = Math.max(prev.to, change.to)
+    else merged.push(change)
+  }
+  return merged
+}
+
+/**
+ * Takes the place and groups of a deleted node out of the metadata block, and lets the
+ * keyboards that played it have none. Nothing when the block has nothing to change.
+ */
+function tidy(document: string, id: string, instrument?: string): Change[] {
+  const { meta } = readMeta(document)
+  const played = Object.entries(meta?.keyboards ?? {}).filter(
+    ([, k]) => instrument !== undefined && playedBy(k).includes(instrument),
+  )
+  const listed =
+    meta?.nodes?.[id] ||
+    meta?.cells?.[id] ||
+    Object.values(meta?.groups ?? {}).some((g) => g.members.includes(id))
+  if (!listed && !played.length) return []
+  return arrange(document, ({ nodes, cells, groups, keyboards }) => {
+    delete nodes[id]
+    delete cells[id]
+    without(groups, [id])
+    for (const [keys, keyboard] of played)
+      keyboards[keys] = playing(playedBy(keyboard).filter((i) => i !== instrument))
+  })
+}
+
+function deleteEvent(
+  document: string,
+  program: () => Program,
+  graph: Graph,
+  instruments: Instrument[],
+  id: string,
+): Change[] {
+  const node = graph.nodes.find((n) => n.id === id) ?? refuse(`there is no node ${id}`)
+  const name = nameOf(id)
+
+  if (node!.type === 'Keyboard')
+    return arrange(document, ({ keyboards, nodes, cells, groups }) => {
+      delete keyboards[name]
+      delete nodes[id]
+      delete cells[id]
+      without(groups, [id])
+    })
+
+  const usedAt = (variable: string, from: number, to: number) => {
+    for (const { identifier } of program().top.get(variable)?.references ?? []) {
+      const at = (identifier as unknown as AnyNode).start
+      if (at < from || at >= to) refuse(`${variable} is also used on line ${lineOf(document, at)}`)
+    }
+  }
+
+  if (node!.type === 'Clip') {
+    const clip = clipSites(program()).find((c) => c.id === id) ?? refuse(`there is no node ${id}`)
+    if (clip!.variable) usedAt(clip!.variable, clip!.statement.start, clip!.statement.end)
+    if (clip!.statement.type === 'VariableDeclaration' && clip!.statement.declarations.length > 1)
+      refuse('declared together with other variables')
+    return [remove(document, clip!.statement), ...tidy(document, id)]
+  }
+
+  const instrument = instrumentOf(instruments, id) ?? refuse(`there is no node ${id}`)
+  const users = graph.edges.filter((e) => e.to === id && e.from.startsWith('clip:'))
+  if (users.length) refuse(`${nameOf(users[0]!.from)} plays it`)
+  usedAt(instrument!.name, instrument!.start, instrument!.end)
+  return [remove(document, instrument!), ...tidy(document, id, instrument!.name)]
+}
+
+/**
+ * The changes of an edit that is about instruments, sequences or keyboards, and
+ * nothing for any other edit.
+ */
+export function eventChanges(document: string, graph: Graph, edit: Edit): Change[] | undefined {
+  const isEvent = (id: string) => {
+    const node = graph.nodes.find((n) => n.id === id)
+    return !!node && isEventNode(node)
+  }
+  switch (edit.type) {
+    case 'add':
+      if (!(eventTypes as readonly string[]).includes(edit.nodeType)) return
+      break
+    case 'connect':
+      if (!isEvent(edit.from) && !isEvent(edit.to)) return
+      break
+    case 'disconnect':
+      if (graph.edges.find((e) => e.id === edit.edge)?.kind !== 'event') return
+      break
+    case 'delete':
+      if (!isEvent(edit.node)) return
+      break
+    default:
+      return
+  }
+  const instruments = instrumentsOf(document)
+  const program = () => parseProgram(document)
+  switch (edit.type) {
+    case 'add':
+      if (edit.nodeType === 'Keyboard') return addKeyboard(document)
+      return edit.nodeType === 'Instrument'
+        ? addInstrument(document, program())
+        : addClip(document, program())
+    case 'connect':
+      return connectEvent(document, program, graph, instruments, edit)
+    case 'disconnect':
+      return disconnectEvent(document, program, graph, edit.edge)
+    case 'delete':
+      return deleteEvent(document, program, graph, instruments, edit.node)
+  }
+}

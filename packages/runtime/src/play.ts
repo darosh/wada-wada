@@ -1,0 +1,95 @@
+// Patterns of instruments, with their notes: `play("[kick <hats snare>]*2", { … })`.
+import { mini, noteToMidi, type Pattern } from '@liminal-hq/undertone'
+import { Clip, Clock, type ClipOptions, type Onset, type TimeSource } from './clock.ts'
+import { argumentsFor, rolesOf } from './roles.ts'
+
+/** A function that plays a note. See `doc/concept/instruments.md`. */
+export type Instrument = (...args: never[]) => unknown
+
+/** What a word of a pattern stands for: an instrument, and its note if it has one. */
+export interface Event {
+  /** Missing when the pattern is not connected to any: the event is silent. */
+  instrument?: Instrument
+  /** MIDI note number. */
+  note?: number
+  /** The word, for messages. */
+  word: string
+}
+
+/** `"c3"`, `"f#4"`, `"bb2"`, or a MIDI number such as `"60"`. */
+function noteOf(word: string): number {
+  return /^-?\d+(\.\d+)?$/.test(word) ? Number(word) : noteToMidi(word)
+}
+
+/**
+ * Parses mini-notation. With a map of names, each word is the name of an instrument:
+ * `"[kick <hats snare>]*2"`. With one instrument, each word is a note: `"c3 e3 [g3 b3]"`.
+ * With `null`, nothing is connected, and the pattern keeps its time and plays nothing.
+ */
+export function pattern(
+  source: string,
+  voices: Instrument | Record<string, Instrument> | null | undefined,
+): Pattern<Event> {
+  if (voices == null) return mini(source, (word): Event => ({ word }))
+  if (typeof voices === 'function')
+    return mini(source, (word): Event => ({ instrument: voices, note: noteOf(word), word }))
+  return mini(source, (word): Event => {
+    const instrument = Object.hasOwn(voices, word) ? voices[word] : undefined
+    if (!instrument) throw new Error(`no instrument named "${word}"`)
+    return { instrument, word }
+  })
+}
+
+/**
+ * Plays an event: calls the instrument with the arguments its roles ask for, and
+ * releases a voice it returns when the event ends. The note is told its own
+ * length, so a gate works the same from a pattern as from a key.
+ */
+export function playEvent({ value, time, length }: Onset<Event>) {
+  const { instrument, note } = value
+  if (!instrument) return
+  const args = argumentsFor(rolesOf(instrument), time, { note, duration: length })
+  try {
+    const voice = (instrument as (...args: unknown[]) => unknown)(...args) as
+      | { release?: (time: number) => unknown }
+      | undefined
+    if (typeof voice?.release === 'function') void voice.release(time + length)
+  } catch (error) {
+    // one note that fails must not stop the others
+    ;(globalThis.reportError ?? console.error)(error)
+  }
+}
+
+export interface PlayOptions extends Omit<ClipOptions<Event>, 'trigger'> {
+  /** The clock to run on. Clips on one clock start and stop together on its cycles. */
+  clock?: Clock
+  /** Without a clock, a clock for this context is made, and shared with other clips. */
+  ctx?: TimeSource
+  /** The tempo of the clock that is made for `ctx`, in cycles per second. */
+  cps?: number
+}
+
+const clocks = new WeakMap<TimeSource, Clock>()
+
+/** A pattern of events as a clip, which starts by itself unless `autostart` is `false`. */
+export function clip(events: Pattern<Event>, options: PlayOptions = {}): Clip<Event> {
+  let { clock } = options
+  if (!clock) {
+    if (!options.ctx) throw new Error('give a clock, or a ctx to make one')
+    clock = clocks.get(options.ctx) ?? new Clock(options.ctx, { cps: options.cps })
+    clocks.set(options.ctx, clock)
+  }
+  const made = new Clip(clock, events, { ...options, trigger: playEvent })
+  // wada-wada lists the clips, so they can be started and stopped from its UI
+  ;(globalThis as { __w?: { clip?: (clip: Clip<Event>) => void } }).__w?.clip?.(made)
+  return made
+}
+
+/** Parses a pattern and starts it as a clip: `play("kick ~ snare ~", { kick, snare }, { clock })`. */
+export function play(
+  source: string,
+  voices: Instrument | Record<string, Instrument> | null | undefined,
+  options?: PlayOptions,
+): Clip<Event> {
+  return clip(pattern(source, voices), { name: source, ...options })
+}

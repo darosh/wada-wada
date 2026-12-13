@@ -1,0 +1,233 @@
+<script lang="ts">
+  // The code, in Monaco, which is loaded when the editor is first shown.
+  import { themeOf, type ThemeName } from '@wada-wada/ui-3d'
+  import { onMount, untrack } from 'svelte'
+  import Loader from './Loader.svelte'
+  import type * as Monaco from 'monaco-editor'
+
+  interface Props {
+    value: string
+    /** Changes when `value` is another document, not an edit of the same one. */
+    generation: number
+    /** Pieces to mark, the first one is scrolled to. */
+    marks: { start: number; end: number }[]
+    /** It is on screen: from the first time on, Monaco is there. */
+    shown: boolean
+    theme: ThemeName
+    onchange: (value: string) => void
+    oncursor: (position: number) => void
+    /** Escape, when the editor has nothing of its own to close. */
+    onescape: () => void
+  }
+  let { value, generation, marks, shown, theme, onchange, oncursor, onescape }: Props = $props()
+
+  type Loaded = {
+    library: typeof import('./monaco.ts')
+    editor: Monaco.editor.IStandaloneCodeEditor
+    marked: Monaco.editor.IEditorDecorationsCollection
+  }
+
+  let host: HTMLDivElement
+  let loaded = $state.raw<Loaded>()
+  let failed = $state('')
+  let loading = false
+  let gone = false
+  /** The cursor is to go to the editor once it is there. */
+  let wanted = false
+
+  /** Whether Monaco is there to take keys. */
+  export function ready() {
+    return !!loaded
+  }
+
+  export function focus() {
+    wanted = true
+    loaded?.editor.focus()
+  }
+
+  /** What Escape has to close first. */
+  const busy = [
+    'suggestWidgetVisible',
+    'findWidgetVisible',
+    'renameInputVisible',
+    'parameterHintsVisible',
+    'editorHasSelection',
+    'editorHasMultipleSelections',
+    'inSnippetMode',
+  ]
+
+  async function load() {
+    loading = true
+    const library = await import('./monaco.ts')
+    if (gone) return
+    const { monaco } = library
+    library.paint(untrack(() => theme))
+    const editor = monaco.editor.create(host, {
+      value: untrack(() => value),
+      language: 'javascript',
+      automaticLayout: true,
+      fontSize: 12,
+      minimap: { enabled: false },
+      wordWrap: 'on',
+      scrollBeyondLastLine: false,
+      overviewRulerLanes: 0,
+      // its colours are of no theme
+      bracketPairColorization: { enabled: false },
+      // menus and hints are not cut off at the edge of the panel
+      fixedOverflowWidgets: true,
+    })
+    editor.onDidChangeModelContent(() => onchange(editor.getValue()))
+    // only the user moving the cursor, not typing or loading a document
+    editor.onDidChangeCursorPosition((event) => {
+      if (event.reason !== monaco.editor.CursorChangeReason.Explicit) return
+      oncursor(editor.getModel()!.getOffsetAt(event.position))
+    })
+    editor.addCommand(
+      monaco.KeyCode.Escape,
+      () => {
+        ;(document.activeElement as HTMLElement | null)?.blur()
+        onescape()
+      },
+      busy.map((context) => `!${context}`).join(' && '),
+    )
+    loaded = { library, editor, marked: editor.createDecorationsCollection() }
+    // tests read and write the code with it, and see what is marked as wrong
+    Object.assign(host, { editor, markers: () => monaco.editor.getModelMarkers({}) })
+    if (wanted) editor.focus()
+  }
+
+  // closed again before it was there: it must not take the keys once it is
+  $effect(() => {
+    if (!shown) wanted = false
+  })
+
+  $effect(() => {
+    if (shown && !loading) load().catch((error) => (failed = String(error)))
+  })
+
+  onMount(() => () => {
+    gone = true
+    loaded?.editor.getModel()?.dispose()
+    loaded?.editor.dispose()
+  })
+
+  $effect(() => loaded?.library.paint(theme))
+
+  let opened = untrack(() => generation)
+  $effect(() => {
+    // read before the editor is there too, so that a change of either is seen
+    const [next, document] = [value, generation]
+    if (!loaded) return
+    const model = loaded.editor.getModel()!
+    const old = model.getValue()
+    const other = document !== opened
+    opened = document
+    if (next === old) return
+    // only the part that differs, so the cursor stays and undo is one step
+    let from = 0
+    while (from < old.length && old[from] === next[from]) from++
+    let same = 0
+    const most = Math.min(old.length, next.length) - from
+    while (same < most && old.at(-1 - same) === next.at(-1 - same)) same++
+    const [start, end] = [model.getPositionAt(from), model.getPositionAt(old.length - same)]
+    const range = new loaded.library.monaco.Range(
+      start.lineNumber,
+      start.column,
+      end.lineNumber,
+      end.column,
+    )
+    model.pushStackElement()
+    model.pushEditOperations(
+      [],
+      [{ range, text: next.slice(from, next.length - same) }],
+      () => null,
+    )
+    model.pushStackElement()
+    // another document starts at its top
+    if (other) loaded.editor.setScrollTop(0)
+  })
+
+  let revealed = ''
+  $effect(() => {
+    const found = marks
+    // after the text that they are of
+    void value
+    if (!loaded) return
+    const { editor, marked, library } = loaded
+    const model = editor.getModel()!
+    const length = model.getValueLength()
+    // pieces that touch or overlap are one, or the mark would be cut at each of them
+    const joined = found
+      .filter((m) => m.end <= length)
+      .toSorted((a, b) => a.start - b.start)
+      .reduce<{ start: number; end: number }[]>((all, m) => {
+        const last = all.at(-1)
+        if (last && m.start <= last.end) last.end = Math.max(last.end, m.end)
+        else all.push({ ...m })
+        return all
+      }, [])
+    const ranges = joined.map((m) => {
+      const [start, end] = [model.getPositionAt(m.start), model.getPositionAt(m.end)]
+      return {
+        start: m.start,
+        range: new library.monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column),
+      }
+    })
+    marked.set(ranges.map(({ range }) => ({ range, options: { inlineClassName: 'linked' } })))
+    const key = ranges.map((m) => m.start).join()
+    if (ranges[0] && key !== revealed) editor.revealRangeInCenter(ranges[0].range)
+    revealed = key
+  })
+
+  const colors = $derived(themeOf(theme))
+</script>
+
+<div
+  class="editor"
+  style:--text={colors.text}
+  style:--line={colors.grid}
+  style:--accent={colors.categories.misc.ring}
+>
+  <div class="host" bind:this={host}></div>
+  {#if !loaded}
+    <div
+      class="wait"
+      data-note="editor"
+      role="status"
+      aria-label={failed ? undefined : 'Loading editor'}
+    >
+      {#if failed}
+        The editor did not load: {failed}
+      {:else}
+        <Loader accent={colors.categories.misc.ring} dim={colors.grid} />
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<style>
+  .editor,
+  .host {
+    height: 100%;
+    min-height: 0;
+  }
+  .editor {
+    position: relative;
+  }
+  .wait {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 12px;
+    font-size: 13px;
+    color: var(--text);
+  }
+  /* a background only: an outline would be drawn around each piece that the tokens cut it in */
+  .host :global(.linked) {
+    background: color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+</style>

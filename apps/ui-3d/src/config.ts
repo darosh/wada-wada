@@ -1,0 +1,276 @@
+// The sizes, margins and segment counts of the view. Colours are in `theme.ts`.
+//
+// Read each as `GROUP.key`, never destructured: `tests/config.test.ts` looks for that,
+// and so finds what is no longer used.
+
+/** The body of a node, in world units. */
+export const NODE = {
+  radius: 0.42,
+  /** How thick it is, and how much of that and of its edge is bevelled. */
+  depth: 0.12,
+  bevel: 0.028,
+  /** Between the front of a body and what is on it, and from one shape of that to the next. */
+  above: 0.006,
+  layer: 0.0015,
+}
+
+export const SEGMENTS = {
+  /** Around a body, and the same drawn as lines: fewer, so that they can be told apart. */
+  body: 48,
+  bodyWire: 24,
+  ballWire: 16,
+  ballWireRows: 10,
+  /** Points of the curve of a filter, and corners of a dot on a picture. */
+  curve: 96,
+  /** Of those, how many start evenly spread, how many are added at once, and the least between two. */
+  curveStart: 24,
+  curveBatch: 8,
+  curveFinest: 1e-5,
+  /** Pieces of the curve of a compressor. */
+  compressor: 48,
+  /** Points of a wave. */
+  wave: 128,
+  marker: 12,
+  /** Degrees of an arc from one point of it to the next. */
+  arc: 3,
+  /** Along a plain link. */
+  link: 32,
+}
+
+/** The ribbon of a link, in world units. */
+export const LINK = {
+  width: 0.05,
+  /** A dash of modulation, the gap after it, and the points along it. */
+  dash: 0.16,
+  dashGap: 0.1,
+  dashPoints: 4,
+  /** Between two dots of events, each as long as it is wide. */
+  dotGap: 0.08,
+}
+
+/** The outline of a selected node, or of one under the pointer: as big as its ball. */
+export const RING = {
+  /** From one dash to the next, in world units, and how much of that is drawn. */
+  period: 0.2,
+  fill: 0.55,
+  /** Pieces of one dash. */
+  points: 3,
+  /** Dashes that pass in a second around a selected node. */
+  speed: -0.9,
+}
+
+/** Connection points. */
+export const PORT = {
+  /** How deep they are: more than the thickest cable. */
+  depth: 0.11,
+  /** The radius of an output, of an input, and of the hole of an input as a part of it. */
+  column: 0.065,
+  ring: 0.085,
+  hole: 0.45,
+  /** From the middle of an input to where its cable ends, in the wall around the hole. */
+  entry: 0.065,
+  /** The triangle of an input of a parameter: from its base to its tip, and its base. */
+  arrowLong: 0.12,
+  arrowWide: 0.15,
+  /** How far into the rim of its node each reaches, so that no gap shows. */
+  sink: 0.006,
+  /** Corners of the round ones. */
+  sides: 20,
+  /** Between two of a node, in radians. */
+  apart: 0.35,
+  /** Below this much of a direction showing on screen, that in the plane takes over. */
+  flat: 0.35,
+}
+
+export const BALL = {
+  /** The size of the ball of a node. */
+  radius: 0.65,
+  /** A routed link stays this far from the middle of every node. */
+  clear: 0.72,
+}
+
+/** The way of a link around nodes. */
+export const ROUTE = {
+  /** A link comes no closer than this to the middle of a node that it leaves. */
+  dip: 0.46,
+  /** The radius of the bend that takes it into a port. */
+  bend: 0.16,
+  /** A port turned further than this from the other end means a way round its node. */
+  away: (75 * Math.PI) / 180,
+  /** The most that it turns between two of its points, in radians. */
+  step: Math.PI / 30,
+  /** The most between two points of a straight piece. */
+  spacing: 0.08,
+}
+
+/** The honeycomb. */
+export const GRID = {
+  /** From the centre of a cell to its corners. */
+  cell: 1,
+  /** Cells drawn around the nodes. */
+  around: 1,
+  /** Behind the nodes and cables. */
+  depth: -0.02,
+  /** Of a cell, for the one that a node will drop into. */
+  marker: 0.96,
+}
+
+export const LAYOUT = {
+  /** Width over height that packed groups aim for. Not the window's, so layouts repeat. */
+  aspect: 16 / 10,
+}
+
+export const CAMERA = {
+  fov: 15,
+  /** No perspective: a node is as big near the edge as in the middle. */
+  orthographic: true,
+  minDistance: 2,
+  /** The furthest, unless the graph needs more. */
+  maxDistance: 60,
+  /** The closest that a graph is framed from, and the world units around it. */
+  minFrame: 8,
+  margin: 1.5,
+}
+
+/** Pixels and ms. */
+export const POINTER = {
+  /** A pointer that moved further than this was dragging. */
+  slack: 5,
+  /** How long a node takes to settle into its cell. */
+  snap: 180,
+  /** From the pointer to a cable that it still picks. */
+  linkReach: 7,
+}
+
+/** The text in the corner, in pixels. */
+export const HUD = {
+  x: 16,
+  y: 12,
+  fontFamily: '"Noto Sans", system-ui, sans-serif',
+  font: 14,
+  line: 20,
+  /** The frame rate is not to catch the eye. */
+  alpha: 0.4,
+}
+
+/** The names of values around a selected node, in pixels. */
+export const LEGEND = {
+  fontFamily: '"Noto Sans", system-ui, sans-serif',
+  letterSpacing: 1,
+  font: 12,
+  dot: 2.5,
+  /** The least between the lines of one column. */
+  apart: 18,
+  /** Leader lines are this steep or steeper, in degrees. */
+  angle: 30,
+  /** Where the level lines start at the latest, in radii of the disc: past ports. */
+  column: 1.6,
+  /** From there to their ends. */
+  line: 72,
+}
+
+/** The name and type of a node, in pixels. */
+export const TAG = {
+  fontFamily: '"Noto Sans", system-ui, sans-serif',
+  letterSpacing: 1,
+  font: 12,
+  /** Between the text and the grid line under it. */
+  lift: 3,
+  /** The length of the edge on screen, in pixels, below which the type is only its abbreviation. Nothing is written where there is no room for the ring of a selected node. */
+  abbreviate: 140,
+  /** About how wide a letter is, in ems. */
+  glyph: 0.62,
+}
+
+/** The name on a node, drawn on a texture this big. */
+export const LABEL = {
+  fontFamily: '"Noto Sans", system-ui, sans-serif',
+  letterSpacing: 4,
+  fontWeight: '400' as const,
+  texture: 256,
+  font: 68,
+  /** For a name of more than 4 letters. */
+  longFont: 58,
+}
+
+/** Taking hold of the picture of a node and of the arcs around it. */
+export const KNOB = {
+  /** The middle of a disc, as a part of its radius, is the picture. */
+  picture: 0.66,
+  /** Pixels across a whole axis, for one dB, and for one cent. */
+  across: 240,
+  perDb: 6,
+  perCent: 0.1,
+  /** From one type to the next, on its name in the legend. */
+  perType: 30,
+  /** For a dB of the threshold of a compressor. */
+  perThreshold: 2.4,
+  /** For an octave of an oscillator. */
+  octave: 60,
+  /** For the whole bar of a gain. */
+  bar: 200,
+  /** How far from an arc a press still takes it, in radii and in degrees. */
+  reach: 0.17,
+  margin: 8,
+}
+
+/** Sizes of pictures are in discs: the rim of a node is 1 from its middle. */
+const part = 1 / 122
+
+export const PICTURE = {
+  /** Half the width and height of the picture in the middle. */
+  wide: 76 * part,
+  high: 52 * part,
+  /** The width of the curve, of the line of no change, and of an arc. */
+  curve: 7 * part,
+  level: 3 * part,
+  track: 9 * part,
+  /** The radius of the dot on a curve and of that at the end of an arc. */
+  dot: 9 * part,
+  end: 8 * part,
+  /** How much of the room of a bar of a waveform is filled. */
+  filled: 0.6,
+  /** The width of the mark of the type in use, and of the others. */
+  /** From the end of the axis to where the gain of a shelf is shown, 0 to 1. */
+  shelf: 0.06,
+  /** How much of the height a wave swings. */
+  swing: 0.8,
+  /** Half the width of the bar of a gain, and the size of what points at its value. */
+  bar: 14 * part,
+  pointer: 18 * part,
+  mark: 14 * part,
+  otherMark: 8 * part,
+}
+
+/**
+ * The controls around a picture: how far from the middle, and between which angles, in
+ * degrees as on screen, 0 to the right and 90 down.
+ */
+export const ARCS = {
+  /** Q of a filter, the frequency of an oscillator. */
+  lower: { radius: 0.82, from: 140, to: 40 },
+  type: { radius: 0.82, from: 245, to: 295 },
+  /** The attack of a compressor: the lower one is its release. */
+  upper: { radius: 0.82, from: 220, to: 320 },
+  /** Outside the disc, and only on a selected node: half way from its rim to its ring. */
+  detune: { radius: (1 + BALL.radius / NODE.radius) / 2, from: 235, to: 305 },
+}
+
+/** The sign on a node, in discs. */
+export const ICON = {
+  /** The width of its lines, and the size of the head of an arrow. */
+  stroke: 0.09,
+  head: 0.19,
+  /** Pieces of a bend. */
+  segments: 24,
+  /** From one bar of a waveform to the next, and how much of that it fills. */
+  bar: 0.076,
+  fill: 0.6,
+}
+
+/** The keys on a keyboard, in discs. */
+export const KEYS = {
+  /** From the end of the pill to the first key: inside the straight part, and a little past it. */
+  inset: 0.56,
+  gap: 1 / 64,
+}

@@ -1,0 +1,72 @@
+// Messages between the app and the sandbox iframe, over a MessageChannel.
+import type { NodeLive, Primitive, Report, ScopeData } from '@wada-wada/graph'
+
+/** One node output to look at, by the node's key. */
+export interface ScopeRequest {
+  key: string
+  output: number
+}
+
+export type Request =
+  | {
+      type: 'run'
+      code: string
+      files: Record<string, string>
+      libraryTweaks: boolean
+      /** Audio stays suspended and nothing is sent out. */
+      warmup: boolean
+      /** The source of `@wada-wada/runtime`, when the code imports it. */
+      runtime?: string
+    }
+  | { type: 'report' }
+  | { type: 'set'; key: string; param: string; value: number }
+  /** Answered with why the browser refuses the value, if it does. */
+  | { type: 'setProp'; key: string; prop: string; value: Primitive; keep: boolean }
+  /** New values for numbers of the code, by id. Answered with the ids read only once. */
+  | { type: 'numbers'; values: [id: number, value: number][] }
+  /** The given scopes are opened, all others are closed. */
+  | { type: 'live'; scopes: ScopeRequest[] }
+  /**
+   * Calls an instrument. In `args`, `"time"` stands for a moment shortly ahead on the
+   * clock of the newest context. Answered with the id of its voice if it returns one.
+   */
+  | {
+      type: 'play'
+      name: string
+      args: (number | 'time' | undefined)[]
+      /** An error thrown by this call is not recorded: the code did not make it. */
+      silent?: boolean
+    }
+  /** Starts or stops a clip of the runtime, on its clock's next boundary. */
+  | { type: 'clip'; id: number; action: 'start' | 'stop' }
+  /** Lets go of a voice at the current time. */
+  | { type: 'release'; voice: number }
+  | { type: 'resume' }
+
+export interface FrameStatus {
+  /** Changes when the report would: new nodes, edges or source links. */
+  version: number
+  contexts: { state: AudioContextState; time: number }[]
+  /** Peak of what reaches each context's destination right now. */
+  levels: number[]
+  errors: string[]
+}
+
+export interface FrameState extends FrameStatus {
+  report: Report
+}
+
+/** A clip of `@wada-wada/runtime`, a pattern that can be started and stopped. */
+export interface ClipLive {
+  id: number
+  /** For display: what the code named it, or else its pattern. */
+  name: string
+  state: 'stopped' | 'queued' | 'playing' | 'stopping'
+}
+
+export interface FrameLive extends FrameStatus {
+  clips: ClipLive[]
+  nodes: Record<string, NodeLive>
+  /** By `<key>|<output>`. */
+  scopes: Record<string, ScopeData>
+}

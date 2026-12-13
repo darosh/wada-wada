@@ -1,0 +1,48 @@
+// The keys of the app itself, next to those that play notes.
+
+/** The code editor and other fields keep their keys. */
+const typed = ({ target }: KeyboardEvent) =>
+  target instanceof Element &&
+  !!target.closest('input, select, textarea, [contenteditable], .monaco-editor')
+
+/** Space alone, outside a field. It is not a note, and it must not click a focused button too. */
+export const isRunKey = (event: KeyboardEvent) =>
+  event.code === 'Space' &&
+  !event.ctrlKey &&
+  !event.metaKey &&
+  !event.altKey &&
+  !event.shiftKey &&
+  !typed(event)
+
+/** The letters of the app. */
+const letters = {
+  b: 'balls',
+  w: 'wireframe',
+  g: 'grid',
+  t: 'theme',
+  p: 'ports',
+  f: 'fullscreen',
+  n: 'previous',
+  m: 'next',
+} as const
+
+export type KeyAction = 'run' | 'escape' | 'remove' | (typeof letters)[keyof typeof letters]
+
+/**
+ * Space runs and stops. Escape shows or hides the editor over the 3D view. Delete removes the selected node or cable. `b` the balls, `w` the wireframe and `g` the
+ * grid, `t` the theme, `n` and `m` load the example before and after, and `p` compares the
+ * places of ports, for now, and `f` goes full screen. With a keyboard of the graph selected the letters are notes.
+ */
+export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyAction | undefined {
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+  if (typed(event)) return
+  if (isRunKey(event)) return 'run'
+  if (event.key === 'Escape') return 'escape'
+  if (event.key === 'Delete' || event.key === 'Backspace') return 'remove'
+  if (event.shiftKey || keyboardSelected) return
+  // `D` without Shift is Caps Lock, and a layout without Latin letters has d on that key
+  const is = (letter: string) =>
+    event.key.toLowerCase() === letter ||
+    (event.code === `Key${letter.toUpperCase()}` && !/^[a-z]$/i.test(event.key))
+  return Object.entries(letters).find(([letter]) => is(letter))?.[1]
+}

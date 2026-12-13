@@ -1,0 +1,166 @@
+/** A piece of the document. Offsets and lines count from the start of the whole file. */
+export interface SourceRange {
+  file: string
+  start: number
+  end: number
+  line: number
+}
+
+export interface SourceLiteral {
+  start: number
+  end: number
+  value: unknown
+}
+
+/** A call, construction or assignment in the source. */
+export interface SourceSite extends SourceRange {
+  kind: 'call' | 'new' | 'assign' | 'declare'
+  /** Variable the result goes into, if any. */
+  variable?: string
+  /** Enclosing function, if any. */
+  fn?: string
+  /** Literal arguments, or the literals on the right of an assignment. */
+  literals: SourceLiteral[]
+}
+
+/** Kinds of connection between nodes, see doc/concept/graph-model.md. */
+export type EdgeKind = 'audio' | 'modulation' | 'event'
+
+export interface ParamUse {
+  /** How often each method, or `value`, was used. */
+  calls: Record<string, number>
+  sources: SourceSite[]
+}
+
+/** One level of a library object, such as `lfcf`, a `LowpassCombFilter`. */
+export interface GroupStep {
+  name: string
+  type: string
+}
+
+/** Node types that are not Web Audio nodes: what plays notes, and what sends them. */
+export const eventTypes = ['Instrument', 'Clip', 'Keyboard'] as const
+export type EventType = (typeof eventTypes)[number]
+export const isEventNode = (node: { type: string }) =>
+  (eventTypes as readonly string[]).includes(node.type)
+
+/** What a node of an event type adds to a plain node. */
+export type EventInfo =
+  | {
+      kind: 'instrument'
+      /** The name of the function. */
+      name: string
+      pitch?: 'midi' | 'hz'
+      /** A note lasts until it is released. */
+      gate: boolean
+      description: string
+    }
+  | {
+      kind: 'clip'
+      /** What `ClipLive.name` is: the `name` option, or else the pattern. */
+      name: string
+      pattern?: string
+    }
+  | { kind: 'keyboard' }
+
+/** A node is a creation site in the source, not a live Web Audio instance. */
+export interface GraphNode {
+  /** Name based, so it survives edits elsewhere in the file. */
+  id: string
+  /** The sandbox's handle for it, only meaningful during one run. */
+  key: string
+  type: string
+  /** Where it is created. For a destination, where its context is created. */
+  source?: SourceSite
+  /** The library objects it is part of, outermost first, such as a synth. */
+  group?: GroupStep[]
+  instances: { created: number; alive: number; started: number; ended: number }
+  /** How many inputs and outputs it has. Unknown counts allow a connection. */
+  inputs?: number
+  outputs?: number
+  params: Record<string, ParamUse>
+  /** Properties set on the node, such as `type` or `curve`. */
+  props: Record<string, SourceSite[]>
+  /** For an instrument, a sequence or a keyboard, which are made from the document. */
+  event?: EventInfo
+}
+
+export interface GraphEdge {
+  id: string
+  from: string
+  to: string
+  kind: EdgeKind
+  /** Target parameter of a modulation edge. */
+  param?: string
+  output: number
+  input: number
+  /** Every `connect` that made this edge. */
+  sources: SourceSite[]
+  /** Connections between instances: existing now, and ever made. */
+  live: number
+  total: number
+}
+
+export interface Graph {
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+}
+
+export const emptyGraph = (): Graph => ({ nodes: [], edges: [] })
+
+/**
+ * A property of a node. Data, such as a buffer, a curve or a custom waveform, has
+ * no `value`: only its type and size, to be shown and not edited.
+ */
+export type Setting = { value: Primitive; data?: undefined } | { value?: undefined; data: string }
+
+export type Primitive = string | number | boolean
+
+/** What changes while the code plays. Not part of the graph, so views can update it cheaply. */
+export interface NodeLive {
+  created: number
+  started: number
+  ended: number
+  /**
+   * Parameters of the newest instance. A parameter with a connected modulator
+   * reports only its own value, without what comes in over the cable.
+   */
+  params: Record<string, { value: number; default: number }>
+  /** Properties of the newest instance, such as `type` or `curve`. */
+  settings: Record<string, Setting>
+  /** The output right now. Only measured for nodes with a single instance. */
+  signal?: { peak: number; value: number }
+  /** For a sequence: the clip of the runtime that it stands for. */
+  clip?: { id: number; state: 'stopped' | 'queued' | 'playing' | 'stopping' }
+  /** For a destination: what the output runs at. */
+  output?: OutputInfo
+  /**
+   * For an analyser, what the newest instance hears: the wave, -1 to 1, and the
+   * spectrum, 0 to 1 between its decibels, over frequencies on a logarithmic axis.
+   */
+  analysis?: { wave: number[]; spectrum: number[] }
+  /** For an oscillator with a periodic wave: one cycle of it, -1 to 1. */
+  cycle?: number[]
+  /** For a source of a buffer: the peak of each part of it, in order. */
+  peaks?: number[]
+  /** For a wave shaper with a curve: 64 points of it, -1 to 1, from input -1 to 1. */
+  curve?: number[]
+}
+
+/** Latencies are in seconds. */
+export interface OutputInfo {
+  sampleRate: number
+  baseLatency: number
+  /** 0 where the browser does not tell. */
+  outputLatency: number
+  channels: number
+  maxChannels: number
+}
+
+/** Samples of one node output, for scopes. */
+export interface ScopeData {
+  wave: Float32Array
+  /** Magnitude per frequency bin, 0..255. */
+  spectrum: Uint8Array
+  sampleRate: number
+}

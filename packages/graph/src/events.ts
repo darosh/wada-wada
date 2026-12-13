@@ -1,0 +1,257 @@
+// Instruments, sequences and keyboards as nodes. They are read from the document, not
+// observed: an instrument is a JSDoc declaration, a sequence is a top-level `play(…)`
+// of `@wada-wada/runtime`, and a keyboard is in the metadata block. Their cables are
+// `"event"` edges, from what sends notes to the instrument that plays them.
+import { instrumentsOf, type Instrument } from './instruments.ts'
+import { playedBy, readMeta } from './meta.ts'
+import {
+  isEventNode,
+  type Graph,
+  type GraphEdge,
+  type GraphNode,
+  type SourceSite,
+} from './model.ts'
+import { parseProgram, type AnyNode, type Program } from './program.ts'
+
+const RUNTIME = '@wada-wada/runtime'
+
+export const instrumentId = (name: string) => `instrument:${name}`
+export const keyboardId = (name: string) => `keyboard:${name}`
+
+/** One entry of the voices of a pattern: `{ kick: playKick }` or `{ playKick }`. */
+export interface Voice {
+  word: string
+  /** The variable it names, which may not be an instrument. */
+  name: string
+  property: AnyNode
+}
+
+/** A top-level `play(pattern, voices, options)`. */
+export interface ClipSite {
+  id: string
+  /** The variable that the clip is assigned to. */
+  variable?: string
+  /** The whole statement. */
+  statement: AnyNode
+  call: AnyNode
+  /** What `ClipLive.name` will be. */
+  name: string
+  /** Only when it is a plain string. */
+  pattern?: string
+  /** The voices argument, if there is one. */
+  voices?: AnyNode
+  /** Voices are `null`: it is not connected to any instrument. */
+  none?: boolean
+  /** The entries of an object of voices. `undefined` when it is not a plain object. */
+  entries?: Voice[]
+}
+
+const stringOf = (node: AnyNode | undefined): string | undefined => {
+  if (node?.type === 'Literal' && typeof node.value === 'string') return node.value
+  if (node?.type === 'TemplateLiteral' && !node.expressions.length)
+    return node.quasis[0].value.cooked
+}
+
+/** Names that stand for `play` in this program: local names, and namespaces to look in. */
+function playNames(program: Program) {
+  const named = new Set<string>()
+  const spaces = new Set<string>()
+  for (const statement of program.body) {
+    if (statement.type !== 'ImportDeclaration' || statement.source.value !== RUNTIME) continue
+    for (const specifier of statement.specifiers) {
+      if (specifier.type === 'ImportNamespaceSpecifier') spaces.add(specifier.local.name)
+      else if (specifier.imported?.name === 'play') named.add(specifier.local.name)
+    }
+  }
+  return { named, spaces }
+}
+
+const keyOf = (property: AnyNode): string | undefined => {
+  if (property.computed) return
+  const { key } = property
+  return key.type === 'Identifier'
+    ? key.name
+    : typeof key.value === 'string'
+      ? key.value
+      : undefined
+}
+
+/** The call of `play(…)`, or `const x = play(…)`, as a statement. */
+function callOf(statement: AnyNode): { call: AnyNode; variable?: string } | undefined {
+  if (statement.type === 'ExpressionStatement') return { call: statement.expression }
+  if (statement.type !== 'VariableDeclaration' || statement.declarations.length !== 1) return
+  const [{ id, init }] = statement.declarations
+  return { call: init ?? undefined, variable: id.type === 'Identifier' ? id.name : undefined }
+}
+
+const isPlay = (call: AnyNode, { named, spaces }: ReturnType<typeof playNames>) => {
+  const { callee } = call
+  if (callee.type === 'Identifier') return named.has(callee.name)
+  return (
+    callee.type === 'MemberExpression' &&
+    !callee.computed &&
+    callee.object.type === 'Identifier' &&
+    spaces.has(callee.object.name) &&
+    callee.property.name === 'play'
+  )
+}
+
+/** `{ name: 'bass' }` of the options of `play`, if it has one. */
+function nameOf(options: AnyNode | undefined): string | undefined {
+  if (options?.type !== 'ObjectExpression') return
+  let name: string | undefined
+  for (const property of options.properties as AnyNode[]) {
+    const text = property.type === 'Property' ? stringOf(property.value) : undefined
+    if (keyOf(property) === 'name' && text !== undefined) name = text
+  }
+  return name
+}
+
+/** `{ c: playC, d: playD }`; undefined when it is anything else. */
+function entriesOf(voices: AnyNode | undefined): Voice[] | undefined {
+  if (voices?.type !== 'ObjectExpression') return
+  const entries: Voice[] = []
+  for (const property of voices.properties as AnyNode[]) {
+    const word = property.type === 'Property' ? keyOf(property) : undefined
+    if (word === undefined || property.value.type !== 'Identifier') return
+    entries.push({ word, name: property.value.name, property })
+  }
+  return entries
+}
+
+/** The sequences of the top level, in the order of the code. */
+export function clipSites(program: Program): ClipSite[] {
+  const names = playNames(program)
+  if (!names.named.size && !names.spaces.size) return []
+  const found: ClipSite[] = []
+  let unnamed = 0
+  for (const statement of program.body) {
+    const parts = callOf(statement)
+    if (parts?.call?.type !== 'CallExpression' || !isPlay(parts.call, names)) continue
+    const { call, variable } = parts
+    const [source, voices, options] = call.arguments as (AnyNode | undefined)[]
+    const pattern = stringOf(source)
+    found.push({
+      id: variable ? `clip:${variable}` : `clip:#${++unnamed}`,
+      variable,
+      statement,
+      call,
+      name: nameOf(options) ?? pattern ?? '',
+      pattern,
+      voices,
+      none: voices?.type === 'Literal' && voices.value === null,
+      entries: entriesOf(voices),
+    })
+  }
+  return found
+}
+
+const lineOf = (document: string, position: number) =>
+  document.slice(0, position).split('\n').length
+
+const site = (
+  document: string,
+  start: number,
+  end: number,
+  kind: SourceSite['kind'],
+  variable?: string,
+): SourceSite => ({
+  file: 'index.js',
+  start,
+  end,
+  line: lineOf(document, start),
+  kind,
+  variable,
+  literals: [],
+})
+
+const blank = { created: 0, alive: 0, started: 0, ended: 0 }
+
+const target = (instruments: Instrument[], name: string) => instruments.find((i) => i.name === name)
+
+const make = (id: string, type: string, inputs: number, outputs: number): GraphNode => ({
+  id,
+  key: id,
+  type,
+  inputs,
+  outputs,
+  instances: blank,
+  params: {},
+  props: {},
+})
+
+/** Nodes and cables of instruments, sequences and keyboards of a document. */
+export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
+  const nodes: GraphNode[] = []
+  const edges: GraphEdge[] = []
+  const instruments = instrumentsOf(document)
+  const cable = (from: string, to: string, sources: SourceSite[]): void => {
+    const id = `${from}>${to}`
+    const known = edges.find((e) => e.id === id)
+    if (known) known.sources.push(...sources)
+    else
+      edges.push({ id, from, to, kind: 'event', output: 0, input: 0, sources, live: 0, total: 0 })
+  }
+
+  for (const instrument of instruments)
+    nodes.push({
+      ...make(instrumentId(instrument.name), 'Instrument', 1, 0),
+      source: site(document, instrument.start, instrument.end, 'declare', instrument.name),
+      event: {
+        kind: 'instrument',
+        name: instrument.name,
+        pitch: instrument.pitch,
+        gate: instrument.gate,
+        description: instrument.description,
+      },
+    })
+
+  let program: Program | undefined
+  try {
+    program = parseProgram(document)
+  } catch {
+    // code that can't be parsed has no graph either
+  }
+  for (const clip of program ? clipSites(program) : []) {
+    const { start, end } = clip.call
+    nodes.push({
+      ...make(clip.id, 'Clip', 0, 1),
+      source: site(document, start, end, 'call', clip.variable),
+      event: { kind: 'clip', name: clip.name, pattern: clip.pattern },
+    })
+    // `play(pattern, playPiano)` plays one instrument for all notes
+    if (clip.voices?.type === 'Identifier') {
+      const found = target(instruments, clip.voices.name)
+      if (found)
+        cable(clip.id, instrumentId(found.name), [
+          site(document, clip.voices.start, clip.voices.end, 'call'),
+        ])
+    }
+    for (const { name, property } of clip.entries ?? []) {
+      const found = target(instruments, name)
+      if (found)
+        cable(clip.id, instrumentId(found.name), [
+          site(document, property.start, property.end, 'call'),
+        ])
+    }
+  }
+
+  const { meta } = readMeta(document)
+  for (const [name, keyboard] of Object.entries(meta?.keyboards ?? {})) {
+    const id = keyboardId(name)
+    nodes.push({ ...make(id, 'Keyboard', 0, 1), event: { kind: 'keyboard' } })
+    for (const instrument of playedBy(keyboard))
+      if (instruments.some((i) => i.name === instrument)) cable(id, instrumentId(instrument), [])
+  }
+  return { nodes, edges }
+}
+
+/** The graph with the nodes and cables of `eventsOf(document)`, in place of any it has. */
+export function withEvents(graph: Graph, document: string): Graph {
+  const events = eventsOf(document)
+  const ids = new Set(graph.nodes.filter(isEventNode).map((n) => n.id))
+  return {
+    nodes: [...graph.nodes.filter((n) => !ids.has(n.id)), ...events.nodes],
+    edges: [...graph.edges.filter((e) => e.kind !== 'event'), ...events.edges],
+  }
+}

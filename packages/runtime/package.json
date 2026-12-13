@@ -1,0 +1,21 @@
+{
+  "name": "@wada-wada/runtime",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Library that user code can import: patterns and scheduling.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./roles": "./src/roles.ts"
+  },
+  "scripts": {
+    "test": "vp test --passWithNoTests"
+  },
+  "dependencies": {
+    "@liminal-hq/undertone": "0.3.0"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  }
+}

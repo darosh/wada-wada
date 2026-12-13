@@ -1,0 +1,108 @@
+<script lang="ts">
+  // The 3D view of the graph, filling its place.
+  import type { NodeLive, Primitive } from '@wada-wada/graph'
+  import { createView, type View, type ViewState } from '@wada-wada/ui-3d'
+  import { onMount } from 'svelte'
+
+  interface Props {
+    show: ViewState
+    /** What the nodes are doing now, by id. */
+    live: Record<string, NodeLive>
+    onselect: (id: string | undefined, add: boolean) => void
+    /** The user dropped a node: the cell of every node. */
+    onmove: (cells: Record<string, [number, number]>) => void
+    /** A value of a node is being chosen. */
+    onpreview: (node: string, param: string, value: number) => void
+    /** A value of a node was chosen. */
+    onedit: (node: string, param: string, value: number) => void
+    /** A property of a node was chosen. */
+    onprop: (node: string, prop: string, value: Primitive) => void
+    /** A key of a keyboard went down, and came up. */
+    onplay: (node: string, note: number) => void
+    onrelease: (node: string, note: number) => void
+    /** A cable was drawn from a node to another, or to a parameter of it. */
+    onconnect: (from: string, to: string, param?: string) => void
+    /** A clip was clicked, to start or stop it. */
+    onclip: (node: string) => void
+    /** There is no 3D view to be had, for instance without WebGL. */
+    onfail: (error: Error) => void
+  }
+  let {
+    show,
+    live,
+    onselect,
+    onmove,
+    onpreview,
+    onedit,
+    onprop,
+    onplay,
+    onrelease,
+    onclip,
+    onconnect,
+    onfail,
+  }: Props = $props()
+
+  let element: HTMLDivElement
+  let view = $state.raw<View>()
+
+  onMount(() => {
+    let made: View | undefined
+    let gone = false
+    createView(element, {
+      onselect: (id, add) => onselect(id, add),
+      onmove: (cells) => onmove(cells),
+      onpreview: (node, param, value) => onpreview(node, param, value),
+      onedit: (node, param, value) => onedit(node, param, value),
+      onprop: (node, prop, value) => onprop(node, prop, value),
+      onplay: (node, note) => onplay(node, note),
+      onrelease: (node, note) => onrelease(node, note),
+      onclip: (node) => onclip(node),
+      onconnect: (from, to, param) => onconnect(from, to, param),
+    }).then(
+      (result) => {
+        // it may arrive after this was taken down
+        if (gone) result.destroy()
+        // tests find nodes on screen with it
+        else view = made = Object.assign(element, { view: result }).view
+      },
+      (error) => !gone && onfail(error as Error),
+    )
+    return () => {
+      gone = true
+      made?.destroy()
+    }
+  })
+
+  /** Looks at all of the graph again. */
+  export function resetView() {
+    view?.resetView()
+  }
+
+  /** Where a node, or the middle of a link, is on screen, in pixels from the top left. */
+  export function locate(id: string) {
+    return view?.locate(id)
+  }
+
+  /** The cell of every node. */
+  export function cells() {
+    return view?.cells() ?? {}
+  }
+
+  /** The cell for a new node of this type. */
+  export function freeCell(type: string) {
+    return view?.freeCell(type) ?? ([0, 0] as [number, number])
+  }
+
+  $effect(() => view?.update(show))
+  $effect(() => view?.live(live))
+</script>
+
+<div bind:this={element} data-view="3d"></div>
+
+<style>
+  div {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+</style>

@@ -1,0 +1,175 @@
+# wada-wada
+
+> Experimental web audio instrument/tool with impractical user interface and a working title
+
+Live demo: https://darosh.github.io/wada-wada
+
+## Usage
+
+- Press <kbd>Space</kbd> for Play/Stop
+- Press <kbd>Esc</kbd> for code view
+- Load another example in bottom/right hex menu
+- Edit code or graph - both should work (limitations apply)
+- To make a connection: start from source and drop at target
+
+## File format
+
+A file is plain JavaScript that runs without wada-wada.
+
+Three optional comment conventions add to it:
+
+- `/// name` lines split it into several files,
+- `@instrument` JSDoc marks functions that play a note,
+- and `/* @wada */` blocks at the end keep where nodes sit in the views.
+
+Import of JS libraries from CDN and [`@wada-wada/runtime`](./packages/runtime/) is supported in the web app.
+
+See [FILE_FORMAT.md](./FILE_FORMAT.md).
+
+## How it works
+
+The graph is not declared anywhere. It is found by running the code, and then tied back to the source text.
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#27324a", "primaryTextColor": "#e6edf7", "primaryBorderColor": "#6f8fd6", "lineColor": "#8ea0c0", "secondaryColor": "#1c2333", "tertiaryColor": "#1c2333", "clusterBkg": "#1c2333", "clusterBorder": "#4b5b7a", "titleColor": "#e6edf7", "edgeLabelBackground": "#1c2333", "fontSize": "15px"}}}%%
+flowchart TD
+  subgraph parse["1 · Parse (trace)"]
+    direction TB
+    src["JS file<br/>source text"] -->|acorn| ast["AST"]
+    ast -->|"wrap new, calls, assignments<br/>and numbers in functions"| code["instrumented code<br/>__w.enter / __w.exit / __w.n"]
+    ast -.-> sites[("site table<br/>id → file, line, kind")]
+  end
+
+  subgraph run["2 · Run (sandbox iframe)"]
+    direction TB
+    patch["Web Audio patched<br/>nodes, connect, AudioParam"] --> exec(["user code runs"])
+  end
+
+  subgraph model["3 · Model (graph)"]
+    direction TB
+    report["report<br/>nodes, edges, param calls<br/>as site ids"] --> result["graph<br/>nodes and edges<br/>with source links"]
+  end
+
+  code --> exec
+  exec -->|MessageChannel| report
+  sites --> result
+  result -->|"3D view"| ui(["web app"])
+  ui -->|"edit: connect, delete, number"| src
+
+  classDef store fill:#3b2f5e,stroke:#a58be0,color:#f0eaff
+  classDef action fill:#1f4d3a,stroke:#5fc79a,color:#e6fff3
+  class sites,report,result store
+  class exec,ui action
+```
+
+Read it from top to bottom. The only thing that is saved is the source text, and the graph is always rebuilt from it by running it.
+
+1. **Parse.** [`trace`](./packages/trace/) parses the JS file with [acorn](https://github.com/acornjs/acorn) and walks the AST. Every `new`, call and property assignment is wrapped as `__w.exit(__w.enter(site), expr)`, so a global stack always says which source place is running. Numbers inside functions become `__w.n(id, 0.5)`, so they can be replaced while the code plays. Nothing is added on new lines, so line numbers and error positions stay. Expressions with `await` or `yield` are left unwrapped.
+2. **Run in a sandbox.** [`sandbox`](./packages/sandbox/) loads the instrumented code in an `<iframe sandbox="allow-scripts">` with a Content Security Policy (see [imports](./FILE_FORMAT.md#imports)). Before the code runs, the Web Audio API in the iframe is patched, and everything is reported back through a `MessageChannel`.
+3. **Observe.** The patched API records which node each source place made, and which connections and parameter calls happened. [`graph`](./packages/graph/) turns that report plus the site table into a graph, where each node knows its lines in the source, and the other way round.
+
+### What counts as a node
+
+There is no list of node types. It is discovered from the browser:
+
+- every global whose prototype is an `AudioNode` is wrapped, so `new GainNode(…)`, nodes made inside libraries, and any class a new Chrome adds are all seen;
+- every `create…` method of an audio context is wrapped, and a result that is an `AudioNode` is registered;
+- `connect` and `disconnect` are patched, including connections into an `AudioParam`.
+
+To see what your browser gives, paste this in its console:
+
+```js
+Object.getOwnPropertyNames(window)
+  .map((name) => [name, Object.getOwnPropertyDescriptor(window, name).value])
+  .filter(([, C]) => typeof C === 'function' && C.prototype instanceof AudioNode)
+  .map(([name]) => name)
+```
+
+<details>
+<summary>The 22 classes of one Chrome</summary>
+
+`AnalyserNode`, `AudioBufferSourceNode`, `AudioDestinationNode`, `AudioScheduledSourceNode`, `AudioWorkletNode`, `BiquadFilterNode`, `ChannelMergerNode`, `ChannelSplitterNode`, `ConstantSourceNode`, `ConvolverNode`, `DelayNode`, `DynamicsCompressorNode`, `GainNode`, `IIRFilterNode`, `MediaElementAudioSourceNode`, `MediaStreamAudioDestinationNode`, `MediaStreamAudioSourceNode`, `OscillatorNode`, `PannerNode`, `ScriptProcessorNode`, `StereoPannerNode`, `WaveShaperNode`.
+
+</details>
+
+A node of the graph is **one source place and node type**, not one instance. A node made 50 times by a timer or a library is one node with a count. Setup code that makes several nodes on one line, such as a filter bank, gets a node each (up to 16). Tracing also has a guess of its own, which only marks the places that probably make a node (`new …Node()`, `.create[A-Z]…()`), to know when the warm-up has seen all of them.
+
+### Parameters and properties
+
+- **Parameters** are the properties of a node that are an `AudioParam`, plus the `parameters` of a worklet node. Their use is recorded by patching `AudioParam.prototype`: `value =` and each automation call (`setValueAtTime`, `linearRampToValueAtTime`, …) with their source places. Connections into a parameter show as modulation.
+- **Where a value comes from in the source** is worked out in `graph`, again with acorn and [eslint-scope](https://github.com/eslint/js/tree/main/packages/eslint-scope): a number literal, or a `const` it can follow, and which lines it affects. Without such a number there is no editable value, and the reason is shown.
+- **Properties** (`type`, `curve`, `fftSize`, …) are the setters of each node class, also patched, to record where they were set. Values the browser rejects are reported instead of applied.
+
+### Warm-up run
+
+Opening a file runs it once in a silent sandbox, to show its graph without sound: the audio context stays suspended, but its clock still counts. After the top level has run, each `@instrument` is called once, because nothing triggers a keyboard-played voice. Then the sandbox is asked again until every node-making and connecting place in the code has been seen, or until nothing new has come for 2.5 s or 10 s have passed (libraries and code that never runs have no such list to complete). Pressing play runs the code again in a new, audible sandbox (the warm-up one is disposed once the graph is found). The graph of that run is shown over the warm-up graph, matched by node id: the order stays, so the 3D layout does not jump, and nodes the run has not made yet stay, with no counts.
+
+### What can change while it plays
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#27324a", "primaryTextColor": "#e6edf7", "primaryBorderColor": "#6f8fd6", "lineColor": "#8ea0c0", "secondaryColor": "#1c2333", "tertiaryColor": "#1c2333", "clusterBkg": "#1c2333", "clusterBorder": "#4b5b7a", "titleColor": "#e6edf7", "edgeLabelBackground": "#1c2333", "fontSize": "15px"}}}%%
+flowchart TD
+  change(["something changes"]) --> kind{"what?"}
+  kind -->|"parameter or property<br/>in the graph"| live1["set on the newest instance<br/>(30 ms ramp)"]
+  kind -->|"number inside a function"| live2["__w.n returns the new value<br/>at the next call"]
+  kind -->|"layout, groups, keyboards"| meta["write the @wada block"]
+  kind -->|"number at top level,<br/>or read only once"| src1["write the source"]
+  kind -->|"connect, disconnect,<br/>add, delete, other code"| src2["write the source"]
+
+  live1 --> now(["heard now"])
+  live2 --> now
+  meta --> nothing(["no new run needed"])
+  src1 --> restart(["heard after restart"])
+  src2 --> rerun(["run again, new graph"])
+
+  classDef good fill:#1f4d3a,stroke:#5fc79a,color:#e6fff3
+  classDef slow fill:#5a3a1a,stroke:#e0a060,color:#fff1e0
+  class now,nothing good
+  class restart,rerun slow
+```
+
+| Change                                                        | Effect                                                                                                                                                                |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A parameter in the graph                                      | If it can be applied to what is playing: ramped over 30 ms on the newest instance, and the number in the source is written as well. Otherwise only the source changes |
+| A property in the graph (`type`, …)                           | Tried on the newest instance first, and refused if the browser does not take it. Then the source is written                                                           |
+| A number inside a function, from the graph or from the editor | Read by the running code at its next call, so a drum sounds different at its next hit                                                                                 |
+| A number at the top level, or one that was read only once     | Written to the source, heard after a **restart**. The UI says so                                                                                                      |
+| Layout, groups, keyboard setup (the `@wada` blocks)           | Applied at once, no new run                                                                                                                                           |
+| Connect, disconnect, add or delete a node                     | Changes the source text, and the code is run again                                                                                                                    |
+| Any other edit of the code                                    | Run again. Only edits of numbers and the metadata block are taken over without                                                                                        |
+
+Only the newest instance of a node is changed, because an instance made for a note is gone in a moment.
+
+## Development
+
+Needs [Vite+](https://viteplus.dev/guide/) (`vp`).
+
+```sh
+vp install
+vp run dev     # start the web app
+vp run ready   # format, lint, type check, test and build
+vp run test:all   # all tests, about a minute
+vp run @wada-wada/graph#test   # one package
+```
+
+The tests of `packages/sandbox` and `apps/web` need Chrome. Set `CHROME` if it is not in the default macOS place. The examples are in `examples/`, with subfolders. The ones in `examples/dev/` are only there in development, not in the production build.
+
+## Components
+
+`apps` holds the UI, `packages` holds libraries without UI.
+
+- [`packages/graph`](./packages/graph/): graph model
+- [`packages/trace`](./packages/trace/): source instrumentation
+- [`packages/sandbox`](./packages/sandbox/): `<iframe>` execution of user code
+- [`packages/runtime`](./packages/runtime/): library for user code
+- [`apps/ui-3d`](./apps/ui/3d): 3D view
+- [`apps/web`](./apps/web): Svelte app shell
+
+## Acknowledgement
+
+- library [liminal-hq/undertone](https://github.com/liminal-hq/undertone)
+- [Alex Griss](https://bsky.app/profile/alexgriss.tech) inspirational tools and articles
+  - [webaudio.studio](https://webaudio.studio/)
+  - [webaudio.tools](https://webaudio.tools/)
+  - article [The Architecture of Browser Sandboxes: A Deep Dive into JavaScript Code Isolation](https://alexgriss.tech/en/blog/javascript-sandboxes/)
+  - article [Project: Web Audio Studio — an interactive audiograph inspector based on the Web Audio API](https://vas3k-club.translate.goog/project/31055/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en&_x_tr_pto=wapp) (Google Translate link), original [here](https://vas3k.club/project/31055/)

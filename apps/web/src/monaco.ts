@@ -1,0 +1,109 @@
+// Monaco, with only what JavaScript needs. It is large, so it is only ever imported
+// with `import()`: a chunk of its own, with its workers.
+import { themeOf, type ThemeName } from '@wada-wada/ui-3d'
+import * as monaco from 'monaco-editor/editor'
+import 'monaco-editor/features/register.all'
+import 'monaco-editor/languages/definitions/javascript/register'
+import 'monaco-editor/languages/definitions/typescript/register'
+import * as typescript from 'monaco-editor/languages/features/typescript/register'
+import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
+import TypeScriptWorker from 'monaco-editor/languages/features/typescript/ts.worker?worker'
+
+self.MonacoEnvironment = {
+  getWorker: (_, label) =>
+    label === 'javascript' || label === 'typescript' ? new TypeScriptWorker() : new EditorWorker(),
+}
+
+// types of the browser, Web Audio with them, also for plain JavaScript
+typescript.javascriptDefaults.setCompilerOptions({
+  allowJs: true,
+  allowNonTsExtensions: true,
+  checkJs: true,
+  strict: false,
+  target: typescript.ScriptTarget.ESNext,
+  module: typescript.ModuleKind.ESNext,
+})
+typescript.javascriptDefaults.setDiagnosticsOptions({
+  // what is imported comes from a CDN or the sandbox: there is nothing to find here.
+  // And the code runs as a module, with `await` at its top, also without an import.
+  diagnosticCodesToIgnore: [1375, 1378, 2306, 2307, 2792, 7016],
+  noSuggestionDiagnostics: true,
+})
+
+// what the code finds that the types of the browser lack: the scope of a worklet, which
+// is a section of the document, and the global that Tone.js sets
+typescript.javascriptDefaults.addExtraLib(
+  `declare class AudioWorkletProcessor {
+  constructor(options?: AudioWorkletNodeOptions)
+  readonly port: MessagePort
+}
+declare function registerProcessor(name: string, processor: unknown): void
+declare const currentFrame: number
+declare const currentTime: number
+declare const sampleRate: number
+declare const Tone: any
+`,
+  'file:///wada.d.ts',
+)
+
+/** The editor in the colours of a theme of the 3D view, with its background left out. */
+export function paint(name: ThemeName) {
+  const theme = themeOf(name)
+  const { code } = theme
+  const rules = Object.entries({
+    '': theme.text,
+    comment: code.comment,
+    keyword: code.keyword,
+    string: code.string,
+    number: code.number,
+    regexp: code.string,
+    'type.identifier': code.type,
+    delimiter: code.punctuation,
+  }).map(([token, color]) => ({ token, foreground: color.slice(1) }))
+  // the background, with no opacity: the 3D view shows through
+  const none = `${theme.background}00`
+  monaco.editor.defineTheme(name, {
+    base: 'vs-dark',
+    inherit: true,
+    rules,
+    colors: {
+      'editor.background': none,
+      'editorGutter.background': none,
+      'editorStickyScroll.background': theme.background,
+      'editor.foreground': theme.text,
+      'editorLineNumber.foreground': code.comment,
+      'editorLineNumber.activeForeground': theme.text,
+      'editorCursor.foreground': theme.selected,
+      'editor.lineHighlightBackground': `${theme.grid}33`,
+      'editor.lineHighlightBorder': none,
+      'editor.selectionBackground': `${theme.shell}55`,
+      'editor.inactiveSelectionBackground': `${theme.shell}33`,
+      'editorIndentGuide.background1': `${theme.grid}66`,
+      'editor.wordHighlightBackground': `${theme.shell}22`,
+      'editor.wordHighlightStrongBackground': `${theme.shell}33`,
+      'editor.selectionHighlightBackground': `${theme.shell}22`,
+      'editorBracketMatch.background': `${theme.shell}33`,
+      'editorBracketMatch.border': theme.grid,
+      ...Object.fromEntries(
+        Array.from({ length: 6 }, (_, i) => [
+          `editorBracketHighlight.foreground${i + 1}`,
+          theme.brackets[i % 3],
+        ]),
+      ),
+      'editorWidget.background': theme.label,
+      'editorWidget.border': theme.grid,
+      'editorSuggestWidget.background': theme.label,
+      'editorSuggestWidget.border': theme.grid,
+      'editorSuggestWidget.selectedBackground': `${theme.shell}55`,
+      'editorSuggestWidget.highlightForeground': theme.shell,
+      'editorHoverWidget.background': theme.label,
+      'editorHoverWidget.border': theme.grid,
+      focusBorder: theme.grid,
+      'scrollbarSlider.background': `${theme.grid}66`,
+      'scrollbarSlider.hoverBackground': `${theme.grid}99`,
+    },
+  })
+  monaco.editor.setTheme(name)
+}
+
+export { monaco }

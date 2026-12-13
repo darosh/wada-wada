@@ -1,0 +1,96 @@
+// The info panel and the pictures of the signal, for the selected node. Needs no examples.
+import { beforeAll, describe, expect, test, vi } from 'vite-plus/test'
+import { page, userEvent } from 'vite-plus/test/browser/context'
+
+const one = (selector: string) => {
+  const element = document.querySelector<HTMLElement>(selector)
+  if (!element) throw new Error(`no ${selector}`)
+  return element
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const view = () =>
+  (
+    one('[data-view="3d"]') as HTMLElement & {
+      view: {
+        cells(): Record<string, unknown>
+        locate(id: string): { x: number; y: number }
+      }
+    }
+  ).view
+const pointer = (type: string, { x, y }: { x: number; y: number }, buttons = 0) => {
+  const canvas = one('[data-view="3d"] canvas')
+  const box = canvas.getBoundingClientRect()
+  canvas.dispatchEvent(
+    new PointerEvent(type, {
+      clientX: box.left + x,
+      clientY: box.top + y,
+      pointerId: 1,
+      pointerType: 'mouse',
+      isPrimary: true,
+      button: 0,
+      buttons,
+      bubbles: true,
+    }),
+  )
+}
+const menu = async (label: string) => {
+  await userEvent.click(one('[data-action="menu"]'))
+  await userEvent.click(one(`[data-menu-item="${label}"]`))
+  await userEvent.keyboard('{Escape}')
+}
+const kept = () => JSON.parse(localStorage.getItem('wada-wada:view') ?? '{}')
+
+describe('info and scopes', () => {
+  beforeAll(async () => {
+    localStorage.clear()
+    const root = document.createElement('div')
+    root.id = 'app'
+    document.body.append(root)
+    await import('../../src/main.ts')
+    await vi.waitFor(() => one('canvas'), 10_000)
+    await userEvent.click(one('[data-action="run"]'))
+    await vi.waitFor(() => expect(Object.keys(view().cells()).length).toBeGreaterThan(1), 20_000)
+    await sleep(1500)
+  }, 60_000)
+
+  test('a selected node has its wave, history and spectrum, and no panel at first', async () => {
+    const id = Object.keys(view().cells()).find((n) => n !== 'destination' && !n.includes(':'))!
+    const at = view().locate(id)
+    pointer('pointerdown', at, 1)
+    pointer('pointerup', at)
+    await vi.waitFor(() => one('[data-scope="wave"]'), 10_000)
+    for (const part of ['wave', 'history', 'spectrum']) {
+      const box = one(`[data-scope="${part}"]`).getBoundingClientRect()
+      expect(box.width).toBeLessThanOrEqual(160.5)
+      expect(one(`[data-scope="${part}"] canvas`).getBoundingClientRect().height).toBe(48)
+    }
+    // clear of the buttons at the right, and in the middle of the view when it is wide enough
+    const strip = one('[data-scopes]').getBoundingClientRect()
+    const buttons = one('.buttons').getBoundingClientRect()
+    expect(strip.right).toBeLessThanOrEqual(buttons.left)
+    expect(strip.left).toBeGreaterThanOrEqual(0)
+    if (innerWidth >= 1000) {
+      expect(Math.abs((strip.left + strip.right) / 2 - innerWidth / 2)).toBeLessThan(1)
+      expect(buttons.left - strip.right).toBeGreaterThanOrEqual(48)
+    }
+    expect(document.querySelector('[data-info]')).toBeNull()
+    await page.screenshot({ path: '__screenshots__/strip.png' })
+  }, 30_000)
+
+  test('the switches of the menu are kept, and the info panel tells the facts', async () => {
+    // the frame rate is off until chosen
+    expect(kept()).toMatchObject({ fps: false })
+    await menu('Show FPS')
+    expect(kept()).toMatchObject({ fps: true })
+    await menu('Show FPS')
+    await menu('Show wave')
+    expect(document.querySelector('[data-scope="wave"]')).toBeNull()
+    expect(document.querySelector('[data-scope="history"]')).not.toBeNull()
+    await menu('Show info')
+    const info = one('[data-info]')
+    expect(info.textContent).toContain('type')
+    expect(info.textContent).toContain('created')
+    expect(kept()).toMatchObject({ info: true, wave: false, history: true, spectrum: true })
+    await page.screenshot({ path: '__screenshots__/info.png' })
+  }, 30_000)
+})

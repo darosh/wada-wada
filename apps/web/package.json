@@ -1,0 +1,30 @@
+{
+  "name": "@wada-wada/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "preview": "vp preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vp test"
+  },
+  "dependencies": {
+    "@wada-wada/graph": "workspace:*",
+    "@wada-wada/sandbox": "workspace:*",
+    "@wada-wada/ui-3d": "workspace:*",
+    "monaco-editor": "catalog:"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "catalog:",
+    "@types/node": "catalog:",
+    "@vitest/browser-playwright": "catalog:",
+    "playwright": "catalog:",
+    "svelte": "catalog:",
+    "svelte-check": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

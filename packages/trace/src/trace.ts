@@ -1,0 +1,202 @@
+// Wraps calls, constructions and property assignments so the runtime knows
+// which source site is active:  __w.exit(__w.enter(7), <expression>)
+// and numbers inside functions so they can be changed while playing:  __w.n(3, 150)
+// A call that makes an audio node also says how many wrapped expressions are around
+// it in its function, as in `list.push(new GainNode(ctx))`:  __w.enter(7, 1)
+// A function with a JSDoc `@instrument` is made known by name after its declaration:
+// __w.instrument("playKick", playKick, ["time", null], false), with the roles and `gate`
+// No newlines are added, so line numbers in errors stay correct.
+import {
+  instrumentsIn,
+  numberOf,
+  type Section,
+  type SourceLiteral,
+  type SourceSite,
+} from '@wada-wada/graph'
+import { parse, type Node } from 'acorn'
+
+// acorn's node union is awkward to walk generically
+type AnyNode = Node & Record<string, any>
+
+const isFunction = (n: AnyNode) => n.type.includes('Function')
+const children = (node: AnyNode): AnyNode[] =>
+  Object.values(node)
+    .flat()
+    .filter((c): c is AnyNode => !!c && typeof (c as AnyNode).type === 'string')
+
+const suspends = (node: AnyNode): boolean =>
+  node.type === 'AwaitExpression' ||
+  node.type === 'YieldExpression' ||
+  (!isFunction(node) && children(node).some(suspends))
+
+const calledName = ({ callee }: AnyNode): string =>
+  (callee.type === 'MemberExpression' ? callee.property : callee).name ?? ''
+
+/** What `create…` makes that is no node. */
+const NOT_NODES = /^create(Buffer|PeriodicWave|Element|ElementNS|TextNode|ObjectURL)$/
+
+/** `new GainNode(…)` or `ctx.createGain(…)`, and not a call that may make nodes inside. */
+const makesNode = (node: AnyNode) => {
+  const { callee } = node
+  const name = calledName(node)
+  if (NOT_NODES.test(name)) return false
+  return node.type === 'NewExpression'
+    ? name.endsWith('Node')
+    : callee.type === 'MemberExpression' && /^create[A-Z]/.test(name)
+}
+
+function literals(node: AnyNode, offset: number): SourceLiteral[] {
+  if (node.type === 'Literal')
+    return [{ start: node.start + offset, end: node.end + offset, value: node.value }]
+  if (isFunction(node) || node.type === 'CallExpression' || node.type === 'NewExpression') return []
+  return children(node).flatMap((c) => literals(c, offset))
+}
+
+/** The variable and function that the code of `node` is in, given those around it. */
+function namesAt(node: AnyNode, variable?: string, fn?: string) {
+  if (node.type === 'VariableDeclarator' && node.id.type === 'Identifier') {
+    variable = node.id.name
+    if (node.init && isFunction(node.init)) fn = variable
+  }
+  if (node.type === 'AssignmentExpression' && node.left.type === 'Identifier')
+    variable = node.left.name
+  if (node.type === 'FunctionDeclaration') fn = node.id?.name ?? fn
+  if (isFunction(node)) variable = undefined
+  return { variable, fn }
+}
+
+/** What is wrapped at `node`: a construction, a call (a whole chain when it ends in one), or an assignment to a property. */
+function wrappedAt(
+  node: AnyNode,
+  chained: boolean,
+): { kind: SourceSite['kind']; args: AnyNode[]; maker?: AnyNode } | undefined {
+  if (node.type === 'NewExpression') return { kind: 'new', args: node.arguments, maker: node }
+  if (node.type === 'AssignmentExpression')
+    return node.left.type === 'MemberExpression'
+      ? { kind: 'assign', args: [node.right] }
+      : undefined
+  const call: AnyNode | undefined =
+    node.type === 'ChainExpression'
+      ? node.expression.type === 'CallExpression'
+        ? node.expression
+        : undefined
+      : node.type === 'CallExpression' && !chained && node.callee.type !== 'Super'
+        ? node
+        : undefined
+  return call && { kind: 'call', args: call.arguments, maker: call }
+}
+
+/** A number in the source, `-8` as one. Its index is its id in the rewritten code. */
+export interface SourceNumber {
+  start: number
+  end: number
+  value: number
+  /** Inside a function, so it is read again on each call and can be changed. */
+  live: boolean
+}
+
+export function trace({ file, source, offset, lineOffset }: Section) {
+  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true })
+  const sites: SourceSite[] = []
+  const inserts: [position: number, group: number, order: number, text: string][] = []
+  const numbers: SourceNumber[] = []
+  // sites that report something when they run: a new node, or a connection
+  const makes: number[] = []
+  const connects: number[] = []
+
+  const number = (node: AnyNode, value: number, live: boolean) => {
+    const id = numbers.length
+    numbers.push({ start: node.start + offset, end: node.end + offset, value, live })
+    if (!live) return
+    // a number is always innermost: opened last and closed first
+    inserts.push([node.start, 1, Infinity, `__w.n(${id}, `])
+    inserts.push([node.end, 0, -Infinity, ')'])
+  }
+
+  /** Notes the next site when it will report something. */
+  const note = (maker?: AnyNode) => {
+    if (!maker) return
+    if (makesNode(maker)) makes.push(sites.length)
+    else if (calledName(maker) === 'connect') connects.push(sites.length)
+  }
+
+  const wrap = (
+    node: AnyNode,
+    site: Pick<SourceSite, 'kind' | 'variable' | 'fn' | 'literals'>,
+    around?: number,
+  ) => {
+    const id = sites.length
+    sites.push({
+      file,
+      start: node.start + offset,
+      end: node.end + offset,
+      line: node.loc!.start.line + lineOffset,
+      ...site,
+    })
+    // same start: outer first. same end: inner first.
+    inserts.push([
+      node.start,
+      1,
+      id,
+      `__w.exit(__w.enter(${around === undefined ? id : `${id}, ${around}`}), `,
+    ])
+    inserts.push([node.end, 0, -id, ')'])
+  }
+
+  // `chained`: part of an `a?.b().c` chain, which must not be cut apart
+  const visit = (
+    node: AnyNode,
+    variable?: string,
+    fn?: string,
+    chained = false,
+    inside = false,
+    around = 0,
+  ) => {
+    const value = numberOf(node)
+    if (value !== undefined) return number(node, value, inside)
+    inside ||= isFunction(node)
+    ;({ variable, fn } = namesAt(node, variable, fn))
+    if (isFunction(node)) around = 0
+
+    const site = wrappedAt(node, chained)
+    if (site && !suspends(node)) {
+      note(site.maker)
+      wrap(
+        node,
+        { kind: site.kind, variable, fn, literals: site.args.flatMap((a) => literals(a, offset)) },
+        site.maker && makesNode(site.maker) ? around : undefined,
+      )
+      around++
+    }
+
+    for (const child of children(node)) {
+      // `{ 7: a }` is a name, not a value
+      if (child === node.key && !node.computed) continue
+      const spine =
+        node.type === 'ChainExpression' ||
+        (chained && (child === node.callee || child === node.object))
+      visit(child, variable, fn, spine, inside, around)
+    }
+  }
+  visit(ast as unknown as AnyNode)
+
+  // after an instrument is declared, it is made known by name. Not a site, and no newline.
+  for (const { name, end, params, gate } of instrumentsIn(source)) {
+    const roles = JSON.stringify(params.map((p) => p.role ?? null))
+    inserts.push([
+      end,
+      2,
+      0,
+      `;__w.instrument(${JSON.stringify(name)}, ${name}, ${roles}, ${gate});`,
+    ])
+  }
+
+  inserts.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])
+  let code = ''
+  let at = 0
+  for (const [position, , , text] of inserts) {
+    code += source.slice(at, position) + text
+    at = position
+  }
+  return { code: code + source.slice(at), sites, numbers, makes, connects }
+}

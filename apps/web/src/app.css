@@ -1,0 +1,48 @@
+:root {
+  color-scheme: dark;
+  font-family: 'Noto Sans', system-ui, sans-serif;
+  font-optical-sizing: auto;
+  font-weight: 400;
+  font-style: normal;
+  font-variation-settings: 'wdth' 100;
+  letter-spacing: 6%;
+
+  /*
+   * The colours of the page around the 3D view, which has its own, from its theme.
+   * All of them are gray: the tints, warn and error, come from the theme.
+   */
+  /* behind everything, where the 3D view is not drawn */
+  --page-bg: #111111;
+  /* a menu, over the 3D view */
+  --menu-bg: #111111e6;
+  /* the outline of a menu and of the code panel */
+  --panel-border: #2b2b2b;
+  /* a rule between the parts of a menu */
+  --menu-rule: #ffffff22;
+  /* letters of the menu, and of notes that tell what is going on */
+  --text: #e8e8e8;
+  /* hints and headings of the menu */
+  --text-dim: #8c8c8c;
+  /* a line of the menu under the pointer */
+  --row-hover: #ffffff1c;
+  /* the line of the menu that is the current one */
+  --row-active: #999;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--page-bg);
+}
+
+#app {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}

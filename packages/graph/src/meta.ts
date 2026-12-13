@@ -1,0 +1,183 @@
+// The comments at the end of a document that hold visual data, see
+// FILE_FORMAT.md. `@wada` is what the document looks like, `@wada debug` only the
+// places `nodes` of a former 2D debug view, which are kept and no longer used.
+// In memory it is one `Meta`.
+import type { Change } from './changes.ts'
+
+export interface Position {
+  x: number
+  y: number
+}
+
+export interface MetaGroup {
+  kind?: 'instrument' | 'effect'
+  /** Node ids. */
+  members: string[]
+}
+
+/** A keyboard of the graph. It is not in the code, so it is kept here. */
+export interface MetaKeyboard {
+  /** The instruments its keys play, functions of the code. */
+  instruments?: string[]
+  /** One instrument, as keyboards were first kept. Read, and not written. */
+  instrument?: string
+}
+
+/** The instruments that a keyboard plays. */
+export const playedBy = (keyboard: MetaKeyboard): string[] =>
+  keyboard.instruments ?? (keyboard.instrument ? [keyboard.instrument] : [])
+
+export interface Meta {
+  version: number
+  /** The places of a former 2D debug view, by node id. Kept, not used. */
+  nodes?: Record<string, Position>
+  /** In the 3D view, by node id: a cell as `[q, r]`. */
+  cells?: Record<string, [number, number]>
+  /** By name. */
+  groups?: Record<string, MetaGroup>
+  /** By name, the node is `keyboard:<name>`. */
+  keyboards?: Record<string, MetaKeyboard>
+  /** Anything else is kept as it is. */
+  [key: string]: unknown
+}
+
+export interface MetaBlock {
+  /** Missing without a block, and when it is broken. */
+  meta?: Meta
+  /** Where the first block starts. The end of the document without one. */
+  start: number
+  /** Why the block is ignored. It must then not be written over. */
+  error?: string
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function check(meta: unknown): asserts meta is Meta {
+  if (!isRecord(meta)) throw new Error('it is not an object')
+  if (meta.version !== 1 && meta.version !== 2)
+    throw new Error(`unknown version ${JSON.stringify(meta.version)}`)
+  const { nodes = {}, cells = {}, groups = {}, keyboards = {} } = meta
+  if (
+    !isRecord(cells) ||
+    !Object.values(cells).every(
+      (c) => Array.isArray(c) && Number.isInteger(c[0]) && Number.isInteger(c[1]),
+    )
+  )
+    throw new Error(`"cells" must give two whole numbers for each name`)
+  if (
+    !isRecord(nodes) ||
+    !Object.values(nodes).every((p) => isRecord(p) && Number.isFinite(p.x) && Number.isFinite(p.y))
+  )
+    throw new Error(`"nodes" must give an x and y for each name`)
+  if (
+    !isRecord(groups) ||
+    !Object.values(groups).every((g) => isRecord(g) && Array.isArray(g.members))
+  )
+    throw new Error(`"groups" must list the members of each name`)
+  if (
+    !isRecord(keyboards) ||
+    !Object.values(keyboards).every(
+      (k) =>
+        isRecord(k) &&
+        (k.instrument === undefined || typeof k.instrument === 'string') &&
+        (k.instruments === undefined ||
+          (Array.isArray(k.instruments) && k.instruments.every((i) => typeof i === 'string'))),
+    )
+  )
+    throw new Error(`"keyboards" must give an object for each name`)
+}
+
+/** One `@wada` comment. */
+interface Found {
+  kind: 'main' | 'debug'
+  start: number
+  /** Where its text starts, and where its closing mark is, if it has one. */
+  from: number
+  close: number
+}
+
+const findBlocks = (document: string): Found[] =>
+  [...document.matchAll(/^\/\*[ \t]*@wada(?:[ \t]+(debug))?\b/gm)].map((match) => ({
+    kind: match[1] ? 'debug' : 'main',
+    start: match.index,
+    from: match.index + match[0].length,
+    close: document.indexOf('*/', match.index + match[0].length),
+  }))
+
+/** The blocks that end the document, with only space between them. */
+function endingBlocks(document: string, blocks: Found[]) {
+  let next = document.length
+  let first = blocks.length
+  while (first > 0) {
+    const { close } = blocks[first - 1]!
+    if (close < 0 || document.slice(close + 2, next).trim()) break
+    next = blocks[--first]!.start
+  }
+  return blocks.slice(first)
+}
+
+/** One `Meta` of what the blocks hold. */
+function parse(document: string, blocks: Found[]): Meta {
+  const read = (kind: Found['kind']): unknown => {
+    const block = blocks.find((b) => b.kind === kind)
+    return block && JSON.parse(document.slice(block.from, block.close))
+  }
+  const main = read('main') ?? { version: 2 }
+  const debug = read('debug')
+  if (debug !== undefined && !isRecord(debug)) throw new Error('it is not an object')
+  if (!isRecord(main)) throw new Error('it is not an object')
+  const meta = { ...main, ...(debug?.nodes === undefined ? {} : { nodes: debug.nodes }) }
+  check(meta)
+  return { ...meta, version: 2 }
+}
+
+export function readMeta(document: string): MetaBlock {
+  const all = findBlocks(document)
+  if (!all.length) return { start: document.length }
+  const blocks = endingBlocks(document, all)
+  const kinds = new Set(blocks.map((b) => b.kind))
+  // one of a kind left behind earlier would be lost to a new one
+  const astray = all.slice(0, all.length - blocks.length).some((b) => !kinds.has(b.kind))
+  if (!blocks.length || astray)
+    return { start: document.length, error: 'the @wada block is not at the end of the file' }
+  const { start } = blocks[0]!
+  try {
+    if (kinds.size < blocks.length) throw new Error('there are two of a kind')
+    return { meta: parse(document, blocks), start }
+  } catch (error) {
+    return { start, error: `the @wada block is ignored: ${(error as Error).message}` }
+  }
+}
+
+/** The document without its block. Positions in what is left do not move. */
+export function stripMeta(document: string): string {
+  return document.slice(0, readMeta(document).start)
+}
+
+const json = (value: unknown) => JSON.stringify(value).replaceAll('*/', '*\\/')
+
+// one entry per line, and `*/` can't end the comment early
+function format(name: string, content: Record<string, unknown>) {
+  const lines = Object.entries(content)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => {
+      const entries = isRecord(value) ? Object.entries(value) : []
+      const body = entries.length
+        ? `{\n${entries.map(([k, v]) => `    ${json(k)}: ${json(v)}`).join(',\n')}\n  }`
+        : json(value)
+      return `  ${json(key)}: ${body}`
+    })
+  return `/* ${name}\n{\n${lines.join(',\n')}\n}\n*/\n`
+}
+
+/** Replaces the blocks, or adds them. Throws when there is a broken one. */
+export function writeMeta(document: string, meta: Meta): Change[] {
+  const { start, error } = readMeta(document)
+  if (error) throw new Error(error)
+  const gap = start < document.length || !document ? '' : document.endsWith('\n') ? '\n' : '\n\n'
+  const { nodes, ...main } = meta
+  let insert = gap + format('@wada', { ...main, version: 2 })
+  if (nodes !== undefined) insert += format('@wada debug', { nodes })
+  return [{ from: start, to: document.length, insert }]
+}

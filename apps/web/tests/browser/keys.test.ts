@@ -1,0 +1,65 @@
+import { expect, test } from 'vite-plus/test'
+import { keyAction } from '../../src/keys.ts'
+
+const press = (key: string, code: string, shiftKey = false) =>
+  keyAction(new KeyboardEvent('keydown', { key, code, shiftKey }), false)
+
+test('d is no longer a key of the app', () => {
+  expect(press('d', 'KeyD')).toBeUndefined()
+})
+
+test('w switches the wireframe, unless it is a note', () => {
+  expect(press('w', 'KeyW')).toBe('wireframe')
+  expect(press('W', 'KeyW')).toBe('wireframe')
+  expect(keyAction(new KeyboardEvent('keydown', { key: 'w' }), true)).toBeUndefined()
+})
+
+test('g shows the grid, n and m step through the examples, unless they are notes', () => {
+  expect(['g', 'n', 'm'].map((k) => press(k, `Key${k.toUpperCase()}`))).toEqual([
+    'grid',
+    'previous',
+    'next',
+  ])
+  for (const key of ['g', 'n', 'm'])
+    expect(keyAction(new KeyboardEvent('keydown', { key }), true)).toBeUndefined()
+})
+
+test('b shows the balls, unless it is a note', () => {
+  expect(press('b', 'KeyB')).toBe('balls')
+  expect(keyAction(new KeyboardEvent('keydown', { key: 'b' }), true)).toBeUndefined()
+})
+
+test('Space runs and stops, also with a keyboard selected, but not while typing', () => {
+  expect(press(' ', 'Space')).toBe('run')
+  expect(keyAction(new KeyboardEvent('keydown', { key: ' ', code: 'Space' }), true)).toBe('run')
+  expect(press(' ', 'Space', true)).toBeUndefined()
+  const textarea = document.body.appendChild(document.createElement('textarea'))
+  let typed: ReturnType<typeof keyAction>
+  textarea.addEventListener('keydown', (event) => (typed = keyAction(event, false)))
+  textarea.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space' }))
+  expect(typed).toBeUndefined()
+  textarea.remove()
+})
+
+test('p compares the ports, unless it is a note', () => {
+  expect(press('p', 'KeyP')).toBe('ports')
+  expect(keyAction(new KeyboardEvent('keydown', { key: 'p' }), true)).toBeUndefined()
+})
+
+test('h turns the cells, unless it is a note', () => {
+  expect(press('h', 'KeyH')).toBeUndefined()
+  expect(keyAction(new KeyboardEvent('keydown', { key: 'h' }), true)).toBeUndefined()
+})
+
+test('t takes the next theme, unless it is a note', () => {
+  expect(press('t', 'KeyT')).toBe('theme')
+  expect(keyAction(new KeyboardEvent('keydown', { key: 't' }), true)).toBeUndefined()
+})
+
+test('Escape is for the editor, and Delete for the selection, also when a keyboard is selected', () => {
+  expect(press('Escape', 'Escape')).toBe('escape')
+  expect(keyAction(new KeyboardEvent('keydown', { key: 'Escape' }), true)).toBe('escape')
+  expect(press('e', 'KeyE')).toBeUndefined()
+  expect(press('Delete', 'Delete')).toBe('remove')
+  expect(keyAction(new KeyboardEvent('keydown', { key: 'Delete' }), true)).toBe('remove')
+})

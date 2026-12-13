@@ -1,0 +1,253 @@
+// One running document: the sandbox, its graph and what changes while it plays.
+import {
+  emptyGraph,
+  withSkeleton,
+  type Graph,
+  type Instrument,
+  type NodeLive,
+  type Primitive,
+  type ScopeData,
+} from '@wada-wada/graph'
+import {
+  createSandbox,
+  type ClipLive,
+  type Note,
+  type Progress,
+  type Sandbox,
+  type ScopeTarget,
+} from '@wada-wada/sandbox'
+
+const INTERVAL = 70 // ms between live updates
+
+/**
+ * Puts the state of the clips of the runtime on the sequences of the graph. A clip is
+ * known by its name, and of several with one name the n-th goes to the n-th.
+ */
+function withClips(nodes: Record<string, NodeLive>, graph: Graph, clips: readonly ClipLive[]) {
+  const result = { ...nodes }
+  const taken = new Map<string, number>()
+  for (const { id, event } of graph.nodes) {
+    if (event?.kind !== 'clip') continue
+    const n = taken.get(event.name) ?? 0
+    taken.set(event.name, n + 1)
+    const clip = clips.filter((c) => c.name === event.name)[n]
+    if (clip)
+      result[id] = {
+        created: 0,
+        started: 0,
+        ended: 0,
+        params: {},
+        settings: {},
+        clip: { id: clip.id, state: clip.state },
+      }
+  }
+  return result
+}
+
+/** What a warm-up found, which a run of the same document fills. */
+interface Skeleton {
+  /** Disposed, but it can still follow edits of the document. */
+  sandbox: Sandbox
+  source: string
+  graph: Graph
+}
+
+export class Session {
+  graph = $state.raw<Graph>(emptyGraph())
+  live = $state.raw<Record<string, NodeLive>>({})
+  scopes = $state.raw<Record<string, ScopeData>>({})
+  errors = $state.raw<string[]>([])
+  playing = $state(false)
+  /** The document the graph belongs to. */
+  source = $state.raw<string>()
+  /** The graph is of `source`, not of what was there before it. */
+  ready = $state(false)
+  /** How far a warm-up is. The graph is only shown when it is done. */
+  loading = $state.raw<Progress>()
+  /** Some of what is in `source` is only heard after the next run. */
+  pending = $state(false)
+
+  /** Functions of the document that play notes. */
+  instruments = $state.raw<Instrument[]>([])
+
+  /** Patterns of the code that can be started and stopped. */
+  clips = $state.raw<ClipLive[]>([])
+
+  /** What to look at with a scope. Set by the app. */
+  wanted: () => ScopeTarget[] = () => []
+  #sandbox?: Sandbox
+  /** The one that made the graph, which stays after a stop. */
+  #last?: Sandbox
+  /** A warm-up under way. Never in `#sandbox`, so nothing plays on it. */
+  #warming?: Sandbox
+  #skeleton?: Skeleton
+  /** The skeleton that the graph of `#last` is merged over. */
+  #over?: Skeleton
+
+  #merged(graph: Graph) {
+    return this.#over ? withSkeleton(graph, this.#over.graph) : graph
+  }
+
+  stop() {
+    this.#warming?.dispose()
+    this.#warming = undefined
+    this.loading = undefined
+    this.#sandbox?.dispose()
+    this.#sandbox = undefined
+    this.playing = false
+    this.scopes = {}
+  }
+
+  /**
+   * Takes over an edit that needs no new run. `ramped` when what is playing
+   * already got the new value.
+   */
+  update(source: string, ramped = false) {
+    const sandbox = this.#last
+    const updated = sandbox?.update(source)
+    if (!updated) return false
+    const skeleton = this.#skeleton
+    if (skeleton) {
+      const next = skeleton.sandbox === sandbox ? updated : skeleton.sandbox.update(source)
+      if (next) Object.assign(skeleton, { source, graph: next.graph })
+    }
+    this.graph = this.#merged(updated.graph)
+    this.source = source
+    void updated.heard.then((heard) => {
+      if (!heard && !ramped && this.#last === sandbox && this.playing) this.pending = true
+    })
+    return true
+  }
+
+  /**
+   * Plays an instrument. Resolves to a voice to hand to `release` for a note that
+   * lasts until it is let go, and to nothing for a one-shot.
+   */
+  async play(name: string, note?: Note) {
+    return this.#sandbox?.play(name, note).catch((error) => {
+      this.errors = [...this.errors, String(error)]
+      return undefined
+    })
+  }
+
+  /** Starts or stops a clip on the next cycle of its clock. */
+  clip(id: number, action: 'start' | 'stop') {
+    this.#sandbox?.clip(id, action).catch(() => {})
+  }
+
+  release(voice: number) {
+    this.#sandbox?.release(voice).catch(() => {})
+  }
+
+  /** Tries another value for a number of the code, without changing it. */
+  preview(start: number, value: number) {
+    this.#sandbox?.preview(start, value).catch(() => {})
+  }
+
+  setParam(node: string, param: string, value: number) {
+    // nothing to do when it was stopped meanwhile
+    this.#sandbox?.setParam(node, param, value).catch(() => {})
+  }
+
+  /** Returns why the value is not taken. Only what is playing can tell. */
+  async setProp(node: string, prop: string, value: Primitive, keep: boolean) {
+    const stopped = 'run the code to change properties'
+    if (!this.#sandbox) return stopped
+    return this.#sandbox.setProp(node, prop, value, keep).catch(() => stopped)
+  }
+
+  /** Forgets what the last run said. */
+  #reset(source: string, keep: boolean, graph = emptyGraph()) {
+    if (!keep) {
+      this.graph = graph
+      this.live = {}
+    }
+    this.errors = []
+    this.instruments = []
+    this.clips = []
+    this.source = source
+    this.ready = false
+    this.pending = false
+  }
+
+  /**
+   * Finds the graph of a document without playing it: it runs silently in a sandbox
+   * of its own until all of the graph is there, and only then shows it. `keep` as
+   * for `run`.
+   */
+  async warmup(source: string, keep = false) {
+    this.stop()
+    this.#skeleton = this.#over = undefined
+    this.#reset(source, keep)
+    let sandbox: Sandbox | undefined
+    let skeleton: Skeleton | undefined
+    try {
+      sandbox = this.#warming = this.#last = createSandbox(source, { warmup: true })
+      const found: Skeleton = { sandbox, source, graph: emptyGraph() }
+      skeleton = this.#skeleton = found
+      this.instruments = [...sandbox.instruments]
+      this.loading = { found: 0 }
+      const { graph, errors } = await sandbox.warm((snapshot, progress) => {
+        if (this.#warming !== sandbox) return
+        found.graph = snapshot.graph
+        this.loading = progress
+      })
+      if (this.#warming !== sandbox) return
+      const { nodes } = await sandbox.live()
+      if (this.#warming !== sandbox) return
+      this.graph = found.graph = graph
+      // nothing sounded, so there is no signal to show
+      this.live = Object.fromEntries(
+        Object.entries(nodes).map(([id, node]) => [id, { ...node, signal: undefined }]),
+      )
+      this.errors = [...errors]
+      this.ready = true
+    } catch (error) {
+      // one disposed by `stop` is not a failure
+      if (sandbox && this.#warming !== sandbox) return
+      // what was found before it failed
+      if (skeleton?.graph.nodes.length) this.graph = skeleton.graph
+      this.errors = [...this.errors, String(error)]
+    }
+    sandbox?.dispose()
+    this.#warming = this.loading = undefined
+  }
+
+  /**
+   * Call from a click, so that audio is allowed to start. `keep` leaves the old
+   * graph on screen until the new one is there, for a run after an edit.
+   */
+  async run(source: string, keep = false) {
+    this.stop()
+    this.#over = this.#skeleton?.source === source ? this.#skeleton : undefined
+    this.#reset(source, keep, this.#merged(emptyGraph()))
+    let sandbox: Sandbox | undefined
+    try {
+      sandbox = this.#sandbox = this.#last = createSandbox(source)
+      this.instruments = [...sandbox.instruments]
+      this.playing = true
+      let { graph, version, errors } = await sandbox.run()
+      this.graph = this.#merged(graph)
+      this.ready = true
+      this.errors = [...errors]
+      while (this.#sandbox === sandbox) {
+        const live = await sandbox.live(this.wanted())
+        if (live.version !== version) {
+          ;({ graph, version } = await sandbox.snapshot())
+          this.graph = this.#merged(graph)
+          continue // the live values are keyed by the old graph
+        }
+        this.live = withClips(live.nodes, this.graph, live.clips)
+        if (JSON.stringify(live.clips) !== JSON.stringify(this.clips)) this.clips = live.clips
+        this.scopes = live.scopes
+        if (live.errors.length !== this.errors.length) this.errors = live.errors
+        await new Promise((r) => setTimeout(r, INTERVAL))
+      }
+    } catch (error) {
+      // a disposed sandbox that was replaced is not a failure
+      if (sandbox && this.#sandbox !== sandbox) return
+      this.errors = [...this.errors, String(error)]
+      this.stop()
+    }
+  }
+}

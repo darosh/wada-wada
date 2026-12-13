@@ -1,0 +1,17 @@
+// What a node can be wired to: its parameters, and which links fit.
+import type { GraphNode } from '@wada-wada/graph'
+
+/** The parameters of a node, which a signal can modulate. */
+export const paramsOf = (node: GraphNode, known: readonly string[] = []): string[] =>
+  node.event ? [] : [...new Set([...known, ...Object.keys(node.params)])]
+
+/**
+ * Whether a link can go from the output of a node to the input of another: sound to
+ * sound or to a parameter, notes from a keyboard or a sequence to an instrument.
+ */
+export function fits(from: GraphNode, to: GraphNode, kind: 'in' | 'param') {
+  if (from.id === to.id) return false
+  if (from.event)
+    return to.event?.kind === 'instrument' && kind === 'in' && from.event.kind !== 'instrument'
+  return !to.event
+}

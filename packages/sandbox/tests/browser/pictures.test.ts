@@ -1,0 +1,103 @@
+// What views draw besides values: of the output, of analysers, waves and buffers.
+import { afterEach, expect, test } from 'vite-plus/test'
+import { createSandbox, type Sandbox } from '../../src/index.ts'
+import { fromClick } from './click.ts'
+
+let sandbox: Sandbox | undefined
+afterEach(() => sandbox?.dispose())
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+async function play(code: string) {
+  await fromClick(() => (sandbox = createSandbox(code)).run())
+  await sleep(500)
+  return (await sandbox!.live()).nodes
+}
+
+test('the output says what it runs at', async () => {
+  const nodes = await play(`const ctx = new AudioContext();
+new OscillatorNode(ctx).connect(ctx.destination);`)
+  const output = nodes.destination!.output!
+  expect(output.sampleRate).toBeGreaterThan(8000)
+  expect(output.baseLatency).toBeGreaterThan(0)
+  expect(output.channels).toBe(2)
+  expect(output.maxChannels).toBeGreaterThanOrEqual(2)
+})
+
+test('an analyser gives what it hears, as it is set', async () => {
+  const nodes = await play(`const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 1000 });
+const scope = new AnalyserNode(ctx, { fftSize: 512 });
+osc.connect(scope);
+osc.start();`)
+  const { wave, spectrum } = nodes.scope!.analysis!
+  expect(wave).toHaveLength(128)
+  expect(Math.max(...wave)).toBeGreaterThan(0.9)
+  expect(spectrum).toHaveLength(64)
+  expect(Math.max(...spectrum)).toBeGreaterThan(0.5)
+  expect(Math.max(...spectrum)).toBeLessThanOrEqual(1)
+  // 1000 Hz is a little over half way from 20 Hz to the top, logarithmic
+  const loudest = spectrum.indexOf(Math.max(...spectrum))
+  expect(loudest).toBeGreaterThan(24)
+  expect(loudest).toBeLessThan(48)
+  expect(nodes.scope!.settings.fftSize).toEqual({ value: 512 })
+})
+
+test.for([
+  ['createPeriodicWave', 'osc.setPeriodicWave(ctx.createPeriodicWave([0, 0], [0, 1]));'],
+  ['new PeriodicWave', 'osc.setPeriodicWave(new PeriodicWave(ctx, { imag: [0, 1] }));'],
+])('one cycle of a custom wave from %s', async ([, set]) => {
+  const nodes = await play(`const ctx = new AudioContext();
+const osc = ctx.createOscillator();
+${set}`)
+  const cycle = nodes.osc!.cycle!
+  expect(cycle).toHaveLength(128)
+  // a sine
+  expect(cycle[0]).toBeCloseTo(0)
+  expect(cycle[32]).toBeCloseTo(1)
+  expect(cycle[96]).toBeCloseTo(-1)
+})
+
+test('a wave given to the constructor of an oscillator', async () => {
+  const nodes = await play(`const ctx = new AudioContext();
+const wave = new PeriodicWave(ctx, { real: [0, 1] });
+const osc = new OscillatorNode(ctx, { type: 'custom', periodicWave: wave });`)
+  expect(nodes.osc!.cycle![0]).toBeCloseTo(1)
+})
+
+test('the peaks of the buffer of a source', async () => {
+  const nodes = await play(`const ctx = new AudioContext();
+const buffer = ctx.createBuffer(1, 6400, ctx.sampleRate);
+const data = buffer.getChannelData(0);
+for (let i = 0; i < 3200; i++) data[i] = i % 2 ? 0.5 : -0.5;
+const source = new AudioBufferSourceNode(ctx, { buffer });
+const empty = new AudioBufferSourceNode(ctx);`)
+  const peaks = nodes.source!.peaks!
+  expect(peaks).toHaveLength(48)
+  expect(peaks[0]).toBeCloseTo(0.5)
+  expect(peaks.at(-1)).toBe(0)
+  expect(nodes.empty!.peaks).toBeUndefined()
+})
+
+// reading a spectrum moves on its smoothing, which the code would notice
+test('the analyser of the code is not read, only listened beside', async () => {
+  const nodes = await play(`const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx);
+const scope = ctx.createAnalyser();
+scope.getByteFrequencyData = scope.getFloatTimeDomainData = () => { throw new Error('read') };
+osc.connect(scope);
+osc.start();
+scope.disconnect();`)
+  expect(Math.max(...nodes.scope!.analysis!.wave)).toBeGreaterThan(0.9)
+  expect((await sandbox!.snapshot()).errors).toEqual([])
+})
+
+test('an analyser of which there are several is not listened to', async () => {
+  const nodes = await play(`const ctx = new AudioContext();
+const make = () => ctx.createAnalyser();
+make();
+make();`)
+  const found = Object.values(nodes).filter((n) => n.settings.fftSize)
+  expect(found).toHaveLength(1)
+  expect(found[0]!.analysis).toBeUndefined()
+})

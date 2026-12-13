@@ -1,0 +1,21 @@
+{
+  "name": "@wada-wada/trace",
+  "version": "0.0.0",
+  "private": true,
+  "description": "AST analysis and source rewriting.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test"
+  },
+  "dependencies": {
+    "@wada-wada/graph": "workspace:*",
+    "acorn": "catalog:"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  }
+}
