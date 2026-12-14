@@ -16,7 +16,8 @@
 - [x] z/x keyboard octave
 - [x] shift/caps lock note held
 - [x] examples dist folder
-- [ ] algo-verb
+- [x] algo-verbs
+- [ ] examples readme
 - [ ] wavetable
 - [ ] composite nodes
 - [ ] wasm?
