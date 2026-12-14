@@ -12,6 +12,9 @@
 - [x] fix glitch on delete
 - [x] ctrl + shift select group
 - [x] labels trimming + group title
+- [x] keyboard hotkeys highlight
+- [ ] z/x keyboard octave
+- [ ] algo-verb
 - [ ] touch/pen check/support
 - [ ] context radial/flick menu
 - [ ] ~~missing monaco theme colors?~~ (I forgot the repro steps :-)

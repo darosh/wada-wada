@@ -864,6 +864,9 @@
   play={(name, note, velocity) => session.play(name, { note, velocity })}
   release={(voice) => session.release(voice)}
   {routed}
+  lit={(notes) => {
+    for (const id of keyboards) view3d?.hit(id, notes)
+  }}
 />
 
 <input

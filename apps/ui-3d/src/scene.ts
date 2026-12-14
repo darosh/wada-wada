@@ -289,7 +289,7 @@ export class Scene {
   /** What is under the pointer: a node with the zone that can be changed, or a link. */
   #hovered: { node?: string; zone?: string; link?: string } = {}
   /** The key that is held on a keyboard. */
-  #key?: { id: string; note: number }
+  #keys = new Map<string, number[]>()
   /** How far the dashes around selected nodes have moved. */
   #march = 0
   /** Seconds that it has played, for pictures that move. */
@@ -679,15 +679,17 @@ export class Scene {
   }
 
   /** Shows a key of a keyboard as held, or none of it. */
-  hit(id: string, note?: number) {
-    this.#key = note === undefined ? undefined : { id, note }
+  hit(id: string, notes?: number | readonly number[]) {
+    const list = notes === undefined ? [] : [notes].flat()
+    if (list.length) this.#keys.set(id, list)
+    else this.#keys.delete(id)
     const values = this.#values.get(id)
     if (!values) return
     // the picture of a pad shows that it is held, that of a keyboard which key is
     const type = this.#graph?.nodes.find((n) => n.id === id)?.type
     this.#values.set(
       id,
-      type === 'Pad' ? { ...values, held: note !== undefined } : { ...values, down: note },
+      type === 'Pad' ? { ...values, held: list.length > 0 } : { ...values, down: list },
     )
     this.#draw(id)
   }
@@ -750,14 +752,15 @@ export class Scene {
         this.#values.set(id, { numberOfOutputs: outputs ?? CHANNELS.fallback })
       if (type === 'ChannelMergerNode')
         this.#values.set(id, { numberOfInputs: inputs ?? CHANNELS.fallback })
-      const held = this.#key?.id === id
+      const down = this.#keys.get(id)
+      const held = down !== undefined
       if (event?.kind === 'tip') this.#values.set(id, { text: event.text })
       else if (event?.kind === 'pad') this.#values.set(id, { pitch: event.pitch, held })
       else if (type === 'Keyboard')
         this.#values.set(id, {
           pitch: event?.kind === 'keyboard' ? event.pitch : KEYBOARD.pitch,
           range: event?.kind === 'keyboard' ? event.range : KEYBOARD.range,
-          down: held ? this.#key?.note : undefined,
+          down,
         })
     }
   }

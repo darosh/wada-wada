@@ -14,6 +14,7 @@ const given = (routed: string[]) =>
     play: vi.fn(async () => 7),
     release: vi.fn(),
     routed,
+    lit: () => {},
   })
 
 test('a held note is released when the keyboard is deselected', async () => {

@@ -73,6 +73,11 @@
     }
   })
 
+  /** Shows a key of a keyboard as held, or none of it. */
+  export function hit(node: string, notes?: number | readonly number[]) {
+    view?.hit(node, notes)
+  }
+
   /** Looks at all of the graph again. */
   export function resetView() {
     view?.resetView()

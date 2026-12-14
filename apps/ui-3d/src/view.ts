@@ -41,6 +41,8 @@ export interface View {
   locateEntry(param: string): { x: number; y: number } | undefined
   /** Looks at all of the graph again, head on. */
   resetView(): void
+  /** Shows a key of a keyboard as held, or none of it: for notes that come from elsewhere. */
+  hit(node: string, notes?: number | readonly number[]): void
   /** The cell of every node now. */
   cells(): Record<string, [number, number]>
   /** The cell for a new node of this type: the cell last clicked, else the first free one to its right. */
@@ -786,6 +788,7 @@ export async function createView(
       return at && project(at)
     },
     resetView: () => frame(),
+    hit: (node, notes) => scene.hit(node, notes),
     cells: () => Object.fromEntries([...scene.cells].map(([id, { q, r }]) => [id, [q, r]])),
     freeCells(relative) {
       const taken = new Set(scene.covered().map(cellKey))

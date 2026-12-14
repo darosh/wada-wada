@@ -12,8 +12,10 @@
     release: (voice: number) => void
     /** Instruments that the selected keyboards of the graph are connected to. */
     routed: readonly string[]
+    /** The keys to show as held on the selected keyboards. */
+    lit: (notes: readonly number[]) => void
   }
-  let { instruments, enabled, play, release, routed }: Props = $props()
+  let { instruments, enabled, play, release, routed, lit }: Props = $props()
 
   // the computer keyboard plays from C4: a row of white keys with the black ones above
   const typed = Object.fromEntries(
@@ -29,6 +31,10 @@
     (voice) => release(voice),
   )
 
+  /** The keys that are down, with their notes. */
+  const held: { key: string; note: number }[] = []
+  const show = () => lit(held.map((h) => h.note))
+
   function onkeydown(event: KeyboardEvent) {
     const note = typed[event.key]
     if (note === undefined || event.repeat || event.metaKey || event.ctrlKey) return
@@ -40,14 +46,25 @@
       )
     )
       return
+    held.push({ key: event.key, note })
+    show()
     voices.down(
       event.key,
       targets.map((target) => target.name),
       note,
     )
   }
-  const onkeyup = (event: KeyboardEvent) => voices.up(event.key)
-  const releaseAll = () => voices.all()
+  function onkeyup(event: KeyboardEvent) {
+    voices.up(event.key)
+    const at = held.findIndex((h) => h.key === event.key)
+    if (at >= 0) held.splice(at, 1)
+    show()
+  }
+  function releaseAll() {
+    voices.all()
+    held.length = 0
+    show()
+  }
   // a note that is held ends when the keys play something else, or nothing
   $effect(() => {
     void names

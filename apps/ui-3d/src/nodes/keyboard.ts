@@ -11,8 +11,8 @@ interface Keyboard {
   pitch: number
   /** How many semitones it reaches up from there: 12 is C to C. */
   range: number
-  /** The note of the key that is held, which is only of the view. */
-  down?: number
+  /** The notes of the keys that are held, which is only of the view. */
+  down?: readonly number[]
 }
 
 /** C to C. */
@@ -85,7 +85,7 @@ export function keyShapes(
   reach: number,
   theme: Theme,
   palette: Palette,
-  down?: number,
+  down: readonly number[] = [],
   layout: Pick<Keyboard, 'pitch' | 'range'> = DEFAULT,
 ): Shape[] {
   return keysOf(reach, layout).map(({ key, note, x, width, from, to }) => {
@@ -94,7 +94,7 @@ export function keyShapes(
     const gap = black ? 0 : KEYS.gap
     return {
       key,
-      color: note === down ? theme.marker : black ? palette.cap : palette.text,
+      color: down.includes(note) ? theme.marker : black ? palette.cap : palette.text,
       layer: black ? 1 : 0,
       ...rectData(x + gap, from, width - 2 * gap, to - from),
     }
