@@ -8,7 +8,8 @@
     "test:all": "vp test",
     "ready": "vp check && vp run -r check && vp test && vp run -r build",
     "prepare": "vp config",
-    "preview": "vp build  apps/web && vp preview apps/web"
+    "preview": "vp build  apps/web && vp preview apps/web",
+    "deploy": "bash scripts/deploy.sh"
   },
   "devDependencies": {
     "svelte": "catalog:",

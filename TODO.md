@@ -1,7 +1,7 @@
 # TODO
 
 - [x] edited script
-- [ ] gh pages deploy script
+- [x] gh pages deploy script
 - [x] groups highlight
 - [x] doc/tip node
 - [x] clipboard: copy and paste of selected nodes as code (cut, keyboards, pads and instruments are not taken yet)
@@ -12,8 +12,9 @@
 - [x] fix glitch on delete
 - [x] ctrl + shift select group
 - [x] labels trimming + group title
-- [ ] ~~missing monaco theme colors?~~ (I forgot the repro steps :-)
+- [ ] touch/pen check/support
 - [ ] context radial/flick menu
+- [ ] ~~missing monaco theme colors?~~ (I forgot the repro steps :-)
 - [ ] ~~add both types analyzer nodes to play-sample~~
 - [ ] ~~pad and keyboard rounded corners~~
 
