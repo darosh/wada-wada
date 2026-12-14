@@ -11,7 +11,7 @@ Live demo: https://darosh.github.io/wada-wada
 - Load another example in bottom/right hex menu
 - Edit code or graph - both should work (limitations apply)
 - To make a connection: start from source and drop at target
-- <kbd>Shift + click</kbd> selects additional noce
+- <kbd>Shift + click</kbd> selects additional node, <kbd>Ctrl + Shift + click</kbd> group nodes
 - <kbd>Ctrl + C/V</kbd> copy/paste selected nodes to/from clipboard
 
 ## File format

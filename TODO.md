@@ -10,7 +10,7 @@
 - [x] keyboard range and pitch
 - [x] fix glitch on run/stop
 - [x] fix glitch on delete
-- [ ] ctrl + shift select group
+- [x] ctrl + shift select group
 - [ ] ~~missing monaco theme colors?~~ (I forgot the repro steps :-)
 - [ ] context radial/flick menu
 - [ ] ~~add both types analyzer nodes to play-sample~~

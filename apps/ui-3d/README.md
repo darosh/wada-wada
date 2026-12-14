@@ -9,7 +9,7 @@ import { createView } from '@wada-wada/ui-3d'
 
 // rejects without WebGL
 const view = await createView(element, {
-  onselect: (id, add) => {}, // a node or link was clicked (`add` with Shift), `undefined` for the background
+  onselect: (id, add) => {}, // a node or link was clicked (`add` with Shift, its whole group with Ctrl + Shift), `undefined` for the background
   // and optionally `onmove`, `onpreview`, `onedit`, `onprop`, `onplay` and `onrelease`, see below
 })
 view.update({ graph, selected, playing, errors, document, wireframe, grid, title }) // whenever any of it changes

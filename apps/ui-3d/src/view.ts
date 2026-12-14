@@ -602,6 +602,17 @@ export async function createView(
     if (id !== undefined && state?.playing && !event.shiftKey) {
       if (state.graph.nodes.find((n) => n.id === id)?.type === 'Clip') options.onclip?.(id)
     }
+    const members =
+      id !== undefined && event.shiftKey && (event.ctrlKey || event.metaKey) && state
+        ? groupsOf(state.graph).find((ids) => ids.includes(id))
+        : undefined
+    if (members) {
+      // Ctrl + Shift: the whole group joins the selection, or all leave if all were in it
+      const chosen = state?.selected ?? []
+      const missing = members.filter((m) => !chosen.includes(m))
+      for (const m of missing.length ? missing : members) options.onselect(m, true)
+      return
+    }
     options.onselect(id, id !== undefined && event.shiftKey)
   })
   /** What a press there would do, with the left button. */
