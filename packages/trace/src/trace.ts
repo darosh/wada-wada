@@ -117,8 +117,10 @@ export function trace({ file, source, offset, lineOffset }: Section) {
   const note = (maker?: AnyNode) => {
     if (!maker) return
     if (makesNode(maker)) makes.push(sites.length)
-    else if (calledName(maker) === 'connect') connects.push(sites.length)
+    // a method of a class runs when something calls it: not to be waited for
+    else if (calledName(maker) === 'connect' && !methods) connects.push(sites.length)
   }
+  let methods = 0
 
   const wrap = (
     node: AnyNode,
@@ -155,6 +157,8 @@ export function trace({ file, source, offset, lineOffset }: Section) {
     const value = numberOf(node)
     if (value !== undefined) return number(node, value, inside)
     inside ||= isFunction(node)
+    const method = node.type === 'MethodDefinition' && node.kind === 'method'
+    if (method) methods++
     ;({ variable, fn } = namesAt(node, variable, fn))
     if (isFunction(node)) around = 0
 
@@ -177,6 +181,7 @@ export function trace({ file, source, offset, lineOffset }: Section) {
         (chained && (child === node.callee || child === node.object))
       visit(child, variable, fn, spine, inside, around)
     }
+    if (method) methods--
   }
   visit(ast as unknown as AnyNode)
 

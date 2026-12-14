@@ -51,6 +51,11 @@ export interface Report {
   contexts: { site?: number; retired?: boolean }[]
   nodes: ReportNode[]
   edges: ReportEdge[]
+  /**
+   * Sites that have run. A `connect` of a node that forwards it to an inner node
+   * reports no edge of its own, but it has still been reached.
+   */
+  reached?: number[]
 }
 
 const lineOf = (node: ReportNode) => `${node.site}:${node.type}`

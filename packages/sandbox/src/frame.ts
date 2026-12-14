@@ -41,6 +41,8 @@ export function frame(
     made?: Map<string, number>
   }
   const stack: Frame[] = []
+  // sites that have run, to tell when all of the code that connects has
+  const reached = new Set<number>()
   // functions declared with `@instrument`, and the voices they returned that are held
   const instruments = new Map<string, (...args: unknown[]) => unknown>()
   const voices = new Map<number, { release(time: number): unknown }>()
@@ -86,6 +88,7 @@ export function frame(
     clip: (clip: ClipLike) => void clips.set(clips.size + 1, clip),
     start: () => adapt((l) => l.prepare()),
     enter: (id: number, around?: number) => {
+      reached.add(id)
       adapt((l) => l.prepare())
       return stack.push({ id, around }) - 1
     },
@@ -693,6 +696,7 @@ export function frame(
       contexts: contexts.map((c) => ({ site: c.site, retired: c.retired })),
       nodes: [...nodes.values()],
       edges: [...edges.values()],
+      reached: [...reached],
     }
     return { ...status(), report }
   }

@@ -22,7 +22,7 @@
 - [x] composite nodes
 - [x] composite example
 - [x] composite add
-- [ ] adding is slow, has loader
+- [x] adding is slow, has loader
 - [x] tip style fl
 - [ ] wasm?
 - [ ] touch/pen check/support

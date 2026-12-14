@@ -358,7 +358,9 @@ export function createSandbox(
     const found = makes.filter((site) => seen.has(site)).length
     // nothing to hold it against: no node-making place that we can tell
     const expected = foreign || !makes.length ? undefined : makes.length
-    const done = found === expected && connects.every((site) => seen.has(site))
+    // a connect that a node forwards to an inner one makes its edge somewhere else
+    const ran = new Set(report.reached)
+    const done = found === expected && connects.every((site) => seen.has(site) || ran.has(site))
     return { shown: { found, expected }, done }
   }
 

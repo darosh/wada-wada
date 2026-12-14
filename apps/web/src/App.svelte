@@ -949,7 +949,7 @@
 
 {#if session.loading}
   {@const { found, expected } = session.loading}
-  <div class="loading" data-note="loading">
+  <div class="loading" data-note="loading" style:--dim={themeOf(theme).background}>
     <Loader
       done={expected ? found / expected : undefined}
       accent={themeOf(theme).categories.misc.ring}
@@ -1005,17 +1005,17 @@
   .notes:not(:empty) {
     padding: 4px 10px;
   }
-  /* in the middle of the page, over everything, and out of the way of the pointer */
+  /* dims the page and has the loader in the middle, over everything, and out of the way of the pointer */
   .loading {
     position: absolute;
-    top: 50%;
-    left: 50%;
+    inset: 0;
     z-index: 9;
-    transform: translate(-50%, -50%);
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 8px;
+    background: color-mix(in srgb, var(--dim) 65%, transparent);
     font-size: 13px;
     color: var(--text);
     pointer-events: none;
