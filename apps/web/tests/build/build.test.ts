@@ -65,7 +65,7 @@ describe.skipIf(!existsSync(examples))('production build', () => {
       expect(await page.locator('.errors').count()).toBe(0)
     }
     // the library handling is sent into the iframe the same way. Needs network access.
-    await pickExample(page, 'tone')
+    await pickExample(page, 'external-tone')
     await page.click('[data-action="run"]')
     await expect
       .poll(async () => (await found()).includes('plucky/lfcf/output/worklet'), { timeout: 10_000 })

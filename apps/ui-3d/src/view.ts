@@ -621,35 +621,38 @@ export async function createView(
     const flat = view.screenToWorld(at, new Plane(new Vector3(0, 0, 1), 0))
     return flat ? fromWorld(flat.x, flat.y) : undefined
   }
+  /** Ctrl + Shift: the whole group joins the selection, or all leave if all were in it. */
+  function joinGroup(id: string): boolean {
+    const members = state ? groupsOf(state.graph).find((ids) => ids.includes(id)) : undefined
+    if (!members) return false
+    const chosen = state?.selected ?? []
+    const missing = members.filter((m) => !chosen.includes(m))
+    for (const m of missing.length ? missing : members) options.onselect(m, true)
+    return true
+  }
+  /** What a tap is on: a ball or a link, nothing, or `false` if it was the end of a drag. */
+  function tappedId(event: Pointer3DEvent): string | undefined | false {
+    const id = scene.idOf(event.target3D)
+    // a press on a ball stays with the ball, so `down` is of an earlier one
+    if (id !== undefined) return drag.dragged ? false : id
+    if (down && Math.hypot(event.global.x - down.x, event.global.y - down.y) > POINTER.slack)
+      return false
+    return linkAt(event.global, scene.paths(), project)
+  }
   view.on('pointertap', (event: Pointer3DEvent) => {
     // a value was changed: wherever it was let go, that is no click
     if (event.button !== 0 || knob.dragged || piano.played) return
-    let id = scene.idOf(event.target3D)
-    // a press on a ball stays with the ball, so `down` is of an earlier one
-    if (id !== undefined) {
-      if (drag.dragged) return
-    } else {
-      if (down && Math.hypot(event.global.x - down.x, event.global.y - down.y) > POINTER.slack)
-        return
-      id = linkAt(event.global, scene.paths(), project)
-    }
+    const tapped = tappedId(event)
+    if (tapped === false) return
+    const id = tapped
     // what a new node is placed at
     const cell = id === undefined ? clickedCell(event.global) : scene.cells.get(id)
     if (cell) pointed = cell
     if (id !== undefined && state?.playing && !event.shiftKey) {
       if (state.graph.nodes.find((n) => n.id === id)?.type === 'Clip') options.onclip?.(id)
     }
-    const members =
-      id !== undefined && event.shiftKey && (event.ctrlKey || event.metaKey) && state
-        ? groupsOf(state.graph).find((ids) => ids.includes(id))
-        : undefined
-    if (members) {
-      // Ctrl + Shift: the whole group joins the selection, or all leave if all were in it
-      const chosen = state?.selected ?? []
-      const missing = members.filter((m) => !chosen.includes(m))
-      for (const m of missing.length ? missing : members) options.onselect(m, true)
+    if (id !== undefined && event.shiftKey && (event.ctrlKey || event.metaKey) && joinGroup(id))
       return
-    }
     options.onselect(id, id !== undefined && event.shiftKey)
   })
   /** What a press there would do, with the left button. */

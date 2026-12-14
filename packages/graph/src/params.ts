@@ -241,6 +241,15 @@ const optionsOf = (creation: AnyNode | undefined): AnyNode | undefined =>
 
 const noPropEdit = (reason: string): PropEditing => ({ reason, live: false })
 
+/** Why the assignments to a property can't be edited as one value, if they can't. */
+const writeProblem = (writes: (AnyNode | undefined)[]): string | undefined => {
+  if (writes.some((w) => w?.type !== 'AssignmentExpression'))
+    return "set in a way that can't be followed"
+  if (writes.length > 1) return 'set in several places'
+  if (writes[0] && writes[0].operator !== '=') return 'computed'
+  return undefined
+}
+
 /** As `paramEditing`, for a property such as `type` or `loop`. */
 export function propEditing(document: string, graph: Graph, id: string, prop: string): PropEditing {
   const node = graph.nodes.find((n) => n.id === id)
@@ -252,10 +261,8 @@ export function propEditing(document: string, graph: Graph, id: string, prop: st
   const options = optionsOf(program.at(node.source.start, node.source.end))
 
   const writes = (node.props[prop] ?? []).map((site) => program.at(site.start, site.end))
-  if (writes.some((w) => w?.type !== 'AssignmentExpression'))
-    return noPropEdit("set in a way that can't be followed")
-  if (writes.length > 1) return noPropEdit('set in several places')
-  if (writes[0] && writes[0].operator !== '=') return noPropEdit('computed')
+  const problem = writeProblem(writes)
+  if (problem) return noPropEdit(problem)
 
   const creation = program.at(node.source.start, node.source.end)
   const live = node.instances.created === 1 && !constructorProps.includes(prop)

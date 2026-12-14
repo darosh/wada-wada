@@ -7,7 +7,7 @@ const width = (line: string, size: number) => line.length * size * 0.55
 
 test('a single short word is as big as it can be', () => {
   expect(lettering('!', width)).toEqual({ size: TIP.maxFont, lines: ['!'] })
-  const { size, lines } = lettering('Mind the gap', width)
+  const { size, lines } = lettering('Mind the gap, please', width)
   expect(size).toBeLessThan(TIP.maxFont)
   expect(lines.length).toBeLessThanOrEqual(2)
 })
