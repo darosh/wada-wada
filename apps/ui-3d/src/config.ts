@@ -223,8 +223,6 @@ export const TIP = {
   minFont: 30,
   /** From one line to the next, in letter sizes. */
   leading: 1.4,
-  /** The frame, in discs. */
-  stroke: 3 / 122,
 }
 
 /** Taking hold of the picture of a node and of the arcs around it. */

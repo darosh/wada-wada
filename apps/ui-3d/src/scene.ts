@@ -630,7 +630,7 @@ export class Scene {
             wire: { geometry: wireShape, material: skin.wire },
           },
         ]
-    const dashes = ringDashes(half, BALL.radius, 0)
+    const dashes = ringDashes(half, BALL.radius, 0, tip ? TIP_BOX : undefined)
     const ring = new Mesh3D({
       geometry: new Geometry3D({
         positions: dashes,
@@ -791,6 +791,11 @@ export class Scene {
   }
 
   /** What a node shows, when its type shows more than a name and the values are known. */
+  /** Whether a node is a tip, which is a rectangle and not a disc. */
+  isTip(id: string) {
+    return this.#nodes.get(id)?.type === 'Tip'
+  }
+
   faceOf(id: string) {
     const kind = this.#kindOf(id)
     const values = this.#values.get(id)
@@ -1058,8 +1063,7 @@ export class Scene {
       const chosen = this.#chosen.has(id)
       const hovered = this.#hovered.node === id
       ring.material = chosen ? chosenLine : portLine
-      // a tip shows its frame instead
-      ring.visible = node.type !== 'Tip' && (chosen || hovered)
+      ring.visible = chosen || hovered
       // one that is only under the pointer stands still
       if (!chosen && node.phase) this.#turnRing(node, 0)
       for (const port of ports.values()) paint(port)
@@ -1073,7 +1077,8 @@ export class Scene {
     const { ring, width } = node
     node.phase = phase
     const half = width > 1 ? centerOf({ q: 0, r: 0 }, width).x : 0
-    ring.geometry.positions = ringDashes(half, BALL.radius, phase)
+    const box = node.type === 'Tip' ? TIP_BOX : undefined
+    ring.geometry.positions = ringDashes(half, BALL.radius, phase, box)
   }
 
   show(selected: readonly string[], wireframe: boolean, balls: boolean) {

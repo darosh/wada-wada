@@ -1,10 +1,7 @@
 // A tip: a text on the graph, for whoever reads it. It does nothing, and its text is in
 // the metadata block of the code, where it is changed. It fills the rectangle between
 // two parallel sides of its cell, not the disc of a node.
-import { GRID, NODE, TIP } from '../config.ts'
-import { rectData } from '../solid.ts'
-import type { Look } from './kind.ts'
-import type { Shape } from './shape.ts'
+import { GRID, TIP } from '../config.ts'
 import { informs } from './info.ts'
 
 interface Tip {
@@ -97,30 +94,12 @@ export function lettering(
   return { size, lines: [...kept.slice(0, -1), last] }
 }
 
-/** The frame of the rectangle, in discs, y up. */
-function frame(color: string): Shape[] {
-  const [w, h] = [(TIP_BOX.width * 1.02) / NODE.radius, (TIP_BOX.height * 1.02) / NODE.radius]
-  const t = TIP.stroke
-  return [
-    [-w / 2, h / 2 - t, w, t],
-    [-w / 2, -h / 2, w, t],
-    [-w / 2, -h / 2, t, h],
-    [w / 2 - t, -h / 2, t, h],
-  ].map(([x, y, bw, bh], i) => ({
-    key: `frame${i}`,
-    color,
-    layer: 0,
-    ...rectData(x!, y!, bw!, bh!),
-  }))
-}
-
 export const tip = {
   ...informs<Tip>({
     // not in the code: the scene takes its text from the graph
     read: () => undefined,
-    // only the frame, and only when it is wanted: the text is a texture of the scene
-    shapes: (_values: Tip, { palette, chosen, hover }: Look) =>
-      chosen || hover ? frame(chosen ? palette.text : palette.track) : [],
+    // no shapes: the text is a texture of the scene, and the outline is its ring
+    shapes: () => [],
     anchors: () => [],
   }),
 }

@@ -153,12 +153,39 @@ function around(half: number, radius: number, s: number): [number, number] {
   return [half, -radius]
 }
 
+/** The point this far along a rectangle of `width` by `height`, from its bottom right, anticlockwise. */
+function aroundBox(width: number, height: number, s: number): [number, number] {
+  const [w, h] = [width / 2, height / 2]
+  const corners = [
+    [w, -h],
+    [w, h],
+    [-w, h],
+    [-w, -h],
+    [w, -h],
+  ] as const
+  let left = s % (2 * (width + height))
+  for (let i = 0; i < 4; i++) {
+    const [a, b] = [corners[i]!, corners[i + 1]!]
+    const run = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (left <= run)
+      return [a[0] + ((b[0] - a[0]) * left) / run, a[1] + ((b[1] - a[1]) * left) / run]
+    left -= run
+  }
+  return [w, -h]
+}
+
 /**
  * The dashed outline of a node, as pairs of points for lines. `phase` moves the dashes
  * along it, 1 being from one dash to the next. As many points for every phase.
+ * A box, given as its width and height, is the outline of a rectangle instead of a pill.
  */
-export function ringDashes(half: number, radius: number, phase: number): Float32Array {
-  const length = 2 * Math.PI * radius + 4 * half
+export function ringDashes(
+  half: number,
+  radius: number,
+  phase: number,
+  box?: { width: number; height: number },
+): Float32Array {
+  const length = box ? 2 * (box.width + box.height) : 2 * Math.PI * radius + 4 * half
   const count = Math.round(length / RING.period)
   const period = length / count
   const step = (RING.fill * period) / RING.points
@@ -167,7 +194,8 @@ export function ringDashes(half: number, radius: number, phase: number): Float32
   for (let dash = 0; dash < count; dash++)
     for (let i = 0; i < RING.points; i++)
       for (const end of [i, i + 1]) {
-        const [x, y] = around(half, radius, (dash + (phase % 1)) * period + end * step)
+        const along = (dash + (((phase % 1) + 1) % 1)) * period + end * step
+        const [x, y] = box ? aroundBox(box.width, box.height, along) : around(half, radius, along)
         positions.set([x, y, 0], at)
         at += 3
       }

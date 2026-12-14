@@ -23,10 +23,12 @@
 - [x] composite example
 - [x] composite add
 - [ ] adding is slow, has loader
-- [ ] selected tip style
+- [x] tip style fl
 - [ ] wasm?
 - [ ] touch/pen check/support
 - [ ] context radial/flick menu
+- [ ] bg mask for text
+- [ ] turn snippets into composites?
 - [ ] ~~missing monaco theme colors?~~ (I forgot the repro steps :-)
 - [ ] ~~add both types analyzer nodes to play-sample~~
 - [ ] ~~pad and keyboard rounded corners~~

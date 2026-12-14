@@ -1,6 +1,6 @@
 // What of the view is at a place of the screen.
 import type { View3D } from '@pixi/3d'
-import { BALL, NODE } from './config.ts'
+import { BALL, GRID, NODE } from './config.ts'
 import { discOf } from './knob.ts'
 import { linkAt } from './pick.ts'
 import type { Scene } from './scene.ts'
@@ -24,8 +24,11 @@ function nodeAt(view: View3D, scene: Scene, at: Point) {
     const y = (at.y - disc.middle.y) / disc.radius
     // a wide node reaches to each side before it is round
     const beyond = Math.max(0, Math.abs(x) - scene.halfOf(id) / NODE.radius)
-    // as far as its ball, which is what is clicked
-    if (Math.hypot(beyond, y) > BALL.radius / NODE.radius) continue
+    // as far as its ball, which is what is clicked; a tip is all of its rectangle
+    if (scene.isTip(id)) {
+      if (Math.abs(x) > (GRID.cell * Math.sqrt(3)) / 2 / NODE.radius) continue
+      if (Math.abs(y) > GRID.cell / 2 / NODE.radius) continue
+    } else if (Math.hypot(beyond, y) > BALL.radius / NODE.radius) continue
     const far = Math.hypot(center.x - camera.x, center.y - camera.y, center.z - camera.z)
     if (far >= closest) continue
     closest = far
