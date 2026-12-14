@@ -19,7 +19,9 @@
 - [x] algo-verbs
 - [ ] examples readme
 - [ ] wavetable
-- [ ] composite nodes
+- [x] composite nodes
+- [x] composite example
+- [ ] composite add
 - [ ] wasm?
 - [ ] touch/pen check/support
 - [ ] context radial/flick menu
