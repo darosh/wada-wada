@@ -36,6 +36,10 @@ interface Held {
 const changed = (names: readonly string[], from: any, to: any) =>
   names.filter((name) => from[name] !== to[name])
 
+/** The parameters that a kind has, in these values. */
+const paramsOf = (kind: NodeKind, values: object) =>
+  kind.named ? Object.keys(values) : kind.params
+
 /** Where the disc of a node is on screen. It faces the camera, so it is round. */
 export function discOf(view: View3D, scene: Scene, id: string) {
   const center = scene.centers.get(id)
@@ -121,7 +125,7 @@ export function createKnob(view: View3D, scene: Scene, on: KnobEvents) {
     const values = held.entry
       ? kind.step(zone, from, by.y)
       : kind.drag(zone, from, by, scene.faceOf(id)?.off ?? new Set())
-    for (const param of changed(kind.params, held.values, values))
+    for (const param of changed(paramsOf(kind, values), held.values, values))
       on.preview(id, param, (values as any)[param])
     held.values = values
     scene.setValues(id, values)
@@ -131,7 +135,7 @@ export function createKnob(view: View3D, scene: Scene, on: KnobEvents) {
     if (!held || event.pointerId !== held.pointer) return
     const { kind, zone, entry, id, from, values } = held
     cancel()
-    for (const param of changed(kind.params, from, values))
+    for (const param of changed(paramsOf(kind, values), from, values))
       on.edit(id, param, (values as any)[param])
     for (const prop of changed(kind.props, from, values)) on.prop(id, prop, (values as any)[prop])
     if (dragged || entry) return

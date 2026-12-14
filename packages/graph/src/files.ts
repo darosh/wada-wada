@@ -21,8 +21,6 @@ export function splitFiles(document: string): Section[] {
     lineOffset: document.slice(0, offset).split('\n').length - 1,
     source: document.slice(offset, starts[i + 1]?.markerStart ?? document.length),
   }))
-  // the implicit index.js is dropped when a marker takes its place
-  const implicit = sections[0]!
-  const replaced = !implicit.source.trim() && found.some((s) => s.file === 'index.js')
-  return replaced ? sections.slice(1) : sections
+  // the last of a name wins: a marker for index.js overrides the text before the first one
+  return sections.filter((s, i) => !sections.slice(i + 1).some((later) => later.file === s.file))
 }

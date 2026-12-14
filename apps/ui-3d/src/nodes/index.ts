@@ -40,7 +40,9 @@ export const kinds: Record<string, NodeKind> = {
 }
 
 /** What of each such type can be edited in the view: numbers and strings of the code. */
-export const editable: Record<string, { params: readonly string[]; props: readonly string[] }> =
-  Object.fromEntries(
-    Object.entries(kinds).map(([type, { params, props }]) => [type, { params, props }]),
-  )
+export const editable: Record<
+  string,
+  { params: readonly string[]; props: readonly string[]; named?: boolean }
+> = Object.fromEntries(
+  Object.entries(kinds).map(([type, { params, props, named }]) => [type, { params, props, named }]),
+)

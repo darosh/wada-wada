@@ -426,7 +426,9 @@
         if (!found) return []
         // a pad and a keyboard are not in the code: nothing of them is fixed there
         if (type === 'Pad' || type === 'Keyboard' || type === 'Tip') return [[id, []]]
-        const { params, props } = found
+        const { props } = found
+        // a worklet has the parameters that its processor declares
+        const params = found.named ? Object.keys(session.live[id]?.params ?? {}) : found.params
         const off = [
           ...(editor ? params.filter((param) => fixed(editor.document, param, id)) : params),
           // only what plays can tell whether a property is taken

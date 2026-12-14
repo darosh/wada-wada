@@ -8,6 +8,7 @@ import { constant } from '../src/nodes/constant.ts'
 import { pan } from '../src/nodes/pan.ts'
 import { delay, delayScale } from '../src/nodes/delay.ts'
 import { shaper } from '../src/nodes/shaper.ts'
+import { worklet } from '../src/nodes/worklet.ts'
 import { keyAt } from '../src/nodes/keyboard.ts'
 import { themeOf } from '../src/theme.ts'
 
@@ -268,4 +269,22 @@ test('a pad has the note it is set to, and a drag changes it by whole notes', as
   expect(onPad({ x: 0, y: 0 })).toBe(true)
   expect(onPad({ x: 0.9, y: 0.9 })).toBe(false)
   expect(pad.shapes({ pitch: 60 }, look).length).toBeGreaterThan(0)
+})
+
+test('a worklet takes the parameters that its processor has, by name', () => {
+  const live = { params: { wet: { value: 0.5, default: 0.3 }, dry: { value: 1, default: 1 } } }
+  const values = worklet.read(live as any)!
+  expect(Object.entries(values)).toEqual([
+    ['wet', 0.5],
+    ['dry', 1],
+  ])
+  expect(worklet.anchors(values).map((a) => a.param)).toEqual(['wet', 'dry'])
+  expect(worklet.step('wet', values, 100)).toMatchObject({ wet: 1.5, dry: 1 })
+  const capped = worklet.read({
+    params: { wet: { value: 0.5, default: 0.3, min: 0, max: 1 } },
+  } as any)!
+  expect(worklet.step('wet', capped, 50)).toMatchObject({ wet: 0.75 })
+  expect(worklet.step('wet', capped, 1000).wet).toBe(1)
+  expect(worklet.step('wet', capped, -1000).wet).toBe(0)
+  expect(worklet.step('nope', values, 100)).toBe(values)
 })

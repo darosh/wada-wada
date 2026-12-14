@@ -785,7 +785,12 @@ export function frame(
         const waiting =
           next && next.time > audioNode.context.currentTime && param.value === param.defaultValue
         const value = waiting ? next.value : param.value
-        result.params[name] = { value, default: param.defaultValue }
+        result.params[name] = {
+          value,
+          default: param.defaultValue,
+          min: param.minValue,
+          max: param.maxValue,
+        }
       }
       for (const [name] of settersOf(audioNode))
         result.settings[name] = settingOf(name, (audioNode as any)[name])

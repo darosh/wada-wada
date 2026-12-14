@@ -40,6 +40,8 @@ export interface NodeKind<V extends object = any> {
   /** The numbers and the strings of `V` that are written to the code. */
   params: readonly string[]
   props: readonly string[]
+  /** Its parameters are those that `V` has, each by its name, and `params` is empty. */
+  named?: boolean
   /** What it shows while the code does not run, for what has no values then. */
   idle?: V
   /** The picture changes while playing. */

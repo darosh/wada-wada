@@ -135,7 +135,7 @@ export interface NodeLive {
    * Parameters of the newest instance. A parameter with a connected modulator
    * reports only its own value, without what comes in over the cable.
    */
-  params: Record<string, { value: number; default: number }>
+  params: Record<string, { value: number; default: number; min?: number; max?: number }>
   /** Properties of the newest instance, such as `type` or `curve`. */
   settings: Record<string, Setting>
   /** The output right now. Only measured for nodes with a single instance. */

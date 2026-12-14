@@ -79,7 +79,7 @@ registerProcessor(
 )
 ```
 
-- Text before the first marker is `index.js`. A file without markers is a single `index.js`.
+- Text before the first marker is `index.js`. A file without markers is a single `index.js`. When a name comes twice, the last one wins: a `/// index.js` marker overrides the text before the first marker, which may then be a header comment.
 - The marker must start the line and have one name after it.
 - Layout blocks belong to the whole document, and are removed before it is split.
 - Only `index.js` is read for instruments and shown as a graph.

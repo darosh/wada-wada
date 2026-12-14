@@ -64,6 +64,12 @@ test('a document without markers is one index.js', () => {
   ])
 })
 
+test('the last section of a name wins: a marked index.js overrides the text before it', () => {
+  const sections = splitFiles('// header\n/// index.js\na();\n/// w.js\nb();')
+  expect(sections.map((s) => s.file)).toEqual(['index.js', 'w.js'])
+  expect(sections[0]!.source).toBe('a();\n')
+})
+
 test('numbers inside functions can be changed, the others stay as they are', () => {
   const source = `const top = 5;
 const f = (samples = 1024) => {

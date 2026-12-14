@@ -16,9 +16,10 @@
 - [x] z/x keyboard octave
 - [x] shift/caps lock note held
 - [x] examples dist folder
+- [ ] algo-verb
+- [ ] wavetable
 - [ ] composite nodes
 - [ ] wasm?
-- [ ] algo-verb
 - [ ] touch/pen check/support
 - [ ] context radial/flick menu
 - [ ] ~~missing monaco theme colors?~~ (I forgot the repro steps :-)
