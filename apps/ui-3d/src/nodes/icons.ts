@@ -2,7 +2,7 @@
 // In discs, y up, as all pictures.
 import { ICON } from '../config.ts'
 import { lineData, polygonData, rectData, type Mesh, type Point } from '../solid.ts'
-import type { Theme } from '../theme.ts'
+import type { Palette, Theme } from '../theme.ts'
 import type { Shape } from './shape.ts'
 
 const stroke = (points: Point[]) => lineData(points, ICON.stroke)
@@ -56,6 +56,42 @@ function gear(turn = 0): Mesh[] {
           return [ring * Math.cos(angle), ring * Math.sin(angle)]
         }),
       ),
+    )
+  }
+  return made
+}
+
+/** A circle drawn as a line, `radius` to the middle of the line. */
+const ring = (x: number, y: number, radius: number, width: number) =>
+  lineData(
+    Array.from({ length: 25 }, (_, i): Point => {
+      const angle = (i * 2 * Math.PI) / 24
+      return [x + radius * Math.cos(angle), y + radius * Math.sin(angle)]
+    }),
+    width,
+  )
+
+/**
+ * A hub: a circle with a smaller one for each node that it is made of, around it and joined
+ * to it. The first is at the top. `turn` is degrees.
+ */
+function hub(count: number, turn = 0): Mesh[] {
+  const { centre, satellite, reach, line, most } = ICON.hub
+  const n = Math.min(most, Math.max(0, Math.round(count)))
+  const made: Mesh[] = [ring(0, 0, centre, line)]
+  for (let i = 0; i < n; i++) {
+    const angle = ((90 + (i * 360) / n + turn) * Math.PI) / 180
+    const [c, s] = [Math.cos(angle), Math.sin(angle)]
+    made.push(
+      lineData(
+        // from the middle of the line of one ring to that of the other: the ends are inside them
+        [
+          [c * centre, s * centre],
+          [c * (reach - satellite), s * (reach - satellite)],
+        ],
+        line,
+      ),
+      ring(c * reach, s * reach, satellite, line),
     )
   }
   return made
@@ -120,6 +156,16 @@ const icons: Record<string, (turn: number, channels: number) => Mesh[]> = {
     BARS.map((high, i) =>
       rectData((i - BARS.length / 2) * ICON.bar, -high, ICON.bar * ICON.fill, 2 * high),
     ),
+}
+
+/** The shapes of the sign of a node made of `count` others. */
+export function hubOf(count: number, palette: Palette, turn = 0): Shape[] {
+  return hub(count, turn).map((mesh, i) => ({
+    key: `icon${i}`,
+    color: palette.text,
+    layer: 1,
+    ...mesh,
+  }))
 }
 
 /**

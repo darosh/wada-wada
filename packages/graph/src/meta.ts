@@ -60,6 +60,8 @@ export interface Meta {
   nodes?: Record<string, Position>
   /** In the 3D view, by node id: a cell as `[q, r]`. */
   cells?: Record<string, [number, number]>
+  /** As `cells`, for the 3D view while the nodes made of others are collapsed: by node id. */
+  collapsed?: Record<string, [number, number]>
   /** By name. */
   groups?: Record<string, MetaGroup>
   /** By name, the node is `keyboard:<name>`. */
@@ -94,18 +96,27 @@ function checkTips(tips: unknown) {
     throw new Error(`"tips" must give a text for each name`)
 }
 
-function check(meta: unknown): asserts meta is Meta {
-  if (!isRecord(meta)) throw new Error('it is not an object')
-  if (meta.version !== 1 && meta.version !== 2)
-    throw new Error(`unknown version ${JSON.stringify(meta.version)}`)
-  const { nodes = {}, cells = {}, groups = {}, keyboards = {}, pads = {}, tips = {} } = meta
+function checkCells(name: string, cells: unknown) {
   if (
     !isRecord(cells) ||
     !Object.values(cells).every(
       (c) => Array.isArray(c) && Number.isInteger(c[0]) && Number.isInteger(c[1]),
     )
   )
-    throw new Error(`"cells" must give two whole numbers for each name`)
+    throw new Error(`"${name}" must give two whole numbers for each name`)
+}
+
+function check(meta: unknown): asserts meta is Meta {
+  if (!isRecord(meta)) throw new Error('it is not an object')
+  if (meta.version !== 1 && meta.version !== 2)
+    throw new Error(`unknown version ${JSON.stringify(meta.version)}`)
+  const { nodes = {}, cells = {}, groups = {}, keyboards = {}, pads = {}, tips = {} } = meta
+  const { collapsed = {} } = meta
+  for (const [name, places] of [
+    ['cells', cells],
+    ['collapsed', collapsed],
+  ] as const)
+    checkCells(name, places)
   if (
     !isRecord(nodes) ||
     !Object.values(nodes).every((p) => isRecord(p) && Number.isFinite(p.x) && Number.isFinite(p.y))

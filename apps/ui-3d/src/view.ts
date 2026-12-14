@@ -15,7 +15,7 @@ import { cellKey, fromWorld, toWorld, type Hex } from './hex.ts'
 import { cellsOf, nearestShift, widthOf } from './footprint.ts'
 import { fits, paramsOf } from './connect.ts'
 import { createHud } from './hud.ts'
-import { editable } from './nodes/index.ts'
+import { editableOf } from './nodes/index.ts'
 import { createKnob, discOf } from './knob.ts'
 import type { ViewState } from './hud-text.ts'
 import { createPiano } from './piano.ts'
@@ -563,7 +563,7 @@ export async function createView(
       const node = graph.nodes.find((n) => n.id === id)
       if (!node || state.unwired?.[node.id] || (source && !fits(source, node, 'param'))) continue
       const names = paramsOf(node, [
-        ...(editable[node.type]?.params ?? []),
+        ...(editableOf(node.type)?.params ?? []),
         ...(known.get(node.id) ?? []),
       ]).filter((name) => !graph.edges.some((e) => e.to === node.id && e.param === name))
       if (names.length) result.set(node.id, names)

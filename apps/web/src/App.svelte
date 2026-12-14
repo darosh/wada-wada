@@ -5,6 +5,7 @@
     eventTypes,
     findAt,
     isEventNode,
+    collapseGraph,
     constructorProps,
     isMetaEdit,
     nodeTypes,
@@ -26,7 +27,7 @@
   import {
     categoryNames,
     categoryOf,
-    editable,
+    editableOf,
     themeNames,
     themeOf,
     type CategoryName,
@@ -232,6 +233,18 @@
   let pinning = false
   /** Nodes deleted by an edit, kept off the view until the graph no longer has them. */
   let deleted = $state.raw<ReadonlySet<string>>(new Set())
+  /** The nodes made of others are shown without them. Only for the view: nothing keeps it. */
+  let folded = $state(false)
+  /** Where the nodes were when they were folded, for those that no block places. */
+  let before = $state.raw<Record<string, [number, number]>>({})
+  function toggleFold() {
+    if (!folded) before = view3d?.cells() ?? {}
+    folded = !folded
+  }
+  /** The cells of the view: those of the collapsed view, else those of the view, else where they were. */
+  const viewCells = $derived(
+    folded ? { ...before, ...block.meta?.cells, ...block.meta?.collapsed } : block.meta?.cells,
+  )
   /** The tips are always those of the text, as they need no run. */
   const tips = $derived(tipsOf(code))
   const shown = $derived.by(() => {
@@ -239,10 +252,13 @@
     // not before the graph is there: alone they would be laid out on a bare grid, under the loader
     const waiting = !!session.loading || (!session.ready && !nodes.length)
     const all = [...nodes.filter((n) => n.type !== 'Tip'), ...(waiting ? [] : tips)]
-    return {
-      nodes: all.filter((n) => !deleted.has(n.id)),
-      edges: edges.filter((e) => !deleted.has(e.from) && !deleted.has(e.to)),
-    }
+    return collapseGraph(
+      {
+        nodes: all.filter((n) => !deleted.has(n.id)),
+        edges: edges.filter((e) => !deleted.has(e.from) && !deleted.has(e.to)),
+      },
+      folded ? session.graph.nodes.filter((n) => n.members).map((n) => n.id) : [],
+    )
   })
   $effect(() => {
     if (deleted.size && ![...deleted].some((id) => session.graph.nodes.some((n) => n.id === id)))
@@ -263,6 +279,7 @@
     return done
   }
   function apply(edit: Edit) {
+    if (folded && edit.type === 'place') edit = { ...edit, collapsed: true }
     if (!pinning && !pin(edit)) return false
     refused = ''
     const stale = edited
@@ -422,7 +439,7 @@
   const locked = $derived(
     Object.fromEntries(
       session.graph.nodes.flatMap(({ id, type }) => {
-        const found = editable[type]
+        const found = editableOf(type)
         if (!found) return []
         // a pad and a keyboard are not in the code: nothing of them is fixed there
         if (type === 'Pad' || type === 'Keyboard' || type === 'Tip') return [[id, []]]
@@ -545,6 +562,7 @@
     ports: () => (facingPorts = !facingPorts),
     theme: cycleTheme,
     fullscreen: toggleFullscreen,
+    collapse: toggleFold,
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -654,10 +672,18 @@
     },
     { kind: 'check', label: 'Show FPS', checked: showFps, run: () => (showFps = !showFps) },
     { kind: 'rule' },
-    { kind: 'check', label: 'Show names', checked: names, run: () => (names = !names) },
-    { kind: 'check', label: 'Show types', checked: types, run: () => (types = !types) },
+    {
+      kind: 'check',
+      label: 'Collapsed',
+      hint: 'C',
+      checked: folded,
+      run: toggleFold,
+    },
+    { kind: 'check', label: 'Names', checked: names, run: () => (names = !names) },
+    { kind: 'check', label: 'Types', checked: types, run: () => (types = !types) },
     { kind: 'check', label: 'Grid', hint: 'G', checked: grid, run: () => (grid = !grid) },
-    { kind: 'check', label: 'Balls', hint: 'B', checked: balls, run: () => (balls = !balls) },
+    // keep for debug
+    // { kind: 'check', label: 'Balls', hint: 'B', checked: balls, run: () => (balls = !balls) },
     {
       kind: 'check',
       label: 'Wireframe',
@@ -665,13 +691,14 @@
       checked: wireframe,
       run: () => (wireframe = !wireframe),
     },
-    {
-      kind: 'check',
-      label: 'Facing ports',
-      hint: 'P',
-      checked: facingPorts,
-      run: () => (facingPorts = !facingPorts),
-    },
+    // keep for debug
+    // {
+    //   kind: 'check',
+    //   label: 'Facing ports',
+    //   hint: 'P',
+    //   checked: facingPorts,
+    //   run: () => (facingPorts = !facingPorts),
+    // },
     { kind: 'check', label: 'Fullscreen', hint: 'F', checked: fullscreen, run: toggleFullscreen },
     {
       kind: 'action',
@@ -765,7 +792,7 @@
     errors: session.errors.length,
     document: generation,
     loading: session.loading,
-    cells: block.meta?.cells,
+    cells: viewCells,
     locked,
     balls,
     wireframe,

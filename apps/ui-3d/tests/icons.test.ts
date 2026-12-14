@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test'
-import { iconOf } from '../src/nodes/icons.ts'
+import { hubOf, iconOf } from '../src/nodes/icons.ts'
 import { themeOf } from '../src/theme.ts'
 
 const theme = themeOf('neon')
@@ -52,4 +52,14 @@ test('a split and a merge draw one line for each channel, and are mirrors', () =
     for (const [i, { positions }] of a.entries())
       expect(points(b[i]!.positions, -1)).toEqual(points(positions, 1))
   }
+})
+
+test('a hub has a circle and a spoke for each node, up to a limit, and stays on the disc', () => {
+  const palette = theme.palette('Tremolo')
+  const sizes = [0, 1, 3, 7, 50].map((n) => hubOf(n, palette).length)
+  expect(sizes).toEqual([1, 3, 7, 15, 25])
+  for (const turn of [0, 37])
+    for (const { positions } of hubOf(12, palette, turn))
+      for (let i = 0; i < positions.length; i += 3)
+        expect(Math.hypot(positions[i]!, positions[i + 1]!)).toBeLessThan(0.75)
 })

@@ -22,6 +22,7 @@ const letters = {
   t: 'theme',
   p: 'ports',
   f: 'fullscreen',
+  c: 'collapse',
   n: 'previous',
   m: 'next',
 } as const
@@ -31,7 +32,7 @@ export type KeyAction = 'run' | 'escape' | 'remove' | (typeof letters)[keyof typ
 /**
  * Space runs and stops. Escape shows or hides the editor over the 3D view. Delete removes the selected node or cable. `b` the balls, `w` the wireframe and `g` the
  * grid, `t` the theme, `n` and `m` load the example before and after, and `p` compares the
- * places of ports, for now, and `f` goes full screen. With a keyboard of the graph selected the letters are notes.
+ * places of ports, for now, and `f` goes full screen, and `c` collapses the nodes that are made of others. With a keyboard of the graph selected the letters are notes.
  */
 export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyAction | undefined {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return

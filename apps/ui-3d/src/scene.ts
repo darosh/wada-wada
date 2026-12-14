@@ -33,7 +33,8 @@ import { endsOf, linkEnd, placeOf, portsOf, reachOf, type Port } from './ports.t
 import { pathBetween, shifted, type End } from './route.ts'
 import { CHANNELS } from './nodes/channels.ts'
 import { iconOf } from './nodes/icons.ts'
-import { kinds } from './nodes/index.ts'
+import { MEMBERS } from './nodes/composite.ts'
+import { kindOf } from './nodes/index.ts'
 import { DEFAULT as KEYBOARD, keyAt } from './nodes/keyboard.ts'
 import { onPad } from './nodes/pad.ts'
 import { lettering, TIP_BOX, TIP_PIXELS } from './nodes/tip.ts'
@@ -746,7 +747,9 @@ export class Scene {
 
   /** What is not in the code has its values in the graph: a tip, a pad, a keyboard. A press is kept. */
   #readEvents({ nodes }: Graph) {
-    for (const { id, type, event, inputs, outputs } of nodes) {
+    for (const { id, type, event, inputs, outputs, members } of nodes) {
+      // a class of the code made of other nodes: how many
+      if (members) this.#values.set(id, { ...this.#values.get(id), [MEMBERS]: members.length })
       // the channels are in the constructor, and the graph knows how many
       if (type === 'ChannelSplitterNode')
         this.#values.set(id, { numberOfOutputs: outputs ?? CHANNELS.fallback })
@@ -784,7 +787,7 @@ export class Scene {
 
   #kindOf(id: string): NodeKind | undefined {
     const type = this.#graph?.nodes.find((n) => n.id === id)?.type
-    return type === undefined ? undefined : kinds[type]
+    return type === undefined ? undefined : kindOf(type)
   }
 
   /** What a node shows, when its type shows more than a name and the values are known. */
@@ -825,7 +828,8 @@ export class Scene {
     const chosen = this.#chosen.has(id)
     const time = kind.moves ? this.#time : 0
     const hover = this.#hovered.node === id ? this.#hovered.zone : undefined
-    const drawn = JSON.stringify([values, [...off], chosen, time, hover])
+    const hidden = Object.getOwnPropertySymbols(values).map((s) => (values as any)[s])
+    const drawn = JSON.stringify([values, hidden, [...off], chosen, time, hover])
     if (node.drawn === drawn) return
     node.drawn = drawn
     if (node.label) node.label.visible = false

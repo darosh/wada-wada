@@ -124,15 +124,16 @@ Comments at the very end of the file, after all sections, with only whitespace b
 
 ### Keys
 
-| Key         | Block   | Value                                                                                                                                                                  |
-| ----------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `version`   | `@wada` | `2`. `1` is read too                                                                                                                                                   |
-| `cells`     | `@wada` | 3D view: node id to a cell of the honeycomb, `[q, r]`. Not world coordinates                                                                                           |
-| `groups`    | `@wada` | name to `{ "members": [node ids], "kind"?: "instrument" \| "effect" }`                                                                                                 |
-| `keyboards` | `@wada` | name to `{ "instruments": [function names], "pitch"?: lowest MIDI note, "range"?: semitones up from it }`. The node is `keyboard:<name>`. 60 and 12 without            |
-| `pads`      | `@wada` | name to `{ "pitch"?: MIDI note, "instruments": [function names] }`. The node is `pad:<name>`. The note is 60 without `pitch`                                           |
-| `tips`      | `@wada` | name to `{ "text"?: string }`. The node is `tip:<name>`, a text on the graph that does nothing. The text is `!` without `text`. Clicking it opens the code at its text |
-| other keys  | either  | kept as they are                                                                                                                                                       |
+| Key         | Block   | Value                                                                                                                                                                                                     |
+| ----------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`   | `@wada` | `2`. `1` is read too                                                                                                                                                                                      |
+| `cells`     | `@wada` | 3D view: node id to a cell of the honeycomb, `[q, r]`. Not world coordinates                                                                                                                              |
+| `collapsed` | `@wada` | As `cells`, for the 3D view while the nodes made of others are collapsed (the menu item "Collapse composites", off to begin with). A node that is not in it is where `cells` has it, or else where it was |
+| `groups`    | `@wada` | name to `{ "members": [node ids], "kind"?: "instrument" \| "effect" }`                                                                                                                                    |
+| `keyboards` | `@wada` | name to `{ "instruments": [function names], "pitch"?: lowest MIDI note, "range"?: semitones up from it }`. The node is `keyboard:<name>`. 60 and 12 without                                               |
+| `pads`      | `@wada` | name to `{ "pitch"?: MIDI note, "instruments": [function names] }`. The node is `pad:<name>`. The note is 60 without `pitch`                                                                              |
+| `tips`      | `@wada` | name to `{ "text"?: string }`. The node is `tip:<name>`, a text on the graph that does nothing. The text is `!` without `text`. Clicking it opens the code at its text                                    |
+| other keys  | either  | kept as they are                                                                                                                                                                                          |
 
 ### Rules
 

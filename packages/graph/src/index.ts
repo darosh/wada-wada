@@ -1,5 +1,6 @@
 export * from './changes.ts'
 export * from './choices.ts'
+export * from './collapse.ts'
 export * from './edit.ts'
 export { isMetaEdit } from './event-edits.ts'
 export { eventsOf, withEvents, instrumentId, keyboardId, tipId, tipsOf } from './events.ts'

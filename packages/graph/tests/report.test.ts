@@ -134,3 +134,28 @@ test('calls written inside the function itself are no way in to it', () => {
   )
   expect(graph.nodes[0]!.via).toEqual([sites[0]])
 })
+
+test('a node made by a call that made nodes is made of them', () => {
+  // `new Tremolo()` at 5 made the gain at 20, and `new Echo()` at 30, which made the delay at 40
+  const sites = [site(5, 'tremolo'), site(20, 'amp'), site(30, 'echo'), site(40, 'delay')]
+  const graph = buildGraph(
+    {
+      contexts: [],
+      edges: [],
+      nodes: [
+        node('t', 0),
+        { ...node('a', 1), via: [0] },
+        { ...node('e', 2), via: [0] },
+        { ...node('d', 3), via: [0, 2] },
+      ],
+    },
+    sites,
+  )
+  const by = Object.fromEntries(graph.nodes.map((n) => [n.id, n]))
+  expect(by.tremolo!.members).toEqual(['amp', 'echo', 'delay'])
+  expect(by.echo!.members).toEqual(['delay'])
+  expect(by.amp!.members).toBeUndefined()
+  expect(by.amp!.within).toBe('tremolo')
+  expect(by.delay!.within).toBe('echo')
+  expect(by.tremolo!.within).toBeUndefined()
+})

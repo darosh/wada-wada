@@ -84,6 +84,13 @@ export interface GraphNode {
    * function called from two places makes two nodes with one source, told apart by this.
    */
   via?: SourceSite[]
+  /**
+   * For a class of the code that extends a node, such as `class Tremolo extends GainNode`: the
+   * nodes that its constructor made, as ids, and those made by the constructors of those.
+   */
+  members?: string[]
+  /** For a node made inside such a constructor: the id of the node that it is a part of. */
+  within?: string
   instances: { created: number; alive: number; started: number; ended: number }
   /** How many inputs and outputs it has. Unknown counts allow a connection. */
   inputs?: number

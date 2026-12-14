@@ -301,6 +301,8 @@ export const ICON = {
   bar: 0.076,
   fill: 0.6,
   /** A split or a merge: how far the lines reach, where the bar is, the lines' spacing, the bar's length, and the bend. */
+  /** A hub, for a node made of others: the circle at its middle, one for each, how far they are, the line, and how many are drawn. */
+  hub: { centre: 0.15, satellite: 0.08, reach: 0.5, line: 0.05, most: 12 },
   fan: { reach: 0.45, bar: -0.05, spacing: 0.2, height: 1, least: 0.4, round: 0.16 },
 }
 

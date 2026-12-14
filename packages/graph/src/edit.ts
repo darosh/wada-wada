@@ -33,7 +33,11 @@ export type Edit =
   | { type: 'disconnect'; edge: string }
   | { type: 'delete'; node: string }
   | { type: 'move'; positions: Record<string, Position> }
-  | { type: 'place'; cells: Record<string, [number, number]> }
+  /**
+   * Writes cells of the 3D view, to `collapsed` while the nodes made of others are collapsed.
+   * With none, forgets the ones there.
+   */
+  | { type: 'place'; cells: Record<string, [number, number]>; collapsed?: boolean }
   | { type: 'group'; name: string; members: string[] }
   | { type: 'ungroup'; name: string }
   /** Adds the code of a snippet, see `snippetOf`, with its variables renamed where needed. */
@@ -470,12 +474,15 @@ function arranging(
   document: string,
   edit: Extract<Edit, { type: 'move' | 'place' | 'group' | 'ungroup' }>,
 ) {
-  return arrange(document, ({ nodes, cells, groups }) => {
+  return arrange(document, ({ nodes, cells, groups, collapsed }) => {
     if (edit.type === 'move')
       for (const [id, { x, y }] of Object.entries(edit.positions))
         nodes[id] = { x: Math.round(x), y: Math.round(y) }
-    else if (edit.type === 'place') Object.assign(cells, edit.cells)
-    else if (edit.type === 'group') {
+    else if (edit.type === 'place') {
+      const into = edit.collapsed ? collapsed : cells
+      if (!Object.keys(edit.cells).length) for (const id of Object.keys(into)) delete into[id]
+      else Object.assign(into, edit.cells)
+    } else if (edit.type === 'group') {
       without(groups, edit.members)
       groups[edit.name] = { ...groups[edit.name], members: edit.members }
     } else delete groups[edit.name]
@@ -489,9 +496,11 @@ function removeAndForget(document: string, program: Program, graph: Graph, node:
   const listed =
     meta?.nodes?.[node] ||
     meta?.cells?.[node] ||
+    meta?.collapsed?.[node] ||
     Object.values(meta?.groups ?? {}).some((g) => g.members.includes(node))
   if (!listed) return removed
-  const forget = arrange(document, ({ nodes, cells, groups }) => {
+  const forget = arrange(document, ({ nodes, cells, groups, collapsed }) => {
+    delete collapsed[node]
     delete nodes[node]
     delete cells[node]
     without(groups, [node])

@@ -22,6 +22,26 @@ describe('groupsOf', () => {
   })
 })
 
+describe('groupsOf with nodes made of others', () => {
+  it('is a node with the nodes that it is made of, and they are not in a group of their function', () => {
+    const inside = (id: string) => ({ ...made(id, 'constructor'), within: 'tremolo' })
+    const groups = groupsOf({
+      nodes: [
+        { ...node('tremolo'), members: ['amp', 'lfo'] },
+        inside('amp'),
+        inside('lfo'),
+        made('x', 'constructor'),
+        made('y', 'constructor'),
+      ],
+      edges: [],
+    })
+    expect(groups).toEqual([
+      ['tremolo', 'amp', 'lfo'],
+      ['x', 'y'],
+    ])
+  })
+})
+
 const called = (id: string, fn: string, call: number) =>
   ({ ...node(id), source: { fn }, via: [{ start: call }] }) as never
 

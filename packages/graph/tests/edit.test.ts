@@ -209,6 +209,34 @@ const b = new GainNode(ctx);
   expect(isMetaEdit({ type: 'place', cells: {} })).toBe(true)
 })
 
+test('placing while collapsed writes `collapsed`, and nothing places cells', () => {
+  const source = `const ctx = new AudioContext();
+const a = new GainNode(ctx);
+const b = new GainNode(ctx);
+`
+  const on = graphOf(source, { a: 'new GainNode(ctx)', b: 'new GainNode(ctx)' })
+  const cells = edit(source, on, { type: 'place', cells: { a: [1, 0], b: [2, 0] } })
+  const first = edit(cells, on, { type: 'place', cells: { a: [0, 1] }, collapsed: true })
+  expect(readMeta(first).meta).toEqual({
+    version: 2,
+    cells: { a: [1, 0], b: [2, 0] },
+    collapsed: { a: [0, 1] },
+  })
+  const second = edit(first, on, { type: 'place', cells: { b: [3, 0] }, collapsed: true })
+  expect(readMeta(second).meta!.collapsed).toEqual({ a: [0, 1], b: [3, 0] })
+  // none to place is to forget: only those of the view that it is for
+  const reset = edit(second, on, { type: 'place', cells: {}, collapsed: true })
+  expect(readMeta(reset).meta).toEqual({ version: 2, cells: { a: [1, 0], b: [2, 0] } })
+  expect(readMeta(edit(second, on, { type: 'place', cells: {} })).meta!.cells).toBeUndefined()
+  // a deleted node leaves both
+  const gone = readMeta(edit(second, on, { type: 'delete', node: 'b' })).meta!
+  expect(gone.cells).toEqual({ a: [1, 0] })
+  expect(gone.collapsed).toEqual({ a: [0, 1] })
+  expect(readMeta(`${source}/* @wada\n{"version":2,"collapsed":{"a":[1]}}\n*/\n`).error).toContain(
+    'collapsed',
+  )
+})
+
 test("nodes sharing their line can't have a parameter edited", () => {
   const code = `const amp = new GainNode(ctx, { gain: 0.5 });`
   const graph = graphOf(code, { amp: 'new GainNode(ctx, { gain: 0.5 })' })

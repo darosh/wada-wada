@@ -6,7 +6,7 @@ import { corner, toWorld, type Hex } from './hex.ts'
 
 /**
  * The nodes that go together, as ids: those made by one function, or by one library
- * object. A function called from several places in setup, as an LFO in each effect, is a
+ * object, and a node together with those that it is made of. A function called from several places in setup, as an LFO in each effect, is a
  * group for each call. Two or more, and a node is in one only. What the info panel calls `inside`.
  */
 export const groupsOf = (graph: Graph): string[][] => namedGroupsOf(graph).map((g) => g.ids)
@@ -14,8 +14,15 @@ export const groupsOf = (graph: Graph): string[][] => namedGroupsOf(graph).map((
 /** The groups with their names: that of the library object, or of the function. */
 export function namedGroupsOf(graph: Graph): { name: string; ids: string[] }[] {
   const found = new Map<string, { name: string; ids: string[] }>()
+  // a node made of others is a group with them, and so is not part of one of a function
+  const composed = new Set<string>()
+  for (const { id, members, within } of graph.nodes) {
+    if (!members || within) continue
+    found.set(`composite ${id}`, { name: id, ids: [id, ...members] })
+    for (const member of [id, ...members]) composed.add(member)
+  }
   for (const { id, type, source, group, via } of graph.nodes) {
-    if (type === 'AudioDestinationNode') continue
+    if (type === 'AudioDestinationNode' || composed.has(id)) continue
     const call = via?.map((site) => site.start).join('.') ?? ''
     const [key, name] = group?.[0]
       ? [`object ${group[0].name}`, group[0].name]

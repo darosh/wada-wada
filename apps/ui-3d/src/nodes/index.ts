@@ -1,8 +1,10 @@
 // The types of node that show more than their name.
+import { eventTypes } from '@wada-wada/graph'
 import { analyser } from './analyser.ts'
 import { buffer } from './buffer.ts'
 import { merger, splitter } from './channels.ts'
 import { clip } from './clip.ts'
+import { composite } from './composite.ts'
 import { compressor } from './compressor.ts'
 import { constant } from './constant.ts'
 import { delay } from './delay.ts'
@@ -46,3 +48,19 @@ export const editable: Record<
 > = Object.fromEntries(
   Object.entries(kinds).map(([type, { params, props, named }]) => [type, { params, props, named }]),
 )
+
+/**
+ * A class of the code that extends a node, such as `class Tremolo extends GainNode`: it is not
+ * a type of the browser, and it is not one of ours. It shows as a worklet does, by the
+ * parameters that it has when it runs.
+ */
+const isCustom = (type: string) =>
+  !(type in kinds) && !(type in globalThis) && !(eventTypes as readonly string[]).includes(type)
+
+/** How a type of node is shown, and for a class of the code, as a worklet. */
+export const kindOf = (type: string): NodeKind | undefined =>
+  kinds[type] ?? (isCustom(type) ? composite : undefined)
+
+/** What of a type can be edited in the view. */
+export const editableOf = (type: string) =>
+  editable[type] ?? (isCustom(type) ? editable.AudioWorkletNode : undefined)

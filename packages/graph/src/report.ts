@@ -115,6 +115,26 @@ function foldVoices(report: Report): Report {
   return { ...report, nodes, edges: joinEdges(report.edges, into) }
 }
 
+const sameSite = (a: SourceSite, b: SourceSite) => a.file === b.file && a.start === b.start
+
+/**
+ * A node made by a call that made other nodes, such as `new Tremolo()` for a class that extends
+ * `GainNode`, is made of them: they are its `members`, and each has it as what it is `within`.
+ */
+function nestComposites(nodes: GraphNode[]) {
+  for (const node of nodes) {
+    if (!node.via?.length) continue
+    const parent = nodes.find(
+      (n) => n !== node && n.source && sameSite(n.source, node.via!.at(-1)!),
+    )
+    if (parent) node.within = parent.id
+    for (const site of node.via) {
+      const owner = nodes.find((n) => n !== node && n.source && sameSite(n.source, site))
+      if (owner) (owner.members ??= []).push(node.id)
+    }
+  }
+}
+
 export function buildGraph(input: Report, sites: SourceSite[]): Graph {
   const report = foldVoices(input)
   const at = (site: number | undefined) => (site === undefined ? undefined : sites[site])
@@ -211,6 +231,8 @@ export function buildGraph(input: Report, sites: SourceSite[]): Graph {
       props: {},
     })
   }
+
+  nestComposites(nodes)
 
   const edges = report.edges.flatMap((edge) => {
     const from = ids.get(edge.from)
