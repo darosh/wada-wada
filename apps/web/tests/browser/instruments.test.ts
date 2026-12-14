@@ -45,3 +45,23 @@ test('z and x shift the octave of the keyboard', async () => {
   expect(state.play).toHaveBeenLastCalledWith('p', 48, 0.8)
   void unmount(component)
 })
+
+test('Shift holds a note that is let go until Shift is', async () => {
+  const state = given(['p'])
+  const component = mount(Instruments, { target: document.body, props: state })
+  await userEvent.keyboard('{Shift>}{A>}{/A}')
+  expect(state.play).toHaveBeenCalledWith('p', 60, 0.8)
+  await new Promise((r) => setTimeout(r, 20))
+  expect(state.release).not.toHaveBeenCalled()
+  await userEvent.keyboard('{/Shift}')
+  await vi.waitFor(() => expect(state.release).toHaveBeenCalledWith(7))
+  void unmount(component)
+})
+
+test('z and x shift the octave with Shift held', async () => {
+  const state = given(['p'])
+  const component = mount(Instruments, { target: document.body, props: state })
+  await userEvent.keyboard('{Shift>}{X}{A}{/Shift}')
+  expect(state.play).toHaveBeenCalledWith('p', 72, 0.8)
+  void unmount(component)
+})

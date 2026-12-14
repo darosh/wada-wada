@@ -32,7 +32,7 @@
     type CategoryName,
     type ThemeName,
   } from '@wada-wada/ui-3d'
-  import { createVoices } from './voices.ts'
+  import { createVoices, holds } from './voices.ts'
   import { onMount, tick, untrack } from 'svelte'
   import { AUTO_RUN, REPOSITORY } from './config.ts'
   import Editor from './Editor.svelte'
@@ -546,6 +546,8 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
+    // Shift holds the notes of the keyboards and pads of the 3D view
+    voices.sustain(holds(event))
     // also when held, or the focused button would take the repeats
     if (isRunKey(event)) event.preventDefault()
     const action = keyAction(event, keyboards.length > 0)
@@ -565,6 +567,7 @@
 
   /** Chrome clicks a focused button when Space is let go. */
   function onkeyup(event: KeyboardEvent) {
+    voices.sustain(holds(event))
     if (isRunKey(event)) event.preventDefault()
   }
 
@@ -744,6 +747,7 @@
   {onpaste}
   {onkeydown}
   {onkeyup}
+  onblur={() => voices.sustain(false)}
   onpointermove={wake}
   onpointerdown={wake}
   onwheel={wake}

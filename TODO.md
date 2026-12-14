@@ -14,6 +14,7 @@
 - [x] labels trimming + group title
 - [x] keyboard hotkeys highlight
 - [x] z/x keyboard octave
+- [x] shift/caps lock note held
 - [x] examples dist folder
 - [ ] composite nodes
 - [ ] wasm?
@@ -45,6 +46,6 @@ Types of node the browser has (see the list in the README) that show only a labe
 
 ## Research
 
-- [ ] https://github.com/GoogleChrome/audion
+- [x] https://github.com/GoogleChrome/audion does not work
 - [ ] https://github.com/GoogleChromeLabs/web-audio-samples
 - [ ] https://github.com/webaudiomodules

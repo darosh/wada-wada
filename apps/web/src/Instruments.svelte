@@ -1,6 +1,6 @@
 <script lang="ts">
   // The computer keyboard plays instruments, but has no widget: the cards of the graph show them.
-  import { createVoices } from './voices.ts'
+  import { createVoices, holds } from './voices.ts'
 
   interface Props {
     /** Off while nothing is playing. */
@@ -44,8 +44,11 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    const shift = event.key === 'z' ? -1 : event.key === 'x' ? 1 : 0
-    const note = typed[event.key]
+    voices.sustain(holds(event))
+    // with Shift held the key is a capital
+    const key = event.key.toLowerCase()
+    const shift = key === 'z' ? -1 : key === 'x' ? 1 : 0
+    const note = typed[key]
     if ((note === undefined && !shift) || event.repeat || event.metaKey || event.ctrlKey) return
     if (!enabled || !targets.length) return
     // the code editor and other fields keep their keys
@@ -64,14 +67,16 @@
     for (const { id, names } of targets) {
       const at = note + 12 * (octaves.get(id) ?? 0)
       if (at < 0 || at > 127) continue
-      held.push({ key: event.key, keyboard: id, note: at })
-      voices.down(`${id}:${event.key}`, names, at)
+      held.push({ key, keyboard: id, note: at })
+      voices.down(`${id}:${key}`, names, at)
     }
     show()
   }
   function onkeyup(event: KeyboardEvent) {
-    for (const h of held.filter((h) => h.key === event.key)) voices.up(`${h.keyboard}:${h.key}`)
-    for (let i = held.length - 1; i >= 0; i--) if (held[i].key === event.key) held.splice(i, 1)
+    voices.sustain(holds(event))
+    const key = event.key.toLowerCase()
+    for (const h of held.filter((h) => h.key === key)) voices.up(`${h.keyboard}:${h.key}`)
+    for (let i = held.length - 1; i >= 0; i--) if (held[i].key === key) held.splice(i, 1)
     show()
   }
   function releaseAll() {
