@@ -58,8 +58,8 @@ flowchart TD
   result -->|"3D view"| ui(["web app"])
   ui -->|"edit: connect, delete, number"| src
 
-  classDef store fill:#3b2f5e,stroke:#a58be0,color:#f0eaff
-  classDef action fill:#1f4d3a,stroke:#5fc79a,color:#e6fff3
+  classDef store fill:#3c3c3c,stroke:#9c9c9c,color:#f0f0f0
+  classDef action fill:#2e2e2e,stroke:#8a8a8a,color:#eeeeee
   class sites,report,result store
   class exec,ui action
 ```
@@ -124,8 +124,8 @@ flowchart TD
   src1 --> restart(["heard after restart"])
   src2 --> rerun(["run again, new graph"])
 
-  classDef good fill:#1f4d3a,stroke:#5fc79a,color:#e6fff3
-  classDef slow fill:#5a3a1a,stroke:#e0a060,color:#fff1e0
+  classDef good fill:#2e2e2e,stroke:#8a8a8a,color:#eeeeee
+  classDef slow fill:#484848,stroke:#b4b4b4,color:#f4f4f4
   class now,nothing good
   class restart,rerun slow
 ```
