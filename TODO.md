@@ -13,7 +13,9 @@
 - [x] ctrl + shift select group
 - [x] labels trimming + group title
 - [x] keyboard hotkeys highlight
-- [ ] z/x keyboard octave
+- [x] z/x keyboard octave
+- [ ] composite nodes
+- [ ] wasm
 - [ ] algo-verb
 - [ ] touch/pen check/support
 - [ ] context radial/flick menu
