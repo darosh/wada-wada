@@ -13,7 +13,9 @@ import {
   type SourceSite,
   removalReason,
   wiringReason,
+  COMPOSITE,
 } from '../src/index.ts'
+import { parseProgram } from '../src/program.ts'
 
 /** The site of a piece of the code, which must be there. */
 const site = (code: string, piece: string, variable?: string): SourceSite => {
@@ -340,4 +342,16 @@ test('a channel count is written into the constructor, or the call that makes th
   expect(set('f', 'numberOfOutputs', 8)).toContain('ctx.createChannelSplitter(8);')
   // never to try on what plays
   expect(propEditing(source, nodes, 'b', 'numberOfOutputs').live).toBe(false)
+})
+
+test('adding a composite writes a class that extends a node, and one of it', () => {
+  const source = `const ctx = new AudioContext();
+const composite = 1;
+class Composite {}
+`
+  const done = edit(source, graphOf(source, {}), { type: 'add', nodeType: COMPOSITE })
+  expect(done).toContain('class Composite2 extends GainNode {')
+  expect(done).toContain('const composite2 = new Composite2(ctx);')
+  // the code is whole: it only has to parse
+  expect(() => parseProgram(done)).not.toThrow()
 })

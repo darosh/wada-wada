@@ -28,7 +28,7 @@ export type Edit =
   | { type: 'setParam'; node: string; param: string; value: number }
   /** Sets a property such as `type`, whether or not a line sets it. */
   | { type: 'setProp'; node: string; prop: string; value: Primitive }
-  | { type: 'add'; nodeType: NodeType | EventType }
+  | { type: 'add'; nodeType: NodeType | EventType | typeof COMPOSITE }
   | { type: 'connect'; from: string; to: string; param?: string }
   | { type: 'disconnect'; edge: string }
   | { type: 'delete'; node: string }
@@ -66,6 +66,9 @@ const TYPES = {
   ChannelSplitterNode: ['splitter', false],
   ChannelMergerNode: ['merger', false],
 } as const
+
+/** What is added for a node made of others: a class that extends a node, and one of it. */
+export const COMPOSITE = 'Composite'
 
 export type NodeType = keyof typeof TYPES
 export const nodeTypes = Object.keys(TYPES) as NodeType[]
@@ -374,9 +377,69 @@ export function wiringReason(document: string, graph: Graph, id: string): string
   }
 }
 
-function add(document: string, program: Program, nodeType: NodeType): Change[] {
+/**
+ * A class that extends `GainNode`, so that it is a node: what is connected to it reaches its
+ * input, and only what comes out is sent on from the last of its own nodes. It has a parameter
+ * with the range that it is meant for, and a `gain` that is that of its output.
+ */
+const compositeClass = (name: string) => `class ${name} extends GainNode {
+  #output
+
+  constructor(context, { cutoff = 1000, gain = 1 } = {}) {
+    super(context);
+
+    // reports the range and default of a param, which stays a real, connectable one
+    const range = (param, min, max, value) => {
+      for (const [key, v] of Object.entries({ minValue: min, maxValue: max, defaultValue: value }))
+        Object.defineProperty(param, key, { value: v, enumerable: true });
+      return param;
+    };
+
+    // its own nodes: this (the input) -> filter -> output
+    const filter = new BiquadFilterNode(context, { frequency: cutoff });
+    const output = new GainNode(context, { gain });
+    super.connect(filter);
+    filter.connect(output);
+    this.#output = output;
+
+    // what shows as its parameters: properties that are AudioParams
+    this.cutoff = range(filter.frequency, 20, 20000, 1000);
+    // the level of the whole node, in place of the gain of its input
+    Object.defineProperty(this, 'gain', { value: output.gain, enumerable: true });
+  }
+
+  // connecting from it connects from its last node
+  connect(...args) {
+    this.#output.connect(...args);
+    return args[0];
+  }
+
+  disconnect(...args) {
+    this.#output.disconnect(...args);
+  }
+}`
+
+function addComposite(document: string, program: Program, context: string): Change[] {
+  const unique = (base: string) => {
+    let name = base
+    for (let i = 2; program.names.has(name); i++) name = `${base}${i}`
+    return name
+  }
+  const type = unique(COMPOSITE)
+  const name = unique('composite')
+  return [
+    append(
+      document,
+      program,
+      `${compositeClass(type)}\n\nconst ${name} = new ${type}(${context});`,
+    ),
+  ]
+}
+
+function add(document: string, program: Program, nodeType: NodeType | typeof COMPOSITE): Change[] {
   const context = audioContext(program)
   if (!context) refuse('there is no `const … = new AudioContext()` at the top level')
+  if (nodeType === COMPOSITE) return addComposite(document, program, context!.name)
   const [base, starts, options]: readonly [string, boolean, string?] = TYPES[nodeType]
   let name: string = base
   for (let i = 2; program.names.has(name); i++) name = `${base}${i}`
@@ -527,7 +590,7 @@ function changes(document: string, graph: Graph, edit: Edit): Change[] {
   const program = parseProgram(document)
   switch (edit.type) {
     case 'add':
-      return add(document, program, edit.nodeType as NodeType)
+      return add(document, program, edit.nodeType as NodeType | typeof COMPOSITE)
     case 'connect':
       return connect(document, program, graph, edit)
     case 'disconnect':

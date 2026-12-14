@@ -21,7 +21,9 @@
 - [ ] wavetable
 - [x] composite nodes
 - [x] composite example
-- [ ] composite add
+- [x] composite add
+- [ ] adding is slow, has loader
+- [ ] selected tip style
 - [ ] wasm?
 - [ ] touch/pen check/support
 - [ ] context radial/flick menu

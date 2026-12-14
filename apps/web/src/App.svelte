@@ -6,6 +6,7 @@
     findAt,
     isEventNode,
     collapseGraph,
+    COMPOSITE,
     constructorProps,
     isMetaEdit,
     nodeTypes,
@@ -205,7 +206,8 @@
 
   /** The id of what an `add` made, for it to be selected: those of the document have a prefix. */
   function addedId(edit: Extract<Edit, { type: 'add' }>, changes: { insert: string }[]) {
-    const name = /const (\w+)/.exec(changes.at(-1)!.insert)?.[1]
+    // the first at the start of a line: a class may have constants of its own
+    const name = /^const (\w+)/m.exec(changes.at(-1)!.insert)?.[1]
     if (name && edit.nodeType === 'Instrument') return `instrument:${name}`
     if (name && edit.nodeType === 'Clip') return `clip:${name}`
     return name
@@ -311,7 +313,7 @@
   }
 
   /** Adds a node, in the cell last clicked or the first free one to its right. */
-  function addNode(type: NodeType | EventType) {
+  function addNode(type: NodeType | EventType | typeof COMPOSITE) {
     const cell = view3d?.freeCell(type)
     if (apply({ type: 'add', nodeType: type }) && added && cell) placing = { [added]: cell }
   }
@@ -737,10 +739,12 @@
   const menuGroups = Object.fromEntries(
     categoryNames.flatMap((category) => {
       const title = GROUP_TITLES[category]
-      const types = [...nodeTypes, ...eventTypes].filter((type) => categoryOf(type) === category)
+      const types = [...nodeTypes, ...eventTypes, COMPOSITE].filter(
+        (type) => categoryOf(type) === category,
+      )
       return title && types.length ? [[title, types]] : []
     }),
-  ) as Record<string, readonly (NodeType | EventType)[]>
+  ) as Record<string, readonly (NodeType | EventType | typeof COMPOSITE)[]>
   const labelOf = (type: string) => type.replace(/Node$/, '')
 
   /** The lines of the menu of the add button: the node types that can be added. */
