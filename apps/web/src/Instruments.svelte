@@ -1,21 +1,19 @@
 <script lang="ts">
   // The computer keyboard plays instruments, but has no widget: the cards of the graph show them.
-  import type { Instrument } from '@wada-wada/graph'
   import { createVoices } from './voices.ts'
 
   interface Props {
-    instruments: readonly Instrument[]
     /** Off while nothing is playing. */
     enabled: boolean
     /** Resolves to a voice for a note that lasts until it is released. */
     play: (name: string, note?: number, velocity?: number) => Promise<number | undefined>
     release: (voice: number) => void
-    /** Instruments that the selected keyboards of the graph are connected to. */
-    routed: readonly string[]
-    /** The keys to show as held on the selected keyboards. */
-    lit: (notes: readonly number[]) => void
+    /** The selected keyboards of the graph, each with the instruments it is connected to. */
+    keyboards: readonly { id: string; names: readonly string[] }[]
+    /** The keys to show as held on a keyboard. */
+    lit: (keyboard: string, notes: readonly number[]) => void
   }
-  let { instruments, enabled, play, release, routed, lit }: Props = $props()
+  let { enabled, play, release, keyboards, lit }: Props = $props()
 
   // the computer keyboard plays from C4: a row of white keys with the black ones above
   const typed = Object.fromEntries(
@@ -23,21 +21,32 @@
   )
 
   /** The selected keyboards decide: with none selected, the keys play nothing. */
-  const targets = $derived(instruments.filter((i) => routed.includes(i.name)))
-  const names = $derived(targets.map((t) => t.name).join())
+  const targets = $derived(keyboards.filter((k) => k.names.length))
+  const route = $derived(targets.map((t) => `${t.id}>${t.names.join()}`).join('|'))
 
   const voices = createVoices(
     (name, note, velocity) => play(name, note, velocity),
     (voice) => release(voice),
   )
 
-  /** The keys that are down, with their notes. */
-  const held: { key: string; note: number }[] = []
-  const show = () => lit(held.map((h) => h.note))
+  /** The octave shift of each keyboard: only here, not in the script. */
+  const octaves = new Map<string, number>()
+  const OCTAVES = 4
+
+  /** The keys that are down, with their notes on each keyboard. */
+  const held: { key: string; keyboard: string; note: number }[] = []
+  const show = () => {
+    for (const { id } of keyboards)
+      lit(
+        id,
+        held.filter((h) => h.keyboard === id).map((h) => h.note),
+      )
+  }
 
   function onkeydown(event: KeyboardEvent) {
+    const shift = event.key === 'z' ? -1 : event.key === 'x' ? 1 : 0
     const note = typed[event.key]
-    if (note === undefined || event.repeat || event.metaKey || event.ctrlKey) return
+    if ((note === undefined && !shift) || event.repeat || event.metaKey || event.ctrlKey) return
     if (!enabled || !targets.length) return
     // the code editor and other fields keep their keys
     if (
@@ -46,18 +55,23 @@
       )
     )
       return
-    held.push({ key: event.key, note })
+    if (shift) {
+      for (const { id } of targets)
+        octaves.set(id, Math.max(-OCTAVES, Math.min(OCTAVES, (octaves.get(id) ?? 0) + shift)))
+      return
+    }
+    if (note === undefined) return
+    for (const { id, names } of targets) {
+      const at = note + 12 * (octaves.get(id) ?? 0)
+      if (at < 0 || at > 127) continue
+      held.push({ key: event.key, keyboard: id, note: at })
+      voices.down(`${id}:${event.key}`, names, at)
+    }
     show()
-    voices.down(
-      event.key,
-      targets.map((target) => target.name),
-      note,
-    )
   }
   function onkeyup(event: KeyboardEvent) {
-    voices.up(event.key)
-    const at = held.findIndex((h) => h.key === event.key)
-    if (at >= 0) held.splice(at, 1)
+    for (const h of held.filter((h) => h.key === event.key)) voices.up(`${h.keyboard}:${h.key}`)
+    for (let i = held.length - 1; i >= 0; i--) if (held[i].key === event.key) held.splice(i, 1)
     show()
   }
   function releaseAll() {
@@ -67,7 +81,7 @@
   }
   // a note that is held ends when the keys play something else, or nothing
   $effect(() => {
-    void names
+    void route
     releaseAll()
   })
 </script>

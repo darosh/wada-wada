@@ -468,14 +468,14 @@
       session.graph.nodes.some((n) => n.id === id && n.event?.kind === 'keyboard'),
     ),
   )
-  const routed = $derived(
+  /** The instruments that a keyboard is connected to. */
+  const routed = (keyboard: string) =>
     session.graph.edges
-      .filter((e) => keyboards.includes(e.from))
+      .filter((e) => e.from === keyboard)
       .flatMap((e) => {
         const event = session.graph.nodes.find((n) => n.id === e.to)?.event
         return event?.kind === 'instrument' ? [event.name] : []
-      }),
-  )
+      })
 
   /** The notes held on keyboards of the 3D view. */
   const voices = createVoices(
@@ -859,14 +859,11 @@
 
 <!-- no picture: the computer keyboard plays the instruments of the selected keyboards -->
 <Instruments
-  instruments={session.instruments}
   enabled={session.playing && session.ready}
   play={(name, note, velocity) => session.play(name, { note, velocity })}
   release={(voice) => session.release(voice)}
-  {routed}
-  lit={(notes) => {
-    for (const id of keyboards) view3d?.hit(id, notes)
-  }}
+  keyboards={keyboards.map((id) => ({ id, names: routed(id) }))}
+  lit={(id, notes) => view3d?.hit(id, notes)}
 />
 
 <input

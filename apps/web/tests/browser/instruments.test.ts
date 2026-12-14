@@ -5,15 +5,12 @@ import { userEvent } from 'vite-plus/test/browser/context'
 import Instruments from '../../src/Instruments.svelte'
 import { props } from './state.svelte.ts'
 
-const given = (routed: string[]) =>
+const given = (names: string[]) =>
   props({
-    instruments: [
-      { name: 'p', pitch: 'midi' as const, gate: true, description: '', start: 0, end: 0 },
-    ],
     enabled: true,
     play: vi.fn(async () => 7),
     release: vi.fn(),
-    routed,
+    keyboards: [{ id: 'k', names }],
     lit: () => {},
   })
 
@@ -22,7 +19,7 @@ test('a held note is released when the keyboard is deselected', async () => {
   const component = mount(Instruments, { target: document.body, props: state })
   await userEvent.keyboard('{a>}')
   expect(state.play).toHaveBeenCalledWith('p', 60, 0.8)
-  state.routed = []
+  state.keyboards = [{ id: 'k', names: [] }]
   flushSync()
   await vi.waitFor(() => expect(state.release).toHaveBeenCalledWith(7))
   await userEvent.keyboard('{/a}')
@@ -35,5 +32,16 @@ test('with no keyboard selected, keys play nothing', async () => {
   const component = mount(Instruments, { target: document.body, props: state })
   await userEvent.keyboard('a')
   expect(state.play).not.toHaveBeenCalled()
+  void unmount(component)
+})
+
+test('z and x shift the octave of the keyboard', async () => {
+  const state = given(['p'])
+  const component = mount(Instruments, { target: document.body, props: state })
+  await userEvent.keyboard('x')
+  await userEvent.keyboard('a')
+  expect(state.play).toHaveBeenLastCalledWith('p', 72, 0.8)
+  await userEvent.keyboard('zza')
+  expect(state.play).toHaveBeenLastCalledWith('p', 48, 0.8)
   void unmount(component)
 })
