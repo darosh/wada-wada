@@ -5,6 +5,7 @@
     eventTypes,
     findAt,
     isEventNode,
+    constructorProps,
     isMetaEdit,
     nodeTypes,
     paramEditing,
@@ -357,7 +358,10 @@
     refused = ''
     const document = code
     const { live } = propEditing(document, session.graph, edit.node, edit.prop)
-    const reason = await session.setProp(edit.node, edit.prop, edit.value, live)
+    // the constructor takes some, which the browser can't try
+    const reason = constructorProps.includes(edit.prop)
+      ? undefined
+      : await session.setProp(edit.node, edit.prop, edit.value, live)
     if (reason) refused = reason
     if (reason || code !== document) return false
     return apply(edit)
@@ -438,7 +442,7 @@
         const off = [
           ...(editor ? params.filter((param) => fixed(editor.document, param, id)) : params),
           // only what plays can tell whether a property is taken
-          ...(editor && session.playing
+          ...(editor && (session.playing || props.every((p) => constructorProps.includes(p)))
             ? props.filter((prop) => fixedProp(editor.document, prop, id))
             : props),
         ]

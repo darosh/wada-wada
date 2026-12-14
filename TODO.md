@@ -23,8 +23,8 @@ Types of node the browser has (see the list in the README) that show only a labe
 - [ ] `ConvolverNode`: impulse response shape, `normalize`
 - [ ] `PannerNode`: position or a top-down view of the source, `panningModel`, `distanceModel`
 - [ ] `IIRFilterNode`: a response curve like `BiquadFilterNode` has, from its coefficients
-- [ ] `ChannelSplitterNode`: one output per channel, a layout for several outputs
-- [ ] `ChannelMergerNode`: one input per channel, a layout for several inputs
+- [x] `ChannelSplitterNode`: one output per channel, a layout for several outputs
+- [x] `ChannelMergerNode`: one input per channel, a layout for several inputs
 - [ ] `ScriptProcessorNode`: deprecated, at least a sign for "runs code on the main thread"
 - [ ] `MediaElementAudioSourceNode`, `MediaStreamAudioSourceNode`, `MediaStreamAudioDestinationNode`: a sign for each (element, stream in, stream out)
 - [ ] icons: only the destination, worklet and buffer source have one

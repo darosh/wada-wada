@@ -61,7 +61,49 @@ function gear(turn = 0): Mesh[] {
   return made
 }
 
-const icons: Record<string, (turn: number) => Mesh[]> = {
+/**
+ * One line in, and a bar that fans out into `count` lines out, the first and the last
+ * bending off the bar. Mirrored for a merge. The bar's length follows the count.
+ */
+function fan(count: number, merge: boolean): Mesh[] {
+  const flip = merge ? -1 : 1
+  const at = (x: number, y: number): Point => [flip * x, y]
+  const { reach, bar, spacing } = ICON.fan
+  const n = Math.max(1, Math.round(count))
+  if (n === 1) return [stroke([at(-reach, 0), at(reach, 0)])]
+  const height = Math.min(ICON.fan.height, Math.max(ICON.fan.least, (n - 1) * spacing))
+  const gap = height / (n - 1)
+  // a crowd gets thinner lines, so that they stay apart
+  const width = Math.min(ICON.stroke, gap * 0.6)
+  const line = (points: Point[]) => lineData(points, width)
+  const round = Math.min(gap, height / 2, ICON.fan.round)
+  const top = height / 2
+  const corner = (cx: number, cy: number, from: number, to: number) =>
+    Array.from({ length: ICON.segments / 2 + 1 }, (_, i): Point => {
+      const angle = ((from + ((to - from) * i) / (ICON.segments / 2)) * Math.PI) / 180
+      return at(cx + round * Math.cos(angle), cy + round * Math.sin(angle))
+    })
+  const made: Mesh[] = [
+    line([at(-reach, 0), at(bar, 0)]),
+    // from the end of the first line, around the bar and out at the last
+    line([
+      at(reach, top),
+      // the bend starts at the end of the straight part
+      ...corner(bar + round, top - round, 90, 180),
+      ...corner(bar + round, -top + round, 180, 270),
+      at(reach, -top),
+    ]),
+  ]
+  for (let i = 1; i < n - 1; i++) {
+    const y = top - i * gap
+    made.push(line([at(bar, y), at(reach, y)]))
+  }
+  return made
+}
+
+const icons: Record<string, (turn: number, channels: number) => Mesh[]> = {
+  ChannelSplitterNode: (_, channels) => fan(channels, false),
+  ChannelMergerNode: (_, channels) => fan(channels, true),
   // out of a circle that is open to the right, about the middle of the circle
   AudioDestinationNode: () => [bend(0, 0.4, 40, 320), ...arrow(-0.04, 0.6)],
   // into a call: ->()
@@ -80,10 +122,13 @@ const icons: Record<string, (turn: number) => Mesh[]> = {
     ),
 }
 
-/** The shapes of the sign of a type, if it has one. `turn` is degrees, for a sign that turns. */
-export function iconOf(type: string, theme: Theme, turn = 0): Shape[] | undefined {
+/**
+ * The shapes of the sign of a type, if it has one. `turn` is degrees, for a sign that
+ * turns, `channels` the outlets of a split or the inlets of a merge.
+ */
+export function iconOf(type: string, theme: Theme, turn = 0, channels = 6): Shape[] | undefined {
   const palette = theme.palette(type)
-  return icons[type]?.(turn).map((mesh, i) => ({
+  return icons[type]?.(turn, channels).map((mesh, i) => ({
     key: `icon${i}`,
     // a clip is not to be played until the code runs
     color: type === 'Clip' ? palette.offText : palette.text,

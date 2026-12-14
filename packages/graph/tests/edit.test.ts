@@ -278,3 +278,38 @@ function other() {
   expect(() => edit(source, nodes, into('lfo', 'env'))).toThrow('different functions')
   expect(wiringReason(source, nodes, 'env')).toBeUndefined()
 })
+
+test('a channel count is written into the constructor, or the call that makes the node', () => {
+  const source = [
+    'const ctx = new AudioContext();',
+    'const a = new ChannelSplitterNode(ctx);',
+    'const b = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 });',
+    'const c = new ChannelMergerNode(ctx, {});',
+    'const d = new ChannelMergerNode(ctx, { channelCount: 1 });',
+    'const e = ctx.createChannelSplitter(4);',
+    'const f = ctx.createChannelSplitter();',
+  ].join('\n')
+  const nodes = graphOf(source, {
+    a: 'new ChannelSplitterNode(ctx)',
+    b: 'new ChannelSplitterNode(ctx, { numberOfOutputs: 2 })',
+    c: 'new ChannelMergerNode(ctx, {})',
+    d: 'new ChannelMergerNode(ctx, { channelCount: 1 })',
+    e: 'ctx.createChannelSplitter(4)',
+    f: 'ctx.createChannelSplitter()',
+  })
+  nodes.nodes[4]!.type = nodes.nodes[5]!.type = 'ChannelSplitterNode'
+  const set = (node: string, prop: string, value: number) =>
+    edit(source, nodes, { type: 'setProp', node, prop, value })
+  expect(set('a', 'numberOfOutputs', 3)).toContain(
+    'new ChannelSplitterNode(ctx, { numberOfOutputs: 3 });',
+  )
+  expect(set('b', 'numberOfOutputs', 5)).toContain('{ numberOfOutputs: 5 }')
+  expect(set('c', 'numberOfInputs', 3)).toContain(
+    'new ChannelMergerNode(ctx, { numberOfInputs: 3 });',
+  )
+  expect(set('d', 'numberOfInputs', 3)).toContain('{ numberOfInputs: 3, channelCount: 1 }')
+  expect(set('e', 'numberOfOutputs', 8)).toContain('ctx.createChannelSplitter(8);')
+  expect(set('f', 'numberOfOutputs', 8)).toContain('ctx.createChannelSplitter(8);')
+  // never to try on what plays
+  expect(propEditing(source, nodes, 'b', 'numberOfOutputs').live).toBe(false)
+})

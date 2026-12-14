@@ -4,7 +4,7 @@ import { applyChanges, type Change } from './changes.ts'
 import { eventChanges } from './event-edits.ts'
 import { readMeta, type Position } from './meta.ts'
 import type { Graph, GraphNode, Primitive } from './model.ts'
-import { declarationOf, paramEditing, propEditing, type Field } from './params.ts'
+import { constructorProps, declarationOf, paramEditing, propEditing, type Field } from './params.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
 import {
   append,
@@ -433,8 +433,36 @@ function setProp(
     return [{ from: main.start, to: main.end, insert: text }]
   }
   const node = nodeOf(graph, id)
-  const { statement, name } = declarationOf(parseProgram(document), node.source!)!
+  const program = parseProgram(document)
+  if (constructorProps.includes(prop)) return inConstructor(document, program, node, prop, text)
+  const { statement, name } = declarationOf(program, node.source!)!
   return [insertAfter(document, statement, `${name}.${prop} = ${text};`)]
+}
+
+/** A property that the constructor takes, written into the call that makes the node. */
+function inConstructor(
+  document: string,
+  program: Program,
+  node: GraphNode,
+  prop: string,
+  text: string,
+): Change[] {
+  const creation = program.at(node.source!.start, node.source!.end)
+  if (creation?.type === 'CallExpression') {
+    // `ctx.createChannelSplitter()`: the count is its one argument
+    const close = document.lastIndexOf(')', creation.end)
+    return [{ from: close, to: close, insert: text }]
+  }
+  if (creation?.type !== 'NewExpression') refuse(`${node.id} is not made by a constructor`)
+  const [context, options] = creation.arguments as AnyNode[]
+  const entry = `${prop}: ${text}`
+  if (!context) refuse('the constructor has no context')
+  if (!options) return [{ from: context.end, to: context.end, insert: `, { ${entry} }` }]
+  if (options.type !== 'ObjectExpression') refuse("the options can't be followed")
+  const first = options.properties[0]
+  return first
+    ? [{ from: first.start, to: first.start, insert: `${entry}, ` }]
+    : [{ from: options.start, to: options.end, insert: `{ ${entry} }` }]
 }
 
 /** Edits of the metadata blocks. */

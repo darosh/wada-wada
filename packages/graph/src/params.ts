@@ -222,6 +222,17 @@ export interface PropEditing {
   live: boolean
 }
 
+/** Properties that only the constructor takes: they can't be tried on what is playing. */
+export const constructorProps: readonly string[] = ['numberOfInputs', 'numberOfOutputs']
+
+/** The place of a channel count in `ctx.createChannelSplitter(6)`, which is a number or nothing. */
+const positional = (creation: AnyNode | undefined): AnyNode | undefined =>
+  creation?.type === 'CallExpression' && /^createChannel(Splitter|Merger)$/.test(method(creation))
+    ? creation.arguments[0]
+    : undefined
+
+const method = (call: AnyNode): string => call.callee?.property?.name ?? ''
+
 /** `{ type: 'sine' }` of `new OscillatorNode(ctx, …)`; a worklet node has its own before it. */
 const optionsOf = (creation: AnyNode | undefined): AnyNode | undefined =>
   creation?.type === 'NewExpression'
@@ -246,8 +257,12 @@ export function propEditing(document: string, graph: Graph, id: string, prop: st
   if (writes.length > 1) return noPropEdit('set in several places')
   if (writes[0] && writes[0].operator !== '=') return noPropEdit('computed')
 
-  const live = node.instances.created === 1
-  const value: AnyNode | undefined = writes[0]?.right ?? property(options, prop)
+  const creation = program.at(node.source.start, node.source.end)
+  const live = node.instances.created === 1 && !constructorProps.includes(prop)
+  const value: AnyNode | undefined =
+    writes[0]?.right ??
+    property(options, prop) ??
+    (constructorProps.includes(prop) ? positional(creation) : undefined)
   if (!value) {
     if (!declarationOf(program, node.source)) return noPropEdit('not set by the code')
     return { addable: true, live }

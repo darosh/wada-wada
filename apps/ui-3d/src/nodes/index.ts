@@ -1,6 +1,7 @@
 // The types of node that show more than their name.
 import { analyser } from './analyser.ts'
 import { buffer } from './buffer.ts'
+import { merger, splitter } from './channels.ts'
 import { clip } from './clip.ts'
 import { compressor } from './compressor.ts'
 import { constant } from './constant.ts'
@@ -22,6 +23,8 @@ export const kinds: Record<string, NodeKind> = {
   AudioBufferSourceNode: buffer,
   AudioDestinationNode: output,
   AudioWorkletNode: worklet,
+  ChannelMergerNode: merger,
+  ChannelSplitterNode: splitter,
   Clip: clip,
   Pad: pad,
   Tip: tip,

@@ -300,6 +300,8 @@ export const ICON = {
   /** From one bar of a waveform to the next, and how much of that it fills. */
   bar: 0.076,
   fill: 0.6,
+  /** A split or a merge: how far the lines reach, where the bar is, the lines' spacing, the bar's length, and the bend. */
+  fan: { reach: 0.45, bar: -0.05, spacing: 0.2, height: 1, least: 0.4, round: 0.16 },
 }
 
 /** The keys on a keyboard, in discs. */

@@ -5,7 +5,14 @@ import { themeOf } from '../src/theme.ts'
 const theme = themeOf('neon')
 
 test('icons stay on the disc, and other types have none', () => {
-  for (const type of ['AudioDestinationNode', 'Instrument', 'Clip', 'AudioBufferSourceNode']) {
+  for (const type of [
+    'AudioDestinationNode',
+    'Instrument',
+    'Clip',
+    'AudioBufferSourceNode',
+    'ChannelSplitterNode',
+    'ChannelMergerNode',
+  ]) {
     const shapes = iconOf(type, theme)!
     expect(shapes.length, type).toBeGreaterThan(0)
     expect(new Set(shapes.map((s) => s.key)).size, type).toBe(shapes.length)
@@ -14,4 +21,35 @@ test('icons stay on the disc, and other types have none', () => {
         expect(Math.hypot(positions[i]!, positions[i + 1]!), type).toBeLessThan(0.75)
   }
   expect(iconOf('DelayNode', theme)).toBeUndefined()
+})
+
+// a mirror has the same points, with x negated, in any order
+const points = (positions: ArrayLike<number>, flip: number) =>
+  Array.from({ length: positions.length / 3 }, (_, k) =>
+    [(flip * positions[3 * k]!).toFixed(4), positions[3 * k + 1]!.toFixed(4)].join(),
+  ).toSorted()
+
+const lines = (type: string, n: number) => iconOf(type, theme, 0, n)!
+
+test('a split and a merge have no doubled points in a line', () => {
+  for (const type of ['ChannelSplitterNode', 'ChannelMergerNode'])
+    for (const { positions } of iconOf(type, theme, 0, 6)!) {
+      // a ribbon has two vertices for each point of its line: no two points the same in a row
+      for (let k = 6; k < positions.length; k += 6)
+        expect(
+          Math.hypot(positions[k]! - positions[k - 6]!, positions[k + 1]! - positions[k - 5]!),
+        ).toBeGreaterThan(1e-6)
+    }
+})
+
+test('a split and a merge draw one line for each channel, and are mirrors', () => {
+  // the input, the bar with its two ends, and the lines between
+  expect(lines('ChannelSplitterNode', 6)).toHaveLength(2 + 4)
+  expect(lines('ChannelSplitterNode', 2)).toHaveLength(2)
+  expect(lines('ChannelSplitterNode', 1)).toHaveLength(1)
+  for (const n of [1, 2, 6, 32]) {
+    const [a, b] = [lines('ChannelSplitterNode', n), lines('ChannelMergerNode', n)]
+    for (const [i, { positions }] of a.entries())
+      expect(points(b[i]!.positions, -1)).toEqual(points(positions, 1))
+  }
 })

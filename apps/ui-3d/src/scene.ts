@@ -31,6 +31,7 @@ import { basis, type Basis } from './basis.ts'
 import { BALL, GRID, LABEL, LINK, NODE, PORT, RING, SEGMENTS, TIP } from './config.ts'
 import { endsOf, linkEnd, placeOf, portsOf, reachOf, type Port } from './ports.ts'
 import { pathBetween, shifted, type End } from './route.ts'
+import { CHANNELS } from './nodes/channels.ts'
 import { iconOf } from './nodes/icons.ts'
 import { kinds } from './nodes/index.ts'
 import { DEFAULT as KEYBOARD, keyAt } from './nodes/keyboard.ts'
@@ -743,7 +744,12 @@ export class Scene {
 
   /** What is not in the code has its values in the graph: a tip, a pad, a keyboard. A press is kept. */
   #readEvents({ nodes }: Graph) {
-    for (const { id, type, event } of nodes) {
+    for (const { id, type, event, inputs, outputs } of nodes) {
+      // the channels are in the constructor, and the graph knows how many
+      if (type === 'ChannelSplitterNode')
+        this.#values.set(id, { numberOfOutputs: outputs ?? CHANNELS.fallback })
+      if (type === 'ChannelMergerNode')
+        this.#values.set(id, { numberOfInputs: inputs ?? CHANNELS.fallback })
       const held = this.#key?.id === id
       if (event?.kind === 'tip') this.#values.set(id, { text: event.text })
       else if (event?.kind === 'pad') this.#values.set(id, { pitch: event.pitch, held })
