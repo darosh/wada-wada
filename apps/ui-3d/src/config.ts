@@ -219,10 +219,10 @@ export const TIP = {
   pixels: 220,
   /** The most lines, and the largest and the smallest letters, in pixels. */
   lines: 4,
-  maxFont: 130,
-  minFont: 26,
+  maxFont: 60,
+  minFont: 30,
   /** From one line to the next, in letter sizes. */
-  leading: 1.15,
+  leading: 1.4,
   /** The frame, in discs. */
   stroke: 3 / 122,
 }
