@@ -10,7 +10,7 @@ import { nearFor } from './depth.ts'
 import { cursorCss, type CursorName } from './cursor.ts'
 import { createDrag } from './drag.ts'
 import { Floor } from './floor.ts'
-import { groupsOf } from './group.ts'
+import { groupsOf, namedGroupsOf } from './group.ts'
 import { cellKey, fromWorld, toWorld, type Hex } from './hex.ts'
 import { cellsOf, nearestShift, widthOf } from './footprint.ts'
 import { fits, paramsOf } from './connect.ts'
@@ -66,6 +66,9 @@ const signature = ({ graph, cells }: ViewState) =>
 
 type Corner = { x: number; y: number }
 
+/** A text along an edge of a cell. */
+type Tag = { text: string; from: Corner; to: Corner; trim?: 'start'; below?: boolean }
+
 /** What is written along the two lower edges of a cell, as far as the edges are long enough. */
 function edgeTags(
   node: { id: string; type: string },
@@ -74,25 +77,33 @@ function edgeTags(
   first: { left: Corner; bottom: Corner },
   last: { bottom: Corner; right: Corner },
 ) {
-  const list = []
+  const list: Tag[] = []
   // the name along the lower left edge of the first cell, the type along the lower right
   // edge of the last: they are the same cell for a node of one
   const edges = [
-    { text: name ? spaced(node.id) : '', from: first.left, to: first.bottom, short: undefined },
+    // the end of a path says more than its start: that is what stays
+    {
+      text: name ? spaced(node.id) : '',
+      from: first.left,
+      to: first.bottom,
+      short: undefined,
+      trim: 'start' as const,
+    },
     {
       text: type ? typeName(node.type) : '',
       from: last.bottom,
       to: last.right,
       short: labelOf(node.type),
+      trim: undefined,
     },
   ]
-  for (const { text, from, to, short } of edges) {
+  for (const { text, from, to, short, trim } of edges) {
     const length = Math.hypot(to.x - from.x, to.y - from.y)
     // the same for every node, so that nothing appears when one is selected: there is room
     // for the ring of a selected one
     if (!text || length < clear) continue
     if (short === undefined || length >= TAG.abbreviate) {
-      list.push({ text, from, to })
+      list.push({ text, from, to, trim })
       continue
     }
     // an abbreviation is shown whole, or not at all
@@ -287,21 +298,24 @@ export async function createView(
   /** The outlines around the cells of nodes made in one function. */
   function outline() {
     if (!state) return
-    const chosen = new Set([...state.selected, scene.hoveredNode])
-    floor.group(
-      groupsOf(state.graph).map((ids) => {
-        const cells = ids.flatMap((id) => {
-          const anchor = scene.cells.get(id)
-          return anchor ? cellsOf(anchor, scene.widthOf(id)) : []
-        })
-        return {
-          cells,
-          chosen:
-            ids.some((id) => chosen.has(id)) ||
-            (overCell !== undefined && cells.some((c) => cellKey(c) === cellKey(overCell!))),
-        }
-      }),
-    )
+    floor.group(litGroups(state).map(({ cells, chosen }) => ({ cells, chosen })))
+  }
+  /** The groups with their cells, and whether one is lit: a member is selected or under the pointer, or the pointer is over a cell. */
+  function litGroups(now: ViewState) {
+    const chosen = new Set([...now.selected, scene.hoveredNode])
+    return namedGroupsOf(now.graph).map(({ name, ids }) => {
+      const cells = ids.flatMap((id) => {
+        const anchor = scene.cells.get(id)
+        return anchor ? cellsOf(anchor, scene.widthOf(id)) : []
+      })
+      return {
+        name,
+        cells,
+        chosen:
+          ids.some((id) => chosen.has(id)) ||
+          (overCell !== undefined && cells.some((c) => cellKey(c) === cellKey(overCell!))),
+      }
+    })
   }
   /** The cell under the pointer: a group lights up over any of its cells, not only its balls. */
   let overCell: Hex | undefined
@@ -425,6 +439,34 @@ export async function createView(
     hud.annotate([...notes, ...inputs])
   }
 
+  /** The lower left, lower and lower right corners of a cell, on screen. */
+  const corners = (cell: Hex) => {
+    const { x, y } = toWorld(cell)
+    return [
+      project([x - (Math.sqrt(3) / 2) * GRID.cell, y - GRID.cell / 2, 0]),
+      project([x, y - GRID.cell, 0]),
+      project([x + (Math.sqrt(3) / 2) * GRID.cell, y - GRID.cell / 2, 0]),
+    ] as const
+  }
+
+  /** The name of each lit group, inside the upper left edge of its highest cell. */
+  function groupTags() {
+    const list: Tag[] = []
+    for (const { name, cells, chosen } of state ? litGroups(state) : []) {
+      if (!chosen) continue
+      let best: { from: Corner; to: Corner } | undefined
+      for (const cell of cells) {
+        const { x, y } = toWorld(cell)
+        const from = project([x - (Math.sqrt(3) / 2) * GRID.cell, y + GRID.cell / 2, 0])
+        const to = project([x, y + GRID.cell, 0])
+        if (from && to && (!best || to.y < best.to.y || (to.y === best.to.y && to.x < best.to.x)))
+          best = { from, to }
+      }
+      if (best) list.push({ text: name, ...best, below: true })
+    }
+    return list
+  }
+
   /**
    * The name of nodes along the lower left edge of their cell, and the type along the lower right one. The
    * selected ones and the one under the pointer always have both, the others as the state
@@ -433,20 +475,13 @@ export async function createView(
    */
   function tags() {
     const lit = new Set([...(state?.selected ?? []), scene.hoveredNode])
-    const list = []
+    const list: Tag[] = []
+    list.push(...groupTags())
     for (const node of state?.graph.nodes ?? []) {
       const anchor = scene.cells.get(node.id)
       const both = lit.has(node.id)
       const [name, type] = [both || state?.names, both || state?.types]
       if (!anchor || (!name && !type)) continue
-      const corners = (cell: Hex) => {
-        const { x, y } = toWorld(cell)
-        return [
-          project([x - (Math.sqrt(3) / 2) * GRID.cell, y - GRID.cell / 2, 0]),
-          project([x, y - GRID.cell, 0]),
-          project([x + (Math.sqrt(3) / 2) * GRID.cell, y - GRID.cell / 2, 0]),
-        ] as const
-      }
       const [left, bottom] = corners(anchor)
       const [, lowest, right] = corners({ ...anchor, q: anchor.q + scene.widthOf(node.id) - 1 })
       if (!left || !bottom || !lowest || !right) continue

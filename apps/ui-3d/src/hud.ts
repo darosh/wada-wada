@@ -1,7 +1,16 @@
 // 2D over the 3D view.
-import { Container, Graphics, Rectangle, Text, type FederatedPointerEvent } from 'pixi.js'
+import {
+  CanvasTextMetrics,
+  Container,
+  Graphics,
+  Rectangle,
+  Text,
+  TextStyle,
+  type FederatedPointerEvent,
+} from 'pixi.js'
 import type { Annotation } from './annotate.ts'
 import { HUD, LEGEND, TAG } from './config.ts'
+import { fitText } from './fit.ts'
 import { hudLines, type ViewState } from './hud-text.ts'
 import type { Theme } from './theme.ts'
 
@@ -49,8 +58,8 @@ export function createHud(
     notes.addChild(made)
     return made
   }
-  /** Name and type of nodes, along the lower right edge of their cell and cut off at its end. */
-  const tagged: { box: Container; text: Text; mask: Graphics; length: number }[] = []
+  /** Names along the edges of cells, cut short with an ellipsis where the edge ends. */
+  const tagged: { box: Container; text: Text }[] = []
   const tagFor = (i: number) => {
     if (tagged[i]) return tagged[i]!
     const box = new Container({ eventMode: 'none' })
@@ -64,13 +73,9 @@ export function createHud(
         lineHeight: TAG.font + 2,
       },
     })
-    text.anchor.set(0, 1)
-    text.position.set(0, -TAG.lift)
-    const mask = new Graphics()
-    box.addChild(text, mask)
-    text.mask = mask
+    box.addChild(text)
     notes.addChild(box)
-    return (tagged[i] = { box, text, mask, length: -1 })
+    return (tagged[i] = { box, text })
   }
   /** The cable that is being drawn. */
   const wires = new Graphics()
@@ -162,9 +167,12 @@ export function createHud(
       // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type
       wires.circle(cable.to.x, cable.to.y, 5).fill({ color })
     },
-    /** Writes `text` along the line from `from` to `to`, which is cut off at `to`. */
-    tags(list: { text: string; from: Point; to: Point }[]) {
-      for (const [i, { text, from, to }] of list.entries()) {
+    /**
+     * Writes `text` along the line from `from` to `to`, above it or `below` it, and cut off
+     * with an ellipsis at `to`, or at the start with `trim: 'start'`.
+     */
+    tags(list: { text: string; from: Point; to: Point; trim?: 'start'; below?: boolean }[]) {
+      for (const [i, { text, from, to, trim, below }] of list.entries()) {
         const one = tagFor(i)
         const [a, b] = from.x <= to.x ? [from, to] : [to, from]
         // 2 ems short of the end of the edge, so that the text stays clear of what is there
@@ -172,12 +180,16 @@ export function createHud(
         one.box.visible = true
         one.box.position.set(a.x, a.y)
         one.box.rotation = Math.atan2(b.y - a.y, b.x - a.x)
-        if (one.text.text !== text) one.text.text = text
+        one.text.anchor.set(0, below ? 0 : 1)
+        one.text.position.set(0, below ? TAG.lift : -TAG.lift)
         if (one.text.style.fill !== color) one.text.style.fill = color
-        if (one.length !== length) {
-          one.length = length
-          one.mask.clear().rect(0, -80, length, 84).fill(0xffffff)
-        }
+        const shown = fitText(
+          text,
+          length,
+          (t) => CanvasTextMetrics.measureText(t, one.text.style as TextStyle).width,
+          trim === 'start',
+        )
+        if (one.text.text !== shown) one.text.text = shown
       }
       for (const one of tagged.slice(list.length)) one.box.visible = false
     },

@@ -9,20 +9,25 @@ import { corner, toWorld, type Hex } from './hex.ts'
  * object. A function called from several places in setup, as an LFO in each effect, is a
  * group for each call. Two or more, and a node is in one only. What the info panel calls `inside`.
  */
-export function groupsOf(graph: Graph): string[][] {
-  const found = new Map<string, string[]>()
+export const groupsOf = (graph: Graph): string[][] => namedGroupsOf(graph).map((g) => g.ids)
+
+/** The groups with their names: that of the library object, or of the function. */
+export function namedGroupsOf(graph: Graph): { name: string; ids: string[] }[] {
+  const found = new Map<string, { name: string; ids: string[] }>()
   for (const { id, type, source, group, via } of graph.nodes) {
     if (type === 'AudioDestinationNode') continue
     const call = via?.map((site) => site.start).join('.') ?? ''
-    const key = group?.[0]
-      ? `object ${group[0].name}`
+    const [key, name] = group?.[0]
+      ? [`object ${group[0].name}`, group[0].name]
       : source?.fn
-        ? `function ${source.fn} ${call}`
-        : ''
+        ? [`function ${source.fn} ${call}`, source.fn]
+        : ['', '']
     if (!key) continue
-    found.set(key, [...(found.get(key) ?? []), id])
+    const one = found.get(key) ?? { name, ids: [] }
+    one.ids.push(id)
+    found.set(key, one)
   }
-  return [...found.values()].filter((ids) => ids.length > 1)
+  return [...found.values()].filter((g) => g.ids.length > 1)
 }
 
 type Point = [number, number]

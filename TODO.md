@@ -11,6 +11,7 @@
 - [x] fix glitch on run/stop
 - [x] fix glitch on delete
 - [x] ctrl + shift select group
+- [x] labels trimming + group title
 - [ ] ~~missing monaco theme colors?~~ (I forgot the repro steps :-)
 - [ ] context radial/flick menu
 - [ ] ~~add both types analyzer nodes to play-sample~~
