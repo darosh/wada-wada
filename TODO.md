@@ -14,8 +14,9 @@
 - [x] labels trimming + group title
 - [x] keyboard hotkeys highlight
 - [x] z/x keyboard octave
+- [x] examples dist folder
 - [ ] composite nodes
-- [ ] wasm
+- [ ] wasm?
 - [ ] algo-verb
 - [ ] touch/pen check/support
 - [ ] context radial/flick menu
@@ -41,3 +42,9 @@ Types of node the browser has (see the list in the README) that show only a labe
 
 - [ ] instrument could select code in the comment
 - [x] gate trigger fix
+
+## Research
+
+- [ ] https://github.com/GoogleChrome/audion
+- [ ] https://github.com/GoogleChromeLabs/web-audio-samples
+- [ ] https://github.com/webaudiomodules

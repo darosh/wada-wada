@@ -1,10 +1,50 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { defineConfig, lazyPlugins } from 'vite-plus'
+import { defineConfig, lazyPlugins, type Plugin } from 'vite-plus'
 import { chrome } from '../../vitest.chrome.ts'
 import { runtimeBundle } from '../../vite.runtime.ts'
 
+const examplesDir = fileURLToPath(new URL('../../examples/', import.meta.url))
+
+/**
+ * The examples may have other licenses than the app, and the deployed site is a
+ * distribution too. So the production build carries the files themselves, under
+ * `examples/`, apart from the `dev/` ones.
+ */
+function copyExamples(): Plugin {
+  return {
+    name: 'wada-copy-examples',
+    apply: 'build',
+    generateBundle() {
+      const listed: string[] = []
+      const walk = (dir: string) => {
+        for (const entry of readdirSync(examplesDir + dir, { withFileTypes: true })) {
+          const path = dir + entry.name
+          if (entry.isDirectory()) {
+            if (path !== 'dev') walk(path + '/')
+          } else {
+            listed.push(path)
+            this.emitFile({
+              type: 'asset',
+              fileName: `examples/${path}`,
+              source: readFileSync(examplesDir + path),
+            })
+          }
+        }
+      }
+      walk('')
+      this.emitFile({
+        type: 'asset',
+        fileName: 'examples/index.json',
+        source: JSON.stringify(listed),
+      })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: lazyPlugins(() => [svelte(), runtimeBundle()]),
+  plugins: lazyPlugins(() => [svelte(), runtimeBundle(), copyExamples()]),
   // The examples import it, and only the sandbox resolves that. Without this the scan
   // for dependencies fails, and a first test run is reloaded halfway.
   optimizeDeps: {

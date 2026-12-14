@@ -40,6 +40,7 @@
   import Hud, { type MenuItem } from './Hud.svelte'
   import Info from './Info.svelte'
   import Scopes from './Scopes.svelte'
+  import { files } from './examples.ts'
   import fresh from './example-new.js?raw'
   import Instruments from './Instruments.svelte'
   import Loader from './Loader.svelte'
@@ -47,21 +48,8 @@
   import { Session } from './session.svelte.ts'
   import View3d from './View3d.svelte'
 
-  // `examples/` and its subfolders; the ones in `dev/` are not in the production build
-  const files = {
-    ...import.meta.glob<string>(['../../../examples/**/*.js', '!../../../examples/dev/**'], {
-      query: '?raw',
-      import: 'default',
-      eager: true,
-    }),
-    ...(import.meta.env.DEV
-      ? import.meta.glob<string>('../../../examples/dev/**/*.js', {
-          query: '?raw',
-          import: 'default',
-          eager: true,
-        })
-      : {}),
-  }
+  // `examples/` and its subfolders, loaded before the app is mounted; the ones in `dev/`
+  // are not in the production build
   // `example-drone.js` is "drone", `play-kick.js` is "play-kick", and `dev/a.js` is "dev/a"
   const examples: Record<string, string> = {}
   const filenames: Record<string, string> = {}
