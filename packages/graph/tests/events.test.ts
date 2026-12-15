@@ -79,6 +79,21 @@ test('keyboards come from the metadata block', () => {
   expect(edges.at(-1)).toMatchObject({ id: 'keyboard:keys>instrument:playBass', sources: [] })
 })
 
+test('keyboards and pads have their entry of the block as source', () => {
+  const base = `${drums}/* @wada\n{\n  "version": 1,\n  "keyboards": {\n    "keys": {"instruments":["playKick"]},\n    "low": {}\n  },\n  "pads": {\n    "hits": {"instruments":["playBass"]}\n  }\n}\n*/\n`
+  const { nodes } = eventsOf(base)
+  const text = (id: string) => {
+    const { start, end } = nodes.find((n) => n.id === id)!.source!
+    return base.slice(start, end)
+  }
+  expect(text('keyboard:keys')).toBe('"keys": {"instruments":["playKick"]}')
+  expect(text('keyboard:low')).toBe('"low": {}')
+  expect(text('pad:hits')).toBe('"hits": {"instruments":["playBass"]}')
+  // the first form, written on one line, has none: nothing is guessed
+  const inline = `${drums}/* @wada\n{\n  "version": 1,\n  "keyboards": { "keys": {} }\n}\n*/\n`
+  expect(eventsOf(inline).nodes.at(-1)!.source).toBeUndefined()
+})
+
 test('withEvents replaces the event nodes it had', () => {
   const once = graphOf(drums)
   expect(withEvents(once, drums)).toEqual(once)

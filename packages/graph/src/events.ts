@@ -183,7 +183,14 @@ const make = (id: string, type: string, inputs: number, outputs: number): GraphN
   props: {},
 })
 
-type Sender = { id: string; type: string; event: EventInfo; played: string[] }
+type Sender = {
+  id: string
+  type: string
+  event: EventInfo
+  played: string[]
+  /** The list of the block it is in, and its name there. */
+  entry: { list: 'keyboards' | 'pads'; name: string }
+}
 
 /** The keyboards and pads of the metadata block. */
 function metaSenders(meta: ReturnType<typeof readMeta>['meta']): Sender[] {
@@ -193,15 +200,45 @@ function metaSenders(meta: ReturnType<typeof readMeta>['meta']): Sender[] {
       pitch: keyboard.pitch ?? KEYBOARD_PITCH,
       range: keyboard.range ?? KEYBOARD_RANGE,
     }
-    return { id: keyboardId(name), type: 'Keyboard', event, played: playedBy(keyboard) }
+    return {
+      id: keyboardId(name),
+      type: 'Keyboard',
+      event,
+      played: playedBy(keyboard),
+      entry: { list: 'keyboards', name },
+    }
   })
   const pads = Object.entries(meta?.pads ?? {}).map(([name, pad]): Sender => ({
     id: padId(name),
     type: 'Pad',
     event: { kind: 'pad', pitch: pad.pitch ?? PAD_PITCH },
     played: pad.instruments ?? [],
+    entry: { list: 'pads', name },
   }))
   return [...keyboards, ...pads]
+}
+
+/**
+ * Where the entry of a keyboard or pad is in the block: from its name to the end of its
+ * value, on the one line that it has. Nothing when it is not written there.
+ */
+function metaEntry(
+  document: string,
+  list: 'keyboards' | 'pads',
+  name: string,
+): { start: number; end: number } | undefined {
+  const { meta, start } = readMeta(document)
+  if (!meta?.[list]?.[name]) return
+  const block = document.slice(start)
+  const from = block.indexOf(`"${list}"`)
+  const entry = block.indexOf(`\n    ${JSON.stringify(name)}:`, from)
+  if (from < 0 || entry < 0) return
+  const lineEnd = block.indexOf('\n', entry + 1)
+  const line = block.slice(entry + 1, lineEnd < 0 ? undefined : lineEnd).replace(/,?\s*$/, '')
+  return {
+    start: start + entry + 1 + line.length - line.trimStart().length,
+    end: start + entry + 1 + line.length,
+  }
 }
 
 /**
@@ -294,8 +331,13 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
   }
 
   // what only the metadata block has, and sends notes to instruments
-  for (const { id, type, event, played } of metaSenders(readMeta(document).meta)) {
-    nodes.push({ ...make(id, type, 0, 1), event })
+  for (const { id, type, event, played, entry } of metaSenders(readMeta(document).meta)) {
+    const at = metaEntry(document, entry.list, entry.name)
+    nodes.push({
+      ...make(id, type, 0, 1),
+      ...(at ? { source: site(document, at.start, at.end, 'declare') } : {}),
+      event,
+    })
     for (const instrument of played)
       if (instruments.some((i) => i.name === instrument)) cable(id, instrumentId(instrument), [])
   }

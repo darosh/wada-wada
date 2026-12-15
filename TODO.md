@@ -17,19 +17,21 @@
 - [x] shift/caps lock note held
 - [x] examples dist folder
 - [x] algo-verbs
-- [ ] examples readme
-- [ ] wavetable
+- [x] examples readme
+- [x] wavetable composite synth
 - [x] composite nodes
 - [x] composite example
 - [x] composite add
 - [x] adding is slow, has loader
 - [x] tip style fl
 - [x] loader fl
-- [ ] wasm?
-- [ ] touch/pen check/support
+- [ ] split add composite to composite generator and fx
 - [ ] context radial/flick menu
+- [ ] touch/pen check/support
 - [ ] bg mask for text
 - [ ] turn snippets into composites?
+- [x] instrument could select code in the comment
+- [x] gate trigger fix
 - [ ] ~~missing monaco theme colors?~~ (I forgot the repro steps :-)
 - [ ] ~~add both types analyzer nodes to play-sample~~
 - [ ] ~~pad and keyboard rounded corners~~
@@ -48,13 +50,9 @@ Types of node the browser has (see the list in the README) that show only a labe
 - [ ] icons: only the destination, worklet and buffer source have one
 - [ ] the add menu has no `AudioBufferSourceNode` (needs a buffer), `AudioWorkletNode` (needs a registered name), `MediaElementAudioSourceNode` and `MediaStreamAudioSourceNode` (need an element or a stream), `ScriptProcessorNode` and `MediaStreamAudioDestinationNode`
 
-## Later
-
-- [ ] instrument could select code in the comment
-- [x] gate trigger fix
-
 ## Research
 
 - [x] https://github.com/GoogleChrome/audion does not work
 - [ ] https://github.com/GoogleChromeLabs/web-audio-samples
 - [ ] https://github.com/webaudiomodules
+- [ ] wasm? AS? probably not. what's good use case?
