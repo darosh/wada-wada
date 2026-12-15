@@ -16,16 +16,18 @@ import {
 import { afterAll, describe, expect, test } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser/context'
 import { fromClick } from './click.ts'
+import { fixture } from '../fixtures.ts'
 import { createSandbox, type Sandbox } from '../../src/index.ts'
 
-const files = import.meta.glob<string>('../../../../doc/initial-branstorming/example-*.js', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-})
-const examples = Object.fromEntries(
-  Object.entries(files).map(([path, code]) => [path.replace(/^.*example-|\.js$/g, ''), code]),
-)
+const examples: Record<string, string> = {
+  modulation: fixture('modulation-loop'),
+  voices: fixture('timer-voices'),
+  helper: fixture('helper-worklet'),
+  tone: fixture('lib-tone'),
+  undertone: fixture('lib-undertone'),
+  composite: fixture('composite'),
+  'composite-timer': fixture('composite-timer'),
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 let sandbox: Sandbox | undefined
@@ -100,7 +102,7 @@ const value = async (node: string, param: string) =>
 const made = async (node: string) => (await sandbox!.live()).nodes[node]!.created
 
 /** The worklet file of a document. */
-const worklet = (code: string) => code.slice(code.indexOf('/// white-noise-processor.js'))
+const worklet = (code: string) => code.slice(code.indexOf('/// noise-processor.js'))
 
 const edit = ({ code, graph }: { code: string; graph: Graph }, command: Edit) =>
   applyChanges(code, editChanges(code, graph, command))
@@ -168,33 +170,33 @@ async function allValues(on: Document, change: (value: number) => number, playin
   return fields.size + added.length
 }
 
-describe.skipIf(!files || !Object.keys(files).length)('edits on the examples', () => {
+describe('edits on the fixtures', () => {
   // long enough for the schedulers to play voices and clean up after them
   const PLAYING = 1500
 
-  test('the examples run as plain files to begin with', async () => {
-    for (const name of ['drone', 'machine', 'kick'])
+  test('the fixtures run as plain files to begin with', async () => {
+    for (const name of ['modulation', 'voices', 'helper'])
       expect(await plain(examples[name]!, PLAYING), name).toEqual([])
   })
 
-  test('drone: values', async () => {
-    const drone = await open(examples.drone!)
-    const of = (node: string, param: string) => paramEditing(drone.code, drone.graph, node, param)
-    expect(of('osc2', 'detune').main).toMatchObject({ value: 7 })
-    expect(of('osc3', 'detune').main).toMatchObject({ value: -8 })
+  test('modulation: values', async () => {
+    const modulation = await open(examples.modulation!)
+    const of = (node: string, param: string) =>
+      paramEditing(modulation.code, modulation.graph, node, param)
+    expect(of('osc', 'detune').main).toMatchObject({ value: 7 })
     expect(of('filter', 'Q')).toMatchObject({ main: { value: 6 }, live: true })
     expect(of('subOsc', 'detune')).toMatchObject({ addable: true })
 
-    const next = edit(drone, { type: 'set', field: of('osc3', 'detune').main!, value: -12.5 })
-    expect(next).toBe(drone.code.replace('detune.value = -8;', 'detune.value = -12.5;'))
-    expect(await allValues(drone, (v) => v * 1.5)).toBeGreaterThan(20)
-    await allValues(drone, (v) => -Math.abs(v) - 1)
+    const next = edit(modulation, { type: 'set', field: of('osc', 'detune').main!, value: -12.5 })
+    expect(next).toBe(modulation.code.replace('detune.value = 7', 'detune.value = -12.5'))
+    expect(await allValues(modulation, (v) => v * 1.5)).toBeGreaterThan(10)
+    await allValues(modulation, (v) => -Math.abs(v) - 1)
   })
 
   test('a new value is heard at once, and links stay right without a new run', async () => {
     // from a click, so that the audio clock runs and the ramp happens
-    const drone = await fromClick(() => open(examples.drone!))
-    const q = paramEditing(drone.code, drone.graph, 'filter', 'Q').main!
+    const modulation = await fromClick(() => open(examples.modulation!))
+    const q = paramEditing(modulation.code, modulation.graph, 'filter', 'Q').main!
     await sandbox!.setParam('subGain', 'gain', 0.9)
     await sleep(200)
     const { nodes } = await sandbox!.live()
@@ -207,23 +209,23 @@ describe.skipIf(!files || !Object.keys(files).length)('edits on the examples', (
     })
 
     // longer numbers shift everything behind them
-    const next = edit(drone, { type: 'set', field: q, value: 6.125 })
+    const next = edit(modulation, { type: 'set', field: q, value: 6.125 })
     const { graph } = sandbox!.update(next)!
     const analyser = graph.nodes.find((n) => n.id === 'analyser')!.source!
     expect(next.slice(analyser.start, analyser.end)).toBe('ctx.createAnalyser()')
     expect((await sandbox!.snapshot()).graph).toEqual(graph)
     // set once at the start, so the code won't read it again
-    expect(await sandbox!.update(drone.code)!.heard).toBe(false)
+    expect(await sandbox!.update(modulation.code)!.heard).toBe(false)
     expect(sandbox!.update(next)).toBeDefined()
     // a metadata block is no reason to run again, a new node is
     const moved = edit({ code: next, graph }, { type: 'move', positions: { lfo: { x: 1, y: 2 } } })
     expect(sandbox!.update(moved)).toBeDefined()
-    expect(sandbox!.update(edit(drone, { type: 'add', nodeType: 'GainNode' }))).toBeUndefined()
+    expect(sandbox!.update(edit(modulation, { type: 'add', nodeType: 'GainNode' }))).toBeUndefined()
   })
 
-  test('machine: a voice is changed while the beat goes on', async () => {
-    const machine = await play(examples.machine!)
-    const { main } = paramEditing(machine.code, machine.graph, 'playHat/high', 'frequency')
+  test('voices: a voice is changed while the beat goes on', async () => {
+    const voices = await play(examples.voices!)
+    const { main } = paramEditing(voices.code, voices.graph, 'playHat/high', 'frequency')
     const rate = async () => {
       const before = await made('playHat/high')
       await sleep(3000)
@@ -235,7 +237,7 @@ describe.skipIf(!files || !Object.keys(files).length)('edits on the examples', (
     await sleep(700)
     expect(await value('playHat/high', 'frequency')).toBe(3000)
 
-    const next = edit(machine, { type: 'set', field: main!, value: 5000 })
+    const next = edit(voices, { type: 'set', field: main!, value: 5000 })
     const before = await made('playHat/high')
     expect(await sandbox!.update(next)!.heard).toBe(true)
     await sleep(700)
@@ -246,12 +248,12 @@ describe.skipIf(!files || !Object.keys(files).length)('edits on the examples', (
     expect((await sandbox!.snapshot()).errors).toEqual([])
   })
 
-  test('kick: numbers in functions are heard, constants of the top level are not', async () => {
-    const kick = await play(examples.kick!)
-    const drive = paramEditing(kick.code, kick.graph, 'driveGain', 'gain').inputs
+  test('helper: numbers in functions are heard, constants of the top level are not', async () => {
+    const helper = await play(examples.helper!)
+    const drive = paramEditing(helper.code, helper.graph, 'driveGain', 'gain').inputs
     // `driveGain.gain.setValueAtTime(1 + p.drive * p.drive * 15, when)`
     const fifteen = drive.find((f) => f.value === 15)!
-    const heard = edit(kick, { type: 'set', field: fifteen, value: 40 })
+    const heard = edit(helper, { type: 'set', field: fifteen, value: 40 })
     const first = sandbox!.update(heard)!
     expect(await first.heard).toBe(true)
     await sleep(1500)
@@ -304,15 +306,15 @@ describe.skipIf(!files || !Object.keys(files).length)('edits on the examples', (
     expect(await plain(changed)).toEqual([])
   })
 
-  test('drone: new nodes and connections', async () => {
-    let on = await open(examples.drone!)
+  test('modulation: new nodes and connections', async () => {
+    let on = await open(examples.modulation!)
     for (const nodeType of nodeTypes) {
       const next = edit(on, { type: 'add', nodeType })
       expect(next.startsWith(on.code.trimEnd()), nodeType).toBe(true)
       expect(await plain(next), nodeType).toEqual([])
       on = await open(next)
     }
-    expect(on.graph.nodes).toHaveLength(30 + nodeTypes.length)
+    expect(on.graph.nodes).toHaveLength(12 + nodeTypes.length)
     for (const command of [
       { type: 'connect', from: 'filter', to: 'gain' },
       { type: 'connect', from: 'gain', to: 'destination' },
@@ -323,7 +325,7 @@ describe.skipIf(!files || !Object.keys(files).length)('edits on the examples', (
       expect(await plain(next)).toEqual([])
       on = await open(next)
     }
-    expect(on.graph.edges).toHaveLength(37)
+    expect(on.graph.edges).toHaveLength(17)
 
     expect(attempt(on, { type: 'connect', from: 'filter', to: 'osc' }).reason).toContain('no input')
     expect(attempt(on, { type: 'connect', from: 'destination', to: 'gain' }).reason).toContain(
@@ -334,81 +336,80 @@ describe.skipIf(!files || !Object.keys(files).length)('edits on the examples', (
     )
   })
 
-  test('drone: everything but the destination can be removed', async () => {
-    const drone = await open(examples.drone!)
-    const allowed = await removals(drone)
-    expect(allowed.disconnect).toHaveLength(34)
-    expect(allowed.delete).toHaveLength(29)
-    const next = edit(drone, { type: 'delete', node: 'filter' })
-    expect(gone(drone.code, next)).toEqual([
-      'const filter = ctx.createBiquadFilter();',
-      'filter.type = "lowpass";',
-      'filter.frequency.value = 600;',
-      'filter.Q.value = 6;',
-      'lfoDepth.connect(filter.frequency);',
-      'qDepth.connect(filter.Q);',
-      'oscMix.connect(filter);',
-      'filter.connect(shaper);',
+  test('modulation: everything but the destination can be removed', async () => {
+    const modulation = await open(examples.modulation!)
+    const allowed = await removals(modulation)
+    expect(allowed.disconnect).toHaveLength(14)
+    expect(allowed.delete).toHaveLength(8)
+    const next = edit(modulation, { type: 'delete', node: 'filter' })
+    expect(gone(modulation.code, next)).toEqual([
+      'const filter = ctx.createBiquadFilter()',
+      'filter.frequency.value = 600',
+      'filter.Q.value = 6',
+      'osc.connect(filter)',
+      'subGain.connect(filter)',
+      'lfoDepth.connect(filter.frequency)',
+      'filter.connect(delay)',
+      'filter.connect(master)',
     ])
   })
 
-  test('machine: voices are templates, and mostly read-only to remove', async () => {
-    const machine = await open(examples.machine!)
+  test('voices: voices are templates, and mostly read-only to remove', async () => {
+    const voices = await open(examples.voices!)
     await sleep(800)
-    machine.graph = (await sandbox!.snapshot()).graph
-    const of = (node: string, param: string) =>
-      paramEditing(machine.code, machine.graph, node, param)
+    voices.graph = (await sandbox!.snapshot()).graph
+    const of = (node: string, param: string) => paramEditing(voices.code, voices.graph, node, param)
     expect(of('bus', 'gain')).toMatchObject({ main: { value: 0.7 }, live: true })
     expect(of('playHat/high', 'frequency').main).toMatchObject({ value: 7000 })
     const pitch = of('playKick/osc', 'frequency')
     expect(pitch.reason).toBe('driven by automation')
-    expect(pitch.inputs.map((f) => f.value)).toEqual([150, 150, 45, 0.12])
+    expect(pitch.inputs.map((f) => f.value)).toEqual([150, 45, 0.12])
     const ramp = pitch.inputs.find((f) => f.value === 45)!
-    expect(attempt(machine, { type: 'set', field: ramp, value: 0 }).reason).toContain('reach 0')
+    expect(attempt(voices, { type: 'set', field: ramp, value: 0 }).reason).toContain('reach 0')
 
-    expect(await removals(machine, PLAYING)).toEqual({
+    expect(await removals(voices, PLAYING)).toEqual({
       disconnect: ['bus>destination'],
       delete: [],
     })
-    expect(attempt(machine, { type: 'delete', node: 'bus' }).reason).toContain('also used on line')
-    expect(attempt(machine, { type: 'delete', node: 'playHat/env' }).reason).toContain('playHat()')
-    await allValues(machine, (v) => v * 1.5, PLAYING)
+    expect(attempt(voices, { type: 'delete', node: 'bus' }).reason).toContain('also used on line')
+    expect(attempt(voices, { type: 'delete', node: 'playHat/env' }).reason).toContain('playHat()')
+    await allValues(voices, (v) => v * 1.5, PLAYING)
 
-    const next = edit(machine, { type: 'add', nodeType: 'OscillatorNode' })
+    const next = edit(voices, { type: 'add', nodeType: 'OscillatorNode' })
     // `noise` is a buffer, not a node, and its name is not taken twice
     expect(await plain(next)).toEqual([])
   })
 
-  test('kick: constants, automation, and a second file that stays untouched', async () => {
-    const kick = await open(examples.kick!)
-    const master = paramEditing(kick.code, kick.graph, 'master', 'gain')
+  test('helper: constants, automation, and a second file that stays untouched', async () => {
+    const helper = await open(examples.helper!)
+    const master = paramEditing(helper.code, helper.graph, 'master', 'gain')
     expect(master.reason).toBe('driven by automation')
-    expect(master.inputs.find((f) => f.constant === 'MASTER_LEVEL')!.affects).toHaveLength(3)
-    await allValues(kick, (v) => v * 1.1, PLAYING)
-    const allowed = await removals(kick, PLAYING)
+    expect(master.inputs.find((f) => f.constant === 'MASTER_LEVEL')!.affects).toHaveLength(2)
+    await allValues(helper, (v) => v * 1.1, PLAYING)
+    const allowed = await removals(helper, PLAYING)
     expect(allowed.disconnect).toContain('noise>noiseFilter')
 
-    const added = edit(kick, { type: 'add', nodeType: 'GainNode' })
-    expect(worklet(added)).toBe(worklet(kick.code))
+    const added = edit(helper, { type: 'add', nodeType: 'GainNode' })
+    expect(worklet(added)).toBe(worklet(helper.code))
     expect(await plain(added)).toEqual([])
 
     // the block goes to the end of the file, and does not become part of the worklet
-    const moved = edit(kick, { type: 'move', positions: { master: { x: 10.4, y: 20 } } })
-    expect(moved.startsWith(kick.code)).toBe(true)
+    const moved = edit(helper, { type: 'move', positions: { master: { x: 10.4, y: 20 } } })
+    expect(moved.startsWith(helper.code)).toBe(true)
     expect(splitFiles(stripMeta(moved)).at(-1)!.source).not.toContain('@wada')
     // places in 3D are no more part of the code, in either block
-    const placed = edit({ ...kick, code: moved }, { type: 'place', cells: { master: [1, 0] } })
+    const placed = edit({ ...helper, code: moved }, { type: 'place', cells: { master: [1, 0] } })
     expect(splitFiles(stripMeta(placed))).toEqual(splitFiles(stripMeta(moved)))
     expect(splitFiles(stripMeta(placed)).at(-1)!.source.trim()).toBe(
-      splitFiles(kick.code).at(-1)!.source.trim(),
+      splitFiles(helper.code).at(-1)!.source.trim(),
     )
     expect(await plain(moved)).toEqual([])
-    expect((await open(moved)).graph.nodes).toHaveLength(kick.graph.nodes.length)
+    expect((await open(moved)).graph.nodes).toHaveLength(helper.graph.nodes.length)
   })
 
   // whatever else is there: every edit is made or refused, and what is made runs
   const others = Object.keys(examples).filter(
-    (name) => !['drone', 'machine', 'kick', 'tone', 'undertone'].includes(name),
+    (name) => !['modulation', 'voices', 'helper', 'tone', 'undertone'].includes(name),
   )
   test.each(others)(
     '%s: every edit',

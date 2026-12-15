@@ -1,6 +1,6 @@
 // The production build, which browser mode can't load: the sandbox sends a
 // function to its iframe as source text, so minifying must not break it.
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,6 +36,18 @@ describe.skipIf(!existsSync(examples))('production build', () => {
     await browser?.close()
     await server?.close()
     rmSync(outDir, { recursive: true, force: true })
+  })
+
+  test('carries the examples with their README, but not the fixtures or the developer documents', () => {
+    const listed: string[] = JSON.parse(
+      readFileSync(path.join(outDir, 'examples/index.json'), 'utf8'),
+    )
+    expect(listed.length).toBeGreaterThan(0)
+    expect(listed.every((file) => file.endsWith('.js'))).toBe(true)
+    expect(listed.filter((file) => /^(test|dev)\//.test(file))).toEqual([])
+    expect(existsSync(path.join(outDir, 'examples/README.md'))).toBe(true)
+    expect(existsSync(path.join(outDir, 'examples/test'))).toBe(false)
+    expect(existsSync(path.join(outDir, 'examples/dev'))).toBe(false)
   })
 
   test('runs the examples', async () => {

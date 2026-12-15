@@ -2,17 +2,14 @@
 import type { Graph } from '@wada-wada/graph'
 import { afterEach, describe, expect, test } from 'vite-plus/test'
 import { fromClick } from './click.ts'
+import { fixture } from '../fixtures.ts'
 import { createSandbox, type Sandbox } from '../../src/index.ts'
 
-// doc/ is not in git, so a fresh clone has no examples
-const files = import.meta.glob<string>('../../../../doc/initial-branstorming/play-*.js', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-})
-const examples = Object.fromEntries(
-  Object.entries(files).map(([path, code]) => [path.replace(/^.*play-|\.js$/g, ''), code]),
-)
+const examples = {
+  hit: fixture('instrument-oneshot'),
+  keys: fixture('instrument-held'),
+  tone: fixture('lib-tone-instruments'),
+}
 
 let sandbox: Sandbox | undefined
 afterEach(() => sandbox?.dispose())
@@ -87,37 +84,37 @@ test('an error in an instrument is reported and does not stop the sandbox', asyn
   expect((await sandbox!.snapshot()).errors.join()).toContain('boom')
 })
 
-describe.skipIf(!Object.keys(examples).length)('play examples', () => {
-  test('kick: one-shot, each hit makes a voice of the same nodes', async () => {
-    const { errors, graph } = await start(examples.kick!)
+describe('play examples', () => {
+  test('hit: one-shot, each hit makes a voice of the same nodes', async () => {
+    const { errors, graph } = await start(examples.hit!)
     expect(errors).toEqual([])
     expect(sandbox!.instruments.map((i) => [i.name, i.gate, i.pitch])).toEqual([
-      ['playKick', false, undefined],
+      ['_playHit', false, undefined],
     ])
     const before = created(graph)
     for (let i = 0; i < 3; i++) {
-      expect(await sandbox!.play('playKick')).toBeUndefined()
+      expect(await sandbox!.play('_playHit')).toBeUndefined()
       await sleep(100)
     }
     const after = await sandbox!.snapshot()
     expect(after.errors).toEqual([])
-    // an envelope and its choke for each hit, and always the same two nodes
-    expect(created(after.graph)).toBe(before + 6)
-    expect(after.graph.nodes.length).toBe(graph.nodes.length + 2)
+    // an oscillator, an envelope and its choke for each hit, and always the same three nodes
+    expect(created(after.graph)).toBe(before + 9)
+    expect(after.graph.nodes.length).toBe(graph.nodes.length + 3)
   })
 
-  test('piano: a held note rings until it is released', async () => {
-    await start(examples.piano!)
-    const voice = await sandbox!.play('playPiano', { note: 60 })
+  test('keys: a held note rings until it is released', async () => {
+    await start(examples.keys!)
+    const voice = await sandbox!.play('_playKey', { note: 60 })
     expect(voice).toBeTypeOf('number')
     await sleep(200)
     await sandbox!.snapshot() // live values are keyed by the graph of the last one
     const live = await sandbox!.live()
-    expect(live.nodes['playPiano/string1']!.params.frequency!.value).toBeCloseTo(261.63, 1)
+    expect(live.nodes['_playKey/string1']!.params.frequency!.value).toBeCloseTo(261.63, 1)
     await sandbox!.release(voice!)
     await sleep(800)
     await sandbox!.snapshot()
-    expect((await sandbox!.live()).nodes['playPiano/string1']!.ended).toBe(1)
+    expect((await sandbox!.live()).nodes['_playKey/string1']!.ended).toBe(1)
     expect((await sandbox!.snapshot()).errors).toEqual([])
   })
 

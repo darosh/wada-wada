@@ -2,8 +2,11 @@
 import { expect, test } from 'vite-plus/test'
 import { applyChanges, editChanges } from '@wada-wada/graph'
 import { createSandbox } from '../../src/index.ts'
-import piano from '../../../../examples/play-piano.js?raw'
-import composite from '../../../../examples/composite.js?raw'
+import { fixture } from '../fixtures.ts'
+
+const piano = fixture('instrument-held')
+const composite = fixture('composite')
+const synth = fixture('composite-timer')
 
 const warmed = async (source: string) => {
   const sandbox = createSandbox(source, { warmup: true })
@@ -29,4 +32,12 @@ test('a composite that is added and not yet connected does not hold it up either
   const { took, snapshot: after } = await warmed(next)
   expect(after.graph.nodes.length).toBeGreaterThan(snapshot.graph.nodes.length)
   expect(took).toBeLessThan(1500)
+})
+
+test('a composite made by a timer has its members, as one made at the top level', async () => {
+  const { snapshot } = await warmed(synth)
+  const note = snapshot.graph.nodes.find((n) => n.type === 'PluckTone')
+  expect(note?.members?.length).toBe(4)
+  for (const id of note!.members!)
+    expect(snapshot.graph.nodes.find((n) => n.id === id)?.within).toBe(note!.id)
 })

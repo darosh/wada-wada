@@ -1,17 +1,14 @@
 // Patterns that play instruments, see doc/concept/patterns.md.
 import { afterEach, describe, expect, test } from 'vite-plus/test'
 import { fromClick } from './click.ts'
+import { fixture } from '../fixtures.ts'
 import { createSandbox, type Sandbox } from '../../src/index.ts'
 
-// doc/ is not in git, so a fresh clone has no examples
-const files = import.meta.glob<string>('../../../../doc/initial-branstorming/seq-*.js', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-})
-const examples = Object.fromEntries(
-  Object.entries(files).map(([path, code]) => [path.replace(/^.*seq-|\.js$/g, ''), code]),
-)
+const examples = {
+  drums: fixture('seq-three-voices'),
+  piano: fixture('seq-two-patterns'),
+  tone: fixture('lib-tone-instruments'),
+}
 
 let sandbox: Sandbox | undefined
 afterEach(() => sandbox?.dispose())
@@ -97,7 +94,7 @@ play("hit*4", { hit }, { clock, name: "b", autostart: false });
   expect((await sandbox!.snapshot()).errors).toEqual([])
 })
 
-describe.skipIf(!Object.keys(examples).length)('seq examples', () => {
+describe('seq examples', () => {
   test('drums: three voices from one pattern', async () => {
     const { errors } = await start(examples.drums!)
     expect(errors).toEqual([])
@@ -114,7 +111,7 @@ describe.skipIf(!Object.keys(examples).length)('seq examples', () => {
   test('piano: the left hand is launched into the bar of the right', async () => {
     const { errors } = await start(examples.piano!)
     expect(errors).toEqual([])
-    expect(sandbox!.instruments.map((i) => i.name)).toEqual(['playPiano'])
+    expect(sandbox!.instruments.map((i) => i.name)).toEqual(['playKey'])
     await sleep(1500)
     let live = await sandbox!.live()
     expect(live.clips.map((c) => [c.name, c.state])).toEqual([
@@ -128,7 +125,7 @@ describe.skipIf(!Object.keys(examples).length)('seq examples', () => {
     const { errors: after } = await sandbox!.snapshot()
     expect(after).toEqual([])
     const nodes = await created()
-    expect(nodes['playPiano/string1']).toBeGreaterThan(15)
+    expect(nodes['playKey/string1']).toBeGreaterThan(15)
   })
 
   test('tone: a synth and a gate on one clock', async () => {

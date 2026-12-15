@@ -2,17 +2,16 @@
 import type { Graph } from '@wada-wada/graph'
 import { afterAll, describe, expect, test } from 'vite-plus/test'
 import { fromClick } from './click.ts'
+import { fixture } from '../fixtures.ts'
 import { createSandbox, type Sandbox, type SandboxOptions, type Snapshot } from '../../src/index.ts'
 
-// doc/ is not in git, so a fresh clone has no examples
-const files = import.meta.glob<string>('../../../../doc/initial-branstorming/example-*.js', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-})
-const examples = Object.fromEntries(
-  Object.entries(files).map(([path, code]) => [path.replace(/^.*example-|\.js$/g, ''), code]),
-)
+const examples: Record<string, string> = {
+  modulation: fixture('modulation-loop'),
+  voices: fixture('timer-voices'),
+  helper: fixture('helper-worklet'),
+  tone: fixture('lib-tone'),
+  undertone: fixture('lib-undertone'),
+}
 
 let sandbox: Sandbox | undefined
 let source = ''
@@ -67,13 +66,13 @@ async function loudest() {
 
 afterAll(() => sandbox?.dispose())
 
-describe.skipIf(!Object.keys(examples).length)('examples', () => {
-  test('drone: the whole graph, with modulation and a delay loop', async () => {
-    const state = await play('drone')
+describe('fixtures', () => {
+  test('modulation: the whole graph, with modulation and a delay loop', async () => {
+    const state = await play('modulation')
     const { graph } = state
-    // 29 nodes and the destination
-    expect(graph.nodes).toHaveLength(30)
-    expect(graph.edges).toHaveLength(34)
+    // 11 nodes and the destination
+    expect(graph.nodes).toHaveLength(12)
+    expect(graph.edges).toHaveLength(14)
     checkSources(state)
     expect(graph.edges.some((e) => e.kind === 'modulation')).toBe(true)
     const reaches = (from: string, to: string, seen = new Set<string>()): boolean =>
@@ -86,10 +85,10 @@ describe.skipIf(!Object.keys(examples).length)('examples', () => {
   })
 
   // templates and their names stay, while instances keep coming; the beat keeps
-  // time: 4 hats a second, 2 kicks a second
+  // time: 4 hats a second, 2 hits of 2 envelopes a second
   test.for([
-    { example: 'machine', templates: 9, id: 'playHat/source', key: 'started', rate: 4 },
-    { example: 'kick', templates: 12, id: 'createEnvelope/env', key: 'created', rate: 2 },
+    { example: 'voices', templates: 6, id: 'playHat/source', key: 'started', rate: 4 },
+    { example: 'helper', templates: 7, id: 'createEnvelope/env', key: 'created', rate: 4 },
   ] as const)(
     '$example: stable templates, steady beat',
     async ({ example, templates, id, key, rate }) => {
@@ -105,7 +104,7 @@ describe.skipIf(!Object.keys(examples).length)('examples', () => {
         (count(later) - count(first)) / (later.contexts[0]!.time - first.contexts[0]!.time)
       expect(Math.abs(measured - rate), `${id}: ${measured.toFixed(1)}/s`).toBeLessThan(rate * 0.2)
       expect(await loudest()).toBeGreaterThan(0.01)
-      if (example === 'kick') {
+      if (example === 'helper') {
         for (const once of ['createEnvelope/env', 'createEnvelope/choke', 'noise'])
           expect(later.graph.nodes.filter((n) => n.id === once)).toHaveLength(1)
       }
@@ -113,14 +112,14 @@ describe.skipIf(!Object.keys(examples).length)('examples', () => {
   )
 
   // an automated frequency moves, and a modulator's output swings
-  test.for(['kick', 'drone'])('%s: live values change', async (example) => {
+  test.for(['helper', 'modulation'])('%s: live values change', async (example) => {
     await play(example)
     const seen = new Set<number>()
     for (let i = 0; i < 30; i++) {
       const { nodes } = await sandbox!.live()
       seen.add(
-        example === 'kick'
-          ? nodes.sineOsc!.params.frequency!.value
+        example === 'helper'
+          ? nodes['hit/sineOsc']!.params.frequency!.value
           : nodes.vibratoDepth!.signal!.value,
       )
       await sleep(70)
@@ -163,12 +162,12 @@ describe.skipIf(!Object.keys(examples).length)('examples', () => {
   })
 
   // with forced collections, only a few voices stay alive
-  test('machine: finished voices can be freed, even with scopes open', async () => {
-    await play('machine')
+  test('voices: finished voices can be freed, even with scopes open', async () => {
+    await play('voices')
     await start(`${source}\nsetInterval(() => globalThis.gc(), 500);`)
     await sleep(1500) // until every voice has played once
     await snapshot() // scopes are addressed by node id
-    const targets = ['playHat/source', 'playSnare/env', 'playKick/osc']
+    const targets = ['playHat/source', 'playHat/env', 'playKick/osc']
     const peaks: Record<string, number> = {}
     for (let i = 0; i < 80; i++) {
       const live = await sandbox!.live(targets.map((node) => ({ node, output: 0 })))

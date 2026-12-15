@@ -2,13 +2,7 @@
 import { describe, expect, test } from 'vite-plus/test'
 import { createSandbox, type Snapshot } from '../../src/index.ts'
 import { fromClick } from './click.ts'
-
-// doc/ is not in git, so a fresh clone has no examples
-const files = import.meta.glob<string>(
-  '../../../../doc/initial-branstorming/{example-machine,seq-tone}.js',
-  { query: '?raw', import: 'default', eager: true },
-)
-const example = (name: string) => Object.entries(files).find(([path]) => path.endsWith(name))?.[1]
+import { fixture } from '../fixtures.ts'
 
 const warmed = async (source: string) => {
   const sandbox = createSandbox(source, { warmup: true })
@@ -81,15 +75,14 @@ test('code without a context is warm after the quiet time', async () => {
   expect(performance.now() - from).toBeLessThan(4000)
 })
 
-describe.skipIf(!Object.keys(files).length)('examples', () => {
-  test('machine: the voices its scheduler makes are there', async () => {
-    const found = ids(await warmed(example('example-machine.js')!)).join(' ')
-    for (const voice of ['playKick/env', 'playSnare/env', 'playHat/env'])
-      expect(found).toContain(voice)
+describe('examples', () => {
+  test('timer voices: the voices its scheduler makes are there', async () => {
+    const found = ids(await warmed(fixture('timer-voices'))).join(' ')
+    for (const voice of ['playKick/env', 'playHat/env']) expect(found).toContain(voice)
   }, 20_000)
 
-  test('seq-tone: awaiting Tone does not hang', async () => {
-    expect((await warmed(example('seq-tone.js')!)).errors).toEqual([])
+  test('a library of instruments: awaiting Tone does not hang', async () => {
+    expect((await warmed(fixture('lib-tone-instruments'))).errors).toEqual([])
   }, 20_000)
 })
 
