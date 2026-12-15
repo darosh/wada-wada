@@ -355,12 +355,15 @@ export function createSandbox(
       ...report.nodes.map((n) => n.site),
       ...report.edges.flatMap((e) => e.sites),
     ])
-    const found = makes.filter((site) => seen.has(site)).length
-    // nothing to hold it against: no node-making place that we can tell
-    const expected = foreign || !makes.length ? undefined : makes.length
     // a connect that a node forwards to an inner one makes its edge somewhere else
     const ran = new Set(report.reached)
-    const done = found === expected && connects.every((site) => seen.has(site) || ran.has(site))
+    // connects count too: with only nodes it sat full while the edges were still being waited for
+    const found =
+      makes.filter((site) => seen.has(site)).length +
+      connects.filter((site) => seen.has(site) || ran.has(site)).length
+    // nothing to hold it against: no node-making place that we can tell
+    const expected = foreign || !makes.length ? undefined : makes.length + connects.length
+    const done = found === expected
     return { shown: { found, expected }, done }
   }
 

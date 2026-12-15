@@ -105,8 +105,8 @@ const timed = async (source: string) => {
 test('is warm as soon as everything the code can make is there', async () => {
   const { progress, ms } = await timed(SOURCE)
   expect(ms).toBeLessThan(2000)
-  expect(progress[0]).toEqual({ found: 1, expected: 2 })
-  expect(progress.at(-1)).toEqual({ found: 2, expected: 2 })
+  expect(progress[0]).toEqual({ found: 2, expected: 4 })
+  expect(progress.at(-1)).toEqual({ found: 4, expected: 4 })
 })
 
 test('waits the quiet time for what never comes', async () => {
@@ -114,7 +114,7 @@ test('waits the quiet time for what never comes', async () => {
 const never = () => new GainNode(ctx)
 new OscillatorNode(ctx).connect(ctx.destination)`)
   expect(ms).toBeGreaterThan(2400)
-  expect(progress.at(-1)).toEqual({ found: 1, expected: 2 })
+  expect(progress.at(-1)).toEqual({ found: 2, expected: 3 })
 })
 
 test('a library may make anything, so there is nothing to expect', async () => {

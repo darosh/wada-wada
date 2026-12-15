@@ -950,11 +950,7 @@
 {#if session.loading}
   {@const { found, expected } = session.loading}
   <div class="loading" data-note="loading" style:--dim={themeOf(theme).background}>
-    <Loader
-      done={expected ? found / expected : undefined}
-      accent={themeOf(theme).categories.misc.ring}
-      dim={themeOf(theme).grid}
-    />
+    <Loader accent={themeOf(theme).categories.misc.ring} dim={themeOf(theme).grid} />
     <!-- not to be seen, but there to be read -->
     <span class="reader">{expected ? `${found} of ${expected} nodes` : 'Loading…'}</span>
   </div>

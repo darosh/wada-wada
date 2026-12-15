@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test'
-import { corners, fit, island, lit } from '../../src/island.ts'
+import { corners, island, layout, lit } from '../../src/island.ts'
 
 test('an island has 12 to 21 cells that touch, for any seed', () => {
   for (let seed = 1; seed < 60; seed++) {
@@ -20,16 +20,16 @@ test('an island has 12 to 21 cells that touch, for any seed', () => {
   expect(island(7)).toEqual(island(7))
 })
 
-test('it is scaled to fit and centred in the square', () => {
-  const cells = island(3)
-  const { radius, x, y } = fit(cells, 136)
-  const points = cells.flatMap((c) => corners(c, radius).map(([px, py]) => [px + x, py + y]))
-  const [xs, ys] = [points.map((p) => p[0]!), points.map((p) => p[1]!)]
-  expect(Math.min(...xs) + Math.max(...xs)).toBeCloseTo(136)
-  expect(Math.min(...ys) + Math.max(...ys)).toBeCloseTo(136)
-  expect(
-    Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)),
-  ).toBeCloseTo(136)
+test('cells keep their size, and the area holds all of them', () => {
+  for (const seed of [3, 4, 5]) {
+    const cells = island(seed)
+    const { width, height, x, y } = layout(cells, 14, 2)
+    const points = cells.flatMap((c) => corners(c, 14).map(([px, py]) => [px + x, py + y]))
+    expect(Math.min(...points.map((p) => p[0]!))).toBeCloseTo(2)
+    expect(Math.min(...points.map((p) => p[1]!))).toBeCloseTo(2)
+    expect(Math.max(...points.map((p) => p[0]!))).toBeCloseTo(width - 2)
+    expect(Math.max(...points.map((p) => p[1]!))).toBeCloseTo(height - 2)
+  }
 })
 
 test('known progress lights the first cells that grew, and unknown progress makes waves', () => {

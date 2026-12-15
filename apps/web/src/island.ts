@@ -64,16 +64,19 @@ export function corners(cell: Cell, radius: number) {
   })
 }
 
-/** The radius of a cell, and where the middle of the island goes, for it to fill a square. */
-export function fit(cells: Cell[], size: number) {
-  const unit = cells.flatMap((cell) => corners(cell, 1))
-  const [xs, ys] = [unit.map((p) => p[0]), unit.map((p) => p[1])]
-  const [width, height] = [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]
-  const radius = size / Math.max(width, height)
+/**
+ * The size of the area that holds the island, and where its cells go in it, for cells of a
+ * fixed `radius`. `pad` is left around it, for lines that are thick.
+ */
+export function layout(cells: Cell[], radius: number, pad = 0) {
+  const points = cells.flatMap((cell) => corners(cell, radius))
+  const [xs, ys] = [points.map((p) => p[0]), points.map((p) => p[1])]
+  const [left, top] = [Math.min(...xs) - pad, Math.min(...ys) - pad]
   return {
-    radius,
-    x: size / 2 - ((Math.max(...xs) + Math.min(...xs)) / 2) * radius,
-    y: size / 2 - ((Math.max(...ys) + Math.min(...ys)) / 2) * radius,
+    width: Math.max(...xs) + pad - left,
+    height: Math.max(...ys) + pad - top,
+    x: -left,
+    y: -top,
   }
 }
 

@@ -24,6 +24,7 @@
 - [x] composite add
 - [x] adding is slow, has loader
 - [x] tip style fl
+- [x] loader fl
 - [ ] wasm?
 - [ ] touch/pen check/support
 - [ ] context radial/flick menu

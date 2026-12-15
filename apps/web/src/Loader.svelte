@@ -1,7 +1,7 @@
 <script lang="ts">
   // A small island of hexagons, which lights up as a document loads.
   import { onMount } from 'svelte'
-  import { corners, fit, island, lit } from './island.ts'
+  import { corners, island, layout, lit } from './island.ts'
 
   interface Props {
     /** 0 to 1 when it is known how far it is, else waves go over it. */
@@ -9,17 +9,19 @@
     /** Of the lines that are lit, and of those that are not. */
     accent: string
     dim: string
-    size?: number
+    /** Of a cell, the same for every island. */
+    radius?: number
   }
-  let { done, accent, dim, size = 144 }: Props = $props()
+  let { done, accent, dim, radius = 14 }: Props = $props()
 
   const cells = island(Math.floor(Math.random() * 2 ** 31))
-  // the island is made for one size, which does not change
+  // the island is made for one size, which does not change; room is left for the thick lines
   // svelte-ignore state_referenced_locally
-  const { radius, x, y } = fit(cells, size - 8)
+  const { width, height, x, y } = layout(cells, radius, 2)
+  // svelte-ignore state_referenced_locally
   const shapes = cells.map((cell) =>
     corners(cell, radius)
-      .map(([cx, cy]) => `${(cx + x + 4).toFixed(1)},${(cy + y + 4).toFixed(1)}`)
+      .map(([cx, cy]) => `${(cx + x).toFixed(1)},${(cy + y).toFixed(1)}`)
       .join(' '),
   )
 
@@ -34,7 +36,7 @@
   })
 </script>
 
-<svg width={size} height={size} viewBox="0 0 {size} {size}" aria-hidden="true">
+<svg {width} {height} viewBox="0 0 {width} {height}" aria-hidden="true">
   {#each shapes as points, i (i)}
     {@const on = lit(cells, i, time, done)}
     <polygon
