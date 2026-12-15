@@ -38,6 +38,8 @@ export interface Progress {
 export interface ScopeTarget {
   node: string
   output: number
+  /** Left and right apart too, for the stereometer. */
+  stereo?: boolean
 }
 
 export const scopeId = ({ node, output }: ScopeTarget) => `${node}|${output}`
@@ -276,11 +278,11 @@ export function createSandbox(
   const live = async (targets: ScopeTarget[] = []): Promise<Live> => {
     const known = targets.flatMap((target) => {
       const key = graph.nodes.find((n) => n.id === target.node)?.key
-      return key ? { target, key, output: target.output } : []
+      return key ? { target, key, output: target.output, stereo: target.stereo } : []
     })
     const answer = await ask<FrameLive>({
       type: 'live',
-      scopes: known.map(({ key, output }) => ({ key, output })),
+      scopes: known.map(({ key, output, stereo }) => ({ key, output, stereo })),
     })
     const nodes: Live['nodes'] = {}
     for (const { id, key } of graph.nodes) {

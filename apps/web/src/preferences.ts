@@ -11,6 +11,7 @@ export interface Preferences {
   wave: boolean
   history: boolean
   spectrum: boolean
+  stereo: boolean
   /** The frame rate in the corner. */
   fps: boolean
   theme: string
@@ -33,6 +34,7 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
       'wave',
       'history',
       'spectrum',
+      'stereo',
       'fps',
     ] as const) {
       const value = (found as Record<string, unknown>)[key]

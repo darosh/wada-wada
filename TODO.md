@@ -27,6 +27,7 @@
 - [x] loader fl
 - [x] split add composite to composite generator and fx
 - [x] blob support
+- [x] stereo meter
 - [ ] context radial/flick menu
 - [ ] touch/pen check/support
 - [ ] bg mask for text

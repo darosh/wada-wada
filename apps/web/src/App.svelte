@@ -111,6 +111,7 @@
   let showWave = $state(kept.wave ?? true)
   let showHistory = $state(kept.history ?? true)
   let showSpectrum = $state(kept.spectrum ?? true)
+  let showStereo = $state(kept.stereo ?? true)
   /** The frame rate is shown in the corner. */
   let showFps = $state(kept.fps ?? false)
   $effect(() => {
@@ -134,6 +135,7 @@
       wave: showWave,
       history: showHistory,
       spectrum: showSpectrum,
+      stereo: showStereo,
       fps: showFps,
     }),
   )
@@ -169,8 +171,11 @@
       ),
   )
   /** Some picture of the signal is on. */
-  const scoped = $derived(showWave || showHistory || showSpectrum)
-  session.wanted = () => (scoped ? inspected.flatMap((id) => target(id) ?? []) : [])
+  const scoped = $derived(showWave || showHistory || showSpectrum || showStereo)
+  session.wanted = () =>
+    scoped
+      ? inspected.flatMap((id) => target(id) ?? []).map((t) => ({ ...t, stereo: showStereo }))
+      : []
   /** The node or link that the panel and the pictures are of. */
   const lead = $derived(selected.find((id) => inspected.includes(id)))
   const leadData = $derived.by(() => {
@@ -676,6 +681,12 @@
       checked: showSpectrum,
       run: () => (showSpectrum = !showSpectrum),
     },
+    {
+      kind: 'check',
+      label: 'Show stereo',
+      checked: showStereo,
+      run: () => (showStereo = !showStereo),
+    },
     { kind: 'check', label: 'Show FPS', checked: showFps, run: () => (showFps = !showFps) },
     { kind: 'rule' },
     {
@@ -917,7 +928,7 @@
   <Scopes
     data={leadData}
     theme={themeOf(theme)}
-    show={{ wave: showWave, history: showHistory, spectrum: showSpectrum }}
+    show={{ wave: showWave, history: showHistory, spectrum: showSpectrum, stereo: showStereo }}
     inset={editing ? panel : 0}
     left={(editing ? panel : 0) + (showFps ? 64 : 0)}
     right={12 + (3 + (selected.length ? 1 : 0)) * 56 - 8}

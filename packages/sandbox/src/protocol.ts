@@ -5,6 +5,8 @@ import type { NodeLive, Primitive, Report, ScopeData } from '@wada-wada/graph'
 export interface ScopeRequest {
   key: string
   output: number
+  /** Left and right apart too, for the stereometer. */
+  stereo?: boolean
 }
 
 export type Request =

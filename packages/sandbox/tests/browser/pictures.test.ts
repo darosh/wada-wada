@@ -6,6 +6,7 @@ import { fromClick } from './click.ts'
 let sandbox: Sandbox | undefined
 afterEach(() => sandbox?.dispose())
 
+const peak = (x?: Float32Array) => Math.max(...(x ?? [0]).map(Math.abs))
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 async function play(code: string) {
@@ -99,4 +100,34 @@ for (let i = 0; i < 2; i++) make();`)
   const found = Object.values(nodes).filter((n) => n.settings.fftSize)
   expect(found).toHaveLength(1)
   expect(found[0]!.analysis).toBeUndefined()
+})
+
+test('left and right of a scope are apart only when asked for', async () => {
+  await play(`const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx);
+osc.connect(new StereoPannerNode(ctx, { pan: -1 })).connect(ctx.destination);
+osc.start();`)
+  const target = { node: 'destination', output: 0 }
+  await sandbox!.live([{ ...target, stereo: true }]) // the channels are tapped from here on
+  await sleep(300)
+  const both = (await sandbox!.live([{ ...target, stereo: true }])).scopes['destination|0']!
+  expect(both.left).toHaveLength(512)
+  expect(peak(both.left)).toBeGreaterThan(0.5)
+  expect(peak(both.right)).toBeLessThan(0.01)
+  const mono = (await sandbox!.live([target])).scopes['destination|0']!
+  expect(mono.left).toBeUndefined()
+  expect(peak(mono.wave)).toBeGreaterThan(0.1)
+})
+
+test('a mono signal is the same on both sides', async () => {
+  await play(`const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx);
+osc.connect(ctx.destination);
+osc.start();`)
+  const target = { node: 'destination', output: 0, stereo: true }
+  await sandbox!.live([target])
+  await sleep(300)
+  const { left, right } = (await sandbox!.live([target])).scopes['destination|0']!
+  expect(Math.max(...left!)).toBeGreaterThan(0.5)
+  expect(Math.max(...right!)).toBeGreaterThan(0.5)
 })

@@ -53,17 +53,19 @@ describe('info and scopes', () => {
     await sleep(1500)
   }, 60_000)
 
-  test('a selected node has its wave, history and spectrum, and no panel at first', async () => {
+  test('a selected node has its wave, history, spectrum and stereometer, and no panel at first', async () => {
     const id = Object.keys(view().cells()).find((n) => n !== 'destination' && !n.includes(':'))!
     const at = view().locate(id)
     pointer('pointerdown', at, 1)
     pointer('pointerup', at)
     await vi.waitFor(() => one('[data-scope="wave"]'), 10_000)
-    for (const part of ['wave', 'history', 'spectrum']) {
+    for (const part of ['wave', 'history', 'spectrum', 'stereo']) {
       const box = one(`[data-scope="${part}"]`).getBoundingClientRect()
       expect(box.width).toBeLessThanOrEqual(160.5)
       expect(one(`[data-scope="${part}"] canvas`).getBoundingClientRect().height).toBe(48)
     }
+    // a square
+    expect(one('[data-scope="stereo"]').getBoundingClientRect().width).toBe(48)
     // clear of the buttons at the right, and in the middle of the view when it is wide enough
     const strip = one('[data-scopes]').getBoundingClientRect()
     const buttons = one('.buttons').getBoundingClientRect()
@@ -90,7 +92,13 @@ describe('info and scopes', () => {
     const info = one('[data-info]')
     expect(info.textContent).toContain('type')
     expect(info.textContent).toContain('created')
-    expect(kept()).toMatchObject({ info: true, wave: false, history: true, spectrum: true })
+    expect(kept()).toMatchObject({
+      info: true,
+      wave: false,
+      history: true,
+      spectrum: true,
+      stereo: true,
+    })
     await page.screenshot({ path: '__screenshots__/info.png' })
   }, 30_000)
 })

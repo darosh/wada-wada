@@ -1,12 +1,12 @@
 <script lang="ts">
-  // The history, the wave and the spectrum along the bottom.
+  // The history, the wave, the spectrum and the stereometer along the bottom.
   import type { ScopeData } from '@wada-wada/graph'
   import type { Theme } from '@wada-wada/ui-3d'
 
   interface Props {
     data: ScopeData | undefined
     theme: Theme
-    show: { wave: boolean; history: boolean; spectrum: boolean }
+    show: { wave: boolean; history: boolean; spectrum: boolean; stereo: boolean }
     /** Pixels at the left that the code covers, which the view starts after. */
     inset: number
     /** Where what is at the left ends, and how wide what is at the right is, in pixels. */
@@ -16,14 +16,16 @@
   }
   let { data, theme, show, inset, left, right, faded }: Props = $props()
 
+  const parts = ['history', 'wave', 'spectrum', 'stereo'] as const
   /** Pixels that stay free between the pictures and the buttons, or the frame rate. */
   const CLEAR = 48
-  const WIDTH = 160
+  /** The stereometer is a square as high as the others. */
+  const WIDTH = { history: 160, wave: 160, spectrum: 160, stereo: 48 }
   let screen = $state(innerWidth)
   /** At the middle of the view when there is room around, else between what is at the sides. */
   const place = $derived.by(() => {
-    const wide = (show.wave ? 1 : 0) + (show.history ? 1 : 0) + (show.spectrum ? 1 : 0)
-    const half = (wide * WIDTH) / 2
+    const wide = parts.reduce((sum, part) => sum + (show[part] ? WIDTH[part] : 0), 0)
+    const half = wide / 2
     const middle = (inset + screen) / 2
     if (middle - half >= left + CLEAR && middle + half <= screen - right - CLEAR) {
       return { left: middle - half, right: screen - middle - half }
@@ -31,7 +33,6 @@
     return { left, right: right + 16 }
   })
 
-  const parts = ['history', 'wave', 'spectrum'] as const
   const canvases: Partial<Record<(typeof parts)[number], HTMLCanvasElement>> = $state({})
   /** Moments that the history keeps, which fill its width. */
   const HISTORY = 80
@@ -43,6 +44,53 @@
     g.fillStyle = g.strokeStyle = theme.text
     g.lineWidth = 1.5
     return g
+  }
+
+  /** The strongest of the stereometer, held for a moment so that its size does not jump. */
+  let reach = 0
+  /** How the two channels go together, -1 to 1, smoothed. */
+  let together = 0
+
+  function drawStereo(stereo: HTMLCanvasElement, left: Float32Array, right: Float32Array) {
+    const g = stereo.getContext('2d')!
+    const size = stereo.width
+    const bar = 12 // the correlation, at the bottom
+    const plot = size - bar
+    const centre = size / 2
+    let peak = 0
+    let both = 0
+    let ll = 0
+    let rr = 0
+    for (let i = 0; i < left.length; i++) {
+      const l = left[i]!
+      const r = right[i]!
+      peak = Math.max(peak, Math.abs(l), Math.abs(r))
+      both += l * r
+      ll += l * l
+      rr += r * r
+    }
+    reach = Math.max(peak, reach * 0.97, 1e-3)
+    const norm = Math.sqrt(ll * rr)
+    together = together * 0.7 + (norm > 1e-9 ? both / norm : 0) * 0.3
+    // what was drawn fades, so that the cloud has some trail
+    g.globalCompositeOperation = 'destination-out'
+    g.fillStyle = 'rgba(0,0,0,0.35)'
+    g.fillRect(0, 0, size, size)
+    g.globalCompositeOperation = 'source-over'
+    g.clearRect(0, plot, size, bar)
+    g.fillStyle = g.strokeStyle = theme.text
+    // mono is a line up, the left channel alone a line to the left
+    const radius = plot / 2 - 2
+    for (let i = 0; i < left.length; i++) {
+      const l = left[i]! / reach
+      const r = right[i]! / reach
+      g.fillRect(centre + ((r - l) / 2) * radius, plot / 2 - ((l + r) / 2) * radius, 1.5, 1.5)
+    }
+    g.globalAlpha = 0.5
+    g.lineWidth = 1
+    g.strokeRect(4, plot + 3, size - 8, bar - 6)
+    g.globalAlpha = 1
+    g.fillRect(centre, plot + 4, (together * (size - 8)) / 2, bar - 8)
   }
 
   $effect(() => {
@@ -59,7 +107,7 @@
     const top = Math.max(1e-3, ...past.map(([a, b]) => Math.max(-a, b)))
     const y = (canvas: HTMLCanvasElement, x: number) => (canvas.height / 2) * (1 - x / top)
 
-    const { wave, history, spectrum } = canvases
+    const { wave, history, spectrum, stereo } = canvases
     if (wave) {
       // start at a rising zero crossing, so a steady tone stands still
       const half = samples.length / 2
@@ -110,6 +158,7 @@
       g.fill()
       g.globalAlpha = 1
     }
+    if (stereo && data.left && data.right) drawStereo(stereo, data.left, data.right)
   })
 </script>
 
@@ -127,7 +176,8 @@
   {#each parts as part (part)}
     {#if show[part]}
       <figure data-scope={part} aria-label={part}>
-        <canvas bind:this={canvases[part]} width="320" height="96"></canvas>
+        <canvas bind:this={canvases[part]} width={part === 'stereo' ? 96 : 320} height="96"
+        ></canvas>
       </figure>
     {/if}
   {/each}
@@ -161,6 +211,10 @@
     border: 0 solid var(--line);
     border-width: 1px 1px 0 0;
     background: color-mix(in srgb, var(--back) 70%, transparent);
+  }
+  figure[data-scope='stereo'] {
+    width: 48px;
+    flex: 0 0 48px;
   }
   figure:first-child canvas {
     border-left-width: 1px;

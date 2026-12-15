@@ -180,4 +180,7 @@ export interface ScopeData {
   /** Magnitude per frequency bin, 0..255. */
   spectrum: Uint8Array
   sampleRate: number
+  /** The two channels, when asked for. */
+  left?: Float32Array
+  right?: Float32Array
 }

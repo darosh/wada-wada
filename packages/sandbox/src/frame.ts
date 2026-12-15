@@ -414,7 +414,7 @@ export function frame(
       },
     })
   }
-  const { createAnalyser } = BaseAudioContext.prototype
+  const { createAnalyser, createChannelSplitter, createGain } = BaseAudioContext.prototype
   /**
    * Keeps a context silent while the code takes it for running: its clock counts
    * real seconds, so that the code's own scheduler calls its voices.
@@ -826,10 +826,47 @@ export function frame(
     return result
   }
 
-  const scopeData = (analyser: AnalyserNode): ScopeData => {
+  /**
+   * Left and right of a tap, for the stereometer. An analyser passes on what it gets, so
+   * they are read from its output, and only while one is asked for.
+   */
+  const pairs = new Map<AnalyserNode, { upmix: GainNode; sides: AnalyserNode[] }>()
+  const STEREO_SAMPLES = 512
+  const pairOf = (analyser: AnalyserNode) => {
+    let pair = pairs.get(analyser)
+    if (!pair) {
+      // a splitter takes mono for the left channel only, so it is made stereo first
+      const upmix = createGain.call(analyser.context)
+      upmix.channelCount = 2
+      upmix.channelCountMode = 'explicit'
+      const splitter = createChannelSplitter.call(analyser.context, 2)
+      nativeConnect.call(upmix, splitter)
+      const sides = [0, 1].map((side) => {
+        const one = createAnalyser.call(analyser.context)
+        one.fftSize = STEREO_SAMPLES
+        nativeConnect.call(splitter, one, side)
+        return one
+      })
+      nativeConnect.call(analyser, upmix)
+      pair = { upmix, sides }
+      pairs.set(analyser, pair)
+    }
+    return pair
+  }
+  const scopeData = (analyser: AnalyserNode, stereo?: boolean): ScopeData => {
     const spectrum = new Uint8Array(analyser.frequencyBinCount)
     analyser.getByteFrequencyData(spectrum)
-    return { wave: samples(analyser), spectrum, sampleRate: analyser.context.sampleRate }
+    const data: ScopeData = {
+      wave: samples(analyser),
+      spectrum,
+      sampleRate: analyser.context.sampleRate,
+    }
+    if (stereo) {
+      const [left, right] = pairOf(analyser).sides.map(samples)
+      data.left = left
+      data.right = right
+    }
+    return data
   }
 
   const live = (wanted: ScopeRequest[]): FrameLive => {
@@ -840,11 +877,13 @@ export function frame(
       scopes.delete(id)
     }
     const found: Record<string, ScopeData> = {}
-    for (const [i, { key, output }] of wanted.entries()) {
+    const read = new Set<AnalyserNode>()
+    for (const [i, { key, output, stereo }] of wanted.entries()) {
       const id = ids[i]!
       const destination = key.startsWith('destination:') && contexts[Number(key.split(':')[1])]
       if (destination) {
-        found[id] = scopeData(destination.tap)
+        found[id] = scopeData(destination.tap, stereo)
+        if (stereo) read.add(destination.tap)
         continue
       }
       let tap = scopes.get(id)
@@ -854,7 +893,15 @@ export function frame(
         const audioNode = latest.get(key)?.deref()
         if (audioNode) attach(tap, audioNode)
       }
-      if (tap.analyser) found[id] = scopeData(tap.analyser)
+      if (tap.analyser) {
+        found[id] = scopeData(tap.analyser, stereo)
+        if (stereo) read.add(tap.analyser)
+      }
+    }
+    for (const [analyser, { upmix }] of pairs) {
+      if (read.has(analyser)) continue
+      nativeDisconnect.call(analyser, upmix)
+      pairs.delete(analyser)
     }
     const all = Object.fromEntries([...nodes].map(([key, node]) => [key, liveNode(node)]))
     for (const [i, { context, tap }] of contexts.entries()) {
