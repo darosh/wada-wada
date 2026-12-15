@@ -26,6 +26,7 @@
 - [x] tip style fl
 - [x] loader fl
 - [x] split add composite to composite generator and fx
+- [x] blob support
 - [ ] context radial/flick menu
 - [ ] touch/pen check/support
 - [ ] bg mask for text
