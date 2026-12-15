@@ -148,3 +148,15 @@ new AudioBuffer({ length: 8, sampleRate: 8000 })`
     'osc.connect(gain)',
   ])
 })
+
+test('a function that is stringified into a template is not instrumented', () => {
+  const { code, sites, numbers } = trace(
+    section(
+      'function worklet() { registerProcessor("x", f(2)) }\nconst url = `(${worklet})()`\nmake(3)',
+    ),
+  )
+  expect(code).not.toContain('__w.n(')
+  expect(code.match(/__w\.enter/g)).toHaveLength(1) // only make(3)
+  expect(sites).toHaveLength(1)
+  expect(numbers.map((n) => n.value)).toEqual([3]) // not the 2 inside
+})

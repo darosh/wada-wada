@@ -145,6 +145,16 @@ export function trace({ file, source, offset, lineOffset }: Section) {
     inserts.push([node.end, 0, -id, ')'])
   }
 
+  // A function that is stringified, as `${worklet}` in a template, runs in another
+  // realm, where `__w` does not exist: it is left as it is.
+  const stringified = new Set<string>()
+  const scan = (node: AnyNode) => {
+    if (node.type === 'TemplateLiteral')
+      for (const e of node.expressions) if (e.type === 'Identifier') stringified.add(e.name)
+    children(node).forEach(scan)
+  }
+  scan(ast as unknown as AnyNode)
+
   // `chained`: part of an `a?.b().c` chain, which must not be cut apart
   const visit = (
     node: AnyNode,
@@ -154,6 +164,7 @@ export function trace({ file, source, offset, lineOffset }: Section) {
     inside = false,
     around = 0,
   ) => {
+    if (node.type === 'FunctionDeclaration' && stringified.has(node.id?.name)) return
     const value = numberOf(node)
     if (value !== undefined) return number(node, value, inside)
     inside ||= isFunction(node)
