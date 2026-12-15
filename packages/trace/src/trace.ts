@@ -151,11 +151,15 @@ export function trace({ file, source, offset, lineOffset }: Section) {
   const scan = (node: AnyNode) => {
     if (node.type === 'TemplateLiteral')
       for (const e of node.expressions) if (e.type === 'Identifier') stringified.add(e.name)
-    children(node).forEach(scan)
+    for (const child of children(node)) scan(child)
   }
   scan(ast as unknown as AnyNode)
 
-  // `chained`: part of an `a?.b().c` chain, which must not be cut apart
+  // is `child` part of an `a?.b().c` chain, which must not be cut apart
+  const inChain = (node: AnyNode, child: AnyNode, chained: boolean) =>
+    node.type === 'ChainExpression' || (chained && (child === node.callee || child === node.object))
+
+  // `chained`: part of such a chain
   const visit = (
     node: AnyNode,
     variable?: string,
@@ -187,10 +191,7 @@ export function trace({ file, source, offset, lineOffset }: Section) {
     for (const child of children(node)) {
       // `{ 7: a }` is a name, not a value
       if (child === node.key && !node.computed) continue
-      const spine =
-        node.type === 'ChainExpression' ||
-        (chained && (child === node.callee || child === node.object))
-      visit(child, variable, fn, spine, inside, around)
+      visit(child, variable, fn, inChain(node, child, chained), inside, around)
     }
     if (method) methods--
   }

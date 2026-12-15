@@ -7,6 +7,7 @@ import { createSandbox } from '../../src/index.ts'
 import { fixture } from '../fixtures.ts'
 
 const source = fixture('instrument-toplevel')
+const ids = (nodes: { id: string }[]) => nodes.map((n) => n.id).toSorted()
 
 test('a run and a warm-up of instruments called in setup have the same nodes', async () => {
   const warmed = createSandbox(source, { warmup: true })
@@ -16,7 +17,6 @@ test('a run and a warm-up of instruments called in setup have the same nodes', a
   const run = (await played.run()).graph
   played.dispose()
 
-  const ids = (nodes: { id: string }[]) => nodes.map((n) => n.id).sort()
   expect(ids(run.nodes)).toEqual(ids(warm.nodes))
   // one set of nodes for the bells, not one for each that setup played
   expect(run.nodes.filter((n) => n.id.endsWith('additive/out'))).toHaveLength(1)

@@ -640,6 +640,17 @@ export async function createView(
       return false
     return linkAt(event.global, scene.paths(), project)
   }
+  /** A tap on a clip while playing: only its button counts, not the rest of the ball, which is to drag. */
+  function clipTapped(id: string, global: Point) {
+    if (state?.graph.nodes.find((n) => n.id === id)?.type !== 'Clip') return
+    const disc = discOf(view, scene, id)
+    if (!disc) return
+    const at = {
+      x: (global.x - disc.middle.x) / disc.radius,
+      y: (global.y - disc.middle.y) / disc.radius,
+    }
+    if (onButton(at)) options.onclip?.(id)
+  }
   view.on('pointertap', (event: Pointer3DEvent) => {
     // a value was changed: wherever it was let go, that is no click
     if (event.button !== 0 || knob.dragged || piano.played) return
@@ -649,17 +660,7 @@ export async function createView(
     // what a new node is placed at
     const cell = id === undefined ? clickedCell(event.global) : scene.cells.get(id)
     if (cell) pointed = cell
-    if (id !== undefined && state?.playing && !event.shiftKey) {
-      if (state.graph.nodes.find((n) => n.id === id)?.type === 'Clip') {
-        // only the button, not the rest of the ball, which is to drag
-        const disc = discOf(view, scene, id)
-        if (disc) {
-          const { x, y } = event.global
-          const at = { x: (x - disc.middle.x) / disc.radius, y: (y - disc.middle.y) / disc.radius }
-          if (onButton(at)) options.onclip?.(id)
-        }
-      }
-    }
+    if (id !== undefined && state?.playing && !event.shiftKey) clipTapped(id, event.global)
     if (id !== undefined && event.shiftKey && (event.ctrlKey || event.metaKey) && joinGroup(id))
       return
     options.onselect(id, id !== undefined && event.shiftKey)
