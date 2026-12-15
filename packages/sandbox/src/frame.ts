@@ -58,6 +58,8 @@ export function frame(
   const MAX_COPIES = 16 // a long loop must not flood the graph
   const MAX_VIA = 6 // calls that tell two paths apart, nearest first
   const topLevel: Pick<Frame, 'made'> = {}
+  // sites in the code of an instrument, which makes voices wherever it is called from
+  let instrumentSites = new Set<number>()
   // while the file runs for the first time, outside of timers
   let loading = false
   let inTimer = 0
@@ -257,7 +259,10 @@ export function frame(
       .slice(-MAX_VIA)
       .map((frame) => frame.id)
   }
-  const via = (): number[] | undefined => (!loading || inTimer ? undefined : callsOf())
+  const via = (): number[] | undefined =>
+    !loading || inTimer || stack.some((frame) => instrumentSites.has(frame.id))
+      ? undefined
+      : callsOf()
   // by the key without calls: the node that voices use, and the first that setup made
   const voiced = new Map<string, string>()
   const firstCalled = new Map<string, string>()
@@ -940,6 +945,7 @@ export function frame(
       return
     }
     warmup = request.warmup
+    instrumentSites = new Set(request.instrumentSites)
     // other ways to make a sound
     if (warmup) {
       HTMLMediaElement.prototype.play = () => Promise.resolve()

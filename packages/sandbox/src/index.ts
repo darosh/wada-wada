@@ -329,8 +329,19 @@ export function createSandbox(
     const runtime = code.includes(RUNTIME)
       ? (await import('virtual:wada-runtime')).default
       : undefined
+    // what an instrument makes is a voice, also when setup plays it: as in a warm-up
+    const names = new Set(current.instruments.map((i) => i.name))
+    const instrumentSites = current.sites.flatMap((s, i) => (s.fn && names.has(s.fn) ? i : []))
     return toSnapshot(
-      await ask<FrameState>({ type: 'run', code, files, libraryTweaks, runtime, warmup }),
+      await ask<FrameState>({
+        type: 'run',
+        code,
+        files,
+        libraryTweaks,
+        runtime,
+        warmup,
+        instrumentSites,
+      }),
     )
   }
   const snapshot = async () => toSnapshot(await ask<FrameState>({ type: 'report' }))

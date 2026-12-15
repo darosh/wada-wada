@@ -83,5 +83,12 @@ describe.skipIf(!existsSync(examples))('production build', () => {
       .poll(async () => (await found()).includes('plucky/lfcf/output/worklet'), { timeout: 10_000 })
       .toBe(true)
     expect(await page.locator('.errors').count()).toBe(0)
+    // an ES module library whose effects are not AudioNodes. Needs network access.
+    await pickExample(page, 'external-tuna')
+    await page.click('[data-action="run"]')
+    await expect
+      .poll(async () => (await found()).length, { timeout: 10_000 })
+      .toBeGreaterThanOrEqual(10)
+    expect(await page.locator('.errors').allInnerTexts()).toEqual([])
   })
 })

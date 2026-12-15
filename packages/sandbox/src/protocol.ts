@@ -17,6 +17,8 @@ export type Request =
       warmup: boolean
       /** The source of `@wada-wada/runtime`, when the code imports it. */
       runtime?: string
+      /** The sites of the code that are in an instrument: what they make is a voice. */
+      instrumentSites: number[]
     }
   | { type: 'report' }
   | { type: 'set'; key: string; param: string; value: number }
