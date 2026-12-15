@@ -78,3 +78,25 @@ export function rememberScript(code: string, filename: string) {
     // full or not allowed: the edit is only for this visit
   }
 }
+
+const OUTPUT = 'wada-wada:output'
+
+/** The name of the output device the user chose, as the browser showed it. */
+export function recallOutput(): string | undefined {
+  try {
+    const found: unknown = JSON.parse(localStorage.getItem(OUTPUT) ?? 'null')
+    const label = found && typeof found === 'object' ? (found as Record<string, unknown>).label : ''
+    return typeof label === 'string' && label ? label : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function rememberOutput(label: string | undefined) {
+  try {
+    if (label) localStorage.setItem(OUTPUT, JSON.stringify({ label }))
+    else localStorage.removeItem(OUTPUT)
+  } catch {
+    // full or not allowed: the choice is only for this visit
+  }
+}

@@ -91,6 +91,11 @@ export interface Sandbox {
    */
   setParam(node: string, param: string, value: number): Promise<void>
   /**
+   * Moves the contexts of the code to the output device of this name, `''` being the
+   * default one. Returns why it cannot, if so.
+   */
+  setSink(device: string): Promise<string | undefined>
+  /**
    * Takes over an edited document without running it again: after changed numbers
    * or metadata block. Numbers inside functions are read by the running code from
    * then on. Returns `undefined` when the edit needs a new run. Works after
@@ -136,6 +141,12 @@ export interface SandboxOptions {
    * `currentTime` still counts. Such a sandbox is never used to play.
    */
   warmup?: boolean
+  /**
+   * The name of the output device of the contexts that the code makes. A sandbox with
+   * one has the origin of the page, and can reach it: that is the price of the browser
+   * letting it use the device. Moving to or from the default needs a new sandbox.
+   */
+  sink?: string
 }
 
 /** What user code imports to get patterns and clocks, see `packages/runtime`. */
@@ -198,7 +209,7 @@ function prepare(document: string) {
  */
 export function createSandbox(
   document_: string,
-  { timeout = 5000, libraryTweaks = true, warmup = false }: SandboxOptions = {},
+  { timeout = 5000, libraryTweaks = true, warmup = false, sink }: SandboxOptions = {},
 ): Sandbox {
   let current = prepare(document_)
   let { code } = current
@@ -206,8 +217,10 @@ export function createSandbox(
   code = `__w.start();${code}`
 
   const iframe = document.createElement('iframe')
-  iframe.setAttribute('sandbox', 'allow-scripts')
-  iframe.allow = 'autoplay'
+  // A browser lets only a page of a real origin use an output device, so a sandbox
+  // with a device shares the origin of the app. Without one it has none of its own.
+  iframe.setAttribute('sandbox', sink ? 'allow-scripts allow-same-origin' : 'allow-scripts')
+  iframe.allow = 'autoplay; speaker-selection'
   // Invisible, but still rendered and on screen: Chrome slows the timers of a
   // hidden or scrolled away cross-origin iframe to about once a second.
   iframe.style.cssText =
@@ -343,6 +356,7 @@ export function createSandbox(
         runtime,
         warmup,
         instrumentSites,
+        sink: sink ?? '',
       }),
     )
   }
@@ -422,6 +436,11 @@ export function createSandbox(
       return key
         ? ask<string | undefined>({ type: 'setProp', key, prop, value, keep })
         : 'no node is there to try it on'
+    },
+    setSink: async (device) => {
+      const why = await ask<string | undefined>({ type: 'sink', device })
+      if (!why) sink = device
+      return why
     },
     update,
     preview: async (start, value) => {

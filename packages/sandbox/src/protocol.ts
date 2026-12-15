@@ -21,8 +21,12 @@ export type Request =
       runtime?: string
       /** The sites of the code that are in an instrument: what they make is a voice. */
       instrumentSites: number[]
+      /** The name of the output device of the contexts it makes, `''` for the default. */
+      sink: string
     }
   | { type: 'report' }
+  /** Moves every context to the output device of this name. Answered with why it cannot. */
+  | { type: 'sink'; device: string }
   | { type: 'set'; key: string; param: string; value: number }
   /** Answered with why the browser refuses the value, if it does. */
   | { type: 'setProp'; key: string; prop: string; value: Primitive; keep: boolean }

@@ -172,6 +172,10 @@ export interface OutputInfo {
   outputLatency: number
   channels: number
   maxChannels: number
+  /** The name of the output device that the page chose, `''` for the default one. */
+  device?: string
+  /** Where the browser lets a context choose its device. */
+  sinkable?: boolean
 }
 
 /** Samples of one node output, for scopes. */

@@ -1,6 +1,6 @@
 # @wada-wada/sandbox
 
-Runs user code in an isolated iframe and reports the audio graph it builds, along with what changes while it plays. The code is instrumented with `@wada-wada/trace`, the Web Audio API inside the iframe is patched to observe it, and the result comes back as a `@wada-wada/graph` graph. A content security policy keeps the code from making requests. Browser only.
+Runs user code in an isolated iframe and reports the audio graph it builds, along with what changes while it plays. The code is instrumented with `@wada-wada/trace`, the Web Audio API inside the iframe is patched to observe it, and the result comes back as a `@wada-wada/graph` graph. A content security policy keeps the code from making requests. Browser only. The iframe has no origin of its own, except while an output device is chosen: see [Output device](#output-device).
 
 ## Usage
 
@@ -43,6 +43,14 @@ Adds an invisible iframe to the page. One sandbox is one run of one document. Th
 
 Nodes of an `OfflineAudioContext` are never reported.
 
+### Output device
+
+`options.sink` is the name of the output device for the contexts that the code makes, as the browser shows it in `enumerateDevices()` (`''`, the default, when missing). `setSink(device)` moves the contexts that already play, with `AudioContext.setSinkId`.
+
+**This lowers the security of the sandbox.** A browser lets only a page with a real origin use an output device. The iframe has none (`sandbox="allow-scripts"`), so a sandbox made with a `sink` is made with `allow-same-origin` too, and its code can reach what the page can: its storage and its DOM. The page that uses it should ask the user first, and name its host. Because the attribute cannot change after the iframe exists, going from the default device to another, or back, needs a new sandbox: `setSink` only moves between devices. The names are read in the iframe, so the origin needs the microphone permission, which the page asks for.
+
+The destination of a context reports the name of its device as `output.device` of its node in `live()`, and whether the browser can choose one as `output.sinkable`.
+
 | Method                             | Result                         |                                                                                               |
 | ---------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------- |
 | `run()`                            | `Promise<Snapshot>`            | Resolves when the top level of the code has finished.                                         |
@@ -56,6 +64,7 @@ Nodes of an `OfflineAudioContext` are never reported.
 | `clip(id, action)`                 | `Promise<void>`                | Starts or stops a clip from `live().clips`, on the next cycle of its clock.                   |
 | `play(name, note?)`                | `Promise<number \| undefined>` | Plays an instrument now. Resolves to the voice of a note that lasts until released.           |
 | `release(voice)`                   | `Promise<void>`                | Lets go of a voice.                                                                           |
+| `setSink(device)`                  | `Promise<string \| undefined>` | Plays on the output device of this name, `''` for the default. Resolves to why not.           |
 | `resume()`                         | `Promise<void>`                | Starts audio. Call it from a click or key press.                                              |
 | `dispose()`                        | `void`                         | Removes the iframe and rejects pending calls.                                                 |
 

@@ -149,6 +149,16 @@ export class Session {
     this.#sandbox?.setParam(node, param, value).catch(() => {})
   }
 
+  /** The name of the output device of what plays: the default one when empty. */
+  sink = ''
+
+  /** Moves what plays to an output device, for the next run too. Returns why not. */
+  async setSink(device: string) {
+    const why = await this.#sandbox?.setSink(device).catch(() => undefined)
+    if (!why) this.sink = device
+    return why
+  }
+
   /** Returns why the value is not taken. Only what is playing can tell. */
   async setProp(node: string, prop: string, value: Primitive, keep: boolean) {
     const stopped = 'run the code to change properties'
@@ -225,7 +235,7 @@ export class Session {
     this.#reset(source, keep, this.#merged(emptyGraph()))
     let sandbox: Sandbox | undefined
     try {
-      sandbox = this.#sandbox = this.#last = createSandbox(source)
+      sandbox = this.#sandbox = this.#last = createSandbox(source, { sink: this.sink })
       this.instruments = [...sandbox.instruments]
       this.playing = true
       let { graph, version, errors } = await sandbox.run()

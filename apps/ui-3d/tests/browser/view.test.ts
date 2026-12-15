@@ -1301,7 +1301,13 @@ test('pictures of what plays, with their names', async () => {
     await frames(3)
   }
   await show('out')
-  expect(view.annotations()).toEqual(['48 kHz', '256 samples', '20 ms', '2 of 2 ch'])
+  expect(view.annotations()).toEqual([
+    '48 kHz',
+    '256 samples',
+    '20 ms',
+    '2 of 2 ch',
+    'default device',
+  ])
   await page.screenshot({ path: '__screenshots__/output.png' })
   await show('scope')
   expect(view.annotations()).toContain('wave')

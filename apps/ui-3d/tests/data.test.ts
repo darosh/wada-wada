@@ -4,7 +4,7 @@ import { expect, test } from 'vite-plus/test'
 import { analyser } from '../src/nodes/analyser.ts'
 import { buffer } from '../src/nodes/buffer.ts'
 import { oscillator } from '../src/nodes/oscillator.ts'
-import { output } from '../src/nodes/output.ts'
+import { CHOOSING, output } from '../src/nodes/output.ts'
 import { themeOf } from '../src/theme.ts'
 
 const look = {
@@ -33,16 +33,40 @@ test('an output names what it runs at', () => {
         outputLatency: 0.024,
         channels: 2,
         maxChannels: 8,
+        device: '',
+        sinkable: true,
       },
     }),
   )!
-  expect(output.info).toBe(true)
   expect(output.anchors(values).map((a) => a.text)).toEqual([
     '48 kHz',
     '256 samples',
     '24 ms',
     '2 of 8 ch',
+    'default device',
   ])
+  expect(output.anchors({ ...values, device: 'BlackHole 16ch' }).at(-1)?.text).toBe(
+    'BlackHole 16ch',
+  )
+})
+
+test('a click on the device of an output asks to choose one, where it can', () => {
+  const values = output.read(
+    live({
+      output: {
+        sampleRate: 48_000,
+        baseLatency: 0.005,
+        outputLatency: 0,
+        channels: 2,
+        maxChannels: 2,
+        sinkable: true,
+      },
+    }),
+  )!
+  expect(output.zoneAt({ x: 0, y: 0.8 }, false)).toBe('device')
+  expect(output.zoneAt({ x: 0, y: 0 }, false)).toBeUndefined()
+  expect(output.click?.('device', values, new Set())).toMatchObject({ device: CHOOSING })
+  expect(output.click?.('device', { ...values, sinkable: false }, new Set())).toBeUndefined()
 })
 
 const analysed = live({

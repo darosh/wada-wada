@@ -26,7 +26,14 @@
     type NodeType,
   } from '@wada-wada/graph'
   import { scopeId, type ScopeTarget } from '@wada-wada/sandbox'
-  import { recall, recallScript, remember, rememberScript } from './preferences.ts'
+  import {
+    recall,
+    recallOutput,
+    recallScript,
+    remember,
+    rememberOutput,
+    rememberScript,
+  } from './preferences.ts'
   import {
     categoryNames,
     categoryOf,
@@ -150,6 +157,74 @@
   let view3d = $state<View3d>()
 
   const session = new Session()
+  /** The name of the output device the user chose, kept for the next visit. */
+  const saved = recallOutput()
+  let output = $state(saved)
+  session.sink = saved ?? ''
+
+  /** The output devices to choose from, while the menu is open. */
+  let outputs = $state.raw<{ id: string; label: string }[]>()
+
+  /** Moves the sound to a device by its name, and keeps the choice for the next visit. */
+  async function useOutput(label: string) {
+    outputs = undefined
+    confirming = undefined
+    // to or from the default device the sandbox must be made again: only one that has
+    // the origin of the page can use a device
+    const again = !!label !== !!session.sink
+    const why = again ? undefined : await session.setSink(label)
+    if (why) {
+      refused = why
+      return
+    }
+    output = label || undefined
+    rememberOutput(output)
+    if (again) {
+      session.sink = label
+      if (session.playing) void session.run(code, true)
+    }
+  }
+
+  /** The device that waits for the user to accept what it costs. */
+  let confirming = $state<string>()
+
+  /** A device asks for a sandbox that shares the origin of the page: the user must agree. */
+  function chooseDevice(label: string) {
+    if (label && !session.sink) confirming = label
+    else void useOutput(label)
+  }
+
+  /**
+   * Lets the user choose the output device of the sound. Chrome has no picker of its
+   * own yet, so the names come from the list of devices, which needs the permission for
+   * the microphone once: without it the browser gives no names.
+   */
+  async function chooseOutput() {
+    refused = ''
+    const media = navigator.mediaDevices as MediaDevices & {
+      selectAudioOutput?: () => Promise<{ deviceId: string; label: string }>
+    }
+    try {
+      if (media.selectAudioOutput) {
+        return chooseDevice((await media.selectAudioOutput()).label)
+      }
+      if (!media.enumerateDevices) throw new Error('page is not secure, no output can be chosen')
+      let found = await media.enumerateDevices()
+      if (found.some((d) => d.kind === 'audiooutput' && !d.label)) {
+        const stream = await media.getUserMedia({ audio: true })
+        for (const track of stream.getTracks()) track.stop()
+        found = await media.enumerateDevices()
+      }
+      outputs = found
+        .filter((d) => d.kind === 'audiooutput')
+        .map((d) => ({ id: d.deviceId, label: d.label }))
+    } catch (error) {
+      // closing the picker is no error
+      if ((error as Error).name !== 'NotAllowedError') refused = (error as Error).message
+      else if (!media.selectAudioOutput) refused = 'allow the microphone to list output devices'
+    }
+  }
+
   const edited = $derived(session.source !== undefined && session.source !== code)
 
   /** A node is watched at its output, a cable at the output it comes from. */
@@ -835,7 +910,8 @@
     chosen.push({ type: 'setParam', node, param, value })
     write()
   }}
-  onprop={(node, prop, value) => editor?.edit({ type: 'setProp', node, prop, value })}
+  onprop={(node, prop, value) =>
+    prop === 'device' ? void chooseOutput() : editor?.edit({ type: 'setProp', node, prop, value })}
   onplay={(node, note) => voices.down(`${node} ${note}`, playedBy(node), note)}
   onrelease={(node, note) => voices.up(`${node} ${note}`)}
   onclip={(node) => {
@@ -906,6 +982,51 @@
   lit={(id, notes) => view3d?.hit(id, notes)}
 />
 
+{#if confirming}
+  <div
+    class="outputs"
+    role="alertdialog"
+    aria-label="output device"
+    style:--back={themeOf(theme).background}
+    style:--text={themeOf(theme).text}
+    style:--line={themeOf(theme).grid}
+  >
+    <p>
+      <strong>{confirming}</strong> needs a less isolated code sandbox. Scripts that import code
+      from internet URLs could then read what is saved in <strong>{location.host}</strong>. Fine for
+      your own scripts, risky for others'.
+    </p>
+    <p>Choose the default device to get the secure code sandbox back. Your code runs again.</p>
+    <hr />
+    <div class="row">
+      <button role="menuitem" onclick={() => useOutput(confirming!)}>
+        Lower security, use this device
+      </button>
+      <button role="menuitem" class="close" onclick={() => (confirming = undefined)}>Cancel</button>
+    </div>
+  </div>
+{:else if outputs}
+  <div
+    class="outputs"
+    role="menu"
+    aria-label="output device"
+    style:--back={themeOf(theme).background}
+    style:--text={themeOf(theme).text}
+    style:--line={themeOf(theme).grid}
+  >
+    {#each outputs as device (device.id)}
+      <button
+        role="menuitem"
+        class:on={device.label === (output ?? '') || (!output && device.id === 'default')}
+        onclick={() => chooseDevice(device.id === 'default' ? '' : device.label)}
+      >
+        {device.label}
+      </button>
+    {/each}
+    <button role="menuitem" class="close" onclick={() => (outputs = undefined)}>Cancel</button>
+  </div>
+{/if}
+
 <input
   bind:this={fileInput}
   type="file"
@@ -972,6 +1093,58 @@
 {/if}
 
 <style>
+  .outputs {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 20;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    min-width: 260px;
+    max-height: 70vh;
+    overflow: auto;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--back);
+    color: var(--text);
+    font-size: 13px;
+    letter-spacing: 0;
+  }
+  .outputs hr {
+    width: 100%;
+    margin: 4px 0 6px;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .outputs .row {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .outputs p {
+    max-width: 340px;
+    margin: 6px 10px 10px;
+    line-height: 1.4;
+  }
+  .outputs button {
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .outputs button:hover,
+  .outputs .on {
+    background: color-mix(in srgb, currentColor 15%, transparent);
+  }
+  .outputs .close {
+    opacity: 0.6;
+  }
   .over {
     position: absolute;
     inset: 0;

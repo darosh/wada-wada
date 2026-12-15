@@ -138,7 +138,8 @@ export function createKnob(view: View3D, scene: Scene, on: KnobEvents) {
     for (const param of changed(paramsOf(kind, values), from, values))
       on.edit(id, param, (values as any)[param])
     for (const prop of changed(kind.props, from, values)) on.prop(id, prop, (values as any)[prop])
-    if (dragged || entry) return
+    // the name of a value is no click, except the one of the device of the output
+    if (dragged || (entry && zone !== 'device')) return
     const off = scene.faceOf(id)?.off ?? new Set<string>()
     const next = kind.click?.(zone, from, off)
     if (!next) return

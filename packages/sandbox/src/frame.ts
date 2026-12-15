@@ -431,10 +431,53 @@ export function frame(
     })
   }
   const NativeContext = window.AudioContext
+  /** The name of the output device that the page chose. Not for what the code asks itself. */
+  let sink = ''
+  /** Not in every browser, nor in the types of the DOM yet. */
+  type Sinking = AudioContext & {
+    sinkId?: string | { type: 'none' }
+    setSinkId?: (id: string) => Promise<void>
+  }
+  /**
+   * The id of the device with this name, as this frame knows it: ids differ by origin.
+   * Names show once the origin has the permission for the microphone, which the page asks.
+   */
+  async function idOf(name: string) {
+    if (!name) return ''
+    const outputs = async () =>
+      (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput')
+    let found = await outputs()
+    if (found.some((d) => !d.label)) {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      for (const track of stream.getTracks()) track.stop()
+      found = await outputs()
+    }
+    const match = found.find((d) => d.label === name)
+    if (!match) throw new Error(`no output device is named "${name}"`)
+    return match.deviceId
+  }
+  const route = async (context: Sinking, name: string) => {
+    if (typeof context.setSinkId !== 'function') return 'this browser cannot choose an output'
+    try {
+      await context.setSinkId(await idOf(name))
+    } catch (error) {
+      return (error as Error).message
+    }
+  }
+  /** Moves the contexts that play to another device. Returns why one could not go. */
+  const moveSink = async (device: string) => {
+    const results = await Promise.all(
+      contexts.filter((c) => !c.retired).map(({ context }) => route(context, device)),
+    )
+    const why = results.find(Boolean)
+    if (!why) sink = device
+    return why
+  }
   global.AudioContext = new Proxy(NativeContext, {
     construct(target, args, newTarget) {
       const context = Reflect.construct(target, args, newTarget) as AudioContext
       if (warmup) hush(context)
+      else if (sink) void route(context, sink).then((why) => why && fail(new Error(why)))
       // listens to whatever reaches the destination, and is not part of the graph
       contexts.push({ context, tap: createAnalyser.call(context), site: site() })
       version++
@@ -906,12 +949,15 @@ export function frame(
     const all = Object.fromEntries([...nodes].map(([key, node]) => [key, liveNode(node)]))
     for (const [i, { context, tap }] of contexts.entries()) {
       const signal = { peak: peakOf(samples(tap)), value: 0 }
+      const sinking: Sinking = context
       const output = {
         sampleRate: context.sampleRate,
         baseLatency: context.baseLatency,
         outputLatency: context.outputLatency ?? 0,
         channels: context.destination.channelCount,
         maxChannels: context.destination.maxChannelCount,
+        device: sinking.sinkId ? sink : '',
+        sinkable: typeof sinking.setSinkId === 'function',
       }
       all[`destination:${i}`] = {
         output,
@@ -964,6 +1010,14 @@ export function frame(
     }
   }
 
+  const toggle = (id: number, action: 'start' | 'stop') => {
+    try {
+      clips.get(id)?.[action]()
+    } catch (error) {
+      fail(error)
+    }
+  }
+
   const handle = async (request: Request) => {
     if (request.type === 'report') return state()
     if (request.type === 'set') return set(request.key, request.param, request.value)
@@ -977,14 +1031,8 @@ export function frame(
     if (request.type === 'live') return live(request.scopes)
     if (request.type === 'play') return play(request.name, request.args, request.silent)
     if (request.type === 'release') return release(request.voice)
-    if (request.type === 'clip') {
-      try {
-        clips.get(request.id)?.[request.action]()
-      } catch (error) {
-        fail(error)
-      }
-      return
-    }
+    if (request.type === 'clip') return toggle(request.id, request.action)
+    if (request.type === 'sink') return moveSink(request.device)
     if (request.type === 'resume') {
       // without a user gesture `resume` never settles, so don't wait for it
       for (const { context, retired } of contexts) if (!retired) void context.resume()
@@ -992,6 +1040,7 @@ export function frame(
       return
     }
     warmup = request.warmup
+    sink = request.sink
     instrumentSites = new Set(request.instrumentSites)
     // other ways to make a sound
     if (warmup) {

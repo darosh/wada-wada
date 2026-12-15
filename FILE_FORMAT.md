@@ -12,12 +12,23 @@ The app does not parse the file into a structure of its own. It runs the code in
 
 Keep the sound in the code. Nothing in a comment may change what the file sounds like.
 
+The output device is not in the file either: it is a choice of the person at the keyboard, kept in the browser (see [the output device](#the-output-device)).
+
 ## Code
 
 - One document is one program. It makes its own `AudioContext` and wires nodes with `connect`.
 - A node of the graph is a place in the source that creates a Web Audio node, not a live instance. A line inside a loop or function is one node, except that a function called from several places while the file loads makes a node for each call, unless a timer or a note calls it too.
 - Imports are described in [the next section](#imports).
 - Edits from the graph change only the lines they must: a `connect`, a number, a declaration. They are refused when the code is too dynamic to change safely (see [`packages/graph`](./packages/graph/README.md)).
+
+## The output device
+
+By default the code plays on the default device of the system. To play on another, such as an audio interface or a virtual one (BlackHole), click the `device` of the destination node. The choice is kept in the browser, by the name of the device, and applies to every file. It is not part of the file, and a file that runs outside wada-wada plays on the default device.
+
+- **It lowers the security of the code sandbox.** A browser lets only a page with a real origin use an output device, and the sandbox, which has none of its own, cannot. So with a device chosen the sandbox shares the origin of the app. Code in it, and the libraries it imports from URLs, can then read what the origin saves in the browser: the files and settings of the app, and anything else served from the same host. The Content Security Policy still limits what it can load and send. The app asks first, naming the host, and returns to the isolated sandbox when the default device is chosen again.
+- **It needs the microphone permission once.** Browsers show no names of devices before it. The app does not record.
+- **Channels.** The destination takes as many channels as the device has, and a file chooses how many it uses: `examples/multichannel-drums.js` plays 8 drums on 8 channels, to record each apart in a DAW. Set `destination.channelCount` again on the `sinkchange` event of the context, because it is not known before the device is. Ask for more than 8: with exactly 8, Chrome on macOS took the output for 7.1 surround, and only 6 channels reached BlackHole 16ch in order.
+- **Browsers.** It needs `AudioContext.setSinkId`, which Chrome and Edge have. Without it the node shows no device to choose.
 
 ## Imports
 
