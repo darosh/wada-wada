@@ -16,6 +16,7 @@ import { cellsOf, nearestShift, widthOf } from './footprint.ts'
 import { fits, paramsOf } from './connect.ts'
 import { createHud } from './hud.ts'
 import { editableOf } from './nodes/index.ts'
+import { onButton } from './nodes/clip.ts'
 import { createKnob, discOf } from './knob.ts'
 import type { ViewState } from './hud-text.ts'
 import { createPiano } from './piano.ts'
@@ -649,7 +650,15 @@ export async function createView(
     const cell = id === undefined ? clickedCell(event.global) : scene.cells.get(id)
     if (cell) pointed = cell
     if (id !== undefined && state?.playing && !event.shiftKey) {
-      if (state.graph.nodes.find((n) => n.id === id)?.type === 'Clip') options.onclip?.(id)
+      if (state.graph.nodes.find((n) => n.id === id)?.type === 'Clip') {
+        // only the button, not the rest of the ball, which is to drag
+        const disc = discOf(view, scene, id)
+        if (disc) {
+          const { x, y } = event.global
+          const at = { x: (x - disc.middle.x) / disc.radius, y: (y - disc.middle.y) / disc.radius }
+          if (onButton(at)) options.onclip?.(id)
+        }
+      }
     }
     if (id !== undefined && event.shiftKey && (event.ctrlKey || event.metaKey) && joinGroup(id))
       return

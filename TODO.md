@@ -28,6 +28,11 @@
 - [x] split add composite to composite generator and fx
 - [x] blob support
 - [x] stereo meter
+- [x] clip instrument detects start/stop click outside of node in the drag only aread
+- [ ] midi in/out
+- [ ] chord detect
+- [ ] roll vis, (pitch bend?, scale aware)
+- [ ] midi scope
 - [ ] context radial/flick menu
 - [ ] touch/pen check/support
 - [ ] bg mask for text

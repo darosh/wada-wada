@@ -36,3 +36,7 @@ export const clip = {
   /** What shows while the code does not run. */
   idle: { state: 'off' } as Clip,
 }
+
+/** Whether a place of the face, in discs from its middle, is on the button. */
+export const onButton = ({ x, y }: { x: number; y: number }) =>
+  x >= -0.26 && x <= 0.38 && Math.abs(y) <= 0.34
