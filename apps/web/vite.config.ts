@@ -10,7 +10,8 @@ const examplesDir = fileURLToPath(new URL('../../examples/', import.meta.url))
 /**
  * The examples may have other licenses than the app, and the deployed site is a
  * distribution too. So the production build carries the files themselves, under
- * `examples/`, apart from the `dev/` ones.
+ * `examples/`, apart from the folders that are not for the public: `dev/` (the developer's own)
+ * and `test/` (the fixtures of the tests). The menu lists the `.js` files in `index.json`.
  */
 function copyExamples(): Plugin {
   return {
@@ -18,13 +19,14 @@ function copyExamples(): Plugin {
     apply: 'build',
     generateBundle() {
       const listed: string[] = []
+      const hidden = new Set(['dev', 'test'])
       const walk = (dir: string) => {
         for (const entry of readdirSync(examplesDir + dir, { withFileTypes: true })) {
           const path = dir + entry.name
           if (entry.isDirectory()) {
-            if (path !== 'dev') walk(path + '/')
+            if (!hidden.has(path)) walk(path + '/')
           } else {
-            listed.push(path)
+            if (path.endsWith('.js')) listed.push(path)
             this.emitFile({
               type: 'asset',
               fileName: `examples/${path}`,

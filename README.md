@@ -154,7 +154,7 @@ vp run test:all   # all tests, about a minute
 vp run @wada-wada/graph#test   # one package
 ```
 
-The tests of `packages/sandbox` and `apps/web` need Chrome. Set `CHROME` if it is not in the default macOS place. The examples are in `examples/`, with subfolders. The ones in `examples/dev/` are only there in development, not in the production build.
+The tests of `packages/sandbox` and `apps/web` need Chrome. Set `CHROME` if it is not in the default macOS place. The examples are in `examples/`, with a README on their licenses that is part of the build. `examples/test/` holds the fixtures of the tests, and `examples/dev/` the developer's own, uncommitted documents; neither is in the production build.
 
 ## Components
 

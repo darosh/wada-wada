@@ -8,7 +8,7 @@ doc/
 .superpowers/
 
 # Temp
-examples/dev/
+examples/dev/*.js
 labs/
 
 # Logs

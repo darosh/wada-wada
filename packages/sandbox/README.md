@@ -139,3 +139,7 @@ scopeId({ node: 'osc', output: 0 }) // "osc|0"
 ### Types
 
 `Sandbox`, `SandboxOptions`, `Snapshot`, `Live`, `ScopeTarget`
+
+## Tests
+
+The browser tests run the documents of `examples/test/`, which are written for them and do not change with the other examples: a test that needs another feature gets a fixture of its own. `fixture(name)` in `tests/fixtures.ts` is the source of `<name>.js`. The web app tests load them from its menu, where they are `test/<name>` in development.
