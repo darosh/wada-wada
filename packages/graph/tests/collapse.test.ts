@@ -1,5 +1,11 @@
 import { expect, test } from 'vite-plus/test'
-import { collapseGraph, type Graph, type GraphEdge, type GraphNode } from '../src/index.ts'
+import {
+  cablesBehind,
+  collapseGraph,
+  type Graph,
+  type GraphEdge,
+  type GraphNode,
+} from '../src/index.ts'
 
 const node = (id: string, extra: Partial<GraphNode> = {}): GraphNode => ({
   id,
@@ -85,4 +91,31 @@ test('the outer of two collapsed nodes takes the inner one with its members', ()
   // both cables to `out` are one
   expect(shown.edges).toHaveLength(1)
   expect(shown.edges[0]).toMatchObject({ id: 'outer>out', live: 2, total: 2 })
+})
+
+const site = (start: number) => ({
+  file: 'index.js',
+  start,
+  end: start + 10,
+  line: 1,
+  kind: 'call' as const,
+  literals: [],
+})
+
+test('a cable of the collapsed view is the cable of the code that has its connect', () => {
+  // the output inside the note is connected where the code connects the note
+  const inner: Graph = {
+    nodes: [node('note', { members: ['output'] }), node('output', { within: 'note' }), node('out')],
+    edges: [
+      edge('output', 'out', { sources: [site(40)] }),
+      edge('osc', 'output', { sources: [site(10)] }),
+    ],
+  }
+  const view = collapseGraph(inner, ['note'])
+  expect(view.edges.map((e) => e.id)).toEqual(['note>out', 'osc>note'])
+  expect(cablesBehind(inner, view, 'note>out')).toEqual(['output>out'])
+  expect(cablesBehind(inner, view, 'osc>note')).toEqual(['osc>output'])
+  // a cable of the code is itself, and what is not there is nothing
+  expect(cablesBehind(inner, inner, 'output>out')).toEqual(['output>out'])
+  expect(cablesBehind(inner, view, 'nowhere')).toEqual([])
 })

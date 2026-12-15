@@ -43,3 +43,18 @@ export function collapseGraph(graph: Graph, collapsed: readonly string[]): Graph
   }
   return { nodes: graph.nodes.filter((n) => !into.has(n.id)), edges: [...edges.values()] }
 }
+
+/**
+ * The cables of the code that a cable of a view is: itself, or in a collapsed view the ones that
+ * went to or from what is out of sight, found by the places of the code that connect them.
+ */
+export function cablesBehind(graph: Graph, view: Graph, id: string): string[] {
+  if (graph.edges.some((e) => e.id === id)) return [id]
+  const folded = view.edges.find((e) => e.id === id)
+  if (!folded) return []
+  return graph.edges
+    .filter((e) =>
+      e.sources.some((s) => folded.sources.some((f) => f.file === s.file && f.start === s.start)),
+    )
+    .map((e) => e.id)
+}

@@ -1,7 +1,7 @@
-// A loaded document is warmed up, not played. Needs no examples.
+// A loaded document is warmed up, not played.
 import { beforeAll, expect, test, vi } from 'vite-plus/test'
 import { page, userEvent } from 'vite-plus/test/browser/context'
-import { exampleNames, loadExample } from './menu.ts'
+import { loadExample } from './menu.ts'
 
 const one = (selector: string) => {
   const element = document.querySelector<HTMLElement>(selector)
@@ -32,7 +32,6 @@ beforeAll(async () => {
 test('a document loads at once, never half a graph', async () => {
   await vi.waitFor(() => expect(nodes()).toBeGreaterThan(0), 5000)
   // another one, whose voices only come with its scheduler
-  if (!(await exampleNames()).includes('dev/machine')) return
   const seen = new Set<number>()
   let watching = true
   // what the document before it had is on screen until the new one is there
@@ -42,7 +41,7 @@ test('a document loads at once, never half a graph', async () => {
     if (watching) requestAnimationFrame(watch)
   }
   watch()
-  await loadExample('dev/machine')
+  await loadExample('test/timer-voices')
   await vi.waitFor(() => one('[data-note="loading"]'), 1000)
   await vi.waitFor(() => expect(count('[data-note="loading"]')).toBe(0), 8000)
   await sleep(100)
@@ -71,7 +70,6 @@ test('the graph is there without playing, and Run keeps every node of it', async
 test('nothing moves while a document loads, also in a narrow window', async () => {
   await page.viewport(1100, 950)
   await sleep(300)
-  if (!(await exampleNames()).includes('dev/drone')) return
   const seen = new Set<string>()
   let watching = true
   const watch = () => {
@@ -80,7 +78,7 @@ test('nothing moves while a document loads, also in a narrow window', async () =
     if (watching) requestAnimationFrame(watch)
   }
   watch()
-  await loadExample('dev/drone')
+  await loadExample('test/modulation-loop')
   await vi.waitFor(() => one('[data-note="loading"]'), 1000)
   await vi.waitFor(() => expect(count('[data-note="loading"]')).toBe(0), 8000)
   watching = false

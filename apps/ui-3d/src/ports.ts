@@ -146,9 +146,13 @@ function portsFor(
   if (((node.inputs ?? 0) > 0 || takesNotes) && !found.size) add('in:0', 'in')
   for (const e of incoming) if (e.param) add(endsOf(e).to, 'param', e.from)
   for (const e of outgoing) add(endsOf(e).from, 'out', e.to)
+  // what a composite sends out leaves by a node inside it, which is in sight: its own outlet
+  // is where nothing can be connected from, and is not offered
+  const opened = node.members?.some((member) => centers.has(member)) ?? false
   if (
     ((node.outputs ?? 0) > 0 || (node.event && !takesNotes && node.event.kind !== 'tip')) &&
-    !outgoing.length
+    !outgoing.length &&
+    !opened
   )
     add('out:0', 'out')
 

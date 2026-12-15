@@ -23,6 +23,11 @@ export interface ReportNode {
   part?: ReportPart
   /** The calls that led to its function, as sites, outermost first. Only in setup code. */
   via?: number[]
+  /**
+   * The calls that led to its function in any code, also in timers and notes, where `via` is
+   * left out so that voices share a node. Only to find what a composite is made of.
+   */
+  nest?: number[]
   /** Made by a timer or a note too, and not only by setup code: the voices of one thing. */
   voiced?: boolean
   inputs?: number
@@ -126,14 +131,13 @@ const sameSite = (a: SourceSite, b: SourceSite) => a.file === b.file && a.start 
  * A node made by a call that made other nodes, such as `new Tremolo()` for a class that extends
  * `GainNode`, is made of them: they are its `members`, and each has it as what it is `within`.
  */
-function nestComposites(nodes: GraphNode[]) {
+function nestComposites(nodes: GraphNode[], nests: Map<string, SourceSite[]>) {
   for (const node of nodes) {
-    if (!node.via?.length) continue
-    const parent = nodes.find(
-      (n) => n !== node && n.source && sameSite(n.source, node.via!.at(-1)!),
-    )
+    const chain = node.via?.length ? node.via : nests.get(node.key)
+    if (!chain?.length) continue
+    const parent = nodes.find((n) => n !== node && n.source && sameSite(n.source, chain.at(-1)!))
     if (parent) node.within = parent.id
-    for (const site of node.via) {
+    for (const site of chain) {
       const owner = nodes.find((n) => n !== node && n.source && sameSite(n.source, site))
       if (owner) (owner.members ??= []).push(node.id)
     }
@@ -237,7 +241,15 @@ export function buildGraph(input: Report, sites: SourceSite[]): Graph {
     })
   }
 
-  nestComposites(nodes)
+  const nests = new Map<string, SourceSite[]>()
+  for (const node of report.nodes) {
+    if (!node.nest?.length) continue
+    const chain = all(node.nest)
+    const fn = at(siteOf(node))?.fn
+    while (fn && chain.at(-1)?.fn === fn) chain.pop()
+    nests.set(node.key, chain)
+  }
+  nestComposites(nodes, nests)
 
   const edges = report.edges.flatMap((edge) => {
     const from = ids.get(edge.from)

@@ -137,6 +137,21 @@ test('an unlinked node shows default points', () => {
   ])
 })
 
+test('a composite has no outlet of its own while the nodes inside it are in sight', () => {
+  const tone = { ...node('tone', 'PluckTone', 0, 1), members: ['osc', 'out'] }
+  const inside = [node('osc'), node('out')]
+  const centers = new Map([
+    ['tone', { x: 0, y: 0 }],
+    ['osc', { x: 2, y: 0 }],
+    ['out', { x: 4, y: 0 }],
+  ])
+  const open = portsOf({ nodes: [tone, ...inside], edges: [edge('osc', 'out')] }, centers)
+  expect(open.get('tone')).toEqual([])
+  // folded, its members are not there, and its outlet is as that of any node
+  const folded = portsOf({ nodes: [tone], edges: [] }, new Map([['tone', { x: 0, y: 0 }]]))
+  expect(folded.get('tone')!.map((p) => p.id)).toEqual(['out:0'])
+})
+
 test('the ends of a link are ports', () => {
   expect(endsOf(edge('a', 'g'))).toEqual({ from: 'out:0', to: 'in:0' })
   expect(endsOf(edge('a', 'g', 'gain'))).toEqual({ from: 'out:0', to: 'param:gain' })

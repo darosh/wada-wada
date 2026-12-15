@@ -5,6 +5,7 @@
     eventTypes,
     findAt,
     isEventNode,
+    cablesBehind,
     collapseGraph,
     COMPOSITE,
     constructorProps,
@@ -50,8 +51,8 @@
   import { Session } from './session.svelte.ts'
   import View3d from './View3d.svelte'
 
-  // `examples/` and its subfolders, loaded before the app is mounted; the ones in `dev/`
-  // are not in the production build
+  // `examples/` and its subfolders, loaded before the app is mounted; the ones in `dev/` and
+  // `test/` are only there in development
   // `example-drone.js` is "drone", `play-kick.js` is "play-kick", and `dev/a.js` is "dev/a"
   const examples: Record<string, string> = {}
   const filenames: Record<string, string> = {}
@@ -150,7 +151,8 @@
 
   /** A node is watched at its output, a cable at the output it comes from. */
   const target = (id: string): ScopeTarget | undefined => {
-    const edge = session.graph.edges.find((e) => e.id === id)
+    // a cable of the collapsed view is watched where the cable of the code comes from
+    const edge = session.graph.edges.find((e) => e.id === (cablesOf(id)[0] ?? id))
     if (edge) return edge.kind === 'event' ? undefined : { node: edge.from, output: edge.output }
     const node = session.graph.nodes.find((n) => n.id === id)
     // notes have no signal to look at
@@ -162,8 +164,7 @@
       .slice(0, 1)
       .filter(
         (id) =>
-          session.graph.nodes.some((n) => n.id === id) ||
-          session.graph.edges.some((e) => e.id === id),
+          session.graph.nodes.some((n) => n.id === id) || shown.edges.some((e) => e.id === id),
       ),
   )
   /** Some picture of the signal is on. */
@@ -183,7 +184,7 @@
       id.startsWith('tip:')
         ? (tips.find((t) => t.id === id)?.source ?? [])
         : linked
-          ? sourcesOf(session.graph, id)
+          ? sourcesOf(shown, id)
           : [],
     ),
   )
@@ -389,13 +390,15 @@
       : undefined,
   )
 
+  const cablesOf = (id: string) => cablesBehind(session.graph, shown, id)
   /** The edit that the X in the corner makes: of the first selected node or cable. */
   const removal = $derived.by(() => {
     const [id] = selected
     if (id === undefined || !editor) return
     if (session.graph.nodes.some((n) => n.id === id)) return { type: 'delete', node: id } as const
-    if (session.graph.edges.some((e) => e.id === id))
-      return { type: 'disconnect', edge: id } as const
+    // a cable of the collapsed view is one of the code, if it is made of one
+    const [cable, ...others] = cablesOf(id)
+    if (cable !== undefined && !others.length) return { type: 'disconnect', edge: cable } as const
   })
   /** Why the selected cannot be removed, or empty. */
   const whyKept = $derived(
@@ -901,7 +904,7 @@
 
 {#if info && lead !== undefined}
   <Info
-    graph={session.graph}
+    graph={shown}
     live={session.live}
     id={lead}
     theme={themeOf(theme)}

@@ -249,14 +249,15 @@ export function frame(
    * function called from two places in setup is two things, as an LFO in each effect.
    * Nothing for what is made later, in timers or on a key: voices of one thing.
    */
-  const via = (): number[] | undefined => {
+  const callsOf = (): number[] | undefined => {
     const top = stack[stack.length - 1]
-    if (!loading || inTimer || top?.around === undefined) return undefined
+    if (top?.around === undefined) return undefined
     return stack
       .slice(0, stack.length - 1 - top.around)
       .slice(-MAX_VIA)
       .map((frame) => frame.id)
   }
+  const via = (): number[] | undefined => (!loading || inTimer ? undefined : callsOf())
   // by the key without calls: the node that voices use, and the first that setup made
   const voiced = new Map<string, string>()
   const firstCalled = new Map<string, string>()
@@ -307,6 +308,9 @@ export function frame(
         props: {},
       }
       if (key.includes('^')) node.via = calls
+      // what a composite is made of does not depend on who called it: kept for voices too
+      const nest = callsOf()
+      if (nest?.length) node.nest = nest
       if (owner) {
         const name = type.replace(/Node$/, '')
         node.part = { site: at, root: owner.type, steps: [], name }

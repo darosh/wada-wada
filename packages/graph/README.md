@@ -96,7 +96,13 @@ A function that setup code calls from several places makes a node for each call,
 
 A node also has `inputs` and `outputs`, how many of each it has.
 
+A class of the code that extends a node, such as `class Tremolo extends GainNode`, is a composite: the nodes that its constructor made are its `members`, and each has it as what it is `within`. This holds when the composite is made by a timer or a note too, where `via` is left out: the report keeps the calls in `ReportNode.nest` for that, and only the grouping reads it.
+
 A connection into a parameter is a `"modulation"` edge, with an id such as `amp>amp.gain`.
+
+### `collapseGraph(graph, collapsed): Graph`, `cablesBehind(graph, view, id): string[]`
+
+`collapseGraph` is the view in which the members of the composites listed in `collapsed` are out of sight: a cable that went to or from a member goes to or from the composite, and the ones between members are gone. Such a cable has an id of its own (`note>destination`) that the graph of the document does not have. `cablesBehind` says which cables of the document it stands for, found by the places of the code that connect them, so that a selected cable of the view can be shown, watched and removed.
 
 ### `sourcesOf(graph, id): SourceSite[]`
 

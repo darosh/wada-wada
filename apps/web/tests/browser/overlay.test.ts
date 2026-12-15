@@ -152,7 +152,8 @@ registerProcessor('noise', Noise)
     // closed by the second press on the hexagon
     await userEvent.click(one('[data-action="menu"]'))
     expect(document.querySelector('[data-menu]')).toBeNull()
-    const names = await exampleNames()
+    // the fixtures and the ones of the developer are not for this
+    const names = (await exampleNames()).filter((name) => !/^(test|dev)\//.test(name))
     if (!names.length) return
     expect(document.querySelector('[data-menu]')).toBeNull()
     const before = location.hash
