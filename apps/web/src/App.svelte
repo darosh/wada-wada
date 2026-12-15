@@ -7,7 +7,8 @@
     isEventNode,
     cablesBehind,
     collapseGraph,
-    COMPOSITE,
+    compositeTypes,
+    type CompositeType,
     constructorProps,
     isMetaEdit,
     nodeTypes,
@@ -314,7 +315,7 @@
   }
 
   /** Adds a node, in the cell last clicked or the first free one to its right. */
-  function addNode(type: NodeType | EventType | typeof COMPOSITE) {
+  function addNode(type: NodeType | EventType | CompositeType) {
     const cell = view3d?.freeCell(type)
     if (apply({ type: 'add', nodeType: type }) && added && cell) placing = { [added]: cell }
   }
@@ -742,12 +743,12 @@
   const menuGroups = Object.fromEntries(
     categoryNames.flatMap((category) => {
       const title = GROUP_TITLES[category]
-      const types = [...nodeTypes, ...eventTypes, COMPOSITE].filter(
+      const types = [...nodeTypes, ...eventTypes, ...compositeTypes].filter(
         (type) => categoryOf(type) === category,
       )
       return title && types.length ? [[title, types]] : []
     }),
-  ) as Record<string, readonly (NodeType | EventType | typeof COMPOSITE)[]>
+  ) as Record<string, readonly (NodeType | EventType | CompositeType)[]>
   const labelOf = (type: string) => type.replace(/Node$/, '')
 
   /** The lines of the menu of the add button: the node types that can be added. */

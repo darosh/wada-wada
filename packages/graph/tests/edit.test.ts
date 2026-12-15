@@ -13,7 +13,8 @@ import {
   type SourceSite,
   removalReason,
   wiringReason,
-  COMPOSITE,
+  COMPOSITE_FX,
+  COMPOSITE_SOURCE,
 } from '../src/index.ts'
 import { parseProgram } from '../src/program.ts'
 
@@ -346,12 +347,20 @@ test('a channel count is written into the constructor, or the call that makes th
 
 test('adding a composite writes a class that extends a node, and one of it', () => {
   const source = `const ctx = new AudioContext();
-const composite = 1;
-class Composite {}
+const compositeFX = 1;
+class CompositeFX {}
 `
-  const done = edit(source, graphOf(source, {}), { type: 'add', nodeType: COMPOSITE })
-  expect(done).toContain('class Composite2 extends GainNode {')
-  expect(done).toContain('const composite2 = new Composite2(ctx);')
+  const done = edit(source, graphOf(source, {}), { type: 'add', nodeType: COMPOSITE_FX })
+  expect(done).toContain('class CompositeFX2 extends GainNode {')
+  expect(done).toContain('const compositeFX2 = new CompositeFX2(ctx);')
   // the code is whole: it only has to parse
+  expect(() => parseProgram(done)).not.toThrow()
+})
+
+test('a composite source extends a source, so it has an output and no input', () => {
+  const source = `const ctx = new AudioContext();\n`
+  const done = edit(source, graphOf(source, {}), { type: 'add', nodeType: COMPOSITE_SOURCE })
+  expect(done).toContain('class CompositeSource extends ConstantSourceNode {')
+  expect(done).toContain('const compositeSource = new CompositeSource(ctx);')
   expect(() => parseProgram(done)).not.toThrow()
 })

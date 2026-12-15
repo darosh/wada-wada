@@ -28,7 +28,7 @@ export type Edit =
   | { type: 'setParam'; node: string; param: string; value: number }
   /** Sets a property such as `type`, whether or not a line sets it. */
   | { type: 'setProp'; node: string; prop: string; value: Primitive }
-  | { type: 'add'; nodeType: NodeType | EventType | typeof COMPOSITE }
+  | { type: 'add'; nodeType: NodeType | EventType | CompositeType }
   | { type: 'connect'; from: string; to: string; param?: string }
   | { type: 'disconnect'; edge: string }
   | { type: 'delete'; node: string }
@@ -68,7 +68,10 @@ const TYPES = {
 } as const
 
 /** What is added for a node made of others: a class that extends a node, and one of it. */
-export const COMPOSITE = 'Composite'
+export const COMPOSITE_FX = 'CompositeFX'
+export const COMPOSITE_SOURCE = 'CompositeSource'
+export type CompositeType = typeof COMPOSITE_FX | typeof COMPOSITE_SOURCE
+export const compositeTypes: readonly CompositeType[] = [COMPOSITE_SOURCE, COMPOSITE_FX]
 
 export type NodeType = keyof typeof TYPES
 export const nodeTypes = Object.keys(TYPES) as NodeType[]
@@ -382,7 +385,7 @@ export function wiringReason(document: string, graph: Graph, id: string): string
  * input, and only what comes out is sent on from the last of its own nodes. It has a parameter
  * with the range that it is meant for, and a `gain` that is that of its output.
  */
-const compositeClass = (name: string) => `class ${name} extends GainNode {
+const compositeFXClass = (name: string) => `class ${name} extends GainNode {
   #output
 
   constructor(context, { cutoff = 1000, gain = 1 } = {}) {
@@ -419,27 +422,98 @@ const compositeClass = (name: string) => `class ${name} extends GainNode {
   }
 }`
 
-function addComposite(document: string, program: Program, context: string): Change[] {
+/**
+ * A class that extends `ConstantSourceNode`, so that it is a node with an output and no input:
+ * three oscillators, slightly apart in pitch, each of which wanders a little, as the ones of an
+ * analogue synth do. Its `connect` is that of the last node inside.
+ */
+const compositeSourceClass = (name: string) => `class ${name} extends ConstantSourceNode {
+  #output
+
+  constructor(context, { frequency = 220, spread = 8, drift = 6, gain = 0.2 } = {}) {
+    super(context);
+
+    // reports the range and default of a param, which stays a real, connectable one
+    const range = (param, min, max, value) => {
+      for (const [key, v] of Object.entries({ minValue: min, maxValue: max, defaultValue: value }))
+        Object.defineProperty(param, key, { value: v, enumerable: true });
+      return param;
+    };
+
+    // one param that drives many: a constant source feeds the same value to each oscillator
+    // (their own frequency is 0, so the two add up); the spread and drift work the same way
+    const pitch = new ConstantSourceNode(context, { offset: frequency });
+    const apart = new ConstantSourceNode(context, { offset: spread });
+    const wander = new ConstantSourceNode(context, { offset: drift });
+    const output = new GainNode(context, { gain });
+    pitch.start();
+    apart.start();
+    wander.start();
+
+    // three voices: below, on, and above the pitch
+    [-1, 0, 1].forEach((side, i) => {
+      const osc = new OscillatorNode(context, { type: 'sawtooth', frequency: 0 });
+      pitch.connect(osc.frequency);
+
+      // detune is in cents: the spread, times -1, 0 or 1
+      const offset = new GainNode(context, { gain: side });
+      apart.connect(offset).connect(osc.detune);
+
+      // the drift: a slow sine, each at its own rate so that they never line up again,
+      // scaled by the drift param
+      const lfo = new OscillatorNode(context, { frequency: 0.13 + i * 0.07 });
+      const depth = new GainNode(context, { gain: 0 });
+      wander.connect(depth.gain);
+      lfo.connect(depth).connect(osc.detune);
+
+      osc.connect(output);
+      osc.start();
+      lfo.start();
+    });
+    this.#output = output;
+
+    // what shows as its parameters: properties that are AudioParams
+    this.frequency = range(pitch.offset, 20, 2000, 220);
+    this.spread = range(apart.offset, 0, 50, 8);
+    this.drift = range(wander.offset, 0, 50, 6);
+    // the level of the whole node, in place of the offset of the constant
+    Object.defineProperty(this, 'gain', { value: output.gain, enumerable: true });
+  }
+
+  // connecting from it connects from its last node
+  connect(...args) {
+    this.#output.connect(...args);
+    return args[0];
+  }
+
+  disconnect(...args) {
+    this.#output.disconnect(...args);
+  }
+}`
+
+function addComposite(
+  document: string,
+  program: Program,
+  context: string,
+  kind: CompositeType,
+): Change[] {
   const unique = (base: string) => {
     let name = base
     for (let i = 2; program.names.has(name); i++) name = `${base}${i}`
     return name
   }
-  const type = unique(COMPOSITE)
-  const name = unique('composite')
-  return [
-    append(
-      document,
-      program,
-      `${compositeClass(type)}\n\nconst ${name} = new ${type}(${context});`,
-    ),
-  ]
+  const type = unique(kind)
+  const name = unique(kind[0]!.toLowerCase() + kind.slice(1))
+  const template = kind === COMPOSITE_SOURCE ? compositeSourceClass : compositeFXClass
+  const lines = [`${template(type)}\n\nconst ${name} = new ${type}(${context});`]
+  return [append(document, program, lines.join('\n'))]
 }
 
-function add(document: string, program: Program, nodeType: NodeType | typeof COMPOSITE): Change[] {
+function add(document: string, program: Program, nodeType: NodeType | CompositeType): Change[] {
   const context = audioContext(program)
   if (!context) refuse('there is no `const … = new AudioContext()` at the top level')
-  if (nodeType === COMPOSITE) return addComposite(document, program, context!.name)
+  if (nodeType === COMPOSITE_FX || nodeType === COMPOSITE_SOURCE)
+    return addComposite(document, program, context!.name, nodeType)
   const [base, starts, options]: readonly [string, boolean, string?] = TYPES[nodeType]
   let name: string = base
   for (let i = 2; program.names.has(name); i++) name = `${base}${i}`
@@ -590,7 +664,7 @@ function changes(document: string, graph: Graph, edit: Edit): Change[] {
   const program = parseProgram(document)
   switch (edit.type) {
     case 'add':
-      return add(document, program, edit.nodeType as NodeType | typeof COMPOSITE)
+      return add(document, program, edit.nodeType as NodeType | CompositeType)
     case 'connect':
       return connect(document, program, graph, edit)
     case 'disconnect':

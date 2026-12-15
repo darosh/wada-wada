@@ -19,6 +19,7 @@ const listed: Record<Exclude<CategoryName, 'misc'>, readonly string[]> = {
     'AudioBufferSourceNode',
     'MediaElementAudioSourceNode',
     'MediaStreamAudioSourceNode',
+    'CompositeSource',
   ],
   effect: [
     'BiquadFilterNode',
@@ -30,6 +31,7 @@ const listed: Record<Exclude<CategoryName, 'misc'>, readonly string[]> = {
     'PannerNode',
     'StereoPannerNode',
     'WaveShaperNode',
+    'CompositeFX',
   ],
   instrument: ['Instrument', 'Clip', 'Keyboard', 'Pad'],
   destination: ['AudioDestinationNode', 'MediaStreamAudioDestinationNode'],

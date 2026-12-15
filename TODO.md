@@ -25,7 +25,7 @@
 - [x] adding is slow, has loader
 - [x] tip style fl
 - [x] loader fl
-- [ ] split add composite to composite generator and fx
+- [x] split add composite to composite generator and fx
 - [ ] context radial/flick menu
 - [ ] touch/pen check/support
 - [ ] bg mask for text

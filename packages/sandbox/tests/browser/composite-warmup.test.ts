@@ -27,7 +27,7 @@ test('a composite that is added and not yet connected does not hold it up either
   const { snapshot } = await warmed(piano)
   const next = applyChanges(
     piano,
-    editChanges(piano, snapshot.graph, { type: 'add', nodeType: 'Composite' }),
+    editChanges(piano, snapshot.graph, { type: 'add', nodeType: 'CompositeFX' }),
   )
   const { took, snapshot: after } = await warmed(next)
   expect(after.graph.nodes.length).toBeGreaterThan(snapshot.graph.nodes.length)
@@ -40,4 +40,25 @@ test('a composite made by a timer has its members, as one made at the top level'
   expect(note?.members?.length).toBe(4)
   for (const id of note!.members!)
     expect(snapshot.graph.nodes.find((n) => n.id === id)?.within).toBe(note!.id)
+})
+
+test('an added composite source is a node of its own, with the params it shows', async () => {
+  const sandbox = createSandbox(piano, { warmup: true })
+  const before = await sandbox.warm()
+  const next = applyChanges(
+    piano,
+    editChanges(piano, before.graph, { type: 'add', nodeType: 'CompositeSource' }),
+  )
+  sandbox.dispose()
+  const added = createSandbox(next, { warmup: true })
+  const { graph } = await added.warm()
+  const node = graph.nodes.find((n) => n.type === 'CompositeSource')
+  expect(node).toBeDefined()
+  // three voices, their drift, and the constants that drive them
+  expect(node?.members?.length).toBeGreaterThan(3)
+  const live = await added.live()
+  expect(Object.keys(live.nodes[node!.id]?.params ?? {})).toEqual(
+    expect.arrayContaining(['frequency', 'spread', 'drift', 'gain']),
+  )
+  added.dispose()
 })
