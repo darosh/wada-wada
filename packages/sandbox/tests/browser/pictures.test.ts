@@ -131,3 +131,32 @@ osc.start();`)
   expect(Math.max(...left!)).toBeGreaterThan(0.5)
   expect(Math.max(...right!)).toBeGreaterThan(0.5)
 })
+
+test('the loudness of a tap, while asked for', async () => {
+  await play(`const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 997 });
+osc.connect(ctx.destination);
+osc.start();
+setTimeout(() => osc.stop(), 2000);`)
+  const target = { node: 'destination', output: 0, loudness: true }
+  const read = async () => (await sandbox!.live([target])).scopes['destination|0']!.loudness
+  await read() // measured from here on
+  await sleep(800)
+  // full scale mono from both speakers is 0 LUFS by BS.1770, its peak 0 dBTP
+  const loud = (await read())!
+  expect(Math.abs(loud.momentary)).toBeLessThan(0.5)
+  expect(Math.abs(loud.truePeak)).toBeLessThan(0.5)
+  expect(Math.abs(loud.peak)).toBeLessThan(0.5)
+  // and it goes on measuring when nothing plays any more
+  await sleep(2000)
+  // the peak is kept until looked at, so this one may still be of the loud time
+  await read()
+  await sleep(300)
+  const after = (await read())!
+  expect(after.momentary).toBeLessThan(-60)
+  expect(after.peak).toBeLessThan(-60)
+  expect(after.truePeak).toBeCloseTo(loud.truePeak, 0)
+  // dropped when not asked for, and measured anew
+  await sandbox!.live([{ node: 'destination', output: 0 }])
+  expect(await read()).toBeUndefined()
+})

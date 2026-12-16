@@ -7,6 +7,8 @@ export interface ScopeRequest {
   output: number
   /** Left and right apart too, for the stereometer. */
   stereo?: boolean
+  /** Its loudness too. */
+  loudness?: boolean
 }
 
 export type Request =
@@ -19,6 +21,8 @@ export type Request =
       warmup: boolean
       /** The source of `@wada-wada/runtime`, when the code imports it. */
       runtime?: string
+      /** The source of the worklet that measures loudness. */
+      meter: string
       /** The sites of the code that are in an instrument: what they make is a voice. */
       instrumentSites: number[]
       /** The name of the output device of the contexts it makes, `''` for the default. */

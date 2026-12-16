@@ -14,7 +14,8 @@
   "dependencies": {
     "@wada-wada/graph": "workspace:*",
     "@wada-wada/runtime": "workspace:*",
-    "@wada-wada/trace": "workspace:*"
+    "@wada-wada/trace": "workspace:*",
+    "loudness-worklet": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",

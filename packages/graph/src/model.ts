@@ -178,6 +178,19 @@ export interface OutputInfo {
   sinkable?: boolean
 }
 
+/**
+ * How loud a node output is. Loudness by ITU-R BS.1770, in LUFS over 400 ms, over 3 s and
+ * over all of the time it was measured; true peaks in dBTP, since the last look and the
+ * highest since it was measured. -144 or less is silence, or not yet known.
+ */
+export interface Loudness {
+  momentary: number
+  shortTerm: number
+  integrated: number
+  peak: number
+  truePeak: number
+}
+
 /** Samples of one node output, for scopes. */
 export interface ScopeData {
   wave: Float32Array
@@ -187,4 +200,6 @@ export interface ScopeData {
   /** The two channels, when asked for. */
   left?: Float32Array
   right?: Float32Array
+  /** When asked for, from a moment after the first ask. */
+  loudness?: Loudness
 }

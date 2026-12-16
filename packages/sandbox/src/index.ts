@@ -40,6 +40,8 @@ export interface ScopeTarget {
   output: number
   /** Left and right apart too, for the stereometer. */
   stereo?: boolean
+  /** Its loudness too. */
+  loudness?: boolean
 }
 
 export const scopeId = ({ node, output }: ScopeTarget) => `${node}|${output}`
@@ -398,11 +400,12 @@ export function createSandbox(
   const live = async (targets: ScopeTarget[] = []): Promise<Live> => {
     const known = targets.flatMap((target) => {
       const key = graph.nodes.find((n) => n.id === target.node)?.key
-      return key ? { target, key, output: target.output, stereo: target.stereo } : []
+      const { output, stereo, loudness } = target
+      return key ? { target, key, output, stereo, loudness } : []
     })
     const answer = await ask<FrameLive>({
       type: 'live',
-      scopes: known.map(({ key, output, stereo }) => ({ key, output, stereo })),
+      scopes: known.map(({ key, output, stereo, loudness }) => ({ key, output, stereo, loudness })),
     })
     offer(answer.blocked)
     const nodes: Live['nodes'] = {}
@@ -455,6 +458,7 @@ export function createSandbox(
     // what an instrument makes is a voice, also when setup plays it: as in a warm-up
     const names = new Set(current.instruments.map((i) => i.name))
     const instrumentSites = current.sites.flatMap((s, i) => (s.fn && names.has(s.fn) ? i : []))
+    const meter = (await import('virtual:wada-loudness')).default
     return toSnapshot(
       await ask<FrameState>({
         type: 'run',
@@ -462,6 +466,7 @@ export function createSandbox(
         files,
         libraryTweaks,
         runtime,
+        meter,
         warmup,
         instrumentSites,
         sink: sink ?? '',

@@ -5,6 +5,7 @@
 // Native methods are taken off their prototypes on purpose, and called with `this`.
 /* oxlint-disable typescript/unbound-method */
 import type {
+  Loudness,
   NodeLive,
   Primitive,
   Report,
@@ -30,6 +31,9 @@ export function frame(
   const global = window as any
   // how the frame hides media elements from a warm-up, and shows them again
   const nativePlay = HTMLMediaElement.prototype.play
+  // for the loudness meter, which is no part of the graph. A page that is not secure has none
+  const NativeWorkletNode = window.AudioWorkletNode
+  const nativeStart = AudioScheduledSourceNode.prototype.start
   /** What the run started and would go on without it, for `reset`. */
   const timers = new Set<number>()
   const playing = new Set<HTMLMediaElement>()
@@ -429,7 +433,8 @@ export function frame(
       },
     })
   }
-  const { createAnalyser, createChannelSplitter, createGain } = BaseAudioContext.prototype
+  const { createAnalyser, createChannelSplitter, createConstantSource, createGain } =
+    BaseAudioContext.prototype
   /**
    * Keeps a context silent while the code takes it for running: its clock counts
    * real seconds, so that the code's own scheduler calls its voices.
@@ -1020,7 +1025,82 @@ export function frame(
     }
     return pair
   }
-  const scopeData = (analyser: AnalyserNode, stereo?: boolean): ScopeData => {
+  /** The loudness of a tap, measured from the first time it is asked for. */
+  interface Meter {
+    node?: AudioWorkletNode
+    /** Feeds silence: the worklet stops measuring when nothing reaches it. */
+    zero?: ConstantSourceNode
+    data?: Loudness
+    /** `data` was looked at, so its peak may start over. */
+    seen?: boolean
+  }
+  const loudness = new Map<AnalyserNode, Meter>()
+  let meterSource = ''
+  /** A context keeps the worklet, also over runs. */
+  const modules = new WeakMap<BaseAudioContext, Promise<void>>()
+  const measure = async (analyser: AnalyserNode, meter: Meter) => {
+    const { context } = analyser
+    let loaded = modules.get(context)
+    if (!loaded) {
+      loaded = addModule.call(context.audioWorklet, blobUrl(meterSource))
+      modules.set(context, loaded)
+    }
+    await loaded
+    // closed while it loaded
+    if (loudness.get(analyser) !== meter) return
+    meter.node = new NativeWorkletNode(context, 'wada-loudness', {
+      numberOfOutputs: 0,
+      // as it is heard: mono comes from both speakers
+      channelCount: 2,
+      channelCountMode: 'explicit',
+      processorOptions: { interval: 0.1, shared: false },
+    })
+    const { port } = meter.node
+    port.addEventListener('message', ({ data }) => {
+      // the last one is of the time since the message before, see `vite.runtime.ts`
+      const [, , , momentary, shortTerm, integrated, , , peak] = data[0] as Float32Array
+      const last = meter.data
+      meter.data = {
+        momentary: momentary!,
+        shortTerm: shortTerm!,
+        integrated: integrated!,
+        peak: last && !meter.seen ? Math.max(last.peak, peak!) : peak!,
+        truePeak: Math.max(last?.truePeak ?? -Infinity, peak!),
+      }
+      meter.seen = false
+    })
+    port.start()
+    nativeConnect.call(analyser, meter.node)
+    meter.zero = createConstantSource.call(context)
+    meter.zero.offset.value = 0
+    nativeConnect.call(meter.zero, meter.node)
+    nativeStart.call(meter.zero)
+  }
+  const loudnessOf = (analyser: AnalyserNode) => {
+    let meter = loudness.get(analyser)
+    if (!meter) {
+      meter = {}
+      loudness.set(analyser, meter)
+      // without it the other pictures still work
+      measure(analyser, meter).catch((error) => console.warn('no loudness meter', error))
+    }
+    meter.seen = true
+    return meter.data
+  }
+  const unmeasure = (analyser: AnalyserNode, { node, zero }: Meter) => {
+    loudness.delete(analyser)
+    if (!node) return
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a port has none
+    node.port.postMessage('end')
+    nativeDisconnect.call(analyser, node)
+    zero!.stop()
+    nativeDisconnect.call(zero)
+  }
+
+  const scopeData = (
+    analyser: AnalyserNode,
+    { stereo, loudness: loud }: ScopeRequest,
+  ): ScopeData => {
     const spectrum = new Uint8Array(analyser.frequencyBinCount)
     analyser.getByteFrequencyData(spectrum)
     const data: ScopeData = {
@@ -1033,6 +1113,7 @@ export function frame(
       data.left = left
       data.right = right
     }
+    if (loud) data.loudness = loudnessOf(analyser)
     return data
   }
 
@@ -1045,12 +1126,18 @@ export function frame(
     }
     const found: Record<string, ScopeData> = {}
     const read = new Set<AnalyserNode>()
-    for (const [i, { key, output, stereo }] of wanted.entries()) {
+    const measured = new Set<AnalyserNode>()
+    const look = (id: string, analyser: AnalyserNode, request: ScopeRequest) => {
+      found[id] = scopeData(analyser, request)
+      if (request.stereo) read.add(analyser)
+      if (request.loudness) measured.add(analyser)
+    }
+    for (const [i, request] of wanted.entries()) {
+      const { key, output } = request
       const id = ids[i]!
       const destination = key.startsWith('destination:') && contexts[Number(key.split(':')[1])]
       if (destination) {
-        found[id] = scopeData(destination.tap, stereo)
-        if (stereo) read.add(destination.tap)
+        look(id, destination.tap, request)
         continue
       }
       let tap = scopes.get(id)
@@ -1060,15 +1147,15 @@ export function frame(
         const audioNode = latest.get(key)?.deref()
         if (audioNode) attach(tap, audioNode)
       }
-      if (tap.analyser) {
-        found[id] = scopeData(tap.analyser, stereo)
-        if (stereo) read.add(tap.analyser)
-      }
+      if (tap.analyser) look(id, tap.analyser, request)
     }
     for (const [analyser, { upmix }] of pairs) {
       if (read.has(analyser)) continue
       nativeDisconnect.call(analyser, upmix)
       pairs.delete(analyser)
+    }
+    for (const [analyser, meter] of loudness) {
+      if (!measured.has(analyser)) unmeasure(analyser, meter)
     }
     const all = Object.fromEntries([...nodes].map(([key, node]) => [key, liveNode(node)]))
     for (const [i, { context, tap }] of contexts.entries()) {
@@ -1156,6 +1243,7 @@ export function frame(
     }
     for (const id of timers) clearTimeout(id)
     timers.clear()
+    for (const [analyser, meter] of loudness) unmeasure(analyser, meter)
     for (const element of playing) element.pause()
     playing.clear()
     global.speechSynthesis?.cancel()
@@ -1174,6 +1262,7 @@ export function frame(
   const run = async (request: Extract<Request, { type: 'run' }>) => {
     warmup = request.warmup
     sink = request.sink
+    meterSource = request.meter
     instrumentSites = new Set(request.instrumentSites)
     // other ways to make a sound
     if (warmup) {

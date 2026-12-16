@@ -1,12 +1,18 @@
 <script lang="ts">
-  // The history, the wave, the spectrum and the stereometer along the bottom.
-  import type { ScopeData } from '@wada-wada/graph'
+  // The stereometer, the history, the wave, the spectrum and the loudness along the bottom.
+  import type { Loudness, ScopeData } from '@wada-wada/graph'
   import type { Theme } from '@wada-wada/ui-3d'
 
   interface Props {
     data: ScopeData | undefined
     theme: Theme
-    show: { wave: boolean; history: boolean; spectrum: boolean; stereo: boolean }
+    show: {
+      wave: boolean
+      history: boolean
+      spectrum: boolean
+      stereo: boolean
+      loudness: boolean
+    }
     /** Pixels at the left that the code covers, which the view starts after. */
     inset: number
     /** Where what is at the left ends, and how wide what is at the right is, in pixels. */
@@ -16,11 +22,11 @@
   }
   let { data, theme, show, inset, left, right, faded }: Props = $props()
 
-  const parts = ['history', 'wave', 'spectrum', 'stereo'] as const
+  const parts = ['stereo', 'history', 'wave', 'spectrum', 'loudness'] as const
   /** Pixels that stay free between the pictures and the buttons, or the frame rate. */
   const CLEAR = 48
-  /** The stereometer is a square as high as the others. */
-  const WIDTH = { history: 160, wave: 160, spectrum: 160, stereo: 48 }
+  /** The stereometer and the loudness are squares as high as the others. */
+  const WIDTH = { history: 160, wave: 160, spectrum: 160, stereo: 48, loudness: 48 }
   let screen = $state(innerWidth)
   /** At the middle of the view when there is room around, else between what is at the sides. */
   const place = $derived.by(() => {
@@ -54,8 +60,7 @@
   function drawStereo(stereo: HTMLCanvasElement, left: Float32Array, right: Float32Array) {
     const g = stereo.getContext('2d')!
     const size = stereo.width
-    const bar = 12 // the correlation, at the bottom
-    const plot = size - bar
+    const bar = 6 // the correlation, at the bottom
     const centre = size / 2
     let peak = 0
     let both = 0
@@ -77,20 +82,76 @@
     g.fillStyle = 'rgba(0,0,0,0.35)'
     g.fillRect(0, 0, size, size)
     g.globalCompositeOperation = 'source-over'
-    g.clearRect(0, plot, size, bar)
+    g.clearRect(0, size - bar, size, bar)
     g.fillStyle = g.strokeStyle = theme.text
     // mono is a line up, the left channel alone a line to the left
-    const radius = plot / 2 - 2
+    const radius = centre - 8 // clear of the correlation
     for (let i = 0; i < left.length; i++) {
       const l = left[i]! / reach
       const r = right[i]! / reach
-      g.fillRect(centre + ((r - l) / 2) * radius, plot / 2 - ((l + r) / 2) * radius, 1.5, 1.5)
+      g.fillRect(centre + ((r - l) / 2) * radius, centre - ((l + r) / 2) * radius, 1.5, 1.5)
     }
-    g.globalAlpha = 0.5
-    g.lineWidth = 1
-    g.strokeRect(4, plot + 3, size - 8, bar - 6)
+    // the correlation, across the whole square and down to its bottom
+    g.fillRect(centre, size - bar + 2, together * centre, bar - 2)
+    g.fillStyle = theme.grid
+    g.fillRect(0, size - bar, size, 2)
+  }
+
+  /** The ends of the two columns of the loudness, in dB, and the marks between them. */
+  const LOUD = 6
+  const QUIET = -36
+  const MARKS = [0, -6, -12, -24]
+  /** dB that the peak column falls in one moment, at most. */
+  const FALL = 1.5
+  let fallen = -Infinity
+
+  /**
+   * True peak at the left and short-term loudness at the right, both up to +6, with the
+   * marks in the middle of the square. In the margin, a triangle is at the highest peak,
+   * and lights up once that has clipped. Lines are 1 px of the page, which is 2 of the
+   * canvas.
+   */
+  function drawLoudness(canvas: HTMLCanvasElement, loud: Loudness | undefined) {
+    const g = wipe(canvas)
+    const bottom = canvas.height
+    const y = (db: number) =>
+      2 * Math.round(((LOUD - Math.min(LOUD, Math.max(QUIET, db))) / (LOUD - QUIET)) * (bottom / 2))
+    fallen = loud ? Math.max(loud.peak, fallen - FALL) : -Infinity
+
+    const columns = [
+      [24, fallen],
+      [58, loud?.shortTerm ?? -Infinity],
+    ] as const
+    for (const [x, level] of columns) {
+      g.fillStyle = theme.grid
+      g.fillRect(x, y(0), 14, 2)
+      g.fillRect(x, y(0), 2, bottom)
+      g.fillRect(x + 12, y(0), 2, bottom)
+      if (level <= QUIET) continue
+      g.fillStyle = theme.text
+      g.globalAlpha = 0.3
+      g.fillRect(x + 2, y(level), 10, bottom - y(level))
+      g.globalAlpha = 1
+      g.fillRect(x + 2, y(level), 10, 2)
+    }
+    g.fillStyle = g.strokeStyle = theme.grid
+    for (const mark of MARKS) g.fillRect(42, y(mark), 12, 2)
+
+    // whole also at either end of the scale
+    const at = Math.min(bottom - 7, Math.max(7, y(loud?.truePeak ?? -Infinity) + 1))
+    g.beginPath()
+    g.moveTo(10, at - 6)
+    g.lineTo(20, at)
+    g.lineTo(10, at + 6)
+    g.closePath()
+    const clipped = !!loud && loud.truePeak > 0
+    g.fillStyle = theme.text
+    if (clipped) g.strokeStyle = theme.text
+    g.globalAlpha = clipped ? 1 : 0.3
+    g.fill()
     g.globalAlpha = 1
-    g.fillRect(centre, plot + 4, (together * (size - 8)) / 2, bar - 8)
+    g.lineWidth = 2
+    g.stroke()
   }
 
   $effect(() => {
@@ -107,7 +168,7 @@
     const top = Math.max(1e-3, ...past.map(([a, b]) => Math.max(-a, b)))
     const y = (canvas: HTMLCanvasElement, x: number) => (canvas.height / 2) * (1 - x / top)
 
-    const { wave, history, spectrum, stereo } = canvases
+    const { wave, history, spectrum, stereo, loudness } = canvases
     if (wave) {
       // start at a rising zero crossing, so a steady tone stands still
       const half = samples.length / 2
@@ -159,6 +220,7 @@
       g.globalAlpha = 1
     }
     if (stereo && data.left && data.right) drawStereo(stereo, data.left, data.right)
+    if (loudness) drawLoudness(loudness, data.loudness)
   })
 </script>
 
@@ -176,7 +238,7 @@
   {#each parts as part (part)}
     {#if show[part]}
       <figure data-scope={part} aria-label={part}>
-        <canvas bind:this={canvases[part]} width={part === 'stereo' ? 96 : 320} height="96"
+        <canvas bind:this={canvases[part]} width={WIDTH[part] === 48 ? 96 : 320} height="96"
         ></canvas>
       </figure>
     {/if}
@@ -212,7 +274,8 @@
     border-width: 1px 1px 0 0;
     background: color-mix(in srgb, var(--back) 70%, transparent);
   }
-  figure[data-scope='stereo'] {
+  figure[data-scope='stereo'],
+  figure[data-scope='loudness'] {
     width: 48px;
     flex: 0 0 48px;
   }
