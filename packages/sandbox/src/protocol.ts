@@ -50,11 +50,15 @@ export type Request =
   /** Lets go of a voice at the current time. */
   | { type: 'release'; voice: number }
   | { type: 'resume' }
+  /** Ends the run and forgets it, so that the frame can take another. */
+  | { type: 'reset' }
 
 export interface FrameStatus {
   /** Changes when the report would: new nodes, edges or source links. */
   version: number
   contexts: { state: AudioContextState; time: number }[]
+  /** The browser lets a context start only from a tap in the sandbox, which shows a button. */
+  blocked: boolean
   /** Peak of what reaches each context's destination right now. */
   levels: number[]
   errors: string[]

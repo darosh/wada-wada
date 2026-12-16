@@ -147,6 +147,11 @@ export interface SandboxOptions {
    * letting it use the device. Moving to or from the default needs a new sandbox.
    */
   sink?: string
+  /**
+   * Keep the iframe on `dispose`, for the next sandbox. So it is anyway once the
+   * browser asked for a tap in it, which a new one would need again.
+   */
+  keep?: boolean
 }
 
 /** What user code imports to get patterns and clocks, see `packages/runtime`. */
@@ -158,7 +163,10 @@ const RUNTIME = '@wada-wada/runtime'
 const LIBRARIES = 'https://cdnjs.cloudflare.com/ajax/libs/ https://cdn.jsdelivr.net/npm/'
 // Samples may be fetched, or played by an <audio> element, from this path of freesound's CDN (it sends CORS headers).
 const SAMPLES = 'https://cdn.freesound.org/previews/'
-const CSP = `default-src 'none'; connect-src blob: ${SAMPLES}; media-src ${SAMPLES}; script-src 'unsafe-inline' blob: ${LIBRARIES} 'wasm-unsafe-eval'`
+// Open dev tools ask for the source map that a library names: next to its file, or here for
+// the files that jsDelivr minifies. So the libraries may be fetched too, not only imported.
+const SOURCE_MAPS = 'https://cdn.jsdelivr.net/sm/'
+const CSP = `default-src 'none'; connect-src blob: ${SAMPLES} ${LIBRARIES} ${SOURCE_MAPS}; media-src ${SAMPLES}; script-src 'unsafe-inline' blob: ${LIBRARIES} 'wasm-unsafe-eval'`
 
 // `import()` is written as text, because bundlers rewrite it in real code.
 const text = (fn: unknown) => String(fn).replaceAll('</script', '<\\/script')
@@ -203,68 +211,62 @@ function prepare(document: string) {
   }
 }
 
-/**
- * One sandbox is one run of one document, in a fresh iframe added to the page.
- * Throws a SyntaxError right away when the code can't be parsed.
- */
-export function createSandbox(
-  document_: string,
-  { timeout = 5000, libraryTweaks = true, warmup = false, sink }: SandboxOptions = {},
-): Sandbox {
-  let current = prepare(document_)
-  let { code } = current
-  // runs after the imports, before anything else. No newline: line numbers stay.
-  code = `__w.start();${code}`
+// Invisible, but still rendered and on screen: Chrome slows the timers of a hidden or
+// scrolled away cross-origin iframe to about once a second.
+const HIDDEN =
+  'position:fixed;left:0;top:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none'
+// Over the button that the page draws, and not seen: the tap has to be in the frame,
+// while what is seen is of the page, with its styles and fonts, which the frame cannot load.
+const PLACE =
+  'position:fixed;left:50%;top:50%;width:220px;height:56px;transform:translate(-50%,-50%);' +
+  'z-index:2147483647'
+const OVER = `${PLACE};border:0;margin:0;opacity:0`
+/** A quoted URL of a library. */
+const LIBRARY_URL =
+  /(['"])(https:\/\/(?:cdn\.jsdelivr\.net\/npm|cdnjs\.cloudflare\.com\/ajax\/libs)\/[^'"#\s]+)\1/g
 
+/** A frame that a tap has let play, kept for the next sandbox. */
+let spare: Frame | undefined
+
+/** An iframe with its channel. It outlives a sandbox when it is kept. */
+interface Frame {
+  iframe: HTMLIFrameElement
+  port: MessagePort
+  /** By id of the request. */
+  waiting: Map<number, { resolve: (value: any) => void; reject: (e: Error) => void }>
+  nextId: number
+  /** How many sandboxes have had it. */
+  runs: number
+  /** A tap was asked for in it, which a new frame would ask again. */
+  tapped: boolean
+  ready: Promise<void>
+  remove(): void
+  /** Ends what runs in it, and keeps it. */
+  park(): void
+}
+
+function createFrame(sink?: string): Frame {
   const iframe = document.createElement('iframe')
   // A browser lets only a page of a real origin use an output device, so a sandbox
   // with a device shares the origin of the app. Without one it has none of its own.
   iframe.setAttribute('sandbox', sink ? 'allow-scripts allow-same-origin' : 'allow-scripts')
   iframe.allow = 'autoplay; speaker-selection'
-  // Invisible, but still rendered and on screen: Chrome slows the timers of a
-  // hidden or scrolled away cross-origin iframe to about once a second.
-  iframe.style.cssText =
-    'position:fixed;left:0;top:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none'
+  iframe.style.cssText = HIDDEN
   iframe.title = 'wada-wada sandbox'
   iframe.tabIndex = -1
   iframe.srcdoc = page()
 
   const channel = new MessageChannel()
   const port = channel.port1
-  const waiting = new Map<number, { resolve: (value: any) => void; reject: (e: Error) => void }>()
-  let nextId = 0
-  let disposed: Error | undefined
-
-  const dispose = (reason = new Error('sandbox disposed')) => {
-    disposed ??= reason
-    for (const { reject } of waiting.values()) reject(disposed)
-    waiting.clear()
-    port.close()
-    iframe.remove()
-  }
-
-  const expect = <T>(id: number) =>
-    new Promise<T>((resolve, reject) => {
-      if (disposed) return reject(disposed)
-      // a run that never answers, such as an endless loop, ends the sandbox
-      const timer = setTimeout(
-        () => dispose(new Error(`no answer from the sandbox in ${timeout} ms`)),
-        timeout,
-      )
-      waiting.set(id, {
-        resolve: (value) => (clearTimeout(timer), resolve(value)),
-        reject: (error) => (clearTimeout(timer), reject(error)),
-      })
-    })
-
+  const waiting: Frame['waiting'] = new Map()
+  let answered: () => void
+  const ready = new Promise<void>((resolve) => (answered = resolve))
   port.addEventListener('message', ({ data }) => {
+    if (data.id === 0) answered()
     waiting.get(data.id)?.resolve(data.value)
     waiting.delete(data.id)
   })
   port.start()
-
-  const ready = expect<void>(0)
-  ready.catch(() => {}) // reported by whoever asks next
   iframe.addEventListener(
     'load',
     () => iframe.contentWindow!.postMessage('port', '*', [channel.port2]),
@@ -272,9 +274,114 @@ export function createSandbox(
   )
   document.body.append(iframe)
 
+  const frame: Frame = {
+    iframe,
+    port,
+    waiting,
+    nextId: 0,
+    runs: 0,
+    tapped: false,
+    ready,
+    remove() {
+      port.close()
+      iframe.remove()
+    },
+    park() {
+      spare?.remove()
+      spare = frame
+      port.postMessage({ id: ++frame.nextId, request: { type: 'reset' } })
+    },
+  }
+  return frame
+}
+
+/**
+ * One sandbox is one run of one document, in an iframe added to the page: a fresh one,
+ * or one that an earlier sandbox needed a tap for, cleared of its run.
+ * Throws a SyntaxError right away when the code can't be parsed.
+ */
+export function createSandbox(
+  document_: string,
+  { timeout = 5000, libraryTweaks = true, warmup = false, sink, keep }: SandboxOptions = {},
+): Sandbox {
+  let current = prepare(document_)
+  let { code } = current
+  // runs after the imports, before anything else. No newline: line numbers stay.
+  code = `__w.start();${code}`
+
+  const usable = !warmup && !sink ? spare : undefined
+  if (usable) spare = undefined
+  const host = usable ?? createFrame(sink)
+  const { iframe, port, waiting, ready } = host
+  // a library that was loaded by an earlier run has to be loaded anew
+  const run_ = host.runs++
+  if (run_) code = code.replace(LIBRARY_URL, `$1$2#run=${run_}$1`)
+
+  let disposed: Error | undefined
+  /** The ids of what this sandbox is waiting for. */
+  const asked = new Set<number>()
+  let face: HTMLButtonElement | undefined
+  const offer = (blocked: boolean) => {
+    if (blocked) host.tapped = true
+    if (blocked === !!face) return
+    if (!blocked) {
+      face!.remove()
+      face = undefined
+      iframe.style.cssText = HIDDEN
+      // a tap moved the keyboard into the frame, where no key of the app is heard
+      if (document.activeElement === iframe) {
+        iframe.blur()
+        window.focus()
+      }
+      return
+    }
+    face = document.createElement('button')
+    face.className = 'wada-unlock'
+    face.textContent = 'Tap to enable sound'
+    face.tabIndex = -1
+    face.style.cssText = PLACE
+    iframe.before(face)
+    iframe.style.cssText = OVER
+  }
+
+  const dispose = (reason?: Error) => {
+    if (disposed) return
+    disposed = reason ?? new Error('sandbox disposed')
+    for (const id of asked) {
+      waiting.get(id)?.reject(disposed)
+      waiting.delete(id)
+    }
+    asked.clear()
+    offer(false)
+    // one that did not answer is stuck, and one with the origin of the page is not shared
+    if (reason || warmup || sink || !(keep || host.tapped)) host.remove()
+    else host.park()
+  }
+
+  const expect = <T>(id: number) =>
+    new Promise<T>((resolve, reject) => {
+      if (disposed) return reject(disposed)
+      asked.add(id)
+      // a run that never answers, such as an endless loop, ends the sandbox
+      const timer = setTimeout(
+        () => dispose(new Error(`no answer from the sandbox in ${timeout} ms`)),
+        timeout,
+      )
+      const done = () => (clearTimeout(timer), asked.delete(id))
+      waiting.set(id, {
+        resolve: (value) => (done(), resolve(value)),
+        reject: (error) => (done(), reject(error)),
+      })
+    })
+
+  // the first answer of a new frame is that it is there, which a broken one never gives
+  const loaded = usable ? ready : expect<void>(0)
+  loaded.catch(() => {}) // reported by whoever asks next
+
   const ask = async <T>(request: Request) => {
-    await ready
-    const id = ++nextId
+    if (disposed) throw disposed
+    await loaded
+    const id = ++host.nextId
     const answer = expect<T>(id)
     if (!disposed) port.postMessage({ id, request })
     return answer
@@ -297,6 +404,7 @@ export function createSandbox(
       type: 'live',
       scopes: known.map(({ key, output, stereo }) => ({ key, output, stereo })),
     })
+    offer(answer.blocked)
     const nodes: Live['nodes'] = {}
     for (const { id, key } of graph.nodes) {
       const node = answer.nodes[key]

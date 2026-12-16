@@ -28,11 +28,19 @@ export function frame(
   createLibraries: typeof libraries,
 ): void {
   const global = window as any
+  // how the frame hides media elements from a warm-up, and shows them again
+  const nativePlay = HTMLMediaElement.prototype.play
+  /** What the run started and would go on without it, for `reset`. */
+  const timers = new Set<number>()
+  const playing = new Set<HTMLMediaElement>()
+  const RUNTIME_IMPORT = /(\bfrom\s*|\bimport\s*\(?\s*)(['"`])@wada-wada\/runtime\2/g
   // set by the run, which comes before any user code
   let warmup = false
   // before anything is patched: how a context really is, and how to hold it
   const nativeState = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state')!.get!
   const nativeSuspend = AudioContext.prototype.suspend
+  const nativeResume = AudioContext.prototype.resume
+  const nativeClose = AudioContext.prototype.close
   // `around` is set for a call that makes a node, `made` counts the nodes made
   // during one call, by node key
   interface Frame {
@@ -126,6 +134,12 @@ export function frame(
     tap: AnalyserNode
     site?: number
     retired?: boolean
+    /** When it was made, in ms. */
+    made: number
+    /** It has run: the browser let it start. */
+    started?: boolean
+    /** The code suspended it, so its silence is wanted. */
+    held?: boolean
   }[] = []
   const homes = new Map<string, BaseAudioContext>() // by node key
   /** Offline rendering and retired contexts are not part of what plays. */
@@ -218,6 +232,7 @@ export function frame(
     if (edge) edge.live--
   }
   const collected = new FinalizationRegistry<Instance>((instance) => {
+    if (nodes.get(instance.node.key) !== instance.node) return
     instance.node.collected++
     for (const out of instance.outs) drop(out)
   })
@@ -431,6 +446,41 @@ export function frame(
     })
   }
   const NativeContext = window.AudioContext
+  /**
+   * Contexts started by a tap and suspended, for later runs: some browsers let none
+   * start without a tap, but let one go on that a tap once started.
+   */
+  const pool: AudioContext[] = []
+  const POOL = 8
+  let filling = 0
+  /** The resume under way of a context from the pool: a suspend must not overtake it. */
+  const resuming = new WeakMap<AudioContext, Promise<void>>()
+  /** Time a context is given to start. A resume that is not allowed never settles. */
+  const WAIT = 2000
+  /** Call from a tap. Elsewhere it adds one only where the browser needs no tap. */
+  const fill = (count: number) => {
+    while (pool.length + filling < count) {
+      const context = new NativeContext()
+      filling++
+      const started = nativeResume.call(context)
+      void Promise.race([started, new Promise((resolve) => later(resolve, WAIT))]).then(
+        async () => {
+          filling--
+          if (nativeState.call(context) !== 'running') return void nativeClose.call(context)
+          await nativeSuspend.call(context)
+          pool.push(context)
+        },
+      )
+    }
+  }
+  /** One from the pool, going on. Only for a context made with no options. */
+  const pooled = () => {
+    const context = pool.shift()
+    if (!context) return undefined
+    resuming.set(context, nativeResume.call(context))
+    fill(pool.length + 1)
+    return context
+  }
   /** The name of the output device that the page chose. Not for what the code asks itself. */
   let sink = ''
   /** Not in every browser, nor in the types of the DOM yet. */
@@ -473,17 +523,27 @@ export function frame(
     if (!why) sink = device
     return why
   }
-  global.AudioContext = new Proxy(NativeContext, {
+  const AudioContextProxy: typeof AudioContext = new Proxy(NativeContext, {
     construct(target, args, newTarget) {
-      const context = Reflect.construct(target, args, newTarget) as AudioContext
+      // not for a subclass, nor with options of its own
+      const ready = !warmup && !args[0] && newTarget === AudioContextProxy ? pooled() : undefined
+      const context = ready ?? (Reflect.construct(target, args, newTarget) as AudioContext)
       if (warmup) hush(context)
       else if (sink) void route(context, sink).then((why) => why && fail(new Error(why)))
       // listens to whatever reaches the destination, and is not part of the graph
-      contexts.push({ context, tap: createAnalyser.call(context), site: site() })
+      const entry: (typeof contexts)[number] = {
+        context,
+        tap: createAnalyser.call(context),
+        site: site(),
+        made: performance.now(),
+      }
+      contexts.push(entry)
+      if (!warmup) watch(entry)
       version++
       return context
     },
   })
+  global.AudioContext = AudioContextProxy
   // periodic waves cannot be read back, so what they are made of is kept
   /** One cycle of each, and of what plays on each oscillator. */
   const cycles = new WeakMap<object, number[]>()
@@ -686,8 +746,9 @@ export function frame(
     const original = global[name].bind(window)
     global[name] = (callback: (...a: unknown[]) => unknown, ...rest: unknown[]) => {
       const captured = stack.slice(-1)
-      return original(
+      const id: number = original(
         (...args: unknown[]) => {
+          if (name === 'setTimeout') timers.delete(id)
           const previous = stack.splice(0, stack.length, ...captured)
           inTimer++
           try {
@@ -699,7 +760,13 @@ export function frame(
         },
         ...rest,
       )
+      timers.add(id)
+      return id
     }
+  }
+  HTMLMediaElement.prototype.play = function () {
+    playing.add(this)
+    return nativePlay.call(this)
   }
 
   const fail = (error: any) => errors.push(String(error?.stack ?? error?.message ?? error))
@@ -729,6 +796,62 @@ export function frame(
     return peak
   }
 
+  /** Time a browser is given to start a context by itself. Some devices are slow to open. */
+  const START = 1000
+  /** Notes what `blocked` asks of a context. */
+  const watch = (entry: (typeof contexts)[number]) => {
+    const { context } = entry
+    context.addEventListener('statechange', () => {
+      if (nativeState.call(context) === 'running') entry.started = true
+    })
+    context.suspend = () => {
+      entry.held = true
+      const resumed = resuming.get(context)
+      return resumed ? resumed.then(() => nativeSuspend.call(context)) : nativeSuspend.call(context)
+    }
+  }
+  /**
+   * The button that starts audio which the browser holds back. Only a tap on it
+   * counts: a click in the page of the app is not one in this frame.
+   */
+  let unlock: HTMLButtonElement | undefined
+  const offerUnlock = () => {
+    if (unlock) return
+    unlock = document.createElement('button')
+    unlock.textContent = 'Tap to enable sound'
+    // only a target for the tap: the page of the app draws what is seen
+    // the policy of this page allows styles set by script only
+    Object.assign(unlock.style, {
+      position: 'fixed',
+      inset: '0',
+      width: '100%',
+      height: '100%',
+      cursor: 'pointer',
+    })
+    unlock.addEventListener('click', () => {
+      for (const { context, retired, held } of contexts)
+        if (!retired && !held) void nativeResume.call(context)
+      // anew, as the system may have ended those that waited, say behind a locked screen
+      for (const context of pool.splice(0)) void nativeClose.call(context)
+      fill(POOL)
+    })
+    document.body.append(unlock)
+  }
+  const isBlocked = () => {
+    const blocked = contexts.some(
+      (c) =>
+        !warmup &&
+        !c.retired &&
+        !c.started &&
+        !c.held &&
+        performance.now() - c.made > START &&
+        // also `interrupted`, a state of WebKit that the types do not know
+        !['running', 'closed'].includes(nativeState.call(c.context)),
+    )
+    if (blocked) offerUnlock()
+    return blocked
+  }
+
   const status = (): FrameStatus => {
     const active = contexts.filter((c) => !c.retired)
     return {
@@ -737,6 +860,7 @@ export function frame(
         state: nativeState.call(context),
         time: context.currentTime,
       })),
+      blocked: isBlocked(),
       levels: active.map(({ tap }) => peakOf(samples(tap))),
       errors,
     }
@@ -1018,8 +1142,61 @@ export function frame(
     }
   }
 
+  /**
+   * Ends the run: what it started is stopped and what is known of it forgotten. Its
+   * code cannot be unloaded, but its timers are cleared and its contexts closed.
+   */
+  const reset = () => {
+    for (const clip of clips.values()) {
+      try {
+        clip.stop()
+      } catch (error) {
+        fail(error)
+      }
+    }
+    for (const id of timers) clearTimeout(id)
+    timers.clear()
+    for (const element of playing) element.pause()
+    playing.clear()
+    global.speechSynthesis?.cancel()
+    for (const { context } of contexts)
+      if (context.state !== 'closed') void nativeClose.call(context).catch(() => {})
+    for (const map of [nodes, edges, homes, latest, meters, scopes, ears, pairs]) map.clear()
+    for (const map of [instruments, voices, clips, voiced, firstCalled, files]) map.clear()
+    reached.clear()
+    for (const list of [contexts, errors, stack, changed, reads]) list.length = 0
+    topLevel.made = undefined
+    unlock?.remove()
+    unlock = undefined
+    library = undefined
+  }
+
+  const run = async (request: Extract<Request, { type: 'run' }>) => {
+    warmup = request.warmup
+    sink = request.sink
+    instrumentSites = new Set(request.instrumentSites)
+    // other ways to make a sound
+    if (warmup) {
+      HTMLMediaElement.prototype.play = () => Promise.resolve()
+      if (global.speechSynthesis) global.speechSynthesis.speak = () => {}
+    }
+    if (request.libraryTweaks) library = createLibraries(host)
+    for (const [name, source] of Object.entries(request.files)) files.set(name, blobUrl(source))
+    // no import map: a frame that has loaded modules may not take one any more
+    let { code } = request
+    if (request.runtime) {
+      const url = blobUrl(request.runtime)
+      code = code.replace(RUNTIME_IMPORT, (_, before, quote) => `${before}${quote}${url}${quote}`)
+    }
+    loading = true
+    await load(blobUrl(code)).catch(fail)
+    loading = false
+    return state()
+  }
+
   const handle = async (request: Request) => {
     if (request.type === 'report') return state()
+    if (request.type === 'reset') return reset()
     if (request.type === 'set') return set(request.key, request.param, request.value)
     if (request.type === 'setProp')
       return setProp(request.key, request.prop, request.value, request.keep)
@@ -1039,29 +1216,7 @@ export function frame(
       // in a warm-up `resume` was replaced, and does nothing
       return
     }
-    warmup = request.warmup
-    sink = request.sink
-    instrumentSites = new Set(request.instrumentSites)
-    // other ways to make a sound
-    if (warmup) {
-      HTMLMediaElement.prototype.play = () => Promise.resolve()
-      if (global.speechSynthesis) global.speechSynthesis.speak = () => {}
-    }
-    if (request.libraryTweaks) library = createLibraries(host)
-    for (const [name, source] of Object.entries(request.files)) files.set(name, blobUrl(source))
-    if (request.runtime) {
-      // the map must be there before the first module is loaded
-      const map = document.createElement('script')
-      map.type = 'importmap'
-      map.textContent = JSON.stringify({
-        imports: { '@wada-wada/runtime': blobUrl(request.runtime) },
-      })
-      document.head.append(map)
-    }
-    loading = true
-    await load(blobUrl(request.code)).catch(fail)
-    loading = false
-    return state()
+    return run(request)
   }
 
   addEventListener('message', (event) => {

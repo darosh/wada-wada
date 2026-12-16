@@ -55,7 +55,7 @@ import 'https://cdnjs.cloudflare.com/ajax/libs/tone/15.5.79/Tone.min.js'
 ```
 
 - The CDN must send CORS headers, and it is better to pin the version in the URL.
-- Imports are the only network access, with one exception: the iframe can `fetch` samples, or play them in an `<audio>` element (set `crossOrigin = 'anonymous'`), from `https://cdn.freesound.org/previews/`. It cannot `fetch` or load anything else.
+- Imports are the only network access, with one exception: the iframe can `fetch` samples, or play them in an `<audio>` element (set `crossOrigin = 'anonymous'`), from `https://cdn.freesound.org/previews/`. It can also `fetch` from the two CDNs of the imports, and from `https://cdn.jsdelivr.net/sm/`, where dev tools find source maps. Nothing else.
 - **Libraries that build their own graph** are supported as far as nodes are concerned: the nodes they create show up in the graph, grouped under the object that owns them, and one template per source line for the nodes made for each note. Tone.js also gets a plain `AudioContext`. Details in [`packages/sandbox`](./packages/sandbox/README.md).
 - Outside wada-wada the same file runs as it is in any browser page with `type="module"`, except for the runtime below.
 

@@ -40,6 +40,17 @@ body {
   background: var(--page-bg);
 }
 
+/* shown by the sandbox when the browser starts audio only from a tap */
+.wada-unlock {
+  font: inherit;
+  letter-spacing: inherit;
+  color: var(--text);
+  /* as a menu, but solid: the graph behind it would show through */
+  background: var(--page-bg);
+  border: 1px solid var(--menu-rule);
+  border-radius: 8px;
+}
+
 #app {
   position: relative;
   overflow: hidden;

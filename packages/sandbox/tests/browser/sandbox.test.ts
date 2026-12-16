@@ -202,7 +202,17 @@ Tone.Transport.start();`),
   check(await snapshot())
 })
 
-// needs network access. Samples may be fetched from freesound's CDN, and nowhere else.
+// needs network access. Dev tools ask for the source map that a library names.
+test('the source maps of libraries may be asked for', async () => {
+  const { errors } =
+    await start(`const at = 'https://cdn.jsdelivr.net/npm/@liminal-hq/undertone@0.3.0/dist/'
+await fetch(at + 'control.js.map')
+await fetch('https://cdn.jsdelivr.net/sm/ad73cf044bda1e01244a1f6fcb590da2eb048e99dc030aa0ce912fa60c4e7e67.map')
+await fetch('https://cdnjs.cloudflare.com/ajax/libs/tone/15.5.79/Tone.min.js')`)
+  expect(errors).toEqual([])
+})
+
+// needs network access. Samples may be fetched from freesound's CDN.
 test('a file of freesound can be fetched and played, another host is blocked', async () => {
   await fromClick(() =>
     start(`const ctx = new AudioContext()

@@ -45,7 +45,19 @@ function copyExamples(): Plugin {
   }
 }
 
+const cert = (name: string) => readFileSync(new URL(`../../.cert/${name}`, import.meta.url))
+
+/**
+ * With `LAN` set, for other devices of the local network. They need HTTPS: a page of a
+ * plain `http` address other than localhost has no `AudioWorklet` and no WebGPU.
+ */
+function lan() {
+  if (!process.env.LAN) return undefined
+  return { host: true, https: { key: cert('server.key'), cert: cert('server.crt') } }
+}
+
 export default defineConfig({
+  server: lan(),
   plugins: lazyPlugins(() => [svelte(), runtimeBundle(), copyExamples()]),
   // The examples import it, and only the sandbox resolves that. Without this the scan
   // for dependencies fails, and a first test run is reloaded halfway.

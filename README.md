@@ -4,6 +4,9 @@
 
 Live demo: https://darosh.github.io/wada-wada
 
+> **Supported:** Chrome and other Chromium-based browsers, on a desktop. Elsewhere, iPad
+> included, parts do not work yet.
+
 ## Usage
 
 - Press <kbd>Space</kbd> for Play/Stop
@@ -153,6 +156,17 @@ vp run ready   # format, lint, type check, test and build
 vp run test:all   # all tests, about a minute
 vp run @wada-wada/graph#test   # one package
 ```
+
+### On an iPad or another device
+
+`vp run dev:lan` serves the app over HTTPS to the local network and prints the address. It makes its
+certificates in `.cert/` (macOS, `openssl`). Each device has to trust `.cert/ca.crt` once. On an iPad:
+
+1. AirDrop `.cert/ca.crt` to it.
+2. Settings > General > VPN & Device Management: install the profile.
+3. Settings > General > About > Certificate Trust Settings: switch it on.
+
+Keep `.cert/ca.key` to yourself, and remove the profile from the device when you no longer need it.
 
 The tests of `packages/sandbox` and `apps/web` need Chrome. Set `CHROME` if it is not in the default macOS place. The examples are in `examples/`, with a README on their licenses that is part of the build. `examples/test/` holds the fixtures of the tests, and `examples/dev/` the developer's own, uncommitted documents; neither is in the production build.
 

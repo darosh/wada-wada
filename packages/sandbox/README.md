@@ -68,6 +68,21 @@ The destination of a context reports the name of its device as `output.device` o
 | `resume()`                         | `Promise<void>`                | Starts audio. Call it from a click or key press.                                              |
 | `dispose()`                        | `void`                         | Removes the iframe and rejects pending calls.                                                 |
 
+Some browsers start audio only from a tap inside the iframe (Safari with "Stop Media with
+Sound", iPad). Then `live()` reports `blocked`, and the iframe shows itself in the middle of
+the page, invisible, over a "Tap to enable sound" button of the page until it is tapped. Style
+that button by its class, `wada-unlock`.
+
+A new iframe would need a new tap, so `dispose()` of a sandbox that asked for one stops its
+run and keeps the iframe for the next sandbox (`keep` asks for that always). The run is
+cleared: timers, clips and media are stopped, its contexts closed, its graph forgotten, and
+libraries from a CDN are loaded anew. What cannot be undone stays: globals and event
+listeners of the code, and a promise still pending from it may act later. One kept iframe is
+not used for an output device, which needs another kind.
+
+The tap also starts eight contexts that wait for later runs, so that a browser which lets no
+new one start does not ask again at once.
+
 A metadata block at the end of the document is ignored.
 
 After an edit that only changed numbers or the metadata block, `update` keeps the run going and returns `{ graph, heard }`, the graph with source links into the new text. It returns `undefined` when anything else differs: then make a new sandbox and run it.

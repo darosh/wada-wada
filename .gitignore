@@ -7,6 +7,9 @@ doc/
 # AI
 .superpowers/
 
+# Certificates of the dev server, with a private key
+.cert/
+
 # Temp
 examples/dev/*.js
 labs/
