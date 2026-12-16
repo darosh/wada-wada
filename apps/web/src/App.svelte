@@ -5,6 +5,11 @@
     eventTypes,
     findAt,
     isEventNode,
+    mixable,
+    mixMarks,
+    soloToggled,
+    stateIn,
+    toggled,
     cablesBehind,
     collapseGraph,
     compositeTypes,
@@ -122,6 +127,7 @@
   let showLoudness = $state(kept.loudness ?? true)
   /** The frame rate is shown in the corner. */
   let showFps = $state(kept.fps ?? false)
+  let exclusiveSolo = $state(kept.exclusiveSolo ?? true)
   $effect(() => {
     // typing, or a change made in 3D: kept for the next visit, and no longer the example of the address
     const now = code
@@ -146,6 +152,7 @@
       stereo: showStereo,
       loudness: showLoudness,
       fps: showFps,
+      exclusiveSolo,
     }),
   )
   /** Why there is no 3D view. */
@@ -313,6 +320,29 @@
     return false
   }
 
+  /** What `M` and `S` act on: the selected nodes, or all of them when nothing is selected. */
+  const mixed = $derived.by(() => {
+    const all = mixable(session.graph)
+    return selected.length ? all.filter((id) => selected.includes(id)) : all
+  })
+  const muteState = $derived(mixed.length ? stateIn(session.muted, mixed) : undefined)
+  /** With nothing selected it tells whether anything is soloed, and clears it. */
+  const soloState = $derived.by(() => {
+    if (!selected.length) return session.soloed.size ? ('mixed' as const) : undefined
+    return mixed.length ? stateIn(session.soloed, mixed) : undefined
+  })
+  function mute() {
+    if (muteState) session.setMix(toggled(session.muted, mixed), session.soloed)
+  }
+  function solo() {
+    if (!soloState) return
+    const next = selected.length
+      ? soloToggled(session.soloed, mixed, exclusiveSolo)
+      : new Set<string>()
+    session.setMix(session.muted, next)
+  }
+  const marks3d = $derived(mixMarks(session.graph, session.muted, session.soloed))
+
   /** What the last `add` made, and where it is to go once the graph has it. */
   let added: string | undefined
   let placing = $state.raw<Record<string, [number, number]>>()
@@ -358,6 +388,8 @@
     const cells = view3d.cells()
     if (edit.type === 'delete') {
       delete cells[edit.node]
+      // a node made later with the same name is not to come muted
+      session.unmix(edit.node)
       deleted = new Set([...deleted, edit.node])
     }
     if (!Object.keys(cells).length) return true
@@ -653,6 +685,8 @@
     theme: cycleTheme,
     fullscreen: toggleFullscreen,
     collapse: toggleFold,
+    mute,
+    solo,
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -704,6 +738,7 @@
 
   function load(next: string, file: string) {
     session.stop()
+    session.forgetMix()
     pristine = next
     code = next
     filename = file
@@ -744,6 +779,12 @@
       hint: 'Esc',
       checked: editing,
       run: () => ((editing = !editing), editing && void tick().then(() => editorView?.focus())),
+    },
+    {
+      kind: 'check',
+      label: 'Exclusive solo',
+      checked: exclusiveSolo,
+      run: () => (exclusiveSolo = !exclusiveSolo),
     },
     { kind: 'rule' },
     { kind: 'check', label: 'Show info', checked: info, run: () => (info = !info) },
@@ -818,7 +859,7 @@
     {
       kind: 'list',
       label: 'Load example',
-      hint: 'N / M',
+      hint: '[ / ]',
       entries: Object.keys(examples).map((id) => ({ id, label: id, active: id === name })),
       run: pick,
     },
@@ -910,6 +951,10 @@
     types,
     connectable: !!editor,
     unwired,
+    muted: marks3d.muted,
+    silenced: marks3d.silenced,
+    soloed: marks3d.soloed,
+    closed: marks3d.closed,
   }}
   live={session.live}
   onconnect={(from, to, param) => apply({ type: 'connect', from, to, param })}
@@ -1068,7 +1113,7 @@
     }}
     inset={editing ? panel : 0}
     left={(editing ? panel : 0) + (showFps ? 64 : 0)}
-    right={12 + (3 + (selected.length ? 1 : 0)) * 56 - 8}
+    right={12 + (5 + (selected.length ? 1 : 0)) * 56 - 8}
     faded={false}
   />
 {/if}
@@ -1082,6 +1127,10 @@
   {removable}
   removeTitle={whyKept ? `Cannot remove: ${whyKept}` : 'Remove'}
   selected={selected.length > 0}
+  mute={muteState}
+  solo={soloState}
+  onmute={mute}
+  onsolo={solo}
   onrun={() => session.run(code)}
   onstop={() => session.stop()}
   onremove={() => removal && apply(removal)}

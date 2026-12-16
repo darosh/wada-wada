@@ -4,10 +4,12 @@
 import {
   buildGraph,
   instrumentsOf,
+  mixOf,
   withEvents,
   stripMeta,
   type Graph,
   type Instrument,
+  type Mix,
   type NodeLive,
   type Primitive,
   type Report,
@@ -98,6 +100,11 @@ export interface Sandbox {
    */
   setSink(device: string): Promise<string | undefined>
   /**
+   * Mutes and solos, in place of what was before, with groups of node keys as
+   * `mixGroups` makes them.
+   */
+  setMix(mix: Mix): Promise<void>
+  /**
    * Takes over an edited document without running it again: after changed numbers
    * or metadata block. Numbers inside functions are read by the running code from
    * then on. Returns `undefined` when the edit needs a new run. Works after
@@ -149,6 +156,8 @@ export interface SandboxOptions {
    * letting it use the device. Moving to or from the default needs a new sandbox.
    */
   sink?: string
+  /** What is muted and soloed from the first sound on, see `setMix`. */
+  mix?: Mix
   /**
    * Keep the iframe on `dispose`, for the next sandbox. So it is anyway once the
    * browser asked for a tap in it, which a new one would need again.
@@ -173,7 +182,7 @@ const CSP = `default-src 'none'; connect-src blob: ${SAMPLES} ${LIBRARIES} ${SOU
 // `import()` is written as text, because bundlers rewrite it in real code.
 const text = (fn: unknown) => String(fn).replaceAll('</script', '<\\/script')
 const page = () => `<!doctype html><meta http-equiv="Content-Security-Policy" content="${CSP}">
-<script>(${text(frame)})((url) => import(url), ${text(libraries)})</script>`
+<script>(${text(frame)})((url) => import(url), ${text(libraries)}, ${text(mixOf)})</script>`
 
 /** The code of a document traced, with what is known of it before it runs. */
 function prepare(document: string) {
@@ -304,8 +313,9 @@ function createFrame(sink?: string): Frame {
  */
 export function createSandbox(
   document_: string,
-  { timeout = 5000, libraryTweaks = true, warmup = false, sink, keep }: SandboxOptions = {},
+  { timeout = 5000, libraryTweaks = true, warmup = false, sink, mix, keep }: SandboxOptions = {},
 ): Sandbox {
+  let mixed: Mix = mix ?? { muted: [], soloed: [] }
   let current = prepare(document_)
   let { code } = current
   // runs after the imports, before anything else. No newline: line numbers stay.
@@ -470,6 +480,7 @@ export function createSandbox(
         warmup,
         instrumentSites,
         sink: sink ?? '',
+        mix: mixed,
       }),
     )
   }
@@ -549,6 +560,10 @@ export function createSandbox(
       return key
         ? ask<string | undefined>({ type: 'setProp', key, prop, value, keep })
         : 'no node is there to try it on'
+    },
+    setMix: async (next) => {
+      mixed = next
+      await ask<void>({ type: 'mix', mix: next })
     },
     setSink: async (device) => {
       const why = await ask<string | undefined>({ type: 'sink', device })

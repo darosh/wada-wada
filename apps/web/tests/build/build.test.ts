@@ -75,6 +75,12 @@ describe.skipIf(!existsSync(examples))('production build', () => {
         .poll(async () => (await found()).length, { timeout: 10_000 })
         .toBeGreaterThanOrEqual(nodes)
       expect(await page.locator('.errors').count()).toBe(0)
+      // what mutes is a function that is sent into the iframe too
+      await page.keyboard.press('m')
+      await page.waitForTimeout(500)
+      expect(await page.locator('[data-action="mute"]').getAttribute('aria-pressed')).toBe('true')
+      expect(await page.locator('.errors').count()).toBe(0)
+      await page.keyboard.press('m')
     }
     // the library handling is sent into the iframe the same way. Needs network access.
     await pickExample(page, 'external-tone')

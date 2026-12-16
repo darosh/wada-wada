@@ -31,6 +31,8 @@ describe('the clipboard', () => {
     const root = document.createElement('div')
     root.id = 'app'
     document.body.append(root)
+    // or it takes the script that another test file typed: they share the storage of the browser
+    history.replaceState(null, '', '#formant')
     await import('../../src/main.ts')
     await vi.waitFor(() => one('canvas'), 10_000)
     await userEvent.click(one('[data-action="run"]'))

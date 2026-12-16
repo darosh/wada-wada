@@ -28,7 +28,7 @@ import { labelOf } from './labels.ts'
 import { cellsOf, centerOf, widthOf } from './footprint.ts'
 import { layoutGraph, pinned } from './layout.ts'
 import { basis, type Basis } from './basis.ts'
-import { BALL, GRID, LABEL, LINK, NODE, PORT, RING, SEGMENTS, TIP } from './config.ts'
+import { BALL, GRID, LABEL, LINK, MIX, NODE, PORT, RING, SEGMENTS, TIP } from './config.ts'
 import { endsOf, linkEnd, placeOf, portsOf, reachOf, type Port } from './ports.ts'
 import { pathBetween, shifted, type End } from './route.ts'
 import { CHANNELS } from './nodes/channels.ts'
@@ -41,7 +41,8 @@ import { lettering, TIP_BOX, TIP_PIXELS } from './nodes/tip.ts'
 import type { NodeKind } from './nodes/kind.ts'
 import type { Shape } from './nodes/shape.ts'
 import { level, smooth } from './signal.ts'
-import { extrudeData, puckData, type Point } from './solid.ts'
+import { dashesOf, discData, extrudeData, lineData, puckData, type Point } from './solid.ts'
+import type { ViewState } from './hud-text.ts'
 import type { Palette, Theme } from './theme.ts'
 import {
   curveBetween,
@@ -108,11 +109,15 @@ function bodyOf(width: number) {
   const half = centerOf({ q: 0, r: 0 }, width).x
   const { cap, rim } = puckData(half, NODE.radius, NODE.depth, NODE.bevel, SEGMENTS.body)
   const coarse = puckData(half, NODE.radius, NODE.depth, NODE.bevel, SEGMENTS.bodyWire)
+  // a dash is as long as a piece of the wire, and as round as the solid rim
+  const run = SEGMENTS.body / SEGMENTS.bodyWire
   return {
     cap: new Geometry3D(cap),
     rim: new Geometry3D(rim),
     capWire: wireOf(coarse.cap.positions, coarse.cap.indices),
     rimWire: wireOf(coarse.rim.positions, coarse.rim.indices),
+    rimDashed: new Geometry3D({ ...rim, indices: dashesOf(rim.indices, SEGMENTS.body, run) }),
+    rimDashedWire: wireOf(coarse.rim.positions, dashesOf(coarse.rim.indices, SEGMENTS.bodyWire, 1)),
   }
 }
 
@@ -200,6 +205,28 @@ function materials(theme: Theme) {
   }
 }
 
+const flatOf = ({ positions, indices }: ReturnType<typeof discData>) =>
+  new Geometry3D({ positions, indices })
+
+/** What goes over a muted node, in discs: a veil over its picture, and an X to its rim. */
+function markShapes() {
+  const end = (MIX.radius / NODE.radius) * Math.SQRT1_2
+  return {
+    veil: flatOf(discData(0, 0, 1, SEGMENTS.body)),
+    cross: [1, -1].map((side) =>
+      flatOf(
+        lineData(
+          [
+            [-end, -end * side],
+            [end, end * side],
+          ],
+          MIX.stroke,
+        ),
+      ),
+    ),
+  }
+}
+
 /** A node: everything of it moves with `group`, and `face` turns to the camera. */
 interface Node {
   type: string
@@ -219,6 +246,10 @@ interface Node {
   drawn?: string
   /** On the front of the body, measured in discs. */
   front: Container3D
+  /** Its rim is dashed and turns: it is soloed. */
+  dashed?: boolean
+  /** The veil of a muted or silenced node, with the X of a muted one. */
+  marks?: { of: 'muted' | 'silenced'; meshes: Mesh3D[] }
   /** The volume of the node: one ball, or one capsule over all its cells. */
   balls: Part[]
   /** How many cells it takes. */
@@ -310,6 +341,13 @@ export class Scene {
   /** Parameters that nothing is connected to, shown as inputs for a node: to be wired to. */
   #offers: ReadonlyMap<string, readonly string[]> = new Map()
   #portShapes = portShapes()
+  #markShapes = markShapes()
+  /** Links that mute or solo closed. */
+  #closed = new Set<string>()
+  /** Dashes of the rims of soloed nodes that have passed. */
+  #spin = 0
+  /** Of the veils, by colour. */
+  #veils = new Map<string, FlatMaterial>()
   /** The ports as they are drawn, by node. */
   #seen = new Map<string, Port[]>()
   /** What the nodes are doing now, by id. */
@@ -357,7 +395,7 @@ export class Scene {
   #dropLooks() {
     for (const texture of this.#labels.values()) texture.destroy(true)
     this.#labels.clear()
-    for (const looks of [this.#flats, this.#rims, this.#lines]) {
+    for (const looks of [this.#flats, this.#rims, this.#lines, this.#veils]) {
       for (const material of looks.values()) material.destroy()
       looks.clear()
     }
@@ -1081,6 +1119,62 @@ export class Scene {
     ring.geometry.positions = ringDashes(half, BALL.radius, phase, box)
   }
 
+  /**
+   * Crosses out the muted nodes and dims them, dims the silenced ones and dashes the rims
+   * of the soloed ones.
+   */
+  mark({
+    muted = [],
+    silenced = [],
+    soloed = [],
+    closed = [],
+  }: Pick<ViewState, 'muted' | 'silenced' | 'soloed' | 'closed'>) {
+    this.#closed = new Set(closed)
+    this.#dash(soloed)
+    for (const [id, node] of this.#nodes) {
+      const of = muted.includes(id) ? 'muted' : silenced.includes(id) ? 'silenced' : undefined
+      if (node.marks?.of === of) continue
+      for (const mesh of node.marks?.meshes ?? []) mesh.destroy()
+      node.marks = undefined
+      if (!of) continue
+      const { cap, text } = this.#theme.palette(node.type)
+      const veil = this.#look(
+        this.#veils,
+        cap,
+        (c) => new FlatMaterial({ baseColor: c, alphaMode: 'blend', alpha: MIX.veil }),
+      )
+      const meshes = [new Mesh3D({ geometry: this.#markShapes.veil, material: veil })]
+      if (of === 'muted')
+        meshes.push(
+          ...this.#markShapes.cross.map(
+            (geometry) => new Mesh3D({ geometry, material: this.#flat(text) }),
+          ),
+        )
+      for (const [i, mesh] of meshes.entries()) {
+        mesh.position.set(0, 0, ((MIX.layer + Math.min(i, 1)) * NODE.layer) / NODE.radius)
+        node.front.addChild(mesh)
+      }
+      node.marks = { of, meshes }
+    }
+  }
+
+  #dash(soloed: readonly string[]) {
+    let changed = false
+    for (const [id, node] of this.#nodes) {
+      const dashed = soloed.includes(id)
+      const rim = node.body[1]
+      if (!rim || dashed === !!node.dashed) continue
+      node.dashed = dashed
+      const shapes = this.#bodies.get(node.width)!
+      rim.solid.geometry = dashed ? shapes.rimDashed : shapes.rim
+      rim.wire.geometry = dashed ? shapes.rimDashedWire : shapes.rimWire
+      if (!dashed) rim.mesh.quaternion.set(0, 0, 0, 1)
+      changed = true
+    }
+    // which puts the new shapes on the meshes
+    if (changed) this.#paint()
+  }
+
   show(selected: readonly string[], wireframe: boolean, balls: boolean) {
     this.#chosen = new Set(selected)
     this.#wireframe = wireframe
@@ -1153,6 +1247,7 @@ export class Scene {
     this.#march = (this.#march + (ms / 1000) * RING.speed) % 1
     for (const [id, node] of this.#nodes)
       if (this.#chosen.has(id)) this.#turnRing(node, this.#march)
+    this.#turnRims(ms)
     if (playing) {
       this.#time += ms / 1000
       for (const id of this.#values.keys()) if (this.#kindOf(id)?.moves) this.#draw(id)
@@ -1160,13 +1255,23 @@ export class Scene {
     for (const [id, link] of this.#links) {
       const { from, kind, output } = link.edge
       // only output 0 is metered
-      const peak = playing && output === 0 ? this.#signals[from]?.signal?.peak : undefined
+      // a meter is before the gates: a closed link has nothing of it
+      const metered = playing && output === 0 && !this.#closed.has(id)
+      const peak = metered ? this.#signals[from]?.signal?.peak : undefined
       link.level = smooth(link.level, level(peak ?? 0, kind), ms)
       const lit = id === this.#hovered.link ? HOVER : 0
       const strength = DIM + BRIGHT * Math.max(link.level, lit)
       const { emissive } = link.material
       if (emissive && emissive.strength !== strength) emissive.strength = strength
     }
+  }
+
+  #turnRims(ms: number) {
+    this.#spin = (this.#spin + (ms / 1000) * MIX.speed) % (SEGMENTS.bodyWire / 2)
+    // a dash and its gap are two pieces
+    const half = (this.#spin * 2 * Math.PI) / SEGMENTS.bodyWire
+    for (const node of this.#nodes.values())
+      if (node.dashed) node.body[1]!.mesh.quaternion.set(0, 0, Math.sin(half), Math.cos(half))
   }
 
   /** How strongly a link glows. */
@@ -1213,6 +1318,8 @@ export class Scene {
     this.#clear()
     this.#dropLooks()
     for (const geometry of Object.values(this.#shapes)) geometry.destroy()
+    const { veil, cross } = this.#markShapes
+    for (const geometry of [veil, ...cross]) geometry.destroy(true)
     for (const { solid, wire } of this.#capsules.values()) {
       solid.destroy(true)
       wire.destroy(true)

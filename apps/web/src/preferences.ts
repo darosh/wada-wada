@@ -15,6 +15,8 @@ export interface Preferences {
   loudness: boolean
   /** The frame rate in the corner. */
   fps: boolean
+  /** A solo that is switched on takes the place of the others. */
+  exclusiveSolo: boolean
   theme: string
 }
 
@@ -38,6 +40,7 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
       'stereo',
       'loudness',
       'fps',
+      'exclusiveSolo',
     ] as const) {
       const value = (found as Record<string, unknown>)[key]
       if (typeof value === 'boolean') kept[key] = value

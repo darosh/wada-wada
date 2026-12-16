@@ -14,6 +14,20 @@ export const NODE = {
   layer: 0.0015,
 }
 
+/** What marks a node that is muted, silenced by a solo, or soloed. */
+export const MIX = {
+  /** How much of the picture the veil takes away. */
+  veil: 0.6,
+  /** The layers of the veil and of the X, over all of a picture. */
+  layer: 8,
+  /** From the middle of a muted node to the ends of its X, in world units: inside the rim. */
+  radius: NODE.radius - NODE.bevel * 1.5,
+  /** The width of the lines of the X, in discs, as those of the signs of nodes. */
+  stroke: NODE.bevel * 2,
+  /** Dashes of the rim of a soloed node that pass in a second. */
+  speed: 0.9 * 1.5,
+}
+
 export const SEGMENTS = {
   /** Around a body, and the same drawn as lines: fewer, so that they can be told apart. */
   body: 48,

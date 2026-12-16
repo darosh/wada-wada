@@ -1,5 +1,5 @@
 // Messages between the app and the sandbox iframe, over a MessageChannel.
-import type { NodeLive, Primitive, Report, ScopeData } from '@wada-wada/graph'
+import type { Mix, NodeLive, Primitive, Report, ScopeData } from '@wada-wada/graph'
 
 /** One node output to look at, by the node's key. */
 export interface ScopeRequest {
@@ -27,8 +27,12 @@ export type Request =
       instrumentSites: number[]
       /** The name of the output device of the contexts it makes, `''` for the default. */
       sink: string
+      /** What is muted and soloed from the start, by node key. */
+      mix: Mix
     }
   | { type: 'report' }
+  /** What is muted and soloed now, by node key. */
+  | { type: 'mix'; mix: Mix }
   /** Moves every context to the output device of this name. Answered with why it cannot. */
   | { type: 'sink'; device: string }
   | { type: 'set'; key: string; param: string; value: number }

@@ -10,8 +10,10 @@ Live demo: https://darosh.github.io/wada-wada
 ## Usage
 
 - Press <kbd>Space</kbd> for Play/Stop
+- <kbd>M</kbd> mutes and <kbd>S</kbd> solos the selected nodes, or all when none is selected. Not written to the code.
+  A solo takes the place of the others, unless "Exclusive solo" is off in the menu
 - Press <kbd>Esc</kbd> for code view
-- Load another example in bottom/right hex menu
+- Load another example in bottom/right hex menu, or with <kbd>[</kbd> and <kbd>]</kbd>
 - Edit code or graph - both should work (limitations apply)
 - To make a connection: start from source and drop at target
 - <kbd>Shift + click</kbd> selects additional node, <kbd>Ctrl + Shift + click</kbd> group nodes

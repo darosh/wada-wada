@@ -14,13 +14,23 @@ test('w switches the wireframe, unless it is a note', () => {
   expect(keyAction(new KeyboardEvent('keydown', { key: 'w' }), true)).toBeUndefined()
 })
 
-test('g shows the grid, n and m step through the examples, unless they are notes', () => {
-  expect(['g', 'n', 'm'].map((k) => press(k, `Key${k.toUpperCase()}`))).toEqual([
+test('g shows the grid, m mutes and s solos, unless they are notes', () => {
+  expect(['g', 'm', 's'].map((k) => press(k, `Key${k.toUpperCase()}`))).toEqual([
     'grid',
-    'previous',
-    'next',
+    'mute',
+    'solo',
   ])
-  for (const key of ['g', 'n', 'm'])
+  for (const key of ['g', 'm', 's'])
+    expect(keyAction(new KeyboardEvent('keydown', { key }), true)).toBeUndefined()
+})
+
+test('brackets step through the examples, also with Alt, unless a keyboard is selected', () => {
+  expect(press('[', 'BracketLeft')).toBe('previous')
+  expect(press(']', 'BracketRight')).toBe('next')
+  expect(keyAction(new KeyboardEvent('keydown', { key: '[', altKey: true }), false)).toBe(
+    'previous',
+  )
+  for (const key of ['[', ']'])
     expect(keyAction(new KeyboardEvent('keydown', { key }), true)).toBeUndefined()
 })
 

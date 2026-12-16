@@ -1,8 +1,11 @@
 // One running document: the sandbox, its graph and what changes while it plays.
 import {
   emptyGraph,
+  mixGroups,
+  nodesOf,
   withSkeleton,
   type Graph,
+  type GraphNode,
   type Instrument,
   type NodeLive,
   type Primitive,
@@ -73,6 +76,15 @@ export class Session {
   /** Patterns of the code that can be started and stopped. */
   clips = $state.raw<ClipLive[]>([])
 
+  /** Nodes that are muted, and soloed, by id. They stay over runs and edits. */
+  muted = $state.raw<ReadonlySet<string>>(new Set())
+  soloed = $state.raw<ReadonlySet<string>>(new Set())
+  /**
+   * Every node seen in runs of one text, by id: one that is only made while notes play is
+   * muted in a new run before it is there again. Of another text the keys may be of others.
+   */
+  #seen = { source: '', nodes: new Map<string, GraphNode>() }
+
   /** What to look at with a scope. Set by the app. */
   wanted: () => ScopeTarget[] = () => []
   #sandbox?: Sandbox
@@ -86,6 +98,42 @@ export class Session {
 
   #merged(graph: Graph) {
     return this.#over ? withSkeleton(graph, this.#over.graph) : graph
+  }
+
+  /** Notes the nodes that a run of this text has. */
+  #learn(source: string) {
+    if (this.#seen.source !== source) this.#seen = { source, nodes: new Map() }
+    for (const node of this.graph.nodes) this.#seen.nodes.set(node.id, node)
+  }
+
+  /** What is muted and soloed, by node key, as the sandbox takes it for this text. */
+  #mix(source = this.source) {
+    const seen = this.#seen.source === source ? this.#seen.nodes.values() : []
+    const nodes = nodesOf(this.graph, seen)
+    return mixGroups({ nodes, edges: [] }, this.muted, this.soloed, (n) => n.key)
+  }
+
+  #sendMix() {
+    // nothing to do when it was stopped meanwhile
+    this.#sandbox?.setMix(this.#mix()).catch(() => {})
+  }
+
+  setMix(muted: ReadonlySet<string>, soloed: ReadonlySet<string>) {
+    this.muted = muted
+    this.soloed = soloed
+    this.#sendMix()
+  }
+
+  /** Forgets that a node was muted or soloed. */
+  unmix(id: string) {
+    const without = (set: ReadonlySet<string>) => new Set([...set].filter((one) => one !== id))
+    this.setMix(without(this.muted), without(this.soloed))
+  }
+
+  /** For another document: nothing is muted, and its ids are its own. */
+  forgetMix() {
+    this.#seen = { source: '', nodes: new Map() }
+    this.setMix(new Set(), new Set())
   }
 
   stop() {
@@ -112,6 +160,7 @@ export class Session {
       if (next) Object.assign(skeleton, { source, graph: next.graph })
     }
     this.graph = this.#merged(updated.graph)
+    if (this.#seen.source === this.source) this.#seen.source = source
     this.source = source
     void updated.heard.then((heard) => {
       if (!heard && !ramped && this.#last === sandbox && this.playing) this.pending = true
@@ -231,15 +280,19 @@ export class Session {
     // the graph on screen is of this very text: it stays until the run has its own
     keep ||= this.ready && this.source === source
     this.stop()
+    // of the graph on screen, so that a run is muted from its first sound
+    const mix = this.#mix(source)
     this.#over = this.#skeleton?.source === source ? this.#skeleton : undefined
     this.#reset(source, keep, this.#merged(emptyGraph()))
     let sandbox: Sandbox | undefined
     try {
-      sandbox = this.#sandbox = this.#last = createSandbox(source, { sink: this.sink })
+      sandbox = this.#sandbox = this.#last = createSandbox(source, { sink: this.sink, mix })
       this.instruments = [...sandbox.instruments]
       this.playing = true
       let { graph, version, errors } = await sandbox.run()
       this.graph = this.#merged(graph)
+      this.#learn(source)
+      this.#sendMix()
       this.ready = true
       this.errors = [...errors]
       while (this.#sandbox === sandbox) {
@@ -247,6 +300,8 @@ export class Session {
         if (live.version !== version) {
           ;({ graph, version } = await sandbox.snapshot())
           this.graph = this.#merged(graph)
+          this.#learn(this.source!)
+          this.#sendMix()
           continue // the live values are keyed by the old graph
         }
         this.live = withClips(live.nodes, this.graph, live.clips)

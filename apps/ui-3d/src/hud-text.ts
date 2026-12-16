@@ -13,6 +13,14 @@ export interface ViewState {
   document: number
   /** Where nodes were put, by id, as `[q, r]`. */
   cells?: Record<string, readonly [number, number]>
+  /** Muted nodes, which are crossed out, by id. */
+  muted?: readonly string[]
+  /** Nodes that a solo silences, which are dimmed. */
+  silenced?: readonly string[]
+  /** Soloed nodes, whose rims are dashed, by id. */
+  soloed?: readonly string[]
+  /** Links that mute or solo closed, which do not glow. */
+  closed?: readonly string[]
   /** The values, by node, that cannot be edited. */
   locked?: Record<string, readonly string[]>
   /** The graph is still being found: how many nodes, of how many when that is known. */

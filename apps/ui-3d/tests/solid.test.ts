@@ -1,11 +1,12 @@
 import { expect, test } from 'vite-plus/test'
 import {
+  dashesOf,
   discData,
   extrudeData,
+  lineData,
   outlinePoints,
   puckData,
   rectData,
-  lineData,
   ribbonData,
   type Mesh,
   type Point,
@@ -204,4 +205,16 @@ test('a line that ends where it starts is closed without a notch', () => {
   )
   const p = mesh.positions
   expect(p.slice(0, 6)).toEqual(p.slice(-6))
+})
+
+test('every second run of the pieces of a rim is left out, in all of its bands', () => {
+  const { rim } = puckData(0, 1, 0.2, 0.1, 8)
+  // two bands of 8 pieces, 2 triangles each
+  expect(rim.indices).toHaveLength(2 * 8 * 6)
+  const kept = dashesOf(rim.indices, 8, 2)
+  expect(kept).toHaveLength(rim.indices.length / 2)
+  // pieces 0, 1, 4 and 5 of the first band, and the same of the second
+  const pieces = [0, 1, 4, 5, 8, 9, 12, 13]
+  const expected = pieces.flatMap((i) => Array.from(rim.indices.slice(i * 6, i * 6 + 6)))
+  expect(Array.from(kept)).toEqual(expected)
 })

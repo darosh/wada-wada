@@ -31,6 +31,11 @@
     removeTitle?: string
     /** Something is selected: there is a button to remove it. */
     selected: boolean
+    /** Whether what `M` and `S` act on is muted and soloed, nothing when they can't. */
+    mute?: 'off' | 'on' | 'mixed'
+    solo?: 'off' | 'on' | 'mixed'
+    onmute: () => void
+    onsolo: () => void
     onrun: () => void
     onstop: () => void
     onremove: () => void
@@ -46,6 +51,10 @@
     removable,
     removeTitle = 'Remove',
     selected,
+    mute,
+    solo,
+    onmute,
+    onsolo,
     onrun,
     onstop,
     onremove,
@@ -74,6 +83,20 @@
 </script>
 
 <svelte:window onkeydowncapture={pressed} />
+
+<!-- a big letter while off; a small one in a square when on, and in half of one when partly -->
+{#snippet mark(state: Props['mute'], big: string, small: string)}
+  <svg viewBox="0 0 24 24">
+    {#if state === 'on'}
+      <path d="M 2.5,2.5 h 19 v 19 h -19 z" />
+    {:else if state === 'mixed'}
+      <path
+        d="M 17.067,2.5 H 21.5 V 7 M 21.5,17 v 4.5 h -4.433 M 6.933,21.5 H 2.5 V 17 M 2.5,7 V 2.5 h 4.433"
+      />
+    {/if}
+    <path d={state === 'on' || state === 'mixed' ? small : big} />
+  </svg>
+{/snippet}
 
 <!-- the letters of the frame rate at rest, the brightest of the theme when lit -->
 <div
@@ -163,7 +186,7 @@
     </div>
   {/if}
   <div class="buttons">
-    <!-- from the right: the menu, play and stop, add, remove -->
+    <!-- from the right: the menu, play and stop, add, solo, mute, remove -->
     <button
       class="round"
       class:on={which === 'main'}
@@ -193,6 +216,30 @@
       onclick={() => toggle(which !== 'add', 'add')}
     >
       <svg viewBox="0 0 24 24"><path d="M 12,4 V 20 M 3.3,12 H 20.7" /></svg>
+    </button>
+    <button
+      class="round"
+      data-action="solo"
+      title="Solo (S)"
+      aria-pressed={solo === 'mixed' ? 'mixed' : solo === 'on'}
+      disabled={!solo}
+      onclick={onsolo}
+    >
+      {@render mark(
+        solo,
+        'M 7.975,15.927 c 0,2.169 1.802,3.927 4.025,3.927 2.223,0 4.025,-1.758 4.025,-3.927 C 16.025,13.758 14.223,12 12,12 9.777,12 7.975,10.242 7.975,8.073 7.975,5.905 9.777,4.146 12,4.146 c 2.223,0 4.025,1.758 4.025,3.927',
+        'M 9.25,14.75 c 0,1.519 1.231,2.75 2.75,2.75 1.519,0 2.75,-1.231 2.75,-2.75 C 14.75,13.231 13.519,12 12,12 10.481,12 9.25,10.769 9.25,9.25 9.25,7.731 10.481,6.5 12,6.5 c 1.519,0 2.75,1.231 2.75,2.75',
+      )}
+    </button>
+    <button
+      class="round"
+      data-action="mute"
+      title="Mute (M)"
+      aria-pressed={mute === 'mixed' ? 'mixed' : mute === 'on'}
+      disabled={!mute}
+      onclick={onmute}
+    >
+      {@render mark(mute, 'M 4.5,19.5 V 4.5 L 12,12 19.5,4.5 v 15', 'M 7,17 V 7 l 5,5 5,-5 v 10')}
     </button>
     {#if selected}
       <button

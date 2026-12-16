@@ -23,20 +23,30 @@ const letters = {
   p: 'ports',
   f: 'fullscreen',
   c: 'collapse',
-  n: 'previous',
-  m: 'next',
+  m: 'mute',
+  s: 'solo',
 } as const
 
-export type KeyAction = 'run' | 'escape' | 'remove' | (typeof letters)[keyof typeof letters]
+export type KeyAction =
+  | 'run'
+  | 'escape'
+  | 'remove'
+  | 'previous'
+  | 'next'
+  | (typeof letters)[keyof typeof letters]
 
 /**
  * Space runs and stops. Escape shows or hides the editor over the 3D view. Delete removes the selected node or cable. `b` the balls, `w` the wireframe and `g` the
- * grid, `t` the theme, `n` and `m` load the example before and after, and `p` compares the
+ * grid, `t` the theme, `[` and `]` load the example before and after, `m` mutes and `s` solos, and `p` compares the
  * places of ports, for now, and `f` goes full screen, and `c` collapses the nodes that are made of others. With a keyboard of the graph selected the letters are notes.
  */
 export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyAction | undefined {
-  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
-  if (typed(event)) return
+  if (event.repeat || event.metaKey || typed(event)) return
+  // some layouts need Alt or AltGr for a bracket. A stray one must not load another file
+  // while a keyboard is played
+  if (!keyboardSelected && event.key === '[') return 'previous'
+  if (!keyboardSelected && event.key === ']') return 'next'
+  if (event.ctrlKey || event.altKey) return
   if (isRunKey(event)) return 'run'
   if (event.key === 'Escape') return 'escape'
   if (event.key === 'Delete' || event.key === 'Backspace') return 'remove'

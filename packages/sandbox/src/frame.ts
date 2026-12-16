@@ -6,6 +6,8 @@
 /* oxlint-disable typescript/unbound-method */
 import type {
   Loudness,
+  Mix,
+  mixOf,
   NodeLive,
   Primitive,
   Report,
@@ -27,6 +29,7 @@ import type {
 export function frame(
   load: (url: string) => Promise<unknown>,
   createLibraries: typeof libraries,
+  routes: typeof mixOf,
 ): void {
   const global = window as any
   // how the frame hides media elements from a warm-up, and shows them again
@@ -126,7 +129,18 @@ export function frame(
   interface Instance {
     id: number
     node: ReportNode
-    outs: { key: string; to: number | string; param?: string; output: number; input: number }[]
+    outs: Out[]
+  }
+  interface Out {
+    key: string
+    to: number | string
+    param?: string
+    output: number
+    input: number
+    /** The gain that the connection goes through, for mute and solo. */
+    gate?: GainNode
+    /** What the gate was last set to. */
+    level?: number
   }
   const nodes = new Map<string, ReportNode>()
   const edges = new Map<string, ReportEdge>()
@@ -238,7 +252,10 @@ export function frame(
   const collected = new FinalizationRegistry<Instance>((instance) => {
     if (nodes.get(instance.node.key) !== instance.node) return
     instance.node.collected++
-    for (const out of instance.outs) drop(out)
+    for (const out of instance.outs) {
+      drop(out)
+      gated.delete(out)
+    }
   })
 
   const paramsOf = (audioNode: AudioNode) => {
@@ -620,65 +637,137 @@ export function frame(
     const instance = instances.get(destination as AudioNode)
     return instance && { id: instance.id, key: instance.node.key, param: undefined }
   }
+  // mute and solo: each connection goes through a gain of its own, which they close
+  let mix: Mix = { muted: [], soloed: [] }
+  /** What they leave open, or nothing while all is. */
+  let routing: ReturnType<typeof mixOf> | undefined
+  /** The connections that have a gate. */
+  const gated = new Set<Out>()
+  /** Seconds that a gate takes to open or close, so that it does not click. */
+  const RAMP = 0.02
+  const setGate = (out: Out, ramp: boolean) => {
+    const edge = edges.get(out.key)
+    const level = !routing || !edge || routing.open(edge) ? 1 : 0
+    if (out.level === level) return
+    out.level = level
+    const { gain, context } = out.gate!
+    if (!ramp) {
+      gain.value = level
+      return
+    }
+    const now = context.currentTime
+    const from = gain.value
+    cancelScheduledValues.call(gain, now)
+    setValueAtTime.call(gain, from, now)
+    linearRampToValueAtTime.call(gain, level, now + RAMP)
+  }
+  /** After a change of what is muted, or of what is connected. */
+  const reroute = () => {
+    const sinks = contexts.map((_, i) => `destination:${i}`)
+    routing =
+      mix.muted.length || mix.soloed.length ? routes([...edges.values()], mix, sinks) : undefined
+    for (const out of gated) setGate(out, true)
+  }
+  /** Connects by way of a gate, closed until it is set. Throws what `connect` would. */
+  const through = (from: AudioNode, to: unknown, output: number, input: number) => {
+    const gate = createGain.call(from.context)
+    gate.gain.value = 0
+    connect.call(from, gate, output)
+    try {
+      if (to instanceof AudioParam) connect.call(gate, to)
+      else connect.call(gate, to, 0, input)
+    } catch (error) {
+      disconnect.call(from, gate, output)
+      throw error
+    }
+    return gate
+  }
+  /** Connects the meter of the destination, which hears what reaches it. */
+  const monitor = (from: AudioNode, context: BaseAudioContext, output: number) => {
+    const tap = contexts.find((c) => c.context === context)?.tap
+    if (tap) connect.call(from, tap, output)
+  }
+  /** Connecting again does nothing, but restores a tap that `disconnect()` removed. */
+  const retap = (audioNode: AudioNode, key: string) => {
+    for (const tap of [meters.get(key), ears.get(key), ...scopes.values()]) {
+      if (tap?.key !== key || !tap.analyser) continue
+      try {
+        connect.call(audioNode, tap.analyser, tap.output)
+      } catch {
+        // another context
+      }
+    }
+  }
+  /** The edge of a connection, made when it is the first. */
+  const edgeOf = (from: string, { key, param, output, input }: Out, to: string) => {
+    const found = edges.get(key)
+    if (found) return found
+    const edge: ReportEdge = { from, to, param, output, input, sites: [], live: 0, total: 0 }
+    edges.set(key, edge)
+    version++
+    // a new cable can open others: a way to what is soloed
+    if (routing) reroute()
+    return edge
+  }
   ;(AudioNode.prototype as any).connect = function (this: AudioNode, ...args: any[]) {
-    const result = connect.apply(this, args)
     const instance = instances.get(this)
     const to = targetOf(args[0])
-    if (!instance || !to) return result
+    if (!instance || !to) return connect.apply(this, args)
     const output: number = args[1] ?? 0
     const input: number = args[2] ?? 0
     const from = instance.node.key
     const key = `${from}>${to.key}.${to.param ?? ''}:${output}:${input}`
-    let edge = edges.get(key)
-    if (!edge) {
-      edge = { from, to: to.key, param: to.param, output, input, sites: [], live: 0, total: 0 }
-      edges.set(key, edge)
-      version++
-    }
+    const found = instance.outs.find((o) => o.key === key && o.to === to.id)
+    const made: Out = { key, to: to.id, param: to.param, output, input }
+    // a warm-up is silent, and nothing is muted in it
+    if (warmup) connect.apply(this, args)
+    else if (!found) made.gate = through(this, args[0], output, input)
+    const edge = edgeOf(from, made, to.key)
     addSite(edge.sites)
-    // connecting again does nothing, but restores a tap that `disconnect()` removed
-    for (const tap of [meters.get(from), ears.get(from), ...scopes.values()]) {
-      if (tap?.key === from && tap.analyser) {
-        try {
-          connect.call(this, tap.analyser, tap.output)
-        } catch {
-          // another context
-        }
-      }
-    }
-    if (!instance.outs.some((o) => o.key === key && o.to === to.id)) {
+    retap(this, from)
+    const toSpeakers = args[0] instanceof AudioDestinationNode
+    if (!found) {
       edge.live++
       edge.total++
-      instance.outs.push({ key, to: to.id, param: to.param, output, input })
+      instance.outs.push(made)
+      if (made.gate) {
+        gated.add(made)
+        setGate(made, false)
+        if (toSpeakers) monitor(made.gate, this.context, 0)
+      }
     }
-    if (args[0] instanceof AudioDestinationNode) {
-      const tap = contexts.find((c) => c.context === this.context)?.tap
-      if (tap) connect.call(this, tap, output)
-    }
-    return result
+    if (warmup && toSpeakers) monitor(this, this.context, output)
+    return args[0] instanceof AudioNode ? args[0] : undefined
   }
   ;(AudioNode.prototype as any).disconnect = function (this: AudioNode, ...args: any[]) {
-    const result = disconnect.apply(this, args)
     const instance = instances.get(this)
-    if (!instance) return result
-    // an analyser goes on being listened to, whatever the code takes off it
-    const ear = ears.get(instance.node.key)?.analyser
-    if (ear) connect.call(this, ear)
+    if (!instance) return disconnect.apply(this, args)
     const [first, output, input] = args
     const to = typeof first === 'object' ? targetOf(first) : undefined
-    instance.outs = instance.outs.filter((o) => {
-      const match =
+    const gone = instance.outs.filter(
+      (o) =>
         first === undefined ||
         (typeof first === 'number'
           ? o.output === first
           : o.to === to?.id &&
             o.param === to?.param &&
             (output === undefined || o.output === output) &&
-            (input === undefined || o.input === input))
-      if (match) drop(o)
-      return !match
-    })
-    return result
+            (input === undefined || o.input === input)),
+    )
+    // a node or param is reached by way of gates, which are what `this` is connected to
+    if (typeof first === 'object' && gone.some((o) => o.gate)) {
+      for (const o of gone) if (o.gate) disconnect.call(this, o.gate, o.output)
+    } else disconnect.apply(this, args)
+    // an analyser goes on being listened to, whatever the code takes off it
+    const ear = ears.get(instance.node.key)?.analyser
+    if (ear) connect.call(this, ear)
+    instance.outs = instance.outs.filter((o) => !gone.includes(o))
+    for (const out of gone) {
+      drop(out)
+      if (!out.gate) continue
+      disconnect.call(out.gate)
+      gated.delete(out)
+    }
   }
 
   // before patching: changes made from the app are not part of what the code does
@@ -1253,6 +1342,9 @@ export function frame(
     for (const map of [instruments, voices, clips, voiced, firstCalled, files]) map.clear()
     reached.clear()
     for (const list of [contexts, errors, stack, changed, reads]) list.length = 0
+    gated.clear()
+    mix = { muted: [], soloed: [] }
+    routing = undefined
     topLevel.made = undefined
     unlock?.remove()
     unlock = undefined
@@ -1262,6 +1354,8 @@ export function frame(
   const run = async (request: Extract<Request, { type: 'run' }>) => {
     warmup = request.warmup
     sink = request.sink
+    mix = request.mix
+    reroute()
     meterSource = request.meter
     instrumentSites = new Set(request.instrumentSites)
     // other ways to make a sound
@@ -1295,6 +1389,10 @@ export function frame(
       return request.values.map(([id]) => id).filter((id) => reads[id] === 1)
     }
     if (request.type === 'live') return live(request.scopes)
+    if (request.type === 'mix') {
+      mix = request.mix
+      return reroute()
+    }
     if (request.type === 'play') return play(request.name, request.args, request.silent)
     if (request.type === 'release') return release(request.voice)
     if (request.type === 'clip') return toggle(request.id, request.action)

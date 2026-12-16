@@ -348,6 +348,7 @@ export async function createView(
     scene.setLocked(state.locked ?? {})
     scene.show(state.selected, state.wireframe ?? false, state.balls ?? false)
     scene.setFacingPorts(state.facingPorts ?? false)
+    scene.mark(state)
     floor.show(state.grid ?? false)
     outline()
     hud.update(state)

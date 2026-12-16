@@ -201,6 +201,13 @@ export function outlinePoints(half: number, radius: number, segments: number): P
 }
 
 /**
+ * A rim of `puckData` made dashed: of its pieces around, `count` in each band, every second
+ * run of `run` of them is left out.
+ */
+export const dashesOf = (indices: Uint32Array, count: number, run: number) =>
+  indices.filter((_, i) => Math.floor((Math.floor(i / 6) % count) / run) % 2 === 0)
+
+/**
  * A disc or a pill with some depth and a bevel to its front: `cap` is the front, and
  * `rim` the bevel and the sides. It has no back, as it always faces the camera.
  */
