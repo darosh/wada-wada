@@ -63,3 +63,8 @@ Types of node the browser has (see the list in the README) that show only a labe
 - [ ] https://github.com/GoogleChromeLabs/web-audio-samples
 - [ ] https://github.com/webaudiomodules
 - [ ] wasm? AS? probably not. what's good use case?
+- [ ] collect more examples? detect usage per type?
+
+## ?
+
+- [ ] connection mode?
