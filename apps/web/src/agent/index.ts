@@ -58,7 +58,7 @@ function makeApi(
       }
     }
   return {
-    describe: guard(() => describe(w)),
+    describe: guard((input: { sections?: string[] }) => describe(w, input.sections)),
     snapshot: guard((input: { limit?: number; document?: boolean }) =>
       snapshot(w, input.limit, input.document !== false),
     ),

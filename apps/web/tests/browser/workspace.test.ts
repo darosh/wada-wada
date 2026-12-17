@@ -133,3 +133,12 @@ test('a cell that is still free is kept', async () => {
   await new Promise((r) => setTimeout(r, 50))
   expect(readMeta(w.code).meta?.cells?.gain).toEqual([1, 0])
 })
+
+test('setSource replaces the layout block with the text, and keeps none', async () => {
+  const w = make()
+  w.apply({ type: 'place', cells: { osc: [2, 3] } })
+  expect(w.code).toContain('/* @wada')
+  const done = w.setSource('const ctx = new AudioContext();\n', 'agent')
+  expect(done.ok).toBe(true)
+  expect(w.code).not.toContain('/* @wada')
+})

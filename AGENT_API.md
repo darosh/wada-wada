@@ -12,13 +12,24 @@ Every call returns a promise of JSON with `ok`. A failure is `{ ok: false, error
 
 ```js
 await window.wada.describe()
-// { ok: true, version: 1, format: "# File format …" (the whole of FILE_FORMAT.md),
+// { ok: true, version: 1, formatIntro: "# File format …",
+//   sections: [{ name: "formatIntro", title: "Intro", chars: 1467 }, { name: "formatCode", … },
+//              { name: "formatMultiple", … }, { name: "formatComposites", … }, { name: "formatLayout", … }, …],
 //   actions: [{ name, description, input: <JSON Schema> }, …],   // the six tools
 //   steps: [{ properties: { action: { const: 'setParam' }, … }, required }, …],   // the steps of act
 //   capabilities: { playing: false, midi: true, silentRuns: true } }
 ```
 
-A document is plain JavaScript that builds Web Audio nodes. The format text says what else is allowed and how the layout block at the end works.
+A document is plain JavaScript that builds Web Audio nodes. The file format is long, so it is in sections: only `formatIntro` comes unasked, with the index `sections`. The text of the others comes under their names, when asked for:
+
+```js
+await window.wada.describe({ sections: ['formatComposites', 'formatLayout'] })
+// { …, formatIntro: "…", formatComposites: "## Composites …", formatLayout: "## Layout blocks …" }
+```
+
+A name that is not in the index answers `unknown`, with the names that are. A section is at most a few thousand characters, except `formatKeys`, a table.
+
+The layout block at the end holds the places of the nodes. `setSource` replaces the whole text, so a block that is not in the new text is gone, and the nodes are laid out again: keep it when the places matter, or change lines with `setLines`.
 
 ## `snapshot({ limit?, document? })`: what is there
 
