@@ -4,7 +4,7 @@ An AI agent that can run JavaScript in the page (Claude in Chrome, Playwright, a
 
 **It is off unless the user allows it.** Menu → "Allow an AI agent to control this page". It is on in development and not remembered between visits. While it is off, every call answers `{ ok: false, error: { code: 'disabled', … } }`. While a call lasts the page shows "An AI agent is working…".
 
-**It is silent by default.** Menu → "Silent agent". A run that the agent starts has no output, so nobody hears it, and everything is measured as if it were heard. The runs of the user are never silent. A browser that cannot make a context without an output reports `silentRuns: false` in `describe()` and the run says so in `errors`.
+**It is silent by default.** Menu → "Silent agent". A run that the agent starts has no output, so nobody hears it, and everything is measured as if it were heard. The runs of the user are never silent. A silent run does not count as playing for the user: the Run button and Space start a run that is heard, in its place. It is stopped by itself 30 seconds after the last call, so `observe` may answer `not-running` after a pause: take the step `run` again. A browser that cannot make a context without an output reports `silentRuns: false` in `describe()` and the run says so in `errors`.
 
 Every call returns a promise of JSON with `ok`. A failure is `{ ok: false, error: { code, message, hint? } }`; the hint says what to try.
 

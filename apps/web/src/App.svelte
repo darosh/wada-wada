@@ -881,7 +881,8 @@
     // meant for the editor that is on its way: none of them is to change anything
     if (editing && !editorView?.ready() && action !== 'escape') return
     if (action === 'run') {
-      if (session.playing) session.stop()
+      // a silent run of an agent is not the user's to stop: running plays over it
+      if (session.playing && !session.silent) session.stop()
       else void session.run(workspace.code)
     } else if (action && action in switches) switches[action as keyof typeof switches]()
     else if (action === 'previous') step(-1)
@@ -1379,7 +1380,7 @@
 
 <Hud
   theme={themeOf(theme)}
-  playing={session.playing}
+  playing={session.playing && !session.silent}
   faded={!awake}
   items={menu}
   {additions}

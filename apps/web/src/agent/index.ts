@@ -15,6 +15,8 @@ export interface AgentOptions {
   silent(): boolean
   /** The names of the examples that can be loaded. */
   examples(): string[]
+  /** How long the agent may be quiet before its silent run is stopped, in ms. */
+  idleMs?: number
   /** A call begins (1) or ends (-1), for the page to show that an agent is at work. */
   busy(delta: 1 | -1): void
 }
@@ -22,7 +24,21 @@ export interface AgentOptions {
 /** The tools of the API, as `window.wada` has them. */
 export type AgentApi = ReturnType<typeof makeApi>
 
-function makeApi(w: Workspace, options: AgentOptions) {
+/** How long a silent run of the agent goes on after its last call. */
+const IDLE = 30_000
+
+function makeApi(
+  w: Workspace,
+  options: AgentOptions,
+  idle: { timer?: ReturnType<typeof setTimeout> },
+) {
+  /** The agent is done for now: its silent run is not left to run for nobody. */
+  const rest = () => {
+    clearTimeout(idle.timer)
+    idle.timer = setTimeout(() => {
+      if (w.session.playing && w.session.silent) w.session.stop()
+    }, options.idleMs ?? IDLE)
+  }
   const guard =
     <I, O>(call: (input: I) => O | Promise<O>) =>
     async (input?: I) => {
@@ -32,11 +48,13 @@ function makeApi(w: Workspace, options: AgentOptions) {
           'The agent API is off. The user can turn it on in the menu: "Allow an AI agent to control this page".',
         )
       w.silentAgent = options.silent()
+      clearTimeout(idle.timer)
       options.busy(1)
       try {
         return await call((input ?? {}) as I)
       } finally {
         options.busy(-1)
+        rest()
       }
     }
   return {
@@ -53,12 +71,14 @@ function makeApi(w: Workspace, options: AgentOptions) {
 
 /** Puts the API on `window.wada`. Gives the function that takes it away. */
 export function installAgent(w: Workspace, options: AgentOptions) {
-  const api = makeApi(w, options)
+  const idle: { timer?: ReturnType<typeof setTimeout> } = {}
+  const api = makeApi(w, options, idle)
   const target = window as unknown as { wada?: AgentApi }
   target.wada = api
   // the browsers that have WebMCP offer the same tools to their own agents
   const unregister = registerWebMcp(api)
   return () => {
+    clearTimeout(idle.timer)
     unregister?.()
     if (target.wada === api) delete target.wada
   }

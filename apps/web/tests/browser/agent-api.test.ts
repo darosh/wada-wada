@@ -21,7 +21,7 @@ afterEach(() => {
   session?.stop()
 })
 
-function setup(options: { enabled?: boolean; silent?: boolean } = {}) {
+function setup(options: { enabled?: boolean; silent?: boolean; idle?: number } = {}) {
   session = new Session()
   const w = new Workspace(session, code)
   const state = {
@@ -33,6 +33,7 @@ function setup(options: { enabled?: boolean; silent?: boolean } = {}) {
     enabled: () => state.enabled,
     silent: () => state.silent,
     examples: () => ['bach', 'drone', 'play-kick'],
+    idleMs: options.idle,
     busy: (n) => state.busy.push(n),
   })
   return { w, state, session }
@@ -99,4 +100,32 @@ test('node types that can be added, instruments and examples are found by name, 
   const last = query(w, { kind: 'example', from: 100 }, many)
   expect(last.ok && last.items).toHaveLength(20)
   expect(last.ok && last.more).toBeUndefined()
+})
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+test('a silent run that the agent leaves is stopped when it has been idle for a while', async () => {
+  const { session } = setup({ idle: 100 })
+  session.playing = true
+  session.silent = true
+  await wada().snapshot!({})
+  expect(session.playing).toBe(true)
+  await sleep(250)
+  expect(session.playing).toBe(false)
+})
+
+test('a call within that time keeps the run, and a run that is heard is never stopped', async () => {
+  const { session } = setup({ idle: 150 })
+  session.playing = true
+  session.silent = true
+  await wada().snapshot!({})
+  await sleep(100)
+  await wada().snapshot!({})
+  await sleep(100)
+  expect(session.playing).toBe(true)
+  // the user's own run
+  session.silent = false
+  await wada().snapshot!({})
+  await sleep(300)
+  expect(session.playing).toBe(true)
 })

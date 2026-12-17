@@ -40,3 +40,13 @@ test('the page says that an agent is at work while a call lasts', async () => {
   await vi.waitFor(() => expect(document.querySelector('[data-agent-busy]')).toBeNull())
   await wada()!.act!({ steps: [{ action: 'stop' }] })
 })
+
+test('a silent run of the agent leaves the button for the user to play, and the user plays over it', async () => {
+  await wada()!.act!({ steps: [{ action: 'run' }] })
+  // the agent runs silently: for the user nothing plays
+  expect(document.querySelector('[data-action="stop"]')).toBeNull()
+  await userEvent.click(one('[data-action="run"]'))
+  await vi.waitFor(() => one('[data-action="stop"]'))
+  await userEvent.click(one('[data-action="stop"]'))
+  await vi.waitFor(() => one('[data-action="run"]'))
+})
