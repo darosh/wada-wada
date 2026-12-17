@@ -40,6 +40,8 @@ export class Workspace {
   /** The text before each change, the last one last. */
   history = $state.raw<{ code: string; source: ChangeSource }[]>([])
   view?: WorkspaceView
+  /** The agent runs patches with no output: it measures and nobody hears. */
+  silentAgent = $state(true)
 
   /** What the last `add` made. */
   #added: string | undefined

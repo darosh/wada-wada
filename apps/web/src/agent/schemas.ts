@@ -36,6 +36,21 @@ export const stepSchemas = [
   step('ungroup', { name: text }, ['name']),
   step('setSource', { code: text }, ['code']),
   step('undo', {}, []),
+  step('run', {}, []),
+  step('stop', {}, []),
+  step(
+    'play',
+    {
+      instrument: text,
+      note: { type: 'number' },
+      velocity: { type: 'number' },
+      seconds: { type: 'number' },
+    },
+    ['instrument'],
+  ),
+  step('clip', { node: text, state: { enum: ['start', 'stop'] } }, ['node', 'state']),
+  step('mute', { node: text, on: { type: 'boolean' } }, ['node', 'on']),
+  step('solo', { node: text, on: { type: 'boolean' } }, ['node', 'on']),
 ]
 
 export const tools: ActionSchema[] = [

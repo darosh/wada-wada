@@ -25,6 +25,12 @@ export type Step =
   | { action: 'ungroup'; name: string }
   | { action: 'setSource'; code: string }
   | { action: 'undo' }
+  | { action: 'run' }
+  | { action: 'stop' }
+  | { action: 'play'; instrument: string; note?: number; velocity?: number; seconds?: number }
+  | { action: 'clip'; node: string; state: 'start' | 'stop' }
+  | { action: 'mute'; node: string; on: boolean }
+  | { action: 'solo'; node: string; on: boolean }
 
 export interface StepResult {
   ok: boolean
@@ -32,6 +38,8 @@ export interface StepResult {
   changed?: string[]
   /** The id of the node that an `add` made. */
   created?: string
+  /** What only the user can do before it goes on: the browser asks for a click. */
+  needsUserAction?: 'audio-start'
   error?: AgentError
 }
 
@@ -96,7 +104,9 @@ function missing(step: Record<string, unknown>) {
           ? typeof value === 'number' && Number.isFinite(value)
           : kind === 'array'
             ? Array.isArray(value)
-            : value !== undefined
+            : kind === 'boolean'
+              ? typeof value === 'boolean'
+              : value !== undefined
     if (!good) return name
   }
   return undefined
@@ -179,10 +189,73 @@ function groupStep(w: Workspace, name: string, refs: string[]): StepResult {
   return edit(w, { type: 'group', name, members }, members)
 }
 
-function takeStep(w: Workspace, step: Step): StepResult {
+const CONTROLS = ['run', 'stop', 'play', 'clip', 'mute', 'solo'] as const
+type Control = Extract<Step, { action: (typeof CONTROLS)[number] }>
+const isControl = (step: Step): step is Control =>
+  (CONTROLS as readonly string[]).includes(step.action)
+
+/** How long a run is given to say that the browser did not let audio start. */
+const BLOCKED_AFTER = 300
+
+/** What starts and stops the sound, and what is done to it while it plays. */
+async function controlStep(w: Workspace, step: Control, ids: Record<string, string>) {
+  const { session } = w
+  switch (step.action) {
+    case 'run': {
+      void session.run(w.code, false, w.silentAgent)
+      if (!(await settled(w))) return stepFail('timeout', 'the run did not start')
+      await sleep(BLOCKED_AFTER)
+      const result: StepResult = { ok: true, changed: ['run'] }
+      if (session.blocked) result.needsUserAction = 'audio-start'
+      return result
+    }
+    case 'stop':
+      session.stop()
+      return { ok: true, changed: ['run'] } satisfies StepResult
+    case 'play': {
+      if (!session.playing) return stepFail('not-running', 'nothing runs: take a run step first')
+      if (!session.instruments.some((i) => i.name === step.instrument))
+        return stepFail(
+          'unknown',
+          `there is no instrument '${step.instrument}'`,
+          `the instruments are: ${session.instruments.map((i) => i.name).join(', ')}`,
+        )
+      const voice = await session.play(step.instrument, {
+        note: step.note,
+        velocity: step.velocity,
+      })
+      if (voice !== undefined) setTimeout(() => session.release(voice), (step.seconds ?? 1) * 1000)
+      return { ok: true, changed: [step.instrument] } satisfies StepResult
+    }
+    case 'clip': {
+      const clip = session.live[ids.node!]?.clip
+      if (!clip) return stepFail('unknown', `'${ids.node}' is not a sequence that plays now`)
+      session.clip(clip.id, step.state)
+      return { ok: true, changed: [ids.node!] } satisfies StepResult
+    }
+    case 'mute':
+    case 'solo': {
+      const muting = step.action === 'mute'
+      const set = new Set(muting ? session.muted : session.soloed)
+      if (step.on) set.add(ids.node!)
+      else set.delete(ids.node!)
+      if (muting) session.setMix(set, session.soloed)
+      else session.setMix(session.muted, set)
+      return { ok: true, changed: [ids.node!] } satisfies StepResult
+    }
+  }
+}
+
+const stepFail = (code: string, message: string, hint?: string): StepResult => ({
+  ok: false,
+  error: { code, message, ...(hint === undefined ? {} : { hint }) },
+})
+
+async function takeStep(w: Workspace, step: Step): Promise<StepResult> {
   const prepared = prepare(w, step)
   if ('error' in prepared) return { ok: false, error: prepared.error }
   const { ids } = prepared
+  if (isControl(step)) return controlStep(w, step, ids)
   switch (step.action) {
     case 'add':
       return addStep(w, step.nodeType)
@@ -238,7 +311,7 @@ export async function act(
     // a step may name what the one before it made
     if (steps.length && !(await settled(w)))
       return fail('timeout', 'the graph did not catch up with the last step')
-    const result = takeStep(w, step)
+    const result = await takeStep(w, step)
     steps.push(result)
     if (!result.ok) break
   }

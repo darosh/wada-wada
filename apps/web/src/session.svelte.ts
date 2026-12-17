@@ -87,6 +87,10 @@ export class Session {
   loading = $state.raw<Progress>()
   /** The run that plays is a silent one: measured, and not sent to the output. */
   silent = $state(false)
+  /** The browser has not let audio start: it needs a tap or a click of the user. */
+  blocked = $state(false)
+  /** What to measure besides what `wanted` asks for, for the agent. */
+  watched = $state.raw<ScopeTarget[]>([])
   /** Some of what is in `source` is only heard after the next run. */
   pending = $state(false)
 
@@ -176,6 +180,7 @@ export class Session {
     this.#sandbox?.dispose()
     this.#sandbox = undefined
     this.playing = false
+    this.blocked = false
     this.scopes = {}
   }
 
@@ -331,7 +336,7 @@ export class Session {
       this.ready = true
       this.errors = [...errors]
       while (this.#sandbox === sandbox) {
-        const live = await sandbox.live(this.wanted())
+        const live = await sandbox.live([...this.wanted(), ...this.watched])
         if (live.version !== version) {
           ;({ graph, version } = await sandbox.snapshot())
           this.graph = this.#merged(graph)
@@ -339,6 +344,7 @@ export class Session {
           this.#sendMix()
           continue // the live values are keyed by the old graph
         }
+        this.blocked = live.blocked
         this.live = withClips(live.nodes, this.graph, live.clips)
         this.#passNotes(live.notes, live.clips)
         if (JSON.stringify(live.clips) !== JSON.stringify(this.clips)) this.clips = live.clips
