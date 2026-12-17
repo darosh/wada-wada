@@ -71,7 +71,7 @@ export class Workspace {
   #follow(next: string) {
     if (this.session.source === undefined) return
     if (this.session.update(next, false)) return
-    if (this.session.playing) void this.session.run(next, true)
+    if (this.session.playing) void this.session.run(next, true, this.session.silent)
     else void this.session.warmup(next, true)
   }
 
@@ -120,7 +120,7 @@ export class Workspace {
     }
     // lines came or went: only running tells what the graph is now
     if (edit.type === 'delete' || edit.type === 'disconnect') this.selected = []
-    if (session.playing) void session.run(next, true)
+    if (session.playing) void session.run(next, true, session.silent)
     else void session.warmup(next, true)
     return true
   }

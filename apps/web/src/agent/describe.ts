@@ -12,13 +12,18 @@ export function describe(w: Workspace): Result<{
   version: number
   format: string
   actions: ActionSchema[]
-  capabilities: { audio: boolean; midi: boolean }
+  capabilities: { audio: boolean; midi: boolean; silentRuns: boolean }
 }> {
   return {
     ok: true,
     version: API_VERSION,
     format,
     actions: tools,
-    capabilities: { audio: w.session.playing, midi: hasMidi() },
+    capabilities: {
+      audio: w.session.playing,
+      midi: hasMidi(),
+      // a run can be made without an output where a context takes a `sinkId`
+      silentRuns: 'setSinkId' in AudioContext.prototype,
+    },
   }
 }

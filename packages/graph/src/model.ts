@@ -195,6 +195,8 @@ export interface OutputInfo {
   device?: string
   /** Where the browser lets a context choose its device. */
   sinkable?: boolean
+  /** Nothing is sent to the output: it was made to be measured only. */
+  silent?: boolean
 }
 
 /**

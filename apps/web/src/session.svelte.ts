@@ -85,6 +85,8 @@ export class Session {
   ready = $state(false)
   /** How far a warm-up is. The graph is only shown when it is done. */
   loading = $state.raw<Progress>()
+  /** The run that plays is a silent one: measured, and not sent to the output. */
+  silent = $state(false)
   /** Some of what is in `source` is only heard after the next run. */
   pending = $state(false)
 
@@ -305,9 +307,10 @@ export class Session {
 
   /**
    * Call from a click, so that audio is allowed to start. `keep` leaves the old
-   * graph on screen until the new one is there, for a run after an edit.
+   * graph on screen until the new one is there, for a run after an edit. `silent` sends
+   * nothing to the output; it is for the agent, and a run is heard unless it is asked.
    */
-  async run(source: string, keep = false) {
+  async run(source: string, keep = false, silent = false) {
     // the graph on screen is of this very text: it stays until the run has its own
     keep ||= this.ready && this.source === source
     this.stop()
@@ -317,8 +320,9 @@ export class Session {
     this.#reset(source, keep, this.#merged(emptyGraph()))
     let sandbox: Sandbox | undefined
     try {
-      sandbox = this.#sandbox = this.#last = createSandbox(source, { sink: this.sink, mix })
+      sandbox = this.#sandbox = this.#last = createSandbox(source, { sink: this.sink, silent, mix })
       this.instruments = [...sandbox.instruments]
+      this.silent = silent
       this.playing = true
       let { graph, version, errors } = await sandbox.run()
       this.graph = this.#merged(graph)

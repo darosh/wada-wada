@@ -27,6 +27,8 @@ export type Request =
       instrumentSites: number[]
       /** The name of the output device of the contexts it makes, `''` for the default. */
       sink: string
+      /** Nothing is sent to the output, while everything is measured. */
+      silent: boolean
       /** What is muted and soloed from the start, by node key. */
       mix: Mix
     }

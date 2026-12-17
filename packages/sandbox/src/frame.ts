@@ -528,10 +528,12 @@ export function frame(
   }
   /** The name of the output device that the page chose. Not for what the code asks itself. */
   let sink = ''
+  /** The contexts have no output device. */
+  let silent = false
   /** Not in every browser, nor in the types of the DOM yet. */
   type Sinking = AudioContext & {
     sinkId?: string | { type: 'none' }
-    setSinkId?: (id: string) => Promise<void>
+    setSinkId?: (id: string | { type: 'none' }) => Promise<void>
   }
   /**
    * The id of the device with this name, as this frame knows it: ids differ by origin.
@@ -571,9 +573,14 @@ export function frame(
   const AudioContextProxy: typeof AudioContext = new Proxy(NativeContext, {
     construct(target, args, newTarget) {
       // not for a subclass, nor with options of its own
-      const ready = !warmup && !args[0] && newTarget === AudioContextProxy ? pooled() : undefined
-      const context = ready ?? (Reflect.construct(target, args, newTarget) as AudioContext)
+      const ready =
+        !warmup && !silent && !args[0] && newTarget === AudioContextProxy ? pooled() : undefined
+      // a silent context has no output from its first sample on: none would leak before a later change
+      const made = silent && !warmup ? [{ ...args[0], sinkId: { type: 'none' } }] : args
+      const context = ready ?? (Reflect.construct(target, made, newTarget) as AudioContext)
       if (warmup) hush(context)
+      else if (silent && typeof (context as Sinking).sinkId !== 'object')
+        fail(new Error('this browser cannot run silently'))
       else if (sink) void route(context, sink).then((why) => why && fail(new Error(why)))
       // listens to whatever reaches the destination, and is not part of the graph
       const entry: (typeof contexts)[number] = {
@@ -1364,7 +1371,8 @@ export function frame(
         outputLatency: context.outputLatency ?? 0,
         channels: context.destination.channelCount,
         maxChannels: context.destination.maxChannelCount,
-        device: sinking.sinkId ? sink : '',
+        device: typeof sinking.sinkId === 'string' && sinking.sinkId ? sink : '',
+        silent: typeof sinking.sinkId === 'object' && sinking.sinkId?.type === 'none',
         sinkable: typeof sinking.setSinkId === 'function',
       }
       all[`destination:${i}`] = {
@@ -1463,6 +1471,7 @@ export function frame(
   const run = async (request: Extract<Request, { type: 'run' }>) => {
     warmup = request.warmup
     sink = request.sink
+    silent = request.silent
     mix = request.mix
     reroute()
     meterSource = request.meter

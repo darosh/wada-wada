@@ -158,6 +158,13 @@ export interface SandboxOptions {
    * letting it use the device. Moving to or from the default needs a new sandbox.
    */
   sink?: string
+  /**
+   * Nothing is sent to the output, but everything is measured as if it were: the contexts
+   * the code makes have no output device. For checking a patch with nobody listening. A
+   * browser that cannot do it says so in `errors`, and the output of its destination says
+   * `silent: false`. It takes the place of `sink`.
+   */
+  silent?: boolean
   /** What is muted and soloed from the first sound on, see `setMix`. */
   mix?: Mix
   /**
@@ -315,7 +322,15 @@ function createFrame(sink?: string): Frame {
  */
 export function createSandbox(
   document_: string,
-  { timeout = 5000, libraryTweaks = true, warmup = false, sink, mix, keep }: SandboxOptions = {},
+  {
+    timeout = 5000,
+    libraryTweaks = true,
+    warmup = false,
+    sink,
+    silent = false,
+    mix,
+    keep,
+  }: SandboxOptions = {},
 ): Sandbox {
   let mixed: Mix = mix ?? { muted: [], soloed: [] }
   let current = prepare(document_)
@@ -481,7 +496,8 @@ export function createSandbox(
         meter,
         warmup,
         instrumentSites,
-        sink: sink ?? '',
+        sink: silent ? '' : (sink ?? ''),
+        silent,
         mix: mixed,
       }),
     )
