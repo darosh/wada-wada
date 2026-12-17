@@ -20,7 +20,7 @@ const labels: Record<string, string> = {
   AudioWorkletNode: 'WRKLT',
   ScriptProcessorNode: 'SCRPT',
   MediaElementAudioSourceNode: 'ELEM',
-  MediaStreamAudioSourceNode: 'STRM',
+  MediaStreamAudioSourceNode: 'STIN',
   MediaStreamAudioDestinationNode: 'STOUT',
   Instrument: 'INST',
   Clip: 'CLIP',
