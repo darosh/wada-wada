@@ -95,6 +95,23 @@ const bare = new ConvolverNode(ctx);`)
   expect(nodes.mono!.channels).toBeUndefined()
 })
 
+test('the coefficients of an IIR filter, from its constructor or its factory', async () => {
+  const nodes = await play(`const ctx = new AudioContext();
+const made = new IIRFilterNode(ctx, { feedforward: [0.5, 0.5], feedback: [1] });
+const factory = ctx.createIIRFilter([1], [1, -0.5]);`)
+  const rate = (await sandbox!.live()).nodes.made!.coefficients!.sampleRate
+  expect(nodes.made!.coefficients).toEqual({
+    feedforward: [0.5, 0.5],
+    feedback: [1],
+    sampleRate: rate,
+  })
+  expect(nodes.factory!.coefficients).toEqual({
+    feedforward: [1],
+    feedback: [1, -0.5],
+    sampleRate: rate,
+  })
+})
+
 test('the channels that reach a convolver follow a source that is swapped', async () => {
   const nodes = await play(`const ctx = new AudioContext();
 const room = new ConvolverNode(ctx, { buffer: ctx.createBuffer(1, 128, ctx.sampleRate) });

@@ -162,6 +162,8 @@ export interface NodeLive {
   peaks?: number[]
   /** For a convolver: the channels that it takes in, and those of its response. 0 is none. */
   channels?: { input: number; buffer: number }
+  /** For an IIR filter: the coefficients that it was made with, and the rate it runs at. */
+  coefficients?: { feedforward: number[]; feedback: number[]; sampleRate: number }
   /** For a wave shaper with a curve: 64 points of it, -1 to 1, from input -1 to 1. */
   curve?: number[]
 }

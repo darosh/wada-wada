@@ -82,6 +82,36 @@ export function responseAt(values: FilterValues, xs: readonly number[]): Float32
   })
 }
 
+export interface Coefficients {
+  feedforward: number[]
+  feedback: number[]
+  sampleRate: number
+}
+
+/** How much a polynomial of coefficients makes of the angle `w`. */
+const magnitude = (c: readonly number[], w: number) => {
+  let re = 0
+  let im = 0
+  for (const [n, k] of c.entries()) {
+    re += k * Math.cos(w * n)
+    im -= k * Math.sin(w * n)
+  }
+  return Math.hypot(re, im)
+}
+
+/** The gain in dB of an IIR filter at these places of the axis, from its coefficients. */
+export function iirResponseAt(
+  { feedforward, feedback, sampleRate }: Coefficients,
+  xs: readonly number[],
+) {
+  return Float32Array.from(xs, (x) => {
+    // up to the Nyquist frequency, where it is not heard any more
+    const w = (2 * Math.PI * Math.min(frequencyAt(x), sampleRate / 2)) / sampleRate
+    const db = 20 * Math.log10(magnitude(feedforward, w) / magnitude(feedback, w))
+    return Number.isNaN(db) ? -RANGE : within(db, -RANGE, RANGE)
+  })
+}
+
 /** The gain in dB at `points` frequencies, evenly from one end of the axis to the other. */
 export const response = (values: FilterValues, points: number) =>
   responseAt(
@@ -116,9 +146,17 @@ const need = ({ from, to, middle }: Piece) => {
  * The curve as `count` samples, close together where it bends, and one right at the
  * centre, so that a spike of any width is there.
  */
-export function samples(values: FilterValues, count: number): Sample[] {
+export const samples = (values: FilterValues, count: number) =>
+  sampled((xs) => responseAt(values, xs), count, centerX(values))
+
+/** The same for any way to ask for the gains in dB at places of the axis. */
+export function sampled(
+  ask: (xs: number[]) => ArrayLike<number>,
+  count: number,
+  center?: number,
+): Sample[] {
   const read = (xs: number[]) => {
-    const db = responseAt(values, xs)
+    const db = ask(xs)
     return xs.map((x, i): Sample => ({ x, db: db[i]! }))
   }
   const pieces = (ends: [Sample, Sample][]) => {
@@ -126,7 +164,9 @@ export function samples(values: FilterValues, count: number): Sample[] {
     return ends.map(([from, to], i): Piece => ({ from, to, middle: middles[i]! }))
   }
   const even = Array.from({ length: SEGMENTS.curveStart }, (_, i) => i / (SEGMENTS.curveStart - 1))
-  const found = read([...new Set([...even, centerX(values)])].toSorted((a, b) => a - b))
+  const found = read(
+    [...new Set(center === undefined ? even : [...even, center])].toSorted((a, b) => a - b),
+  )
   let open = pieces(found.slice(1).map((to, i) => [found[i]!, to]))
   while (found.length < count) {
     open = open.toSorted((a, b) => need(b) - need(a))

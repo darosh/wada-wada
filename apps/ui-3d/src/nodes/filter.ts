@@ -51,7 +51,7 @@ function read({ params, settings }: NodeLive): FilterValues | undefined {
 }
 
 /** Where a place of the axis and a level are on the picture. */
-const place = (x: number, db: number): Point => [
+export const place = (x: number, db: number): Point => [
   PICTURE.wide * (2 * x - 1),
   (PICTURE.high * db) / RANGE,
 ]

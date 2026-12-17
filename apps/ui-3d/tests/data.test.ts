@@ -4,6 +4,8 @@ import { expect, test } from 'vite-plus/test'
 import { analyser } from '../src/nodes/analyser.ts'
 import { buffer } from '../src/nodes/buffer.ts'
 import { convolver } from '../src/nodes/convolver.ts'
+import { iirResponseAt } from '../src/nodes/filter-response.ts'
+import { iir } from '../src/nodes/iir.ts'
 import { kindOf } from '../src/nodes/index.ts'
 import { oscillator } from '../src/nodes/oscillator.ts'
 import { CHOOSING, output } from '../src/nodes/output.ts'
@@ -128,6 +130,26 @@ test('a convolver shows the matrix that is in action, and its name without one',
   expect(convolver.anchors(values).map((a) => a.text)).toEqual(['2 in', '4 ch', '2 out'])
   const none = convolver.read(live({ channels: { input: 1, buffer: 0 } }))!
   expect(convolver.anchors(none).map((a) => a.text)).toEqual(['1 in', 'no response', '1 out'])
+})
+
+test('an IIR filter draws the response of its coefficients', () => {
+  expect(kindOf('IIRFilterNode')).toBe(iir)
+  expect(iir.read(live())).toBeUndefined()
+  // a one-pole low pass at about 1 kHz: flat at the bottom, falling at the top
+  const coefficients = { feedforward: [0.12], feedback: [1, -0.88], sampleRate: 48_000 }
+  const db = iirResponseAt(coefficients, [0, 0.75, 1])
+  expect(db[0]).toBeCloseTo(0, 0)
+  expect(db[1]!).toBeLessThan(-3)
+  expect(db[2]!).toBeLessThan(db[1]!)
+  // a pure gain is flat, and a zero on the axis is the bottom, not a break
+  expect([...iirResponseAt({ ...coefficients, feedforward: [2], feedback: [1] }, [0, 1])]).toEqual([
+    expect.closeTo(6.02, 1),
+    expect.closeTo(6.02, 1),
+  ])
+  expect(iirResponseAt({ ...coefficients, feedforward: [0], feedback: [1] }, [0.5])[0]).toBe(-24)
+  const values = iir.read(live({ coefficients }))!
+  expect(iir.shapes(values, look).length).toBeGreaterThan(0)
+  expect(iir.anchors(values).map((a) => a.text)).toEqual([])
 })
 
 test('a custom wave of an oscillator is drawn from its cycle', () => {

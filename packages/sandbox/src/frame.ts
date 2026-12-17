@@ -446,6 +446,8 @@ export function frame(
         const given = (args[1] as OscillatorOptions | undefined)?.periodicWave
         const cycle = given && cycles.get(given)
         if (cycle) played.set(made, cycle)
+        if (made instanceof IIRFilterNode)
+          keepCoefficients(made, args[1]?.feedforward, args[1]?.feedback)
         return register(made)
       },
     })
@@ -590,6 +592,16 @@ export function frame(
     const scale = plain ? Math.max(1, peak) : peak || 1
     return wave.map((x) => x / scale)
   }
+  // so are the coefficients of an IIR filter
+  const coefficients = new WeakMap<AudioNode, { feedforward: number[]; feedback: number[] }>()
+  function keepCoefficients(
+    node: AudioNode,
+    feedforward?: Iterable<number>,
+    feedback?: Iterable<number>,
+  ) {
+    if (feedforward && feedback)
+      coefficients.set(node, { feedforward: [...feedforward], feedback: [...feedback] })
+  }
   const NativeWave = window.PeriodicWave
   global.PeriodicWave = new Proxy(NativeWave, {
     construct(target, args, newTarget) {
@@ -617,6 +629,8 @@ export function frame(
           const [real, imag, options] = args as [number[], number[], PeriodicWaveConstraints?]
           cycles.set(result, cycleOf(real, imag, options?.disableNormalization))
         }
+        if (result instanceof IIRFilterNode)
+          keepCoefficients(result, args[0] as number[], args[1] as number[])
         return result instanceof AudioNode ? register(result) : result
       }
     }
@@ -1049,6 +1063,25 @@ export function frame(
     return found
   }
 
+  /** What a node shows as a picture besides its values. */
+  const addPicture = (audioNode: AudioNode, result: NodeLive) => {
+    if (audioNode instanceof OscillatorNode && audioNode.type === 'custom') {
+      const cycle = played.get(audioNode)
+      if (cycle) result.cycle = cycle
+    }
+    if (audioNode instanceof AudioBufferSourceNode && audioNode.buffer)
+      result.peaks = peaksOf(audioNode.buffer)
+    if (audioNode instanceof ConvolverNode)
+      result.channels = {
+        input: counters.get(audioNode)?.input ?? 1,
+        buffer: audioNode.buffer?.numberOfChannels ?? 0,
+      }
+    const iir = coefficients.get(audioNode)
+    if (iir) result.coefficients = { ...iir, sampleRate: audioNode.context.sampleRate }
+    if (audioNode instanceof WaveShaperNode && audioNode.curve?.length)
+      result.curve = curveOf(audioNode.curve)
+  }
+
   const liveNode = (node: ReportNode): NodeLive => {
     const { key, created, started, ended } = node
     const result: NodeLive = { created, started, ended, params: {}, settings: {} }
@@ -1071,19 +1104,7 @@ export function frame(
         result.settings[name] = settingOf(name, (audioNode as any)[name])
       const ear = ears.get(key)?.analyser
       if (ear) result.analysis = analysisOf(audioNode as AnalyserNode, ear)
-      if (audioNode instanceof OscillatorNode && audioNode.type === 'custom') {
-        const cycle = played.get(audioNode)
-        if (cycle) result.cycle = cycle
-      }
-      if (audioNode instanceof AudioBufferSourceNode && audioNode.buffer)
-        result.peaks = peaksOf(audioNode.buffer)
-      if (audioNode instanceof ConvolverNode)
-        result.channels = {
-          input: counters.get(audioNode)?.input ?? 1,
-          buffer: audioNode.buffer?.numberOfChannels ?? 0,
-        }
-      if (audioNode instanceof WaveShaperNode && audioNode.curve?.length)
-        result.curve = curveOf(audioNode.curve)
+      addPicture(audioNode, result)
     }
     const meter = meters.get(key)?.analyser
     if (meter) {

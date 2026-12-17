@@ -49,7 +49,7 @@ Types of node the browser has (see the list in the README) that show only a labe
 
 - [x] `ConvolverNode`: ~~impulse response shape, `normalize`~~ (the sign of its channel matrix is done, 2026-12-17)
 - [ ] `PannerNode`: position or a top-down view of the source, `panningModel`, `distanceModel`
-- [ ] `IIRFilterNode`: a response curve like `BiquadFilterNode` has, from its coefficients
+- [x] `IIRFilterNode`: a response curve like `BiquadFilterNode` has, from its coefficients
 - [x] `ChannelSplitterNode`: one output per channel, a layout for several outputs
 - [x] `ChannelMergerNode`: one input per channel, a layout for several inputs
 - [ ] `ScriptProcessorNode`: deprecated, at least a sign for "runs code on the main thread"

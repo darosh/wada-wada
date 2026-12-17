@@ -11,6 +11,7 @@ import { convolver } from './convolver.ts'
 import { delay } from './delay.ts'
 import { filter } from './filter.ts'
 import { gain } from './gain.ts'
+import { iir } from './iir.ts'
 import type { NodeKind } from './kind.ts'
 import { keyboard } from './keyboard.ts'
 import { oscillator } from './oscillator.ts'
@@ -34,6 +35,7 @@ export const kinds: Record<string, NodeKind> = {
   Keyboard: keyboard,
   ConstantSourceNode: constant,
   ConvolverNode: convolver,
+  IIRFilterNode: iir,
   DynamicsCompressorNode: compressor,
   StereoPannerNode: pan,
   DelayNode: delay,
