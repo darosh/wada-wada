@@ -126,7 +126,9 @@ A class that extends a node, such as `class Tremolo extends GainNode`, makes a n
 - **The output** is the last node inside, kept in a private field. `connect` and `disconnect` are overridden to go from it, and `connect` returns its argument, as the native one does.
 - **The level**: `Object.defineProperty(this, 'gain', { value: output.gain, enumerable: true })` makes `gain` the level of the whole, in place of the node's own.
 - **A parameter that is given to the constructor** (`new CompositeSource(ctx, { detune: 28 })`) is edited in place by the app. One that is set below it (`composite.width.value = 0.5;`) is a line that the app changes in place too.
-- A param that the class inherits and does not use, such as the `offset` of a `ConstantSourceNode`, is still there.
+- **What the node in the graph is.** The node of a composite is the node that `super(context)` makes, so what it shows are the params of that node, besides those the class defines:
+  - A `CompositeSource` is a `ConstantSourceNode` that nothing is connected from (`connect` is overridden), so its own `offset` does nothing, and is shown anyway. The params that count are those the class defines, and `gain`, the level of the output.
+  - A `CompositeFX` is a `GainNode` and is the input: what is connected to it goes in through it. Its `gain` is not the input's own: it is redefined to be the gain of the output node, the level of the whole.
 
 ## Composite labels
 

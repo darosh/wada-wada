@@ -35,6 +35,8 @@ await window.wada.snapshot()
 
 `view.collapsed` says whether the nodes made of others are shown folded. Then `position` is the cell of the folded view, which has places of its own, and the members of a composite (`within` names it) are `hidden`: they are not on screen, whatever cell they have in the open view. A new node goes on the first free cell of the view that is on.
 
+The node of a composite is the one its `super()` makes. A `CompositeSource` is a `ConstantSourceNode`: its own `offset` (shown, often as 1) does nothing, the params that count are those the class defines and `gain`. In a `CompositeFX` (a `GainNode`) the node is the input, and its `gain` is the level of the output. `members` lists the nodes inside.
+
 Values are those of what plays, or else those that the code sets. At most 100 nodes come; `more` says how many are left.
 
 ## `act({ steps })`: change things
