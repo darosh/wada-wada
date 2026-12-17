@@ -14,7 +14,6 @@
     compositeTypes,
     type CompositeType,
     constructorProps,
-    isMetaEdit,
     isNodeEntry,
     nodeTypes,
     paramEditing,
@@ -64,8 +63,9 @@
   import { createNoteLog } from './notelog.ts'
   import Loader from './Loader.svelte'
   import { isRunKey, keyAction, typed } from './keys.ts'
-  import { applyEdit, isInMeta } from './apply.ts'
+  import { isInMeta } from './apply.ts'
   import { Session } from './session.svelte.ts'
+  import { Workspace } from './workspace.svelte.ts'
   import View3d from './View3d.svelte'
 
   // `examples/` and its subfolders, loaded before the app is mounted; the ones in `dev/` and
@@ -89,10 +89,12 @@
     Object.keys(examples)[0]
   /** The user's last edit, for an address without an example. */
   const restored = wanted() ? undefined : recallScript()
+  const session = new Session()
   let name = $state(restored ? '' : (first ?? ''))
   /** The code as it was loaded: only a difference from it is an edit. */
   let pristine = restored ? restored.code : first ? examples[first]! : undefined
-  let code = $state.raw(
+  const workspace = new Workspace(
+    session,
     restored
       ? restored.code
       : first
@@ -101,11 +103,8 @@
   )
   /** What the user chose of the 3D view on an earlier visit. */
   const kept = recall(themeNames)
-  let selected = $state.raw<string[]>([])
   let generation = $state(0)
   let filename = $state(restored ? restored.filename : first ? filenames[first]! : 'untitled.js')
-  /** Why the last edit was not made. */
-  let refused = $state('')
   /** The code is over the 3D view, which shows through it. */
   let editing = $state(false)
   let editorView = $state<Editor>()
@@ -124,7 +123,7 @@
   let types = $state(kept.types ?? false)
   /** Classes of the code show their `@label`, in place of the rotating sign. */
   let labels = $state(kept.labels ?? false)
-  const classNames = $derived(classLabels(code))
+  const classNames = $derived(classLabels(workspace.code))
   /** The panel of the selected node, and the pictures of its signal along the bottom. */
   let info = $state(kept.info ?? false)
   let showWave = $state(kept.wave ?? true)
@@ -138,7 +137,7 @@
   let exclusiveSolo = $state(kept.exclusiveSolo ?? true)
   $effect(() => {
     // typing, or a change made in 3D: kept for the next visit, and no longer the example of the address
-    const now = code
+    const now = workspace.code
     if (now === pristine) return
     untrack(() => {
       name = ''
@@ -175,7 +174,6 @@
   let fullscreen = $state(!!document.fullscreenElement)
   let view3d = $state<View3d>()
 
-  const session = new Session()
   /** The name of the output device the user chose, kept for the next visit. */
   const saved = recallOutput()
   let output = $state(saved)
@@ -193,14 +191,14 @@
     const again = !!label !== !!session.sink
     const why = again ? undefined : await session.setSink(label)
     if (why) {
-      refused = why
+      workspace.refused = why
       return
     }
     output = label || undefined
     rememberOutput(output)
     if (again) {
       session.sink = label
-      if (session.playing) void session.run(code, true)
+      if (session.playing) void session.run(workspace.code, true)
     }
   }
 
@@ -219,7 +217,7 @@
    * the microphone once: without it the browser gives no names.
    */
   async function chooseOutput() {
-    refused = ''
+    workspace.refused = ''
     const media = navigator.mediaDevices as MediaDevices & {
       selectAudioOutput?: () => Promise<{ deviceId: string; label: string }>
     }
@@ -239,8 +237,9 @@
         .map((d) => ({ id: d.deviceId, label: d.label }))
     } catch (error) {
       // closing the picker is no error
-      if ((error as Error).name !== 'NotAllowedError') refused = (error as Error).message
-      else if (!media.selectAudioOutput) refused = 'allow the microphone to list output devices'
+      if ((error as Error).name !== 'NotAllowedError') workspace.refused = (error as Error).message
+      else if (!media.selectAudioOutput)
+        workspace.refused = 'allow the microphone to list output devices'
     }
   }
 
@@ -249,9 +248,9 @@
 
   /** Lets the user choose the device of a MIDI node, or all of them. */
   async function chooseMidi(node: string) {
-    refused = ''
+    workspace.refused = ''
     if (!hasMidi()) {
-      refused = 'this browser has no MIDI: Safari and the browsers of the iPad do not'
+      workspace.refused = 'this browser has no MIDI: Safari and the browsers of the iPad do not'
       return
     }
     try {
@@ -265,7 +264,7 @@
         chosen: chosen?.kind === 'midi' || chosen?.kind === 'midiOut' ? chosen.device : '',
       }
     } catch (error) {
-      refused = (error as Error).message || 'MIDI is not allowed'
+      workspace.refused = (error as Error).message || 'MIDI is not allowed'
     }
   }
 
@@ -274,7 +273,7 @@
     apply({ type: 'setProp', node, prop: 'device', value: device })
   }
 
-  const edited = $derived(session.source !== undefined && session.source !== code)
+  const edited = $derived(session.source !== undefined && session.source !== workspace.code)
 
   /** A node is watched at its output, a cable at the output it comes from. */
   const target = (id: string): ScopeTarget | undefined => {
@@ -287,7 +286,7 @@
   }
   // notes have no signal, but they can be looked at and removed
   const inspected = $derived(
-    selected
+    workspace.selected
       .slice(0, 1)
       .filter(
         (id) =>
@@ -305,7 +304,7 @@
           .map((t) => ({ ...t, stereo: showStereo, loudness: showLoudness }))
       : []
   /** The node or link that the panel and the pictures are of. */
-  const lead = $derived(selected.find((id) => inspected.includes(id)))
+  const lead = $derived(workspace.selected.find((id) => inspected.includes(id)))
   /** The notes of the MIDI nodes, for the roll. */
   const noteLog = createNoteLog()
   /** The selected node is one that has notes to show. */
@@ -330,7 +329,7 @@
   // while a run is under way, the graph on screen may be of the text before it
   const linked = $derived(session.ready && !edited)
   const marks = $derived(
-    selected.flatMap((id) =>
+    workspace.selected.flatMap((id) =>
       id.startsWith('tip:')
         ? (tips.find((t) => t.id === id)?.source ?? [])
         : linked
@@ -339,17 +338,17 @@
     ),
   )
 
-  const block = $derived(readMeta(code))
+  const block = $derived(readMeta(workspace.code))
 
   /** What `M` and `S` act on: the selected nodes, or all of them when nothing is selected. */
   const mixed = $derived.by(() => {
     const all = mixable(session.graph)
-    return selected.length ? all.filter((id) => selected.includes(id)) : all
+    return workspace.selected.length ? all.filter((id) => workspace.selected.includes(id)) : all
   })
   const muteState = $derived(mixed.length ? stateIn(session.muted, mixed) : undefined)
   /** With nothing selected it tells whether anything is soloed, and clears it. */
   const soloState = $derived.by(() => {
-    if (!selected.length) return session.soloed.size ? ('mixed' as const) : undefined
+    if (!workspace.selected.length) return session.soloed.size ? ('mixed' as const) : undefined
     return mixed.length ? stateIn(session.soloed, mixed) : undefined
   })
   function mute() {
@@ -357,35 +356,21 @@
   }
   function solo() {
     if (!soloState) return
-    const next = selected.length
+    const next = workspace.selected.length
       ? soloToggled(session.soloed, mixed, exclusiveSolo)
       : new Set<string>()
     session.setMix(session.muted, next)
   }
   const marks3d = $derived(mixMarks(session.graph, session.muted, session.soloed))
 
-  /** What the last `add` made, and where it is to go once the graph has it. */
-  let added: string | undefined
-  let placing = $state.raw<Record<string, [number, number]>>()
-
-  /** Where the nodes are is kept as it is, while the links or the nodes change. */
-  let pinning = false
-  /** Nodes deleted by an edit, kept off the view until the graph no longer has them. */
-  let deleted = $state.raw<ReadonlySet<string>>(new Set())
-  /** The nodes made of others are shown without them. Only for the view: nothing keeps it. */
-  let folded = $state(false)
-  /** Where the nodes were when they were folded, for those that no block places. */
-  let before = $state.raw<Record<string, [number, number]>>({})
-  function toggleFold() {
-    if (!folded) before = view3d?.cells() ?? {}
-    folded = !folded
-  }
   /** The cells of the view: those of the collapsed view, else those of the view, else where they were. */
   const viewCells = $derived(
-    folded ? { ...before, ...block.meta?.cells, ...block.meta?.collapsed } : block.meta?.cells,
+    workspace.folded
+      ? { ...workspace.before, ...block.meta?.cells, ...block.meta?.collapsed }
+      : block.meta?.cells,
   )
   /** The tips are always those of the text, as they need no run. */
-  const tips = $derived(tipsOf(code))
+  const tips = $derived(tipsOf(workspace.code))
   const shown = $derived.by(() => {
     const { nodes, edges } = session.graph
     // not before the graph is there: alone they would be laid out on a bare grid, under the loader
@@ -393,85 +378,44 @@
     const all = [...nodes.filter((n) => n.type !== 'Tip'), ...(waiting ? [] : tips)]
     return collapseGraph(
       {
-        nodes: all.filter((n) => !deleted.has(n.id)),
-        edges: edges.filter((e) => !deleted.has(e.from) && !deleted.has(e.to)),
+        nodes: all.filter((n) => !workspace.deleted.has(n.id)),
+        edges: edges.filter((e) => !workspace.deleted.has(e.from) && !workspace.deleted.has(e.to)),
       },
-      folded ? session.graph.nodes.filter((n) => n.members).map((n) => n.id) : [],
+      workspace.folded ? session.graph.nodes.filter((n) => n.members).map((n) => n.id) : [],
     )
   })
   $effect(() => {
-    if (deleted.size && ![...deleted].some((id) => session.graph.nodes.some((n) => n.id === id)))
-      deleted = new Set()
+    if (
+      workspace.deleted.size &&
+      ![...workspace.deleted].some((id) => session.graph.nodes.some((n) => n.id === id))
+    )
+      workspace.deleted = new Set()
   })
-  function pin(edit: Edit) {
-    if (!['connect', 'disconnect', 'delete'].includes(edit.type) || !view3d) return true
-    // the layout of the view follows the links, unless the cells are written down
-    const cells = view3d.cells()
-    if (edit.type === 'delete') {
-      delete cells[edit.node]
-      // a node made later with the same name is not to come muted
-      session.unmix(edit.node)
-      deleted = new Set([...deleted, edit.node])
-    }
-    if (!Object.keys(cells).length) return true
-    pinning = true
-    const done = apply({ type: 'place', cells })
-    pinning = false
-    return done
-  }
-  function apply(edit: Edit) {
-    if (folded && edit.type === 'place') edit = { ...edit, collapsed: true }
-    if (!pinning && !pin(edit)) return false
-    refused = ''
-    const stale = edited
-    if ((stale || !session.ready) && !isMetaEdit(edit)) return false
-    added = undefined
-    const applied = applyEdit(code, session.graph, edit)
-    if (!applied.ok) {
-      refused = applied.reason
-      return false
-    }
-    const { next, ramped } = applied
-    added = applied.added
-    code = next
-    if (added) selected = [added]
-    if (stale || session.source === undefined) return true
-    if (session.update(next, ramped)) {
-      if (edit.type === 'setParam' && ramped) session.setParam(edit.node, edit.param, edit.value)
-      return true
-    }
-    // lines came or went: only running tells what the graph is now
-    if (edit.type === 'delete' || edit.type === 'disconnect') selected = []
-    if (session.playing) void session.run(next, true)
-    else void session.warmup(next, true)
-    return true
-  }
+  const apply = (edit: Edit) => workspace.apply(edit)
 
   /** Adds a node, in the cell last clicked or the first free one to its right. */
-  function addNode(type: NodeType | EventType | CompositeType) {
-    const cell = view3d?.freeCell(type)
-    if (apply({ type: 'add', nodeType: type }) && added && cell) placing = { [added]: cell }
-  }
+  const addNode = (type: NodeType | EventType | CompositeType) => void workspace.addNode(type)
+  $effect(() => workspace.place())
   $effect(() => {
-    const wanted = placing
-    if (!wanted || !Object.keys(wanted).every((id) => session.graph.nodes.some((n) => n.id === id)))
-      return
-    placing = undefined
-    // the view has the nodes once it has drawn the graph
-    void tick().then(() => apply({ type: 'place', cells: { ...view3d?.cells(), ...wanted } }))
+    workspace.view = view3d
   })
 
   /** Takes the selected nodes to the clipboard as code, to paste here or in another window. */
   function oncopy(event: ClipboardEvent) {
-    if (typed(event) || !selected.length || !session.ready || edited) return
-    const { text, skipped } = snippetOf(code, session.graph, selected, view3d?.cells())
+    if (typed(event) || !workspace.selected.length || !session.ready || edited) return
+    const { text, skipped } = snippetOf(
+      workspace.code,
+      session.graph,
+      workspace.selected,
+      view3d?.cells(),
+    )
     if (!text) {
-      if (skipped.length) refused = `can't copy ${skipped[0]!.id}: ${skipped[0]!.why}`
+      if (skipped.length) workspace.refused = `can't copy ${skipped[0]!.id}: ${skipped[0]!.why}`
       return
     }
     event.clipboardData?.setData('text/plain', text)
     event.preventDefault()
-    refused = skipped.length
+    workspace.refused = skipped.length
       ? `${skipped.map((s) => s.id).join(', ')} not copied: ${skipped[0]!.why}`
       : ''
   }
@@ -481,42 +425,42 @@
     const text = event.clipboardData?.getData('text/plain')
     if (typed(event) || !text?.trim()) return
     event.preventDefault()
-    refused = ''
+    workspace.refused = ''
     let pasted: ReturnType<typeof pasteSnippet>
     try {
-      pasted = pasteSnippet(code, text)
+      pasted = pasteSnippet(workspace.code, text)
     } catch (error) {
-      refused = (error as Error).message
+      workspace.refused = (error as Error).message
       return
     }
     const cells = view3d?.freeCells(pasted.cells) ?? pasted.cells
     if (!apply({ type: 'paste', text })) return
-    selected = pasted.ids
-    placing = cells
+    workspace.selected = pasted.ids
+    workspace.placing = cells
   }
 
   /** A property is first tried on what is playing: the browser knows what it takes. */
   async function setProp(edit: Extract<Edit, { type: 'setProp' }>) {
-    refused = ''
-    const document = code
+    workspace.refused = ''
+    const document = workspace.code
     const { live } = propEditing(document, session.graph, edit.node, edit.prop)
     // the constructor takes some, which the browser can't try
     const reason = constructorProps.includes(edit.prop)
       ? undefined
       : await session.setProp(edit.node, edit.prop, edit.value, live)
-    if (reason) refused = reason
-    if (reason || code !== document) return false
+    if (reason) workspace.refused = reason
+    if (reason || workspace.code !== document) return false
     return apply(edit)
   }
 
   const editor = $derived<GraphEditor | undefined>(
     session.ready && !edited && session.source !== undefined
       ? {
-          document: code,
+          document: workspace.code,
           edit: (edit) => (edit.type === 'setProp' ? setProp(edit) : void apply(edit)),
           preview: (node, param, value) => {
             if (isInMeta(node)) return
-            const { main, live } = paramEditing(code, session.graph, node, param)
+            const { main, live } = paramEditing(workspace.code, session.graph, node, param)
             if (live) session.setParam(node, param, value)
             if (main) session.preview(main.start, value)
           },
@@ -527,7 +471,7 @@
   const cablesOf = (id: string) => cablesBehind(session.graph, shown, id)
   /** The edit that the X in the corner makes: of the first selected node or cable. */
   const removal = $derived.by(() => {
-    const [id] = selected
+    const [id] = workspace.selected
     if (id === undefined || !editor) return
     if (session.graph.nodes.some((n) => n.id === id)) return { type: 'delete', node: id } as const
     // a cable of the collapsed view is one of the code, if it is made of one
@@ -540,7 +484,7 @@
       ? ''
       : !editor
         ? 'run the code first'
-        : (removalReason(code, session.graph, removal) ?? ''),
+        : (removalReason(workspace.code, session.graph, removal) ?? ''),
   )
   const removable = $derived(!!removal && editor !== undefined && !whyKept)
 
@@ -681,7 +625,7 @@
   )
   /** What the computer keyboard plays: the instruments of the selected keyboards of the graph. */
   const keyboards = $derived(
-    selected.filter((id) =>
+    workspace.selected.filter((id) =>
       session.graph.nodes.some((n) => n.id === id && n.event?.kind === 'keyboard'),
     ),
   )
@@ -848,13 +792,13 @@
       editing = true
       void tick().then(() => editorView?.focus())
     }
-    selected = !id
+    workspace.selected = !id
       ? []
       : !add
         ? [id]
-        : selected.includes(id)
-          ? selected.filter((s) => s !== id)
-          : [...selected, id]
+        : workspace.selected.includes(id)
+          ? workspace.selected.filter((s) => s !== id)
+          : [...workspace.selected, id]
   }
 
   /** Puts the name of the example in the address, or takes it out for a file that is not one. */
@@ -906,7 +850,7 @@
     ports: () => (facingPorts = !facingPorts),
     theme: cycleTheme,
     fullscreen: toggleFullscreen,
-    collapse: toggleFold,
+    collapse: () => workspace.toggleFold(),
     mute,
     solo,
   }
@@ -921,7 +865,7 @@
     if (editing && !editorView?.ready() && action !== 'escape') return
     if (action === 'run') {
       if (session.playing) session.stop()
-      else void session.run(code)
+      else void session.run(workspace.code)
     } else if (action && action in switches) switches[action as keyof typeof switches]()
     else if (action === 'previous') step(-1)
     else if (action === 'next') step(1)
@@ -952,7 +896,7 @@
 
   function save() {
     const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))
+    link.href = URL.createObjectURL(new Blob([workspace.code], { type: 'text/javascript' }))
     link.download = filename
     link.click()
     URL.revokeObjectURL(link.href)
@@ -962,17 +906,18 @@
     session.stop()
     session.forgetMix()
     pristine = next
-    code = next
+    workspace.code = next
+    workspace.history = []
     filename = file
     generation++
-    refused = ''
-    selected = []
+    workspace.refused = ''
+    workspace.selected = []
     chosen = []
     void (AUTO_RUN ? session.run(next) : session.warmup(next))
   }
 
   onMount(() => {
-    if (!AUTO_RUN) void session.warmup(code)
+    if (!AUTO_RUN) void session.warmup(workspace.code)
     wake()
     document.addEventListener('fullscreenchange', onfullscreen)
     addEventListener('hashchange', onhash)
@@ -1042,8 +987,8 @@
       kind: 'check',
       label: 'Collapsed',
       hint: 'C',
-      checked: folded,
-      run: toggleFold,
+      checked: workspace.folded,
+      run: () => workspace.toggleFold(),
     },
     { kind: 'check', label: 'Names', checked: names, run: () => (names = !names) },
     { kind: 'check', label: 'Types', checked: types, run: () => (types = !types) },
@@ -1156,7 +1101,7 @@
   bind:this={view3d}
   show={{
     graph: shown,
-    selected,
+    selected: workspace.selected,
     playing: session.playing,
     errors: session.errors.length,
     document: generation,
@@ -1233,13 +1178,13 @@
         shown={editing}
         {theme}
         bind:this={editorView}
-        value={code}
+        value={workspace.code}
         {generation}
         {marks}
-        onchange={(next) => (code = next)}
+        onchange={(next) => (workspace.code = next)}
         onescape={() => (editing = false)}
         oncursor={(position) => {
-          if (linked) selected = findAt(session.graph, position)
+          if (linked) workspace.selected = findAt(session.graph, position)
         }}
       />
       {#if session.errors.length}
@@ -1397,7 +1342,7 @@
     }}
     inset={editing ? panel : 0}
     left={(editing ? panel : 0) + (showFps ? 64 : 0)}
-    right={12 + (5 + (selected.length ? 1 : 0)) * 56 - 8}
+    right={12 + (5 + (workspace.selected.length ? 1 : 0)) * 56 - 8}
     faded={false}
   />
 {/if}
@@ -1410,12 +1355,12 @@
   {additions}
   {removable}
   removeTitle={whyKept ? `Cannot remove: ${whyKept}` : 'Remove'}
-  selected={selected.length > 0}
+  selected={workspace.selected.length > 0}
   mute={muteState}
   solo={soloState}
   onmute={mute}
   onsolo={solo}
-  onrun={() => session.run(code)}
+  onrun={() => session.run(workspace.code)}
   onstop={() => session.stop()}
   onremove={() => removal && apply(removal)}
   onmenu={(open) => (menuOpen = open)}
@@ -1426,7 +1371,7 @@
   {#if session.errors.length && !editing}<span class="note"
       >{session.errors.length} error{session.errors.length > 1 ? 's' : ''}: press Esc</span
     >{/if}
-  {#if refused}<span class="note" data-note="refused">Not done: {refused}</span>
+  {#if workspace.refused}<span class="note" data-note="refused">Not done: {workspace.refused}</span>
   {:else if block.error}<span class="note">{block.error}</span>
   {:else if edited}<span class="note">Code changed: run again to update the graph.</span>
   {:else if session.pending}<span class="note">Run again to hear all changes.</span>{/if}

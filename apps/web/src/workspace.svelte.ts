@@ -1,0 +1,175 @@
+// The document and the edits made to it: by the user in the views, or by an agent.
+import { tick } from 'svelte'
+import {
+  isMetaEdit,
+  syntaxError,
+  type CompositeType,
+  type Edit,
+  type EventType,
+  type NodeType,
+} from '@wada-wada/graph'
+import { applyEdit } from './apply.ts'
+import type { Session } from './session.svelte.ts'
+
+/** Who made a change. */
+export type ChangeSource = 'user' | 'agent'
+
+/** What the workspace needs of the view that places the nodes: the 3D view. */
+export interface WorkspaceView {
+  cells(): Record<string, [number, number]>
+  freeCell(type: string): [number, number] | undefined
+}
+
+/** How many changes are kept to be undone. */
+const HISTORY = 100
+
+export class Workspace {
+  /** The text of the document. */
+  code = $state.raw('')
+  selected = $state.raw<string[]>([])
+  /** Why the last edit was not made. */
+  refused = $state('')
+  /** Where new nodes are to go once the graph has them. */
+  placing = $state.raw<Record<string, [number, number]>>()
+  /** Nodes deleted by an edit, kept off the view until the graph no longer has them. */
+  deleted = $state.raw<ReadonlySet<string>>(new Set())
+  /** The nodes made of others are shown without them. Only for the view: nothing keeps it. */
+  folded = $state(false)
+  /** Where the nodes were when they were folded, for those that no block places. */
+  before = $state.raw<Record<string, [number, number]>>({})
+  /** The text before each change, the last one last. */
+  history = $state.raw<{ code: string; source: ChangeSource }[]>([])
+  view?: WorkspaceView
+
+  /** What the last `add` made. */
+  #added: string | undefined
+  /** Where the nodes are is kept as it is, while the links or the nodes change. */
+  #pinning = false
+
+  readonly session: Session
+
+  constructor(session: Session, initial: string) {
+    this.session = session
+    this.code = initial
+  }
+
+  /** The text is not the one that the graph was made from. */
+  get edited() {
+    return this.session.source !== undefined && this.session.source !== this.code
+  }
+
+  toggleFold() {
+    if (!this.folded) this.before = this.view?.cells() ?? {}
+    this.folded = !this.folded
+  }
+
+  #remember(source: ChangeSource) {
+    this.history = [...this.history, { code: this.code, source }].slice(-HISTORY)
+  }
+
+  /** Brings what runs to a new text: a change of numbers is taken as it is, anything else runs again. */
+  #follow(next: string) {
+    if (this.session.source === undefined) return
+    if (this.session.update(next, false)) return
+    if (this.session.playing) void this.session.run(next, true)
+    else void this.session.warmup(next, true)
+  }
+
+  #pin(edit: Edit, source: ChangeSource) {
+    const view = this.view
+    if (!['connect', 'disconnect', 'delete'].includes(edit.type) || !view) return true
+    // the layout of the view follows the links, unless the cells are written down
+    const cells = view.cells()
+    if (edit.type === 'delete') {
+      delete cells[edit.node]
+      // a node made later with the same name is not to come muted
+      this.session.unmix(edit.node)
+      this.deleted = new Set([...this.deleted, edit.node])
+    }
+    if (!Object.keys(cells).length) return true
+    this.#pinning = true
+    const done = this.apply({ type: 'place', cells }, source)
+    this.#pinning = false
+    return done
+  }
+
+  /** Makes an edit of the graph on the text. False when it was not made, and `refused` says why. */
+  apply(edit: Edit, source: ChangeSource = 'user'): boolean {
+    const { session } = this
+    if (this.folded && edit.type === 'place') edit = { ...edit, collapsed: true }
+    if (!this.#pinning && !this.#pin(edit, source)) return false
+    this.refused = ''
+    const stale = this.edited
+    if ((stale || !session.ready) && !isMetaEdit(edit)) return false
+    this.#added = undefined
+    const applied = applyEdit(this.code, session.graph, edit)
+    if (!applied.ok) {
+      this.refused = applied.reason
+      return false
+    }
+    const { next, ramped } = applied
+    this.#added = applied.added
+    // where nodes are is kept in the block of the text, and goes with the change that moved them
+    if (edit.type !== 'place') this.#remember(source)
+    this.code = next
+    if (this.#added) this.selected = [this.#added]
+    if (stale || session.source === undefined) return true
+    if (session.update(next, ramped)) {
+      if (edit.type === 'setParam' && ramped) session.setParam(edit.node, edit.param, edit.value)
+      return true
+    }
+    // lines came or went: only running tells what the graph is now
+    if (edit.type === 'delete' || edit.type === 'disconnect') this.selected = []
+    if (session.playing) void session.run(next, true)
+    else void session.warmup(next, true)
+    return true
+  }
+
+  /** Adds a node, in the cell last clicked or the first free one to its right. Gives its id. */
+  addNode(type: NodeType | EventType | CompositeType, source: ChangeSource = 'user') {
+    const cell = this.view?.freeCell(type)
+    if (!this.apply({ type: 'add', nodeType: type }, source)) return undefined
+    const added = this.#added
+    if (added && cell) this.placing = { [added]: cell }
+    return added
+  }
+
+  /** Puts the nodes of `placing` in their cells once the graph has them. Called when it changes. */
+  place() {
+    const wanted = this.placing
+    if (
+      !wanted ||
+      !Object.keys(wanted).every((id) => this.session.graph.nodes.some((n) => n.id === id))
+    )
+      return
+    this.placing = undefined
+    // the view has the nodes once it has drawn the graph
+    void tick().then(() =>
+      this.apply({ type: 'place', cells: { ...this.view?.cells(), ...wanted } }),
+    )
+  }
+
+  /** Replaces the whole text. Refused, with the parser's message, when it does not parse. */
+  setSource(
+    next: string,
+    source: ChangeSource = 'user',
+  ): { ok: true } | { ok: false; reason: string } {
+    const reason = syntaxError(next)
+    if (reason) return { ok: false, reason }
+    this.#remember(source)
+    this.code = next
+    this.#follow(next)
+    return { ok: true }
+  }
+
+  /** Goes back to the text before the last change. False when there is none. */
+  undo() {
+    const last = this.history.at(-1)
+    if (!last) return false
+    this.history = this.history.slice(0, -1)
+    this.code = last.code
+    this.selected = []
+    this.#follow(last.code)
+    return true
+  }
+}

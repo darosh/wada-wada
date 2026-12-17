@@ -91,3 +91,14 @@ export function parseProgram(document: string): Program {
   last = { document, program }
   return program
 }
+
+/** What is wrong with index.js, as the parser says it with the position, or nothing when it parses. */
+export function syntaxError(document: string): string | undefined {
+  try {
+    parseProgram(document)
+    return undefined
+  } catch (error) {
+    if (error instanceof SyntaxError) return error.message
+    throw error
+  }
+}
