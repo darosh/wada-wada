@@ -3,6 +3,8 @@
 export interface Preferences {
   names: boolean
   types: boolean
+  /** Classes of the code show their `@label`. */
+  labels: boolean
   balls: boolean
   grid: boolean
   /** The panel with the facts of the selected node or link. */
@@ -31,6 +33,7 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
     for (const key of [
       'names',
       'types',
+      'labels',
       'balls',
       'grid',
       'info',

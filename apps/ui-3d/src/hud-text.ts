@@ -43,6 +43,10 @@ export interface ViewState {
   names?: boolean
   /** The same, its type. */
   types?: boolean
+  /** Nodes of a class with a label show it, in place of their picture. */
+  labels?: boolean
+  /** The `@label` of the classes of the code, by class name. */
+  classLabels?: Record<string, string>
   /** Nodes that no cable can be drawn from or to, with the reason. */
   unwired?: Record<string, string>
   /** Connections can be made: the editor has the code. */

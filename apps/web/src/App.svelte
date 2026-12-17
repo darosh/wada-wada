@@ -12,6 +12,7 @@
     toggled,
     cablesBehind,
     collapseGraph,
+    classLabels,
     compositeTypes,
     type CompositeType,
     constructorProps,
@@ -118,6 +119,9 @@
   /** Every node shows its name, or its type: the selected one and the one under the pointer always do. */
   let names = $state(kept.names ?? false)
   let types = $state(kept.types ?? false)
+  /** Classes of the code show their `@label`, in place of the rotating sign. */
+  let labels = $state(kept.labels ?? false)
+  const classNames = $derived(classLabels(code))
   /** The panel of the selected node, and the pictures of its signal along the bottom. */
   let info = $state(kept.info ?? false)
   let showWave = $state(kept.wave ?? true)
@@ -142,6 +146,7 @@
     remember({
       names,
       types,
+      labels,
       balls,
       grid,
       theme,
@@ -681,6 +686,7 @@
     balls: () => (balls = !balls),
     wireframe: () => (wireframe = !wireframe),
     grid: () => (grid = !grid),
+    labels: () => (labels = !labels),
     ports: () => (facingPorts = !facingPorts),
     theme: cycleTheme,
     fullscreen: toggleFullscreen,
@@ -824,6 +830,7 @@
     },
     { kind: 'check', label: 'Names', checked: names, run: () => (names = !names) },
     { kind: 'check', label: 'Types', checked: types, run: () => (types = !types) },
+    { kind: 'check', label: 'Labels', hint: 'L', checked: labels, run: () => (labels = !labels) },
     { kind: 'check', label: 'Grid', hint: 'G', checked: grid, run: () => (grid = !grid) },
     // keep for debug
     // { kind: 'check', label: 'Balls', hint: 'B', checked: balls, run: () => (balls = !balls) },
@@ -949,6 +956,8 @@
     inset: editing ? panel : 0,
     names,
     types,
+    labels,
+    classLabels: classNames,
     connectable: !!editor,
     unwired,
     muted: marks3d.muted,

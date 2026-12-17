@@ -171,6 +171,10 @@ const hold = (time, frequency) => ({ release() {} });`)
 
 `gate` is true when the comment has `@returns`: the function returns a voice with `release(time)`, and a note lasts until it is released. Without it a note is a one-shot. `pitch` is the role of the note it takes, if any. Without a tag, the names `time`, `when`, `note`, `midi`, `hz`, `freq`, `frequency`, `dur`, `duration`, `velocity` and `vel` give the role.
 
+### `classLabels(document): Record<string, string>`
+
+The `@label` of each class that has one in the JSDoc comment right above it, by class name: `/** @label |x| */ class Rectify extends Shaper {}` gives `{ Rectify: '|x|' }`. The 3D view shows it on nodes of that type, in place of the sign of a composite. Found with a pattern, so code that can't be parsed still has its labels.
+
 ### `eventsOf(document): { nodes, edges }`, `withEvents(graph, document): Graph`
 
 Instruments, sequences and keyboards as nodes, made from the document and not observed, so `sandbox.run()` and `sandbox.update()` both return them. Their ids have a prefix, so they never meet those of audio nodes, and `meta.nodes` can hold their places:

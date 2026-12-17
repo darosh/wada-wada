@@ -336,6 +336,8 @@ export class Scene {
   #turn = { x: 0, y: 0, z: 0, w: 1 }
   #chosen = new Set<string>()
   #wireframe = false
+  /** The text that stands for a type, in place of its picture, while labels are on. */
+  #named: Record<string, string> = {}
   #balls = false
   #facingPorts = false
   /** Parameters that nothing is connected to, shown as inputs for a node: to be wired to. */
@@ -447,6 +449,12 @@ export class Scene {
         fill,
       },
     })
+    // too wide for the disc: smaller letters, and then fewer of them with an ellipsis
+    while (letters.width > LABEL.width && Number(letters.style.fontSize) > LABEL.minFont)
+      letters.style.fontSize = Math.max(LABEL.minFont, Number(letters.style.fontSize) - 2)
+    for (let n = text.length; letters.width > LABEL.width && n > 1;) {
+      letters.text = `${text.slice(0, --n).trimEnd()}…`
+    }
     letters.anchor.set(0.5)
     letters.position.set(LABEL.texture / 2, LABEL.texture / 2)
     tag.addChild(letters)
@@ -872,10 +880,25 @@ export class Scene {
     const time = kind.moves ? this.#time : 0
     const hover = this.#hovered.node === id ? this.#hovered.zone : undefined
     const hidden = Object.getOwnPropertySymbols(values).map((s) => (values as any)[s])
-    const drawn = JSON.stringify([values, hidden, [...off], chosen, time, hover])
+    const drawn = JSON.stringify([
+      values,
+      hidden,
+      [...off],
+      chosen,
+      time,
+      hover,
+      this.#named[node.type],
+    ])
     if (node.drawn === drawn) return
     node.drawn = drawn
+    const text = this.#named[node.type]
     if (node.label) node.label.visible = false
+    if (text !== undefined && node.label) {
+      node.label.texture = this.#label(text, this.#theme.palette(node.type).name)
+      node.label.visible = true
+      this.#sketch(node, [])
+      return
+    }
     if (node.type === 'Tip') this.#say(node, (values as { text: string }).text)
     this.#sketch(
       node,
@@ -1173,6 +1196,13 @@ export class Scene {
     }
     // which puts the new shapes on the meshes
     if (changed) this.#paint()
+  }
+
+  /** Which types show a text and not their picture: `{}` for none. */
+  setLabels(named: Record<string, string>) {
+    if (JSON.stringify(named) === JSON.stringify(this.#named)) return
+    this.#named = named
+    for (const id of this.#values.keys()) this.#draw(id)
   }
 
   show(selected: readonly string[], wireframe: boolean, balls: boolean) {

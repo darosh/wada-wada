@@ -347,6 +347,7 @@ export async function createView(
     if (!state.playing || (piano.id !== undefined && !scene.centers.has(piano.id))) piano.cancel()
     scene.setLocked(state.locked ?? {})
     scene.show(state.selected, state.wireframe ?? false, state.balls ?? false)
+    scene.setLabels(state.labels ? (state.classLabels ?? {}) : {})
     scene.setFacingPorts(state.facingPorts ?? false)
     scene.mark(state)
     floor.show(state.grid ?? false)

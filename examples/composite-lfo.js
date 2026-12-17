@@ -40,6 +40,7 @@ class Composite extends GainNode {
   }
 }
 
+/** @label ax+b */
 class Affine extends Composite {
   constructor(context, { scale = 1, offset = 0 } = {}) {
     // this (input) -> scaled -> sum, and a constant -> sum
@@ -57,6 +58,7 @@ class Affine extends Composite {
   }
 }
 
+/** @label a×b */
 class Multiply extends Composite {
   constructor(context, { b = 0 } = {}) {
     // this (input a) -> product, whose gain is the second signal
@@ -76,7 +78,10 @@ class Shaper extends Composite {
   }
 }
 
-/** |x| over -1..1 */
+/**
+ * |x| over -1..1
+ * @label |x|
+ */
 class Rectify extends Shaper {
   constructor(context) {
     const points = 2049
@@ -87,7 +92,10 @@ class Rectify extends Shaper {
   }
 }
 
-/** -1..1 cut into `levels` equal bands, each held at its own value */
+/**
+ * -1..1 cut into `levels` equal bands, each held at its own value ⌊(l-1)x⌋/(x-1)
+ * @label STEP
+ */
 class Steps extends Shaper {
   constructor(context, { levels = 5 } = {}) {
     const points = 2049

@@ -210,17 +210,6 @@ export const TAG = {
   glyph: 0.62,
 }
 
-/** The name on a node, drawn on a texture this big. */
-export const LABEL = {
-  fontFamily: '"Noto Sans", system-ui, sans-serif',
-  letterSpacing: 4,
-  fontWeight: '400' as const,
-  texture: 256,
-  font: 68,
-  /** For a name of more than 4 letters. */
-  longFont: 58,
-}
-
 /**
  * The text of a tip lives in the rectangle between two parallel sides of its cell: the
  * cells have their corners up and down, so that is the full width of a cell, and as
@@ -237,6 +226,20 @@ export const TIP = {
   minFont: 30,
   /** From one line to the next, in letter sizes. */
   leading: 1.4,
+}
+
+/** The name on a node, drawn on a texture this big. */
+export const LABEL = {
+  fontFamily: '"Noto Sans", system-ui, sans-serif',
+  letterSpacing: 4,
+  fontWeight: '400' as const,
+  texture: 256,
+  font: 68,
+  /** For a name of more than 4 letters. */
+  longFont: 58,
+  /** The widest text, in pixels of the texture: a longer one gets smaller letters down to `minFont`, and then an ellipsis. */
+  width: 190,
+  minFont: TIP.minFont,
 }
 
 /** Taking hold of the picture of a node and of the arcs around it. */

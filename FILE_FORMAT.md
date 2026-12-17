@@ -118,6 +118,24 @@ const playPiano = (time, frequency, velocity = 0.7) => {
 
 The functions are found by [`instrumentsOf`](./packages/graph/README.md), and played from the UI with the roles turned into arguments.
 
+## Composite labels
+
+A class that extends a node, such as `class Tremolo extends GainNode`, is drawn with a rotating hub. A `/** */` comment right above it with `@label` gives it a short text instead, shown on its nodes when "Labels" is on in the menu (hotkey `l`).
+
+```js
+/**
+ * |x| over -1..1
+ * @label |x|
+ */
+class Rectify extends Shaper {
+  /* … */
+}
+```
+
+- The text is the rest of the `@label` line. It is found by [`classLabels`](./packages/graph/README.md), by class name, in any section of the file.
+- A node of a subclass does not take the label of its parent: each class names itself. A class without one keeps the hub.
+- The text is drawn on one line. A long one gets smaller letters, and past the smallest size it is cut with an ellipsis.
+
 ## Layout blocks
 
 Comments at the very end of the file, after all sections, with only whitespace between them. Each starts at the beginning of a line with `/* @wada`, and holds JSON.
