@@ -1,7 +1,5 @@
 <script lang="ts">
   import {
-    applyChanges,
-    editChanges,
     eventTypes,
     findAt,
     isEventNode,
@@ -66,6 +64,7 @@
   import { createNoteLog } from './notelog.ts'
   import Loader from './Loader.svelte'
   import { isRunKey, keyAction, typed } from './keys.ts'
+  import { applyEdit, isInMeta } from './apply.ts'
   import { Session } from './session.svelte.ts'
   import View3d from './View3d.svelte'
 
@@ -342,59 +341,6 @@
 
   const block = $derived(readMeta(code))
 
-  /** The id of the keyboard or pad that an `add` wrote to the block at the end of the document. */
-  function metaMade(
-    next: string,
-    list: 'keyboards' | 'pads' | 'midi' | 'midiOut' | 'monitors' | 'tips',
-    prefix: string,
-  ) {
-    const was = readMeta(code).meta?.[list] ?? {}
-    const name = Object.keys(readMeta(next).meta?.[list] ?? {}).find((n) => !(n in was))
-    return name === undefined ? undefined : `${prefix}:${name}`
-  }
-
-  /** The id of the keyboard, pad or tip that an `add` of this type made in the block. */
-  function metaAdded(nodeType: string, next: string) {
-    const lists = {
-      Keyboard: ['keyboards', 'keyboard'],
-      Pad: ['pads', 'pad'],
-      MidiIn: ['midi', 'midi'],
-      MidiOut: ['midiOut', 'midiout'],
-      MidiMonitor: ['monitors', 'monitor'],
-      Tip: ['tips', 'tip'],
-    } as const
-    const found = lists[nodeType as keyof typeof lists]
-    return found && metaMade(next, found[0], found[1])
-  }
-
-  /** The id of what an `add` made, for it to be selected: those of the document have a prefix. */
-  function addedId(edit: Extract<Edit, { type: 'add' }>, changes: { insert: string }[]) {
-    // the first at the start of a line: a class may have constants of its own
-    const name = /^const (\w+)/m.exec(changes.at(-1)!.insert)?.[1]
-    if (name && edit.nodeType === 'Instrument') return `instrument:${name}`
-    if (name && edit.nodeType === 'Clip') return `clip:${name}`
-    return name
-  }
-
-  /** Whether a node is a pad or a keyboard, which have their values in the metadata block. */
-  const inMeta = (id: string) =>
-    id.startsWith('pad:') ||
-    id.startsWith('keyboard:') ||
-    id.startsWith('midi:') ||
-    id.startsWith('midiout:') ||
-    id.startsWith('monitor:') ||
-    id.startsWith('tip:')
-
-  /** Whether the new value of a param or property can be applied to what is playing. */
-  function isRamped(edit: Edit) {
-    // the note of a pad and the keys of a keyboard are in the metadata block, not in what plays
-    if (edit.type === 'setParam' && inMeta(edit.node)) return false
-    if (edit.type === 'setParam')
-      return paramEditing(code, session.graph, edit.node, edit.param).live
-    if (edit.type === 'setProp') return propEditing(code, session.graph, edit.node, edit.prop).live
-    return false
-  }
-
   /** What `M` and `S` act on: the selected nodes, or all of them when nothing is selected. */
   const mixed = $derived.by(() => {
     const all = mixable(session.graph)
@@ -479,18 +425,14 @@
     refused = ''
     const stale = edited
     if ((stale || !session.ready) && !isMetaEdit(edit)) return false
-    let next: string
-    let ramped: boolean
     added = undefined
-    try {
-      const changes = editChanges(code, session.graph, edit)
-      next = applyChanges(code, changes)
-      ramped = isRamped(edit)
-      if (edit.type === 'add') added = addedId(edit, changes) ?? metaAdded(edit.nodeType, next)
-    } catch (error) {
-      refused = (error as Error).message
+    const applied = applyEdit(code, session.graph, edit)
+    if (!applied.ok) {
+      refused = applied.reason
       return false
     }
+    const { next, ramped } = applied
+    added = applied.added
     code = next
     if (added) selected = [added]
     if (stale || session.source === undefined) return true
@@ -573,7 +515,7 @@
           document: code,
           edit: (edit) => (edit.type === 'setProp' ? setProp(edit) : void apply(edit)),
           preview: (node, param, value) => {
-            if (inMeta(node)) return
+            if (isInMeta(node)) return
             const { main, live } = paramEditing(code, session.graph, node, param)
             if (live) session.setParam(node, param, value)
             if (main) session.preview(main.start, value)
