@@ -411,3 +411,162 @@ test('a broken tip makes the block ignored', () => {
   const document = `${drums}/* @wada\n{\n  "version": 2,\n  "tips": { "a": { "text": 3 } }\n}\n*/\n`
   expect(readMeta(document).error).toContain('"tips"')
 })
+
+test('MIDI inputs come from the metadata block, on every channel unless they have one', () => {
+  const document = `${drums}/* @wada\n{\n  "version": 2,\n  "midi": { "pedal": { "channel": 10, "instruments": ["playKick"] }, "midi": {} }\n}\n*/\n`
+  const { nodes, edges } = eventsOf(document)
+  expect(nodes.filter((n) => n.type === 'MidiIn')).toMatchObject([
+    { id: 'midi:pedal', outputs: 1, event: { kind: 'midi', channel: 10 } },
+    { id: 'midi:midi', event: { kind: 'midi', channel: 0 } },
+  ])
+  expect(edges.at(-1)).toMatchObject({ id: 'midi:pedal>instrument:playKick', sources: [] })
+})
+
+test('MIDI inputs are added, connected, set and deleted in the metadata block alone', () => {
+  const added = run(drums, { type: 'add', nodeType: 'MidiIn' })
+  expect(readMeta(added).meta?.midi).toEqual({ midi: {} })
+  expect(readMeta(run(added, { type: 'add', nodeType: 'MidiIn' })).meta?.midi).toEqual({
+    midi: {},
+    midi2: {},
+  })
+  const connected = run(added, { type: 'connect', from: 'midi:midi', to: 'instrument:playKick' })
+  expect(readMeta(connected).meta?.midi).toEqual({ midi: { instruments: ['playKick'] } })
+  expect(
+    refused(connected, { type: 'connect', from: 'midi:midi', to: 'instrument:playKick' }),
+  ).toBe('already connected')
+  const tuned = run(connected, {
+    type: 'setParam',
+    node: 'midi:midi',
+    param: 'channel',
+    value: 3.4,
+  })
+  expect(readMeta(tuned).meta?.midi?.midi).toEqual({ channel: 3, instruments: ['playKick'] })
+  const high = run(tuned, { type: 'setParam', node: 'midi:midi', param: 'channel', value: 99 })
+  expect(readMeta(high).meta?.midi?.midi?.channel).toBe(16)
+  // 0 is every channel, which is not written
+  const all = run(tuned, { type: 'setParam', node: 'midi:midi', param: 'channel', value: 0 })
+  expect(readMeta(all).meta?.midi?.midi).toEqual({ instruments: ['playKick'] })
+  expect(refused(tuned, { type: 'setParam', node: 'midi:midi', param: 'pitch', value: 1 })).toMatch(
+    /no pitch/,
+  )
+  const cut = run(tuned, { type: 'disconnect', edge: 'midi:midi>instrument:playKick' })
+  expect(readMeta(cut).meta?.midi?.midi).toEqual({ channel: 3 })
+  expect(readMeta(run(cut, { type: 'delete', node: 'midi:midi' })).meta?.midi).toBeUndefined()
+
+  expect(isMetaEdit({ type: 'add', nodeType: 'MidiIn' })).toBe(true)
+  expect(isMetaEdit({ type: 'connect', from: 'midi:midi', to: 'x' })).toBe(true)
+  expect(isMetaEdit({ type: 'setParam', node: 'midi:midi', param: 'channel', value: 1 })).toBe(true)
+})
+
+test('deleting an instrument leaves the MIDI inputs that played it with none', () => {
+  const alone = `/** @instrument */\nconst playKick = (time) => {};\n/** @instrument */\nconst playBass = (time) => {};\n`
+  const document = `${alone}/* @wada\n{\n  "version": 2,\n  "midi": { "m": { "channel": 2, "instruments": ["playKick", "playBass"] } }\n}\n*/\n`
+  const next = run(document, { type: 'delete', node: 'instrument:playKick' })
+  expect(readMeta(next).meta?.midi).toEqual({ m: { channel: 2, instruments: ['playBass'] } })
+})
+
+test('a MIDI list that is not objects breaks the block', () => {
+  const document = `${drums}/* @wada\n{ "version": 2, "midi": { "m": { "channel": "x" } } }\n*/\n`
+  expect(readMeta(document).error).toMatch(/"midi" must give an object/)
+})
+
+test('the device of a MIDI input is set by name, and nothing is all of them', () => {
+  const added = run(drums, { type: 'add', nodeType: 'MidiIn' })
+  const set = run(added, {
+    type: 'setProp',
+    node: 'midi:midi',
+    prop: 'device',
+    value: 'Keystation',
+  })
+  expect(readMeta(set).meta?.midi?.midi).toEqual({ device: 'Keystation' })
+  expect(eventsOf(set).nodes.find((n) => n.id === 'midi:midi')?.event).toEqual({
+    kind: 'midi',
+    channel: 0,
+    device: 'Keystation',
+  })
+  expect(
+    readMeta(run(set, { type: 'setProp', node: 'midi:midi', prop: 'device', value: '' })).meta?.midi
+      ?.midi,
+  ).toEqual({})
+  expect(refused(set, { type: 'setProp', node: 'midi:midi', prop: 'channel', value: 'x' })).toMatch(
+    /no channel/,
+  )
+  expect(isMetaEdit({ type: 'setProp', node: 'midi:midi', prop: 'device', value: '' })).toBe(true)
+})
+
+test('a MIDI output takes notes from keyboards, pads and MIDI inputs, and is edited in the block alone', () => {
+  const withOut = run(run(drums, { type: 'add', nodeType: 'MidiOut' }), {
+    type: 'add',
+    nodeType: 'Pad',
+  })
+  expect(readMeta(withOut).meta?.midiOut).toEqual({ out: {} })
+  expect(eventsOf(withOut).nodes.find((n) => n.id === 'midiout:out')).toMatchObject({
+    type: 'MidiOut',
+    inputs: 1,
+    outputs: 0,
+    event: { kind: 'midiOut', channel: 1, device: '' },
+  })
+  const cabled = run(withOut, { type: 'connect', from: 'pad:pad', to: 'midiout:out' })
+  expect(readMeta(cabled).meta?.pads?.pad).toEqual({ instruments: ['midiout:out'] })
+  expect(eventsOf(cabled).edges.at(-1)).toMatchObject({ id: 'pad:pad>midiout:out' })
+  // the instruments are not touched by it
+  expect(refused(cabled, { type: 'connect', from: 'pad:pad', to: 'midiout:out' })).toBe(
+    'already connected',
+  )
+  const tuned = run(
+    run(cabled, { type: 'setParam', node: 'midiout:out', param: 'channel', value: 99 }),
+    { type: 'setProp', node: 'midiout:out', prop: 'device', value: 'Synth' },
+  )
+  expect(readMeta(tuned).meta?.midiOut).toEqual({ out: { channel: 16, device: 'Synth' } })
+  // channel 1 is the default and is not written, and there is no channel 0
+  const first = run(tuned, { type: 'setParam', node: 'midiout:out', param: 'channel', value: 0 })
+  expect(readMeta(first).meta?.midiOut?.out).toEqual({ device: 'Synth' })
+  const cut = run(cabled, { type: 'disconnect', edge: 'pad:pad>midiout:out' })
+  expect(readMeta(cut).meta?.pads?.pad).toEqual({})
+  // deleting it takes it out of what played it
+  const gone = run(cabled, { type: 'delete', node: 'midiout:out' })
+  expect(readMeta(gone).meta?.midiOut).toBeUndefined()
+  expect(readMeta(gone).meta?.pads?.pad).toEqual({})
+  // a sequence can not send notes out yet, and an instrument takes none
+  expect(
+    refused(withOut, { type: 'connect', from: 'midiout:out', to: 'instrument:playKick' }),
+  ).toMatch(/notes go from/)
+  expect(isMetaEdit({ type: 'add', nodeType: 'MidiOut' })).toBe(true)
+  expect(isMetaEdit({ type: 'connect', from: 'midiout:out', to: 'x' })).toBe(true)
+})
+
+test('a MIDI monitor takes notes from any sender, with many cables to and from a sender', () => {
+  let document = run(drums, { type: 'add', nodeType: 'MidiMonitor' })
+  document = run(document, { type: 'add', nodeType: 'MidiOut' })
+  document = run(document, { type: 'add', nodeType: 'MidiIn' })
+  expect(readMeta(document).meta?.monitors).toEqual({ monitor: {} })
+  expect(eventsOf(document).nodes.find((n) => n.id === 'monitor:monitor')).toMatchObject({
+    type: 'MidiMonitor',
+    inputs: 1,
+    outputs: 0,
+    event: { kind: 'monitor' },
+  })
+  for (const to of ['monitor:monitor', 'midiout:out', 'instrument:playKick'])
+    document = run(document, { type: 'connect', from: 'midi:midi', to })
+  expect(readMeta(document).meta?.midi?.midi?.instruments).toEqual([
+    'monitor:monitor',
+    'midiout:out',
+    'playKick',
+  ])
+  expect(eventsOf(document).edges.map((e) => e.id)).toEqual(
+    expect.arrayContaining([
+      'midi:midi>monitor:monitor',
+      'midi:midi>midiout:out',
+      'midi:midi>instrument:playKick',
+    ]),
+  )
+  expect(
+    refused(document, { type: 'connect', from: 'monitor:monitor', to: 'midiout:out' }),
+  ).toMatch(/notes go from/)
+  const cut = run(document, { type: 'disconnect', edge: 'midi:midi>monitor:monitor' })
+  expect(readMeta(cut).meta?.midi?.midi?.instruments).toEqual(['midiout:out', 'playKick'])
+  const gone = run(document, { type: 'delete', node: 'monitor:monitor' })
+  expect(readMeta(gone).meta?.monitors).toBeUndefined()
+  expect(readMeta(gone).meta?.midi?.midi?.instruments).toEqual(['midiout:out', 'playKick'])
+  expect(isMetaEdit({ type: 'add', nodeType: 'MidiMonitor' })).toBe(true)
+})

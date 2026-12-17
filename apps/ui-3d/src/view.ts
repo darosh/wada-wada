@@ -44,6 +44,8 @@ export interface View {
   resetView(): void
   /** Shows a key of a keyboard as held, or none of it: for notes that come from elsewhere. */
   hit(node: string, notes?: number | readonly number[]): void
+  /** A note starts or ends on a MIDI monitor. */
+  note(node: string, note: number, on: boolean): void
   /** The cell of every node now. */
   cells(): Record<string, [number, number]>
   /** The cell for a new node of this type: the cell last clicked, else the first free one to its right. */
@@ -345,6 +347,7 @@ export async function createView(
     }
     // no note goes on without something to let it go
     if (!state.playing || (piano.id !== undefined && !scene.centers.has(piano.id))) piano.cancel()
+    scene.refreshMidi(state.graph)
     scene.setLocked(state.locked ?? {})
     scene.show(state.selected, state.wireframe ?? false, state.balls ?? false)
     scene.setLabels(state.labels ? (state.classLabels ?? {}) : {})
@@ -384,7 +387,14 @@ export async function createView(
   const knob = createKnob(view, scene, {
     preview: (node, param, value) => options.onpreview?.(node, param, value),
     edit: (node, param, value) => options.onedit?.(node, param, value),
-    prop: (node, prop, value) => options.onprop?.(node, prop, value),
+    prop: (node, prop, value) => {
+      options.onprop?.(node, prop, value)
+      // a click on a device only asks the page to choose: the node keeps what it has until then
+      if (/^midi(out)?:/.test(node) && state) {
+        const { graph } = state
+        queueMicrotask(() => scene.refreshMidi(graph))
+      }
+    },
   })
   const piano = createPiano(view, scene, {
     play: (node, note) => options.onplay?.(node, note),
@@ -804,6 +814,7 @@ export async function createView(
     },
     resetView: () => frame(),
     hit: (node, notes) => scene.hit(node, notes),
+    note: (node, note, on) => scene.note(node, note, on),
     cells: () => Object.fromEntries([...scene.cells].map(([id, { q, r }]) => [id, [q, r]])),
     freeCells(relative) {
       const taken = new Set(scene.covered().map(cellKey))

@@ -126,6 +126,12 @@ function toward(here: Point, there: Point, view?: Basis): [number, number] {
   return [(t * sx) / seen + (1 - t) * x, (t * sy) / seen + (1 - t) * y]
 }
 
+/** Notes go into an instrument or a MIDI output. */
+const isNoteTaker = (node: GraphNode) =>
+  node.event?.kind === 'instrument' ||
+  node.event?.kind === 'midiOut' ||
+  node.event?.kind === 'monitor'
+
 function portsFor(
   node: GraphNode,
   graph: Graph,
@@ -142,7 +148,7 @@ function portsFor(
   const outgoing = graph.edges.filter((e) => e.from === node.id && centers.has(e.to))
   for (const e of incoming) if (!e.param) add(endsOf(e).to, 'in', e.from)
   // notes go into an instrument and come out of a keyboard or a sequence
-  const takesNotes = node.event?.kind === 'instrument'
+  const takesNotes = isNoteTaker(node)
   if (((node.inputs ?? 0) > 0 || takesNotes) && !found.size) add('in:0', 'in')
   for (const e of incoming) if (e.param) add(endsOf(e).to, 'param', e.from)
   for (const e of outgoing) add(endsOf(e).from, 'out', e.to)

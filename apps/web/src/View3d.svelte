@@ -73,6 +73,11 @@
     }
   })
 
+  /** A note starts or ends on a MIDI monitor. */
+  export function note(node: string, note: number, on: boolean) {
+    view?.note(node, note, on)
+  }
+
   /** Shows a key of a keyboard as held, or none of it. */
   export function hit(node: string, notes?: number | readonly number[]) {
     view?.hit(node, notes)

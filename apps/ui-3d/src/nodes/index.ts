@@ -18,6 +18,8 @@ import { oscillator } from './oscillator.ts'
 import { output } from './output.ts'
 import { pad } from './pad.ts'
 import { pan } from './pan.ts'
+import { midi, midiOut } from './midi.ts'
+import { monitor } from './monitor.ts'
 import { panner } from './panner.ts'
 import { shaper } from './shaper.ts'
 import { tip } from './tip.ts'
@@ -32,6 +34,9 @@ export const kinds: Record<string, NodeKind> = {
   ChannelSplitterNode: splitter,
   Clip: clip,
   Pad: pad,
+  MidiIn: midi,
+  MidiOut: midiOut,
+  MidiMonitor: monitor,
   Tip: tip,
   Keyboard: keyboard,
   ConstantSourceNode: constant,

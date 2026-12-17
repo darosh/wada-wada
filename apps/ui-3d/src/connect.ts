@@ -13,7 +13,13 @@ export function fits(from: GraphNode, to: GraphNode, kind: 'in' | 'param') {
   if (from.id === to.id) return false
   // a tip says something, and is not wired
   if (from.event?.kind === 'tip' || to.event?.kind === 'tip') return false
-  if (from.event)
-    return to.event?.kind === 'instrument' && kind === 'in' && from.event.kind !== 'instrument'
+  if (from.event) {
+    const [sends, takes] = [from.event.kind, to.event?.kind]
+    // a sequence can not send MIDI yet: its notes are in the sandbox
+    const takesNotes = takes === 'midiOut' || takes === 'monitor'
+    const sinks = sends === 'instrument' || sends === 'midiOut' || sends === 'monitor'
+    if (takesNotes) return kind === 'in' && sends !== 'clip' && !sinks
+    return takes === 'instrument' && kind === 'in' && !sinks
+  }
   return !to.event
 }

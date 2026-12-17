@@ -36,6 +36,24 @@ describe('wiring', () => {
     expect(fits(keys, b, 'in')).toBe(false)
   })
 
+  test('notes go from keyboards, pads and MIDI inputs to a MIDI output, not from sequences', () => {
+    const out = node({ id: 'o', event: { kind: 'midiOut', channel: 1, device: '' } })
+    const keys = node({ id: 'k', event: { kind: 'keyboard', pitch: 60, range: 1 } })
+    const input = node({ id: 'i', event: { kind: 'midi', channel: 0, device: '' } })
+    const clip = node({ id: 'c', event: { kind: 'clip', name: 'c' } })
+    expect(fits(keys, out, 'in')).toBe(true)
+    expect(fits(input, out, 'in')).toBe(true)
+    expect(fits(clip, out, 'in')).toBe(false)
+    expect(fits(out, out, 'in')).toBe(false)
+    expect(fits(out, keys, 'in')).toBe(false)
+    expect(fits(node({ id: 'a' }), out, 'in')).toBe(false)
+    const monitor = node({ id: 'm', event: { kind: 'monitor' } })
+    expect(fits(keys, monitor, 'in')).toBe(true)
+    expect(fits(input, monitor, 'in')).toBe(true)
+    expect(fits(clip, monitor, 'in')).toBe(false)
+    expect(fits(monitor, out, 'in')).toBe(false)
+  })
+
   test('new ports go in the middle of the widest gap', () => {
     expect(fillGaps([0, Math.PI / 2], 1)[0]).toBeCloseTo((-3 * Math.PI) / 4, 5)
     expect(fillGaps([], 1)).toEqual([Math.PI / 2])

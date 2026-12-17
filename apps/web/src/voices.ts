@@ -24,13 +24,13 @@ export function createVoices(
   }
   return {
     /** Plays these instruments, unless the key is already down. */
-    down(key: string, names: readonly string[], note: number) {
+    down(key: string, names: readonly string[], note: number, velocity = VELOCITY) {
       // struck again while it is held by Shift: it starts anew
       if (kept.has(key)) end(key)
       if (!held.has(key) && names.length)
         held.set(
           key,
-          names.map((name) => play(name, note, VELOCITY)),
+          names.map((name) => play(name, note, velocity)),
         )
     },
     up,

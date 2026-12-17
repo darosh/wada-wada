@@ -49,7 +49,19 @@ export function append(document: string, program: Program, code: string): Change
 }
 
 type Arranged = Required<
-  Pick<Meta, 'nodes' | 'cells' | 'groups' | 'keyboards' | 'pads' | 'tips' | 'collapsed'>
+  Pick<
+    Meta,
+    | 'nodes'
+    | 'cells'
+    | 'groups'
+    | 'keyboards'
+    | 'pads'
+    | 'midi'
+    | 'midiOut'
+    | 'monitors'
+    | 'tips'
+    | 'collapsed'
+  >
 >
 
 /** Changes the metadata block. Entries of nodes that don't exist now are kept. */
@@ -61,18 +73,19 @@ export function arrange(document: string, change: (meta: Arranged) => void) {
   const groups = { ...meta?.groups }
   const keyboards = { ...meta?.keyboards }
   const pads = { ...meta?.pads }
+  const midi = { ...meta?.midi }
+  const midiOut = { ...meta?.midiOut }
+  const monitors = { ...meta?.monitors }
   const tips = { ...meta?.tips }
   const collapsed = { ...meta?.collapsed }
-  change({ nodes, cells, groups, keyboards, pads, tips, collapsed })
+  change({ nodes, cells, groups, keyboards, pads, midi, midiOut, monitors, tips, collapsed })
   for (const [name, group] of Object.entries(groups)) if (!group.members.length) delete groups[name]
-  const next: Meta = { ...meta, version: 2, nodes, cells, groups, keyboards, pads, tips, collapsed }
-  if (!Object.keys(nodes).length) delete next.nodes
-  if (!Object.keys(cells).length) delete next.cells
-  if (!Object.keys(groups).length) delete next.groups
-  if (!Object.keys(keyboards).length) delete next.keyboards
-  if (!Object.keys(pads).length) delete next.pads
-  if (!Object.keys(tips).length) delete next.tips
-  if (!Object.keys(collapsed).length) delete next.collapsed
+  const next: Meta = { ...meta, version: 2 }
+  const lists = { nodes, cells, groups, keyboards, pads, midi, midiOut, monitors, tips, collapsed }
+  // a list that is empty is not written
+  for (const [key, list] of Object.entries(lists))
+    if (Object.keys(list).length) next[key] = list
+    else delete next[key]
   return writeMeta(document, next)
 }
 

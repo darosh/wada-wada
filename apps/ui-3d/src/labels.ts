@@ -26,6 +26,9 @@ const labels: Record<string, string> = {
   Clip: 'CLIP',
   Keyboard: 'KEYS',
   Pad: 'PAD',
+  MidiIn: 'MIN',
+  MidiOut: 'MOUT',
+  MidiMonitor: 'MMON',
   Tip: 'TIP',
 }
 

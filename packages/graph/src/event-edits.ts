@@ -8,12 +8,16 @@ import {
   KEYBOARD_SPAN,
   KEYBOARD_PITCH,
   KEYBOARD_RANGE,
+  MIDI_CHANNELS,
+  MIDI_OUT_CHANNEL,
+  MIDI_OUT_PREFIX,
+  isNodeEntry,
   TIP_TEXT,
   playedBy,
   readMeta,
   type MetaKeyboard,
 } from './meta.ts'
-import { eventTypes, isEventNode, type Graph } from './model.ts'
+import { eventTypes, isEventNode, type Graph, type GraphNode } from './model.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
 import { append, arrange, audioContext, lineOf, refuse, remove, without } from './text.ts'
 import { splitFiles } from './files.ts'
@@ -30,7 +34,14 @@ export function isMetaEdit(edit: Edit): boolean {
     case 'ungroup':
       return true
     case 'add':
-      return edit.nodeType === 'Keyboard' || edit.nodeType === 'Pad' || edit.nodeType === 'Tip'
+      return (
+        edit.nodeType === 'Keyboard' ||
+        edit.nodeType === 'Pad' ||
+        edit.nodeType === 'MidiIn' ||
+        edit.nodeType === 'MidiOut' ||
+        edit.nodeType === 'MidiMonitor' ||
+        edit.nodeType === 'Tip'
+      )
     case 'connect':
       return sends(edit.from)
     case 'disconnect':
@@ -38,15 +49,21 @@ export function isMetaEdit(edit: Edit): boolean {
     case 'delete':
       return sends(edit.node)
     case 'setParam':
+    case 'setProp':
       return sends(edit.node)
     default:
       return false
   }
 }
 
-/** The id of a node, or of a cable from it, is of a keyboard, a pad or a tip: they are only in the metadata block. */
+/** The id of a node, or of a cable from it, is of a keyboard, a pad, a MIDI input or a tip: they are only in the metadata block. */
 const sends = (id: string) =>
-  id.startsWith('keyboard:') || id.startsWith('pad:') || id.startsWith('tip:')
+  id.startsWith('keyboard:') ||
+  id.startsWith('pad:') ||
+  id.startsWith('midi:') ||
+  id.startsWith('midiout:') ||
+  id.startsWith('monitor:') ||
+  id.startsWith('tip:')
 
 /** A keyboard that plays these, with nothing written for none. */
 const playing = (instruments: string[]) => (instruments.length ? { instruments } : {})
@@ -58,6 +75,9 @@ function replaying(keyboard: MetaKeyboard, instruments: string[]): MetaKeyboard 
 }
 
 const nameOf = (id: string) => id.slice(id.indexOf(':') + 1)
+
+/** What a sender has in its list for what it plays: an instrument by name, a MIDI output by id. */
+const entryOf = (id: string) => (isNodeEntry(id) ? id : nameOf(id))
 
 /** A name for what is new, which no variable has. */
 const fresh = (program: Program, base: string) => {
@@ -164,6 +184,30 @@ function addPad(document: string): Change[] {
   })
 }
 
+function addMidi(document: string): Change[] {
+  return arrange(document, ({ midi }) => {
+    let name = 'midi'
+    for (let i = 2; name in midi; i++) name = `midi${i}`
+    midi[name] = {}
+  })
+}
+
+function addMidiOut(document: string): Change[] {
+  return arrange(document, ({ midiOut }) => {
+    let name = 'out'
+    for (let i = 2; name in midiOut; i++) name = `out${i}`
+    midiOut[name] = {}
+  })
+}
+
+function addMonitor(document: string): Change[] {
+  return arrange(document, ({ monitors }) => {
+    let name = 'monitor'
+    for (let i = 2; name in monitors; i++) name = `monitor${i}`
+    monitors[name] = {}
+  })
+}
+
 function addTip(document: string): Change[] {
   return arrange(document, ({ tips }) => {
     let name = 'tip'
@@ -175,6 +219,25 @@ function addTip(document: string): Change[] {
 
 /** The note of a pad, or the lowest key and the semitones of a keyboard: whole numbers. */
 function setPitch(document: string, id: string, param: string, value: number): Change[] {
+  if (id.startsWith(MIDI_OUT_PREFIX)) {
+    if (param !== 'channel') refuse(`a MIDI output has no ${param}`)
+    if (!Number.isFinite(value)) refuse('not a number')
+    const channel = Math.max(1, Math.min(MIDI_CHANNELS, Math.round(value)))
+    return arrange(document, ({ midiOut }) => {
+      const { channel: _, ...rest } = midiOut[nameOf(id)] ?? refuse(`there is no node ${id}`)
+      midiOut[nameOf(id)] = channel === MIDI_OUT_CHANNEL ? rest : { ...rest, channel }
+    })
+  }
+  if (id.startsWith('midi:')) {
+    if (param !== 'channel') refuse(`a MIDI input has no ${param}`)
+    if (!Number.isFinite(value)) refuse('not a number')
+    // 0 is every channel, and is not written
+    const channel = Math.max(0, Math.min(MIDI_CHANNELS, Math.round(value)))
+    return arrange(document, ({ midi }) => {
+      const { channel: _, ...rest } = midi[nameOf(id)] ?? refuse(`there is no node ${id}`)
+      midi[nameOf(id)] = channel ? { ...rest, channel } : rest
+    })
+  }
   const keyboard = id.startsWith('keyboard:')
   if (param !== 'pitch' && !(keyboard && param === 'range'))
     refuse(`a ${keyboard ? 'keyboard' : 'pad'} has no ${param}`)
@@ -199,6 +262,22 @@ function setPitch(document: string, id: string, param: string, value: number): C
   return arrange(document, ({ pads }) => {
     const pad = pads[nameOf(id)] ?? refuse(`there is no node ${id}`)
     pads[nameOf(id)] = { ...pad, pitch }
+  })
+}
+
+/** The device that a MIDI input listens to: its name, or nothing for all of them. */
+function setDevice(document: string, id: string, prop: string, value: unknown): Change[] {
+  const out = id.startsWith(MIDI_OUT_PREFIX)
+  if (!(out || id.startsWith('midi:')) || prop !== 'device') refuse(`${id} has no ${prop}`)
+  if (typeof value !== 'string') refuse('a device is a name')
+  if (out)
+    return arrange(document, ({ midiOut }) => {
+      const { device: _, ...rest } = midiOut[nameOf(id)] ?? refuse(`there is no node ${id}`)
+      midiOut[nameOf(id)] = value ? { ...rest, device: value as string } : rest
+    })
+  return arrange(document, ({ midi }) => {
+    const { device: _, ...rest } = midi[nameOf(id)] ?? refuse(`there is no node ${id}`)
+    midi[nameOf(id)] = value ? { ...rest, device: value as string } : rest
   })
 }
 
@@ -254,6 +333,42 @@ function raise(
   ]
 }
 
+/** A keyboard, pad or MIDI input plays one more instrument. */
+function connectSender(document: string, type: string, from: string, name: string): Change[] {
+  return arrange(document, ({ keyboards, pads, midi }) => {
+    const key = nameOf(from)
+    if (type === 'Keyboard') {
+      const keyboard = keyboards[key] ?? {}
+      keyboards[key] = replaying(keyboard, [...playedBy(keyboard), name])
+    } else {
+      const list = type === 'Pad' ? pads : midi
+      const was = list[key] ?? {}
+      list[key] = { ...was, instruments: [...(was.instruments ?? []), name] }
+    }
+  })
+}
+
+/** Refuses a cable that is not notes from a sender to what plays them. Whether it comes from a sender. */
+function checkConnect(graph: Graph, source: GraphNode, target: GraphNode): boolean {
+  if (!isEventNode(source) || !isEventNode(target))
+    refuse(
+      "notes and audio can't be mixed: connect sequences, keyboards, pads and MIDI inputs to instruments",
+    )
+  const sender = ['Keyboard', 'Pad', 'MidiIn'].includes(source.type)
+  if (
+    source.type === 'Instrument' ||
+    source.type === 'MidiOut' ||
+    source.type === 'MidiMonitor' ||
+    !['Instrument', 'MidiOut', 'MidiMonitor'].includes(target.type)
+  )
+    refuse('notes go from a sequence, a keyboard, a pad or a MIDI input to an instrument')
+  if (target.type !== 'Instrument' && !sender)
+    refuse("a sequence can't send MIDI yet: use a keyboard, a pad or a MIDI input")
+  if (graph.edges.some((e) => e.from === source.id && e.to === target.id))
+    refuse('already connected')
+  return sender
+}
+
 function connectEvent(
   document: string,
   program: () => Program,
@@ -264,24 +379,16 @@ function connectEvent(
   const source = graph.nodes.find((n) => n.id === from)
   const target = graph.nodes.find((n) => n.id === to)
   if (!source || !target) refuse(`there is no node ${source ? to : from}`)
-  if (!isEventNode(source!) || !isEventNode(target!))
-    refuse("notes and audio can't be mixed: connect sequences, keyboards and pads to instruments")
-  if (source!.type === 'Instrument' || target!.type !== 'Instrument')
-    refuse('notes go from a sequence, a keyboard or a pad to an instrument')
-  if (graph.edges.some((e) => e.from === from && e.to === to)) refuse('already connected')
+  const sender = checkConnect(graph, source!, target!)
+
+  if (sender)
+    return connectSender(
+      document,
+      source!.type,
+      from,
+      target!.type === 'Instrument' ? instrumentOf(instruments, to)!.name : to,
+    )
   const instrument = instrumentOf(instruments, to)!
-
-  if (source!.type === 'Keyboard')
-    return arrange(document, ({ keyboards }) => {
-      const keyboard = keyboards[nameOf(from)] ?? {}
-      keyboards[nameOf(from)] = replaying(keyboard, [...playedBy(keyboard), instrument.name])
-    })
-
-  if (source!.type === 'Pad')
-    return arrange(document, ({ pads }) => {
-      const pad = pads[nameOf(from)] ?? {}
-      pads[nameOf(from)] = { ...pad, instruments: [...(pad.instruments ?? []), instrument.name] }
-    })
 
   const clip = clipSites(program()).find((c) => c.id === from) ?? refuse(`there is no node ${from}`)
   if (!clip!.voices) refuse(`${nameOf(from)} has no voices`)
@@ -335,7 +442,7 @@ function disconnectEvent(
       if (keyboard)
         keyboards[nameOf(edge!.from)] = replaying(
           keyboard,
-          playedBy(keyboard).filter((i) => i !== nameOf(edge!.to)),
+          playedBy(keyboard).filter((i) => i !== entryOf(edge!.to)),
         )
     })
 
@@ -344,8 +451,17 @@ function disconnectEvent(
       const pad = pads[nameOf(edge!.from)]
       if (!pad) return
       const { instruments: _, ...rest } = pad
-      const left = (pad.instruments ?? []).filter((i) => i !== nameOf(edge!.to))
+      const left = (pad.instruments ?? []).filter((i) => i !== entryOf(edge!.to))
       pads[nameOf(edge!.from)] = left.length ? { ...rest, instruments: left } : rest
+    })
+
+  if (edge!.from.startsWith('midi:'))
+    return arrange(document, ({ midi }) => {
+      const input = midi[nameOf(edge!.from)]
+      if (!input) return
+      const { instruments: _, ...rest } = input
+      const left = (input.instruments ?? []).filter((i) => i !== entryOf(edge!.to))
+      midi[nameOf(edge!.from)] = left.length ? { ...rest, instruments: left } : rest
     })
 
   const clip = clipSites(program()).find((c) => c.id === edge!.from) ?? refuse('no such sequence')
@@ -393,7 +509,12 @@ function disconnectEvent(
  * Takes the place and groups of a deleted node out of the metadata block, and lets the
  * keyboards that played it have none. Nothing when the block has nothing to change.
  */
-function tidy(document: string, id: string, instrument?: string): Change[] {
+function tidy(
+  document: string,
+  id: string,
+  instrument?: string,
+  drop?: Parameters<typeof arrange>[1],
+): Change[] {
   const { meta } = readMeta(document)
   const played = Object.entries(meta?.keyboards ?? {}).filter(
     ([, k]) => instrument !== undefined && playedBy(k).includes(instrument),
@@ -401,12 +522,17 @@ function tidy(document: string, id: string, instrument?: string): Change[] {
   const padded = Object.entries(meta?.pads ?? {}).filter(
     ([, p]) => instrument !== undefined && p.instruments?.includes(instrument),
   )
+  const inputs = Object.entries(meta?.midi ?? {}).filter(
+    ([, m]) => instrument !== undefined && m.instruments?.includes(instrument),
+  )
   const listed =
     meta?.nodes?.[id] ||
     meta?.cells?.[id] ||
     Object.values(meta?.groups ?? {}).some((g) => g.members.includes(id))
-  if (!listed && !played.length && !padded.length) return []
-  return arrange(document, ({ nodes, cells, groups, keyboards, pads }) => {
+  if (!drop && !listed && !played.length && !padded.length && !inputs.length) return []
+  return arrange(document, (meta) => {
+    const { nodes, cells, groups, keyboards, pads, midi } = meta
+    drop?.(meta)
     delete nodes[id]
     delete cells[id]
     without(groups, [id])
@@ -419,6 +545,11 @@ function tidy(document: string, id: string, instrument?: string): Change[] {
       const { instruments: _, ...rest } = pad
       const left = (pad.instruments ?? []).filter((i) => i !== instrument)
       pads[name] = left.length ? { ...rest, instruments: left } : rest
+    }
+    for (const [name, input] of inputs) {
+      const { instruments: _, ...rest } = input
+      const left = (input.instruments ?? []).filter((i) => i !== instrument)
+      midi[name] = left.length ? { ...rest, instruments: left } : rest
     }
   })
 }
@@ -444,6 +575,25 @@ function deleteEvent(
   if (node!.type === 'Pad')
     return arrange(document, ({ pads, nodes, cells, groups }) => {
       delete pads[name]
+      delete nodes[id]
+      delete cells[id]
+      without(groups, [id])
+    })
+
+  if (node!.type === 'MidiOut')
+    // the senders that played it have none
+    return tidy(document, id, id, ({ midiOut }) => {
+      delete midiOut[name]
+    })
+
+  if (node!.type === 'MidiMonitor')
+    return tidy(document, id, id, ({ monitors }) => {
+      delete monitors[name]
+    })
+
+  if (node!.type === 'MidiIn')
+    return arrange(document, ({ midi, nodes, cells, groups }) => {
+      delete midi[name]
       delete nodes[id]
       delete cells[id]
       without(groups, [id])
@@ -495,6 +645,7 @@ function isEventEdit(graph: Graph, edit: Edit): boolean {
     case 'delete':
       return isEvent(edit.node)
     case 'setParam':
+    case 'setProp':
       // the note of a pad is in the metadata block, not in the code
       return sends(edit.node)
     default:
@@ -514,6 +665,9 @@ export function eventChanges(document: string, graph: Graph, edit: Edit): Change
     case 'add':
       if (edit.nodeType === 'Keyboard') return addKeyboard(document)
       if (edit.nodeType === 'Pad') return addPad(document)
+      if (edit.nodeType === 'MidiIn') return addMidi(document)
+      if (edit.nodeType === 'MidiOut') return addMidiOut(document)
+      if (edit.nodeType === 'MidiMonitor') return addMonitor(document)
       if (edit.nodeType === 'Tip') return addTip(document)
       return edit.nodeType === 'Instrument'
         ? addInstrument(document, program())
@@ -526,5 +680,7 @@ export function eventChanges(document: string, graph: Graph, edit: Edit): Change
       return deleteEvent(document, program, graph, instruments, edit.node)
     case 'setParam':
       return setPitch(document, edit.node, edit.param, edit.value)
+    case 'setProp':
+      return setDevice(document, edit.node, edit.prop, edit.value)
   }
 }

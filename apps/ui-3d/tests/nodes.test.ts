@@ -336,3 +336,80 @@ test('a spatial panner moves on the map: up is in front, and the map has an edge
     expect(panner.shapes(values, look).every((s) => s.positions.every(Number.isFinite))).toBe(true)
   }
 })
+
+const midiAt = (channel: number) => ({ channel, device: '' })
+
+test('a MIDI input has a channel and a device, and a drag changes the channel by whole channels', async () => {
+  const { midi, channelName, deviceName } = await import('../src/nodes/midi.ts')
+  const none = new Set<string>()
+  expect(midi.params).toEqual(['channel'])
+  expect(midi.props).toEqual(['device'])
+  expect(channelName(0)).toBe('all')
+  expect(channelName(5)).toBe('ch 5')
+  expect(deviceName('')).toBe('all devices')
+  expect(midi.drag('channel', midiAt(1), { x: 0, y: 30 }, none)).toEqual(midiAt(4))
+  expect(midi.drag('channel', midiAt(1), { x: 0, y: 9999 }, none)).toEqual(midiAt(16))
+  expect(midi.drag('channel', midiAt(1), { x: 0, y: -9999 }, none)).toEqual(midiAt(0))
+  expect(midi.drag('channel', midiAt(1), { x: 0, y: 30 }, new Set(['channel']))).toEqual(midiAt(1))
+  expect(midi.zoneAt({ x: 0, y: 0 }, false)).toBe('channel')
+  expect(midi.zoneAt({ x: 0, y: 0.6 }, false)).toBe('device')
+  expect(midi.zoneAt({ x: 0.99, y: 0.99 }, false)).toBeUndefined()
+  expect(midi.click?.('device', midiAt(1), none)?.device).not.toBe('')
+  expect(midi.click?.('channel', midiAt(1), none)).toBeUndefined()
+})
+
+test('a MIDI picture has a square for each channel, lit when it is heard, and an arrow', async () => {
+  const { halfShapes, CHANNELS } = await import('../src/nodes/midi.ts')
+  const input = halfShapes(true, 3, look)
+  const output = halfShapes(false, 0, look)
+  expect(input.filter((s) => s.key.startsWith('channel'))).toHaveLength(CHANNELS)
+  expect(input.filter((s) => s.layer === 1 && s.key.startsWith('channel'))).toHaveLength(1)
+  expect(output.filter((s) => s.layer === 1 && s.key.startsWith('channel'))).toHaveLength(CHANNELS)
+  expect(input.map((s) => s.key)).toEqual(expect.arrayContaining(['arrow', 'head']))
+  // the same shapes the other way up: nothing of the output is where the input is
+  const top = (shapes: typeof input) =>
+    Math.max(...shapes.filter((s) => s.key === 'channel 8').flatMap((s) => [...s.positions]))
+  expect(top(input)).not.toBe(top(output))
+})
+
+test('a MIDI output has no all channels, and its arrow points to the middle', async () => {
+  const { midiOut, halfShapes } = await import('../src/nodes/midi.ts')
+  const none = new Set<string>()
+  expect(midiOut.drag('channel', midiAt(2), { x: 0, y: -9999 }, none)).toEqual(midiAt(1))
+  expect(midiOut.drag('channel', midiAt(2), { x: 0, y: 9999 }, none)).toEqual(midiAt(16))
+  // the name of the device is above it, where there are no squares
+  expect(midiOut.zoneAt({ x: 0, y: -0.6 }, false)).toBe('device')
+  expect(midiOut.zoneAt({ x: 0, y: 0.3 }, false)).toBe('channel')
+  const ys = (up: boolean) =>
+    halfShapes(up, 1, look)
+      .find((s) => s.key === 'arrow')!
+      .positions.filter((_, i) => i % 3 === 1)
+  // an input's arrow starts in the middle and goes down, an output's comes from above to it
+  expect(Math.max(...ys(true))).toBeCloseTo(0, 1)
+  expect(Math.min(...ys(false))).toBeCloseTo(0, 1)
+})
+
+test('a monitor draws notes moving left, and a held note reaches the right edge', async () => {
+  const { barsOf, WINDOW } = await import('../src/nodes/monitor.ts')
+  expect(barsOf([], 3)).toEqual([])
+  const [held, ended] = barsOf(
+    [
+      [60, 1, null],
+      [72, 0, 0.5],
+    ],
+    2,
+  )
+  // the held one starts later than the one that ended, and is on to the right edge
+  expect(held!.x + held!.width).toBeCloseTo(0.7)
+  expect(ended!.x + ended!.width).toBeLessThan(held!.x + held!.width)
+  expect(ended!.y).toBeGreaterThan(held!.y)
+  // what is older than the window is gone, and what is not yet there is not drawn
+  expect(barsOf([[60, 0, 1]], 1 + WINDOW + 1)).toEqual([])
+  expect(barsOf([[60, 5, null]], 2)).toEqual([])
+})
+
+test('a monitor keeps its values when playing starts and stops', async () => {
+  const { monitor } = await import('../src/nodes/monitor.ts')
+  // the scene resets what has `idle` on a run, and the monitor's log is only there
+  expect('idle' in monitor).toBe(false)
+})

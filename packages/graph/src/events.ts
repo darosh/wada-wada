@@ -3,7 +3,16 @@
 // of `@wada-wada/runtime`, and a keyboard is in the metadata block. Their cables are
 // `"event"` edges, from what sends notes to the instrument that plays them.
 import { instrumentsOf, type Instrument } from './instruments.ts'
-import { KEYBOARD_PITCH, KEYBOARD_RANGE, PAD_PITCH, TIP_TEXT, playedBy, readMeta } from './meta.ts'
+import {
+  KEYBOARD_PITCH,
+  KEYBOARD_RANGE,
+  MIDI_OUT_CHANNEL,
+  isNodeEntry,
+  PAD_PITCH,
+  TIP_TEXT,
+  playedBy,
+  readMeta,
+} from './meta.ts'
 import {
   isEventNode,
   type EventInfo,
@@ -19,6 +28,9 @@ const RUNTIME = '@wada-wada/runtime'
 export const instrumentId = (name: string) => `instrument:${name}`
 export const keyboardId = (name: string) => `keyboard:${name}`
 export const padId = (name: string) => `pad:${name}`
+export const midiId = (name: string) => `midi:${name}`
+export const midiOutId = (name: string) => `midiout:${name}`
+export const monitorId = (name: string) => `monitor:${name}`
 export const tipId = (name: string) => `tip:${name}`
 
 /** One entry of the voices of a pattern: `{ kick: playKick }` or `{ playKick }`. */
@@ -183,16 +195,18 @@ const make = (id: string, type: string, inputs: number, outputs: number): GraphN
   props: {},
 })
 
+type MetaList = 'keyboards' | 'pads' | 'midi' | 'midiOut' | 'monitors'
+
 type Sender = {
   id: string
   type: string
   event: EventInfo
   played: string[]
   /** The list of the block it is in, and its name there. */
-  entry: { list: 'keyboards' | 'pads'; name: string }
+  entry: { list: MetaList; name: string }
 }
 
-/** The keyboards and pads of the metadata block. */
+/** The keyboards, pads and MIDI inputs of the metadata block. */
 function metaSenders(meta: ReturnType<typeof readMeta>['meta']): Sender[] {
   const keyboards = Object.entries(meta?.keyboards ?? {}).map(([name, keyboard]): Sender => {
     const event: EventInfo = {
@@ -215,7 +229,14 @@ function metaSenders(meta: ReturnType<typeof readMeta>['meta']): Sender[] {
     played: pad.instruments ?? [],
     entry: { list: 'pads', name },
   }))
-  return [...keyboards, ...pads]
+  const midi = Object.entries(meta?.midi ?? {}).map(([name, input]): Sender => ({
+    id: midiId(name),
+    type: 'MidiIn',
+    event: { kind: 'midi', channel: input.channel ?? 0, device: input.device ?? '' },
+    played: input.instruments ?? [],
+    entry: { list: 'midi', name },
+  }))
+  return [...keyboards, ...pads, ...midi]
 }
 
 /**
@@ -224,7 +245,7 @@ function metaSenders(meta: ReturnType<typeof readMeta>['meta']): Sender[] {
  */
 function metaEntry(
   document: string,
-  list: 'keyboards' | 'pads',
+  list: MetaList,
   name: string,
 ): { start: number; end: number } | undefined {
   const { meta, start } = readMeta(document)
@@ -270,6 +291,34 @@ export function tipsOf(document: string): GraphNode[] {
       ...make(tipId(name), 'Tip', 0, 0),
       ...(at ? { source: site(document, at.start, at.end, 'declare') } : {}),
       event: { kind: 'tip', text: tip.text ?? TIP_TEXT },
+    }
+  })
+}
+
+/** The MIDI outputs of the metadata block. */
+function midiOutNodes(document: string): GraphNode[] {
+  return Object.entries(readMeta(document).meta?.midiOut ?? {}).map(([name, out]) => {
+    const at = metaEntry(document, 'midiOut', name)
+    return {
+      ...make(midiOutId(name), 'MidiOut', 1, 0),
+      ...(at ? { source: site(document, at.start, at.end, 'declare') } : {}),
+      event: {
+        kind: 'midiOut',
+        channel: out.channel ?? MIDI_OUT_CHANNEL,
+        device: out.device ?? '',
+      },
+    }
+  })
+}
+
+/** The MIDI monitors of the metadata block. */
+function monitorNodes(document: string): GraphNode[] {
+  return Object.keys(readMeta(document).meta?.monitors ?? {}).map((name) => {
+    const at = metaEntry(document, 'monitors', name)
+    return {
+      ...make(monitorId(name), 'MidiMonitor', 1, 0),
+      ...(at ? { source: site(document, at.start, at.end, 'declare') } : {}),
+      event: { kind: 'monitor' },
     }
   })
 }
@@ -331,6 +380,11 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
   }
 
   // what only the metadata block has, and sends notes to instruments
+  const outs = new Set<string>()
+  for (const node of [...midiOutNodes(document), ...monitorNodes(document)]) {
+    outs.add(node.id)
+    nodes.push(node)
+  }
   for (const { id, type, event, played, entry } of metaSenders(readMeta(document).meta)) {
     const at = metaEntry(document, entry.list, entry.name)
     nodes.push({
@@ -338,8 +392,10 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
       ...(at ? { source: site(document, at.start, at.end, 'declare') } : {}),
       event,
     })
+    // a MIDI output is in the list by its id, an instrument by its name
     for (const instrument of played)
       if (instruments.some((i) => i.name === instrument)) cable(id, instrumentId(instrument), [])
+      else if (isNodeEntry(instrument) && outs.has(instrument)) cable(id, instrument, [])
   }
   nodes.push(...tipsOf(document))
   return { nodes, edges }

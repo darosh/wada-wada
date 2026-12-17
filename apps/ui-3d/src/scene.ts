@@ -12,7 +12,7 @@ import {
   Vector3,
   type Pointer3DEvent,
 } from '@pixi/3d'
-import type { Graph, GraphEdge, NodeLive } from '@wada-wada/graph'
+import type { Graph, GraphEdge, GraphNode, NodeLive } from '@wada-wada/graph'
 import {
   CanvasTextMetrics,
   Color,
@@ -36,6 +36,7 @@ import { iconOf } from './nodes/icons.ts'
 import { MEMBERS } from './nodes/composite.ts'
 import { kindOf } from './nodes/index.ts'
 import { DEFAULT as KEYBOARD, keyAt } from './nodes/keyboard.ts'
+import { WINDOW as MONITORED, type Played } from './nodes/monitor.ts'
 import { onPad } from './nodes/pad.ts'
 import { lettering, TIP_BOX, TIP_PIXELS } from './nodes/tip.ts'
 import type { NodeKind } from './nodes/kind.ts'
@@ -725,6 +726,22 @@ export class Scene {
       return values.pitch
   }
 
+  /** A note starts or ends on a MIDI monitor, which shows it moving past. */
+  note(id: string, note: number, on: boolean) {
+    const was = this.#values.get(id) as { log?: readonly Played[] } | undefined
+    if (!was) return
+    const now = this.#time
+    const log = (was.log ?? []).filter(
+      ([, from, to]) => from <= now && now - (to ?? now) <= MONITORED,
+    )
+    if (on) log.push([note, now, null])
+    else {
+      const open = log.findLastIndex(([n, , to]) => n === note && to === null)
+      if (open >= 0) log[open] = [note, log[open]![1], now]
+    }
+    this.setValues(id, { log })
+  }
+
   /** Shows a key of a keyboard as held, or none of it. */
   hit(id: string, notes?: number | readonly number[]) {
     const list = notes === undefined ? [] : [notes].flat()
@@ -734,10 +751,14 @@ export class Scene {
     if (!values) return
     // the picture of a pad shows that it is held, that of a keyboard which key is
     const type = this.#graph?.nodes.find((n) => n.id === id)?.type
-    this.#values.set(
-      id,
-      type === 'Pad' ? { ...values, held: list.length > 0 } : { ...values, down: list },
-    )
+    // a MIDI node shows the channels that sound
+    const next =
+      type === 'Pad'
+        ? { ...values, held: list.length > 0 }
+        : type === 'MidiIn' || type === 'MidiOut'
+          ? { ...values, active: list }
+          : { ...values, down: list }
+    this.#values.set(id, next)
     this.#draw(id)
   }
 
@@ -791,6 +812,16 @@ export class Scene {
     this.#arrange()
   }
 
+  /** The channel and device of MIDI nodes follow the graph, except on one that is held. */
+  refreshMidi({ nodes }: Graph) {
+    for (const { id, event } of nodes) {
+      if ((event?.kind !== 'midi' && event?.kind !== 'midiOut') || this.#holding === id) continue
+      const was = this.#values.get(id) as { channel?: number; device?: string } | undefined
+      if (was?.channel === event.channel && was.device === event.device) continue
+      this.setValues(id, { ...was, channel: event.channel, device: event.device })
+    }
+  }
+
   /** What is not in the code has its values in the graph: a tip, a pad, a keyboard. A press is kept. */
   #readEvents({ nodes }: Graph) {
     for (const { id, type, event, inputs, outputs, members } of nodes) {
@@ -801,16 +832,30 @@ export class Scene {
         this.#values.set(id, { numberOfOutputs: outputs ?? CHANNELS.fallback })
       if (type === 'ChannelMergerNode')
         this.#values.set(id, { numberOfInputs: inputs ?? CHANNELS.fallback })
-      const down = this.#keys.get(id)
-      const held = down !== undefined
-      if (event?.kind === 'tip') this.#values.set(id, { text: event.text })
-      else if (event?.kind === 'pad') this.#values.set(id, { pitch: event.pitch, held })
-      else if (type === 'Keyboard')
-        this.#values.set(id, {
-          pitch: event?.kind === 'keyboard' ? event.pitch : KEYBOARD.pitch,
-          range: event?.kind === 'keyboard' ? event.range : KEYBOARD.range,
-          down,
-        })
+      const values = this.#eventValues(id, type, event)
+      if (values) this.#values.set(id, values)
+    }
+  }
+
+  /** The values of a node that is not in the code, from what the graph knows of it. */
+  #eventValues(id: string, type: string, event: GraphNode['event']): object | undefined {
+    const down = this.#keys.get(id)
+    switch (event?.kind) {
+      case 'tip':
+        return { text: event.text }
+      case 'midi':
+      case 'midiOut':
+        return { channel: event.channel, device: event.device, active: down }
+      case 'monitor':
+        return { log: (this.#values.get(id) as { log?: unknown } | undefined)?.log ?? [] }
+      case 'pad':
+        return { pitch: event.pitch, held: down !== undefined }
+    }
+    if (type !== 'Keyboard') return
+    return {
+      pitch: event?.kind === 'keyboard' ? event.pitch : KEYBOARD.pitch,
+      range: event?.kind === 'keyboard' ? event.range : KEYBOARD.range,
+      down,
     }
   }
 

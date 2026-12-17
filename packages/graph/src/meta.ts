@@ -46,6 +46,43 @@ export interface MetaPad {
 
 export const PAD_PITCH = 60
 
+/** A MIDI input of the graph: notes from the devices of the computer, sent to instruments. */
+export interface MetaMidi {
+  /** The instruments it plays, functions of the code. */
+  instruments?: string[]
+  /** Only this channel, 1 to 16. Every channel when it is missing. */
+  channel?: number
+  /** Only the device of this name. Every device when it is missing. */
+  device?: string
+}
+
+/** A MIDI output of the graph: notes of keyboards, pads and MIDI inputs, sent to a device. */
+export interface MetaMidiOut {
+  /** The channel the notes go out on, 1 to 16. 1 when it is missing. */
+  channel?: number
+  /** Only this device. Every device when it is missing. */
+  device?: string
+}
+
+/** The channel of a MIDI output without one. */
+export const MIDI_OUT_CHANNEL = 1
+
+/** The node id that stands in the `instruments` of a sender for what it sends to. */
+export const MIDI_OUT_PREFIX = 'midiout:'
+
+/** A MIDI monitor of the graph: it shows the notes of the senders that are connected to it. It has no values. */
+export type MetaMonitor = Record<string, never>
+
+/** The node id of a monitor, which a sender keeps in its `instruments` like that of a MIDI output. */
+export const MONITOR_PREFIX = 'monitor:'
+
+/** Whether an entry of `instruments` is a node of the block, and not an instrument of the code. */
+export const isNodeEntry = (entry: string) =>
+  entry.startsWith(MIDI_OUT_PREFIX) || entry.startsWith(MONITOR_PREFIX)
+
+/** The channels of MIDI. 0 is no channel: all of them. */
+export const MIDI_CHANNELS = 16
+
 /** A tip of the graph: a text on a node, for whoever reads the graph. It does nothing. */
 export interface MetaTip {
   /** What it says, `TIP_TEXT` when it is missing. */
@@ -68,6 +105,12 @@ export interface Meta {
   keyboards?: Record<string, MetaKeyboard>
   /** By name, the node is `pad:<name>`. */
   pads?: Record<string, MetaPad>
+  /** By name, the node is `midi:<name>`. */
+  midi?: Record<string, MetaMidi>
+  /** By name, the node is `midiout:<name>`. A cable to it is its id in `instruments` of the sender. */
+  midiOut?: Record<string, MetaMidiOut>
+  /** By name, the node is `monitor:<name>`. A cable to it is its id in `instruments` of the sender. */
+  monitors?: Record<string, MetaMonitor>
   /** By name, the node is `tip:<name>`. */
   tips?: Record<string, MetaTip>
   /** Anything else is kept as it is. */
@@ -106,11 +149,41 @@ function checkCells(name: string, cells: unknown) {
     throw new Error(`"${name}" must give two whole numbers for each name`)
 }
 
+/** A list of nodes that have one number and the instruments they play. */
+function checkPlayers(name: string, list: unknown, number: 'pitch' | 'channel') {
+  if (
+    !isRecord(list) ||
+    !Object.values(list).every(
+      (p) =>
+        isRecord(p) &&
+        (p[number] === undefined || Number.isFinite(p[number])) &&
+        (p.device === undefined || typeof p.device === 'string') &&
+        (p.instruments === undefined ||
+          (Array.isArray(p.instruments) && p.instruments.every((i) => typeof i === 'string'))),
+    )
+  )
+    throw new Error(`"${name}" must give an object for each name`)
+}
+
+/** The lists of pads, MIDI inputs and outputs and monitors. */
+function checkNodes({
+  pads = {},
+  midi = {},
+  midiOut = {},
+  monitors = {},
+}: Record<string, unknown>) {
+  checkPlayers('pads', pads, 'pitch')
+  checkPlayers('midi', midi, 'channel')
+  checkPlayers('midiOut', midiOut, 'channel')
+  if (!isRecord(monitors) || !Object.values(monitors).every(isRecord))
+    throw new Error(`"monitors" must give an object for each name`)
+}
+
 function check(meta: unknown): asserts meta is Meta {
   if (!isRecord(meta)) throw new Error('it is not an object')
   if (meta.version !== 1 && meta.version !== 2)
     throw new Error(`unknown version ${JSON.stringify(meta.version)}`)
-  const { nodes = {}, cells = {}, groups = {}, keyboards = {}, pads = {}, tips = {} } = meta
+  const { nodes = {}, cells = {}, groups = {}, keyboards = {}, tips = {} } = meta
   const { collapsed = {} } = meta
   for (const [name, places] of [
     ['cells', cells],
@@ -140,17 +213,7 @@ function check(meta: unknown): asserts meta is Meta {
     )
   )
     throw new Error(`"keyboards" must give an object for each name`)
-  if (
-    !isRecord(pads) ||
-    !Object.values(pads).every(
-      (p) =>
-        isRecord(p) &&
-        (p.pitch === undefined || Number.isFinite(p.pitch)) &&
-        (p.instruments === undefined ||
-          (Array.isArray(p.instruments) && p.instruments.every((i) => typeof i === 'string'))),
-    )
-  )
-    throw new Error(`"pads" must give an object for each name`)
+  checkNodes(meta)
   checkTips(tips)
 }
 

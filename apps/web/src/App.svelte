@@ -60,6 +60,8 @@
   import { files } from './examples.ts'
   import fresh from './example-new.js?raw'
   import Instruments from './Instruments.svelte'
+  import MidiInputs from './MidiInputs.svelte'
+  import { createMidiOutput, deviceNames, hasMidi } from './midi.ts'
   import Loader from './Loader.svelte'
   import { isRunKey, keyAction, typed } from './keys.ts'
   import { Session } from './session.svelte.ts'
@@ -239,6 +241,36 @@
     }
   }
 
+  /** The MIDI devices to choose from for a node, while the menu is open. */
+  let midiDevices = $state.raw<{ node: string; names: string[]; chosen: string }>()
+
+  /** Lets the user choose the device of a MIDI node, or all of them. */
+  async function chooseMidi(node: string) {
+    refused = ''
+    if (!hasMidi()) {
+      refused = 'this browser has no MIDI: Safari and the browsers of the iPad do not'
+      return
+    }
+    try {
+      const access = await navigator.requestMIDIAccess()
+      const out = node.startsWith('midiout:')
+      const names = deviceNames(out ? access.outputs : access.inputs)
+      const chosen = session.graph.nodes.find((n) => n.id === node)?.event
+      midiDevices = {
+        node,
+        names,
+        chosen: chosen?.kind === 'midi' || chosen?.kind === 'midiOut' ? chosen.device : '',
+      }
+    } catch (error) {
+      refused = (error as Error).message || 'MIDI is not allowed'
+    }
+  }
+
+  function useMidi(node: string, device: string) {
+    midiDevices = undefined
+    apply({ type: 'setProp', node, prop: 'device', value: device })
+  }
+
   const edited = $derived(session.source !== undefined && session.source !== code)
 
   /** A node is watched at its output, a cable at the output it comes from. */
@@ -289,7 +321,11 @@
   const block = $derived(readMeta(code))
 
   /** The id of the keyboard or pad that an `add` wrote to the block at the end of the document. */
-  function metaMade(next: string, list: 'keyboards' | 'pads' | 'tips', prefix: string) {
+  function metaMade(
+    next: string,
+    list: 'keyboards' | 'pads' | 'midi' | 'midiOut' | 'monitors' | 'tips',
+    prefix: string,
+  ) {
     const was = readMeta(code).meta?.[list] ?? {}
     const name = Object.keys(readMeta(next).meta?.[list] ?? {}).find((n) => !(n in was))
     return name === undefined ? undefined : `${prefix}:${name}`
@@ -297,9 +333,16 @@
 
   /** The id of the keyboard, pad or tip that an `add` of this type made in the block. */
   function metaAdded(nodeType: string, next: string) {
-    const lists = { Keyboard: 'keyboards', Pad: 'pads', Tip: 'tips' } as const
-    const list = lists[nodeType as keyof typeof lists]
-    return list && metaMade(next, list, nodeType.toLowerCase())
+    const lists = {
+      Keyboard: ['keyboards', 'keyboard'],
+      Pad: ['pads', 'pad'],
+      MidiIn: ['midi', 'midi'],
+      MidiOut: ['midiOut', 'midiout'],
+      MidiMonitor: ['monitors', 'monitor'],
+      Tip: ['tips', 'tip'],
+    } as const
+    const found = lists[nodeType as keyof typeof lists]
+    return found && metaMade(next, found[0], found[1])
   }
 
   /** The id of what an `add` made, for it to be selected: those of the document have a prefix. */
@@ -313,7 +356,12 @@
 
   /** Whether a node is a pad or a keyboard, which have their values in the metadata block. */
   const inMeta = (id: string) =>
-    id.startsWith('pad:') || id.startsWith('keyboard:') || id.startsWith('tip:')
+    id.startsWith('pad:') ||
+    id.startsWith('keyboard:') ||
+    id.startsWith('midi:') ||
+    id.startsWith('midiout:') ||
+    id.startsWith('monitor:') ||
+    id.startsWith('tip:')
 
   /** Whether the new value of a param or property can be applied to what is playing. */
   function isRamped(edit: Edit) {
@@ -569,7 +617,15 @@
         const found = editableOf(type)
         if (!found) return []
         // a pad and a keyboard are not in the code: nothing of them is fixed there
-        if (type === 'Pad' || type === 'Keyboard' || type === 'Tip') return [[id, []]]
+        if (
+          type === 'Pad' ||
+          type === 'Keyboard' ||
+          type === 'MidiIn' ||
+          type === 'MidiOut' ||
+          type === 'MidiMonitor' ||
+          type === 'Tip'
+        )
+          return [[id, []]]
         const { props } = found
         // a worklet has the parameters that its processor declares
         const params = found.named ? Object.keys(session.live[id]?.params ?? {}) : found.params
@@ -602,28 +658,90 @@
       session.graph.nodes.some((n) => n.id === id && n.event?.kind === 'keyboard'),
     ),
   )
-  /** The instruments that a keyboard is connected to. */
-  const routed = (keyboard: string) =>
+  /** What a keyboard, pad or MIDI input plays: its instruments by name, and MIDI outputs by id. */
+  const routed = (sender: string) =>
     session.graph.edges
-      .filter((e) => e.from === keyboard)
+      .filter((e) => e.from === sender)
       .flatMap((e) => {
         const event = session.graph.nodes.find((n) => n.id === e.to)?.event
-        return event?.kind === 'instrument' ? [event.name] : []
+        return event?.kind === 'instrument'
+          ? [event.name]
+          : event?.kind === 'midiOut' || event?.kind === 'monitor'
+            ? [e.to]
+            : []
       })
+
+  /** How many notes sound on a channel of a MIDI node. A short note is shown for a moment. */
+  const busy = new Map<string, Map<number, number>>()
+  function glow(node: string, channel: number, on: boolean) {
+    const counts = busy.get(node) ?? new Map<number, number>()
+    busy.set(node, counts)
+    const move = () => {
+      counts.set(channel, (counts.get(channel) ?? 0) + (on ? 1 : -1))
+      view3d?.hit(
+        node,
+        [...counts].filter(([, n]) => n > 0).map(([c]) => c),
+      )
+    }
+    if (on) move()
+    else setTimeout(move, 150)
+  }
+
+  /** Notes that go out as MIDI have a voice of their own, below 0, so that a release finds them. */
+  const sounding = new Map<number, { node: string; note: number }>()
+  let lastVoice = 0
+  const midiOutput = createMidiOutput()
+
+  /** Plays an instrument of the code, or sends the note to a MIDI output. */
+  async function playNote(name: string, note?: number, velocity?: number) {
+    if (name.startsWith('monitor:')) {
+      if (note === undefined) return
+      const voice = --lastVoice
+      sounding.set(voice, { node: name, note })
+      view3d?.note(name, note, true)
+      return voice
+    }
+    if (!name.startsWith('midiout:')) return session.play(name, { note, velocity })
+    const event = session.graph.nodes.find((n) => n.id === name)?.event
+    if (event?.kind !== 'midiOut' || note === undefined) return
+    const voice = --lastVoice
+    sounding.set(voice, { node: name, note })
+    glow(name, event.channel, true)
+    await midiOutput.send(event.device, [
+      0x90 | (event.channel - 1),
+      note,
+      Math.round((velocity ?? 0.8) * 127),
+    ])
+    return voice
+  }
+
+  function releaseNote(voice: number) {
+    const found = sounding.get(voice)
+    if (!found) return session.release(voice)
+    sounding.delete(voice)
+    if (found.node.startsWith('monitor:')) return view3d?.note(found.node, found.note, false)
+    const event = session.graph.nodes.find((n) => n.id === found.node)?.event
+    if (event?.kind !== 'midiOut') return
+    glow(found.node, event.channel, false)
+    void midiOutput.send(event.device, [0x80 | (event.channel - 1), found.note, 0])
+  }
+
+  /** The MIDI nodes: each plays the instruments it is connected to, selected or not. */
+  const inputs = $derived(
+    session.graph.nodes.flatMap(({ id, event }) =>
+      event?.kind === 'midi'
+        ? [{ id, channel: event.channel, device: event.device, names: routed(id) }]
+        : [],
+    ),
+  )
 
   /** The notes held on keyboards of the 3D view. */
   const voices = createVoices(
-    (name, note, velocity) => session.play(name, { note, velocity }),
-    (voice) => session.release(voice),
+    (name, note, velocity) => playNote(name, note, velocity),
+    (voice) => releaseNote(voice),
   )
   /** What the keys of one keyboard play: its instruments. A gate takes no pitch and opens on any key. */
-  const playedBy = (keyboard: string) =>
-    session.graph.edges
-      .filter((e) => e.from === keyboard)
-      .flatMap((e) => {
-        const event = session.graph.nodes.find((n) => n.id === e.to)?.event
-        return event?.kind === 'instrument' ? [event.name] : []
-      })
+  const playedBy = routed
 
   /** A click in either view. `add` is with Shift. */
   function select(id: string | undefined, add = false) {
@@ -975,7 +1093,11 @@
     write()
   }}
   onprop={(node, prop, value) =>
-    prop === 'device' ? void chooseOutput() : editor?.edit({ type: 'setProp', node, prop, value })}
+    /^midi(out)?:/.test(node)
+      ? void chooseMidi(node)
+      : prop === 'device'
+        ? void chooseOutput()
+        : editor?.edit({ type: 'setProp', node, prop, value })}
   onplay={(node, note) => voices.down(`${node} ${note}`, playedBy(node), note)}
   onrelease={(node, note) => voices.up(`${node} ${note}`)}
   onclip={(node) => {
@@ -1040,10 +1162,19 @@
 <!-- no picture: the computer keyboard plays the instruments of the selected keyboards -->
 <Instruments
   enabled={session.playing && session.ready}
-  play={(name, note, velocity) => session.play(name, { note, velocity })}
-  release={(voice) => session.release(voice)}
+  play={playNote}
+  release={releaseNote}
   keyboards={keyboards.map((id) => ({ id, names: routed(id) }))}
   lit={(id, notes) => view3d?.hit(id, notes)}
+/>
+
+<!-- no picture: MIDI devices play the instruments of the MIDI nodes -->
+<MidiInputs
+  enabled={session.playing && session.ready}
+  play={playNote}
+  release={releaseNote}
+  {glow}
+  {inputs}
 />
 
 {#if confirming}
@@ -1068,6 +1199,35 @@
       </button>
       <button role="menuitem" class="close" onclick={() => (confirming = undefined)}>Cancel</button>
     </div>
+  </div>
+{:else if midiDevices}
+  <div
+    class="outputs"
+    role="menu"
+    aria-label="MIDI device"
+    style:--back={themeOf(theme).background}
+    style:--text={themeOf(theme).text}
+    style:--line={themeOf(theme).grid}
+  >
+    {#each ['', ...midiDevices.names] as device (device)}
+      <button
+        role="menuitem"
+        class:on={device === midiDevices.chosen}
+        onclick={() => useMidi(midiDevices!.node, device)}
+      >
+        {device || 'All devices'}
+      </button>
+    {/each}
+    {#if midiDevices.chosen && !midiDevices.names.includes(midiDevices.chosen)}
+      <button
+        role="menuitem"
+        class="on"
+        onclick={() => useMidi(midiDevices!.node, midiDevices!.chosen)}
+      >
+        {midiDevices.chosen} (not connected)
+      </button>
+    {/if}
+    <button role="menuitem" class="close" onclick={() => (midiDevices = undefined)}>Cancel</button>
   </div>
 {:else if outputs}
   <div

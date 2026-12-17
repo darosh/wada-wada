@@ -39,7 +39,16 @@ export interface GroupStep {
 }
 
 /** Node types that are not Web Audio nodes: what plays notes, and what sends them. */
-export const eventTypes = ['Instrument', 'Clip', 'Keyboard', 'Pad', 'Tip'] as const
+export const eventTypes = [
+  'Instrument',
+  'Clip',
+  'Keyboard',
+  'Pad',
+  'MidiIn',
+  'MidiOut',
+  'MidiMonitor',
+  'Tip',
+] as const
 export type EventType = (typeof eventTypes)[number]
 export const isEventNode = (node: { type: string }) =>
   (eventTypes as readonly string[]).includes(node.type)
@@ -65,6 +74,12 @@ export type EventInfo =
   | { kind: 'keyboard'; pitch: number; range: number }
   /** A pad plays one note: `pitch` is a MIDI number. */
   | { kind: 'pad'; pitch: number }
+  /** A MIDI input plays what the devices send. `channel` is 0 for all of them, and `device` is empty for all devices. */
+  | { kind: 'midi'; channel: number; device: string }
+  /** A MIDI output sends the notes it gets to a device: `channel` is 1 to 16, `device` empty for all. */
+  | { kind: 'midiOut'; channel: number; device: string }
+  /** A MIDI monitor shows the notes sent to it, as they come. */
+  | { kind: 'monitor' }
   /** A tip says its text. It sends and takes nothing. */
   | { kind: 'tip'; text: string }
 
