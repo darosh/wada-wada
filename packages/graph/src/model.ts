@@ -160,6 +160,8 @@ export interface NodeLive {
   cycle?: number[]
   /** For a source of a buffer: the peak of each part of it, in order. */
   peaks?: number[]
+  /** For a convolver: the channels that it takes in, and those of its response. 0 is none. */
+  channels?: { input: number; buffer: number }
   /** For a wave shaper with a curve: 64 points of it, -1 to 1, from input -1 to 1. */
   curve?: number[]
 }

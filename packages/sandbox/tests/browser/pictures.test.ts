@@ -1,6 +1,7 @@
 // What views draw besides values: of the output, of analysers, waves and buffers.
 import { afterEach, expect, test } from 'vite-plus/test'
 import { createSandbox, type Sandbox } from '../../src/index.ts'
+import { fixture } from '../fixtures.ts'
 import { fromClick } from './click.ts'
 
 let sandbox: Sandbox | undefined
@@ -78,6 +79,55 @@ const empty = new AudioBufferSourceNode(ctx);`)
   expect(peaks[0]).toBeCloseTo(0.5)
   expect(peaks.at(-1)).toBe(0)
   expect(nodes.empty!.peaks).toBeUndefined()
+})
+
+test('the channels of a convolver: its response, and what reaches it', async () => {
+  const nodes = await play(`const ctx = new AudioContext();
+const quad = new ConvolverNode(ctx, { buffer: ctx.createBuffer(4, 128, ctx.sampleRate) });
+const mono = new OscillatorNode(ctx);
+mono.connect(quad);
+const stereo = new ConvolverNode(ctx, { buffer: ctx.createBuffer(2, 128, ctx.sampleRate) });
+new AudioBufferSourceNode(ctx, { buffer: ctx.createBuffer(2, 128, ctx.sampleRate) }).connect(stereo);
+const bare = new ConvolverNode(ctx);`)
+  expect(nodes.quad!.channels).toEqual({ input: 1, buffer: 4 })
+  expect(nodes.stereo!.channels).toEqual({ input: 2, buffer: 2 })
+  expect(nodes.bare!.channels).toEqual({ input: 1, buffer: 0 })
+  expect(nodes.mono!.channels).toBeUndefined()
+})
+
+test('the channels that reach a convolver follow a source that is swapped', async () => {
+  const nodes = await play(`const ctx = new AudioContext();
+const room = new ConvolverNode(ctx, { buffer: ctx.createBuffer(1, 128, ctx.sampleRate) });
+const mono = new OscillatorNode(ctx);
+const stereo = new AudioBufferSourceNode(ctx, { buffer: ctx.createBuffer(2, 128, ctx.sampleRate) });
+mono.connect(room);
+setTimeout(() => { mono.disconnect(room); stereo.connect(room); }, 600);`)
+  expect(nodes.room!.channels).toEqual({ input: 1, buffer: 1 })
+  await sleep(1000)
+  expect((await sandbox!.live()).nodes.room!.channels).toEqual({ input: 2, buffer: 1 })
+})
+
+test('the sheet of signs runs, with a convolver for each case of the spec', async () => {
+  const nodes = await play(fixture('icons'))
+  expect((await sandbox!.snapshot()).errors).toEqual([])
+  const cases = [
+    'monoMono',
+    'monoStereo',
+    'stereoMono',
+    'stereoStereo',
+    'stereoMatrix',
+    'monoMatrix',
+    'noResponse',
+  ]
+  expect(cases.map((name) => nodes[name]!.channels)).toEqual([
+    { input: 1, buffer: 1 },
+    { input: 1, buffer: 2 },
+    { input: 2, buffer: 1 },
+    { input: 2, buffer: 2 },
+    { input: 2, buffer: 4 },
+    { input: 1, buffer: 4 },
+    { input: 1, buffer: 0 },
+  ])
 })
 
 // reading a spectrum moves on its smoothing, which the code would notice

@@ -722,6 +722,7 @@ export function frame(
     // a warm-up is silent, and nothing is muted in it
     if (warmup) connect.apply(this, args)
     else if (!found) made.gate = through(this, args[0], output, input)
+    if (made.gate && args[0] instanceof ConvolverNode) count(args[0], made.gate)
     const edge = edgeOf(from, made, to.key)
     addSite(edge.sites)
     retap(this, from)
@@ -1076,6 +1077,11 @@ export function frame(
       }
       if (audioNode instanceof AudioBufferSourceNode && audioNode.buffer)
         result.peaks = peaksOf(audioNode.buffer)
+      if (audioNode instanceof ConvolverNode)
+        result.channels = {
+          input: counters.get(audioNode)?.input ?? 1,
+          buffer: audioNode.buffer?.numberOfChannels ?? 0,
+        }
       if (audioNode instanceof WaveShaperNode && audioNode.curve?.length)
         result.curve = curveOf(audioNode.curve)
     }
@@ -1113,6 +1119,66 @@ export function frame(
       pairs.set(analyser, pair)
     }
     return pair
+  }
+  /**
+   * The channels that reach a convolver, which Web Audio does not tell: a worklet beside
+   * it, fed from the gates of its cables, counts those of what it gets. The convolver takes
+   * two at most.
+   */
+  interface Counter {
+    input: number
+    feeds: Set<WeakRef<AudioNode>>
+    node?: AudioWorkletNode
+  }
+  const counters = new WeakMap<AudioNode, Counter>()
+  const counterModules = new WeakMap<BaseAudioContext, Promise<void>>()
+  const counterSource = `registerProcessor('wada-channels', class extends AudioWorkletProcessor {
+    n = -1
+    process(inputs) {
+      const n = inputs[0].length
+      if (n !== this.n) this.port.postMessage((this.n = n))
+      return true
+    }
+  })`
+  const startCounter = async (target: ConvolverNode, counter: Counter) => {
+    const { context } = target
+    let loaded = counterModules.get(context)
+    if (!loaded) {
+      loaded = addModule.call(context.audioWorklet, blobUrl(counterSource))
+      counterModules.set(context, loaded)
+    }
+    await loaded
+    const node = new NativeWorkletNode(context, 'wada-channels', {
+      numberOfOutputs: 0,
+      channelCountMode: 'max',
+    })
+    node.port.addEventListener('message', ({ data }) => {
+      counter.input = Math.min(2, Math.max(1, data as number))
+    })
+    node.port.start()
+    // mono silence keeps it called, and does not change what it counts
+    const zero = createConstantSource.call(context)
+    nativeConnect.call(zero, node)
+    nativeStart.call(zero)
+    counter.node = node
+    for (const ref of counter.feeds) {
+      const feed = ref.deref()
+      if (feed) nativeConnect.call(feed, node)
+    }
+  }
+  /** `feed` is what reaches `target`. Without the worklet the input is taken to be stereo. */
+  const count = (target: ConvolverNode, feed: AudioNode) => {
+    let counter = counters.get(target)
+    if (!counter) {
+      const made: Counter = (counter = { input: 1, feeds: new Set() })
+      counters.set(target, made)
+      startCounter(target, made).catch((error) => {
+        made.input = 2
+        console.warn('no channel counter', error)
+      })
+    }
+    counter.feeds.add(new WeakRef(feed))
+    if (counter.node) nativeConnect.call(feed, counter.node)
   }
   /** The loudness of a tap, measured from the first time it is asked for. */
   interface Meter {

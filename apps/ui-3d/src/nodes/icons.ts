@@ -1,7 +1,7 @@
 // The signs of types of node that have no picture of their values: in place of a name.
 // In discs, y up, as all pictures.
 import { ICON } from '../config.ts'
-import { lineData, polygonData, rectData, type Mesh, type Point } from '../solid.ts'
+import { lineData, outlinePoints, polygonData, rectData, type Mesh, type Point } from '../solid.ts'
 import type { Palette, Theme } from '../theme.ts'
 import type { Shape } from './shape.ts'
 
@@ -137,7 +137,91 @@ function fan(count: number, merge: boolean): Mesh[] {
   return made
 }
 
-const icons: Record<string, (turn: number, channels: number) => Mesh[]> = {
+/** The channels of a convolver: of what comes in, and of its response (buffer). 0 is none. */
+export interface Matrix {
+  input: number
+  buffer: number
+}
+
+/**
+ * What a convolver does with them, as the spec has it: the response is of 1, 2 or 4 channels
+ * (an odd count is the nearest below), the input of 1 or 2. A mono response on a stereo input
+ * has a pill for the first channel only. The output is mono only
+ * for mono in and mono response. Without a response nothing is in action: `empty`.
+ */
+export function matrixOf({ input, buffer }: Matrix) {
+  const inputs = input >= 2 ? 2 : 1
+  const response = buffer >= 4 ? 4 : buffer >= 2 ? 2 : 1
+  return {
+    inputs,
+    pills: response,
+    outputs: inputs === 1 && response === 1 ? 1 : 2,
+    empty: buffer < 1,
+  }
+}
+
+/**
+ * Circles for the channels in and out, pills for those of the response, and a line from each
+ * channel in to the pills that it goes through, and from each pill to the channel out that it
+ * is added to. A stereo input meets a response of 4 as left, right, left, right.
+ */
+function convolver(matrix: Matrix): Mesh[] {
+  const { radius, line, gap, reach } = ICON.convolver
+  const { inputs, pills, outputs } = matrixOf(matrix)
+  // centres, top to bottom, of n of them
+  const column = (n: number, spread = gap) =>
+    Array.from({ length: n }, (_, i) => ((n - 1) / 2 - i) * spread)
+  const inY = column(inputs, pills === 4 ? 2 * gap : gap)
+  // a single pill on a stereo input is by the first channel, and the second is left out
+  const pillY = pills < inputs ? inY.slice(0, pills) : column(pills)
+  const outY = column(outputs, pills === 4 ? 2 * gap : gap)
+  const made: Mesh[] = []
+  const circle = (x: number, y: number) => made.push(ring(x, y, radius - line / 2, line))
+  for (const y of inY) circle(-reach, y)
+  for (const y of outY) circle(reach, y)
+  // the pills: `radius` of straight to each side of the middle makes them 4 radii wide
+  const outline = outlinePoints(radius, radius - line / 2, ICON.segments)
+  for (const y of pillY) {
+    made.push(
+      lineData(
+        outline.map(([x, v]): Point => [x, v + y]),
+        line,
+      ),
+    )
+  }
+  /** From a circle's edge to a pill's end, along the way between them. */
+  const join = (from: Point, to: Point) => {
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1])
+    const [ux, uy] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length]
+    made.push(
+      lineData(
+        [[from[0] + ux * (radius - line / 2), from[1] + uy * (radius - line / 2)], to],
+        line,
+      ),
+    )
+  }
+  const end = 2 * radius - line / 2
+  for (let p = 0; p < pills; p++) {
+    // the channel in that a pill takes
+    const source = inputs === 1 ? 0 : pills === 4 ? Math.floor(p / 2) : p
+    join([-reach, inY[source]!], [-end, pillY[p]!])
+    // and the channel out that it goes to
+    const sink = outputs === 1 ? 0 : p % 2
+    made.push(
+      lineData(
+        [
+          [end, pillY[p]!],
+          [reach - radius + line / 2, outY[sink]!],
+        ],
+        line,
+      ),
+    )
+  }
+  return made
+}
+
+const icons: Record<string, (turn: number, channels: number, matrix: Matrix) => Mesh[]> = {
+  ConvolverNode: (_, __, matrix) => convolver(matrix),
   ChannelSplitterNode: (_, channels) => fan(channels, false),
   ChannelMergerNode: (_, channels) => fan(channels, true),
   // out of a circle that is open to the right, about the middle of the circle
@@ -170,14 +254,21 @@ export function hubOf(count: number, palette: Palette, turn = 0): Shape[] {
 
 /**
  * The shapes of the sign of a type, if it has one. `turn` is degrees, for a sign that
- * turns, `channels` the outlets of a split or the inlets of a merge.
+ * turns, `channels` the outlets of a split or the inlets of a merge, `matrix` for a convolver.
  */
-export function iconOf(type: string, theme: Theme, turn = 0, channels = 6): Shape[] | undefined {
+export function iconOf(
+  type: string,
+  theme: Theme,
+  turn = 0,
+  channels = 6,
+  matrix: Matrix = { input: 1, buffer: 0 },
+): Shape[] | undefined {
   const palette = theme.palette(type)
-  return icons[type]?.(turn, channels).map((mesh, i) => ({
+  const dim = type === 'Clip' || (type === 'ConvolverNode' && matrixOf(matrix).empty)
+  return icons[type]?.(turn, channels, matrix).map((mesh, i) => ({
     key: `icon${i}`,
-    // a clip is not to be played until the code runs
-    color: type === 'Clip' ? palette.offText : palette.text,
+    // a clip is not to be played until the code runs, nor a convolver without a response
+    color: dim ? palette.offText : palette.text,
     layer: 1,
     ...mesh,
   }))

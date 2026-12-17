@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test'
-import { hubOf, iconOf } from '../src/nodes/icons.ts'
+import { hubOf, iconOf, matrixOf } from '../src/nodes/icons.ts'
 import { themeOf } from '../src/theme.ts'
 
 const theme = themeOf('neon')
@@ -62,4 +62,55 @@ test('a hub has a circle and a spoke for each node, up to a limit, and stays on 
     for (const { positions } of hubOf(12, palette, turn))
       for (let i = 0; i < positions.length; i += 3)
         expect(Math.hypot(positions[i]!, positions[i + 1]!)).toBeLessThan(0.75)
+})
+
+const of = (input: number, buffer: number) => matrixOf({ input, buffer })
+
+test('the matrix of a convolver follows the spec: the six cases, and what is out of range', () => {
+  expect(of(1, 1)).toMatchObject({ inputs: 1, pills: 1, outputs: 1 })
+  expect(of(1, 2)).toMatchObject({ inputs: 1, pills: 2, outputs: 2 })
+  expect(of(2, 1)).toMatchObject({ inputs: 2, pills: 1, outputs: 2 })
+  expect(of(2, 2)).toMatchObject({ inputs: 2, pills: 2, outputs: 2 })
+  expect(of(2, 4)).toMatchObject({ inputs: 2, pills: 4, outputs: 2 })
+  expect(of(1, 4)).toMatchObject({ inputs: 1, pills: 4, outputs: 2 })
+  // a response of 3 or more than 4 is not valid: the nearest below, and none is shown as mono
+  expect(of(1, 3).pills).toBe(2)
+  expect(of(1, 9).pills).toBe(4)
+  expect(of(0, 0)).toMatchObject({ inputs: 1, pills: 1, outputs: 1, empty: true })
+  expect(of(5, 1).inputs).toBe(2)
+})
+
+test('the sign of a convolver stays on the disc, has no doubled points, and is dim without a response', () => {
+  for (const input of [0, 1, 2, 3])
+    for (const buffer of [0, 1, 2, 3, 4, 8]) {
+      const shapes = iconOf('ConvolverNode', theme, 0, 6, { input, buffer })!
+      expect(shapes.length).toBeGreaterThan(0)
+      expect(new Set(shapes.map((s) => s.key)).size).toBe(shapes.length)
+      for (const { positions } of shapes) {
+        for (let i = 0; i < positions.length; i += 3)
+          expect(Math.hypot(positions[i]!, positions[i + 1]!), `${input}/${buffer}`).toBeLessThan(
+            0.75,
+          )
+        for (let k = 6; k < positions.length; k += 6)
+          expect(
+            Math.hypot(positions[k]! - positions[k - 6]!, positions[k + 1]! - positions[k - 5]!),
+          ).toBeGreaterThan(1e-6)
+      }
+    }
+  const dim = theme.palette('ConvolverNode').offText
+  expect(
+    iconOf('ConvolverNode', theme, 0, 6, { input: 1, buffer: 0 })!.every((s) => s.color === dim),
+  ).toBe(true)
+  expect(
+    iconOf('ConvolverNode', theme, 0, 6, { input: 1, buffer: 1 })!.some((s) => s.color === dim),
+  ).toBe(false)
+})
+
+const count = (input: number, buffer: number) =>
+  iconOf('ConvolverNode', theme, 0, 6, { input, buffer })!.length
+
+test('a convolver draws a circle for each channel in and out, and a pill for each of the response', () => {
+  // more channels, more parts
+  expect(count(1, 1)).toBeLessThan(count(2, 2))
+  expect(count(2, 2)).toBeLessThan(count(2, 4))
 })

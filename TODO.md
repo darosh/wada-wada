@@ -47,7 +47,7 @@
 
 Types of node the browser has (see the list in the README) that show only a label and a name, with nothing to edit on the front. Add to `apps/ui-3d/src/nodes/` and `kinds`.
 
-- [ ] `ConvolverNode`: impulse response shape, `normalize`
+- [ ] `ConvolverNode`: impulse response shape, `normalize` (the sign of its channel matrix is done, 2026-12-17)
 - [ ] `PannerNode`: position or a top-down view of the source, `panningModel`, `distanceModel`
 - [ ] `IIRFilterNode`: a response curve like `BiquadFilterNode` has, from its coefficients
 - [x] `ChannelSplitterNode`: one output per channel, a layout for several outputs

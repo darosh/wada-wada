@@ -3,6 +3,8 @@ import type { NodeLive } from '@wada-wada/graph'
 import { expect, test } from 'vite-plus/test'
 import { analyser } from '../src/nodes/analyser.ts'
 import { buffer } from '../src/nodes/buffer.ts'
+import { convolver } from '../src/nodes/convolver.ts'
+import { kindOf } from '../src/nodes/index.ts'
 import { oscillator } from '../src/nodes/oscillator.ts'
 import { CHOOSING, output } from '../src/nodes/output.ts'
 import { themeOf } from '../src/theme.ts'
@@ -116,6 +118,16 @@ test('a buffer source shows its peaks, and nothing without a buffer', () => {
   expect(high[1]).toBeGreaterThan(high[0]!)
   expect(high[2]).toBeGreaterThan(0)
   expect(buffer.anchors(values).map((a) => a.text)).toEqual(['1.50 s'])
+})
+
+test('a convolver shows the matrix that is in action, and its name without one', () => {
+  expect(kindOf('ConvolverNode')).toBe(convolver)
+  expect(convolver.read(live())).toBeUndefined()
+  const values = convolver.read(live({ channels: { input: 2, buffer: 4 } }))!
+  expect(convolver.shapes(values, look).length).toBeGreaterThan(0)
+  expect(convolver.anchors(values).map((a) => a.text)).toEqual(['2 in', '4 ch', '2 out'])
+  const none = convolver.read(live({ channels: { input: 1, buffer: 0 } }))!
+  expect(convolver.anchors(none).map((a) => a.text)).toEqual(['1 in', 'no response', '1 out'])
 })
 
 test('a custom wave of an oscillator is drawn from its cycle', () => {

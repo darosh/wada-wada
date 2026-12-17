@@ -7,6 +7,7 @@ import { clip } from './clip.ts'
 import { composite } from './composite.ts'
 import { compressor } from './compressor.ts'
 import { constant } from './constant.ts'
+import { convolver } from './convolver.ts'
 import { delay } from './delay.ts'
 import { filter } from './filter.ts'
 import { gain } from './gain.ts'
@@ -32,6 +33,7 @@ export const kinds: Record<string, NodeKind> = {
   Tip: tip,
   Keyboard: keyboard,
   ConstantSourceNode: constant,
+  ConvolverNode: convolver,
   DynamicsCompressorNode: compressor,
   StereoPannerNode: pan,
   DelayNode: delay,
