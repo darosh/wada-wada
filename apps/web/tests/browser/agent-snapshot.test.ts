@@ -161,3 +161,26 @@ test('a node made inside a composite says which, and the composite lists its mem
     members: ['inner'],
   })
 })
+
+test('with the nodes made of others folded, places are those of the folded view, and the members are hidden', () => {
+  const w = make([
+    { ...node('inner', 'GainNode'), within: 'comp' },
+    node('comp', 'ConstantSourceNode'),
+  ])
+  w.apply({ type: 'place', cells: { osc: [2, 3], inner: [1, 0] } })
+  const open = snapshot(w)
+  expect(open.ok && open.view).toEqual({ collapsed: false })
+  expect(open.ok && open.nodes.find((n) => n.id === 'osc')!.position).toEqual([2, 3])
+  expect(open.ok && open.nodes.find((n) => n.id === 'inner')!.hidden).toBeUndefined()
+
+  w.folded = true
+  // the places of the folded view are another set: written with the next place
+  w.apply({ type: 'place', cells: { osc: [5, 5] } })
+  const folded = snapshot(w)
+  expect(folded.ok && folded.view).toEqual({ collapsed: true })
+  expect(folded.ok && folded.nodes.find((n) => n.id === 'osc')!.position).toEqual([5, 5])
+  expect(folded.ok && folded.nodes.find((n) => n.id === 'inner')!.hidden).toBe(true)
+  // a node that the folded view has no place for yet keeps its place of the open one
+  const comp = folded.ok && folded.nodes.find((n) => n.id === 'comp')!
+  expect(comp && comp.hidden).toBeUndefined()
+})

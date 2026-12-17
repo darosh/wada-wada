@@ -9,7 +9,7 @@ export interface NodeSnapshot {
   params: Record<string, number>
   /** The properties, such as `type`, of what plays. */
   props: Record<string, string | number | boolean>
-  /** The cell in the 3D view, when the document says one. */
+  /** The cell in the view that is on (folded or not), when the document says one. */
   position?: [number, number]
   /** The line of the code that makes it. */
   line?: number
@@ -19,6 +19,8 @@ export interface NodeSnapshot {
   within?: string
   /** A composite: the nodes its constructor made. */
   members?: string[]
+  /** Not on screen: the nodes made of others are folded, and this is one of the members. */
+  hidden?: true
   muted: boolean
   soloed: boolean
 }
@@ -76,6 +78,8 @@ export function snapshot(
   limit = DEFAULT_LIMIT,
 ): Result<{
   document: string
+  /** `collapsed`: the nodes made of others are shown folded, and places are those of that view. */
+  view: { collapsed: boolean }
   nodes: NodeSnapshot[]
   edges: EdgeSnapshot[]
   run: { playing: boolean; ready: boolean; pending: boolean }
@@ -85,7 +89,9 @@ export function snapshot(
   more?: number
 }> {
   const { session } = w
-  const cells = readMeta(w.code).meta?.cells
+  const meta = readMeta(w.code).meta
+  // as the view takes them: the folded view has places of its own, over those of the open one
+  const cells = w.folded ? { ...meta?.cells, ...meta?.collapsed } : meta?.cells
   const all = session.graph.nodes
   const nodes = all.slice(0, limit).map((node): NodeSnapshot => {
     const position = cells?.[node.id]
@@ -98,6 +104,7 @@ export function snapshot(
       ...(node.source?.line ? { line: node.source.line } : {}),
       ...(node.group?.length ? { group: node.group.map((g) => g.name).join('/') } : {}),
       ...(node.within ? { within: node.within } : {}),
+      ...(w.folded && node.within ? { hidden: true as const } : {}),
       ...(node.members ? { members: [...node.members] } : {}),
       muted: session.muted.has(node.id),
       soloed: session.soloed.has(node.id),
@@ -116,6 +123,7 @@ export function snapshot(
   return {
     ok: true,
     document: w.code,
+    view: { collapsed: w.folded },
     nodes,
     edges,
     run: { playing: session.playing, ready: session.ready, pending: session.pending },

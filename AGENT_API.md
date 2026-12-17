@@ -25,12 +25,15 @@ A document is plain JavaScript that builds Web Audio nodes. The format text says
 ```js
 await window.wada.snapshot()
 // { ok: true, document: "const ctx = new AudioContext();\nconst master = …",
+//   view: { collapsed: false },
 //   nodes: [{ id: "master", type: "GainNode", params: { gain: 3 }, props: {…}, line: 2,
 //             muted: false, soloed: false, position?: [q, r], group?: "…" }, …],
 //   edges: [{ id: "osc>master", from: "osc", to: "master", kind: "audio" }, …],
 //   run: { playing: false, ready: true, pending: false }, errors: [], selected: [],
 //   more?: <nodes left out> }
 ```
+
+`view.collapsed` says whether the nodes made of others are shown folded. Then `position` is the cell of the folded view, which has places of its own, and the members of a composite (`within` names it) are `hidden`: they are not on screen, whatever cell they have in the open view. A new node goes on the first free cell of the view that is on.
 
 Values are those of what plays, or else those that the code sets. At most 100 nodes come; `more` says how many are left.
 
