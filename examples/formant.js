@@ -81,7 +81,7 @@ setInterval(() => {
 
 // Fade in
 master.gain.setValueAtTime(0, ctx.currentTime)
-master.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 0.02)
+master.gain.linearRampToValueAtTime(1.5, ctx.currentTime + 0.02)
 
 osc.start()
 vibrato.start()
