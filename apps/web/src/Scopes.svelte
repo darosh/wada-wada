@@ -272,7 +272,7 @@
     box-sizing: border-box;
     border: 0 solid var(--line);
     border-width: 1px 1px 0 0;
-    background: color-mix(in srgb, var(--back) 70%, transparent);
+    background: color-mix(in srgb, var(--back) 85%, transparent);
   }
   figure[data-scope='stereo'],
   figure[data-scope='loudness'] {
