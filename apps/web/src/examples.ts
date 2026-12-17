@@ -31,8 +31,6 @@ export async function loadExamples(): Promise<void> {
       return a.localeCompare(b)
     })
 
-    console.log(sorted)
-
     for (const [path, code] of sorted) {
       files[path.replace(/^(\.\.\/)+/, '')] = code
     }
