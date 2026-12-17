@@ -42,10 +42,17 @@ export async function loadExamples(): Promise<void> {
   const base = `${import.meta.env.BASE_URL}examples/`
   const list: string[] = await (await fetch(`${base}index.json`)).json()
 
-  await Promise.all(
+  // Fetch in parallel, but insert in the order of the list: the order of `files` is the
+  // order of the menu, and must not depend on which request finishes first.
+  const sources = await Promise.all(
     list.map(async (path) => {
       const response = await fetch(base + path.split('/').map(encodeURIComponent).join('/'))
-      if (response.ok) files[`examples/${path}`] = await response.text()
+      return response.ok ? await response.text() : undefined
     }),
   )
+
+  for (const [i, path] of list.entries()) {
+    const code = sources[i]
+    if (code !== undefined) files[`examples/${path}`] = code
+  }
 }
