@@ -79,7 +79,7 @@ export type EventInfo =
   /** A MIDI output sends the notes it gets to a device: `channel` is 1 to 16, `device` empty for all. */
   | { kind: 'midiOut'; channel: number; device: string }
   /** A MIDI monitor shows the notes sent to it, as they come. */
-  | { kind: 'monitor' }
+  | { kind: 'monitor'; mode: 'roll' | 'info' }
   /** A tip says its text. It sends and takes nothing. */
   | { kind: 'tip'; text: string }
 

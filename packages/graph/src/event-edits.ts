@@ -267,6 +267,14 @@ function setPitch(document: string, id: string, param: string, value: number): C
 
 /** The device that a MIDI input listens to: its name, or nothing for all of them. */
 function setDevice(document: string, id: string, prop: string, value: unknown): Change[] {
+  if (id.startsWith('monitor:')) {
+    if (prop !== 'mode') refuse(`a monitor has no ${prop}`)
+    if (value !== 'roll' && value !== 'info') refuse('a monitor shows a roll or info')
+    return arrange(document, ({ monitors }) => {
+      const { mode: _, ...rest } = monitors[nameOf(id)] ?? refuse(`there is no node ${id}`)
+      monitors[nameOf(id)] = value === 'info' ? { ...rest, mode: 'info' } : rest
+    })
+  }
   const out = id.startsWith(MIDI_OUT_PREFIX)
   if (!(out || id.startsWith('midi:')) || prop !== 'device') refuse(`${id} has no ${prop}`)
   if (typeof value !== 'string') refuse('a device is a name')

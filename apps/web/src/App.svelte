@@ -62,6 +62,7 @@
   import Instruments from './Instruments.svelte'
   import MidiInputs from './MidiInputs.svelte'
   import { createMidiOutput, deviceNames, hasMidi } from './midi.ts'
+  import { createNoteLog } from './notelog.ts'
   import Loader from './Loader.svelte'
   import { isRunKey, keyAction, typed } from './keys.ts'
   import { Session } from './session.svelte.ts'
@@ -131,6 +132,7 @@
   let showSpectrum = $state(kept.spectrum ?? true)
   let showStereo = $state(kept.stereo ?? true)
   let showLoudness = $state(kept.loudness ?? true)
+  let showMidi = $state(kept.midi ?? true)
   /** The frame rate is shown in the corner. */
   let showFps = $state(kept.fps ?? false)
   let exclusiveSolo = $state(kept.exclusiveSolo ?? true)
@@ -158,6 +160,7 @@
       spectrum: showSpectrum,
       stereo: showStereo,
       loudness: showLoudness,
+      midi: showMidi,
       fps: showFps,
       exclusiveSolo,
     }),
@@ -292,7 +295,9 @@
       ),
   )
   /** Some picture of the signal is on. */
-  const scoped = $derived(showWave || showHistory || showSpectrum || showStereo || showLoudness)
+  const scoped = $derived(
+    showWave || showHistory || showSpectrum || showStereo || showLoudness || showMidi,
+  )
   session.wanted = () =>
     scoped
       ? inspected
@@ -301,6 +306,20 @@
       : []
   /** The node or link that the panel and the pictures are of. */
   const lead = $derived(selected.find((id) => inspected.includes(id)))
+  /** The notes of the MIDI nodes, for the roll. */
+  const noteLog = createNoteLog()
+  /** The selected node is one that has notes to show. */
+  const midiLead = $derived(
+    showMidi &&
+      lead !== undefined &&
+      session.graph.nodes.some(
+        (n) =>
+          n.id === lead &&
+          ['MidiIn', 'MidiOut', 'MidiMonitor', 'Keyboard', 'Pad', 'Instrument'].includes(n.type),
+      )
+      ? lead
+      : undefined,
+  )
   const leadData = $derived.by(() => {
     const at = lead === undefined ? undefined : target(lead)
     return at ? session.scopes[scopeId(at)] : undefined
@@ -699,14 +718,24 @@
       const voice = --lastVoice
       sounding.set(voice, { node: name, note })
       view3d?.note(name, note, true)
+      noteLog.on(name, note)
       return voice
     }
-    if (!name.startsWith('midiout:')) return session.play(name, { note, velocity })
+    if (!name.startsWith('midiout:')) {
+      const voice = await session.play(name, { note, velocity })
+      // what an instrument plays is shown on the instrument, while the voice lasts
+      if (voice !== undefined && note !== undefined) {
+        playing.set(voice, { node: `instrument:${name}`, note })
+        noteLog.on(`instrument:${name}`, note)
+      }
+      return voice
+    }
     const event = session.graph.nodes.find((n) => n.id === name)?.event
     if (event?.kind !== 'midiOut' || note === undefined) return
     const voice = --lastVoice
     sounding.set(voice, { node: name, note })
     glow(name, event.channel, true)
+    noteLog.on(name, note)
     await midiOutput.send(event.device, [
       0x90 | (event.channel - 1),
       note,
@@ -715,10 +744,19 @@
     return voice
   }
 
+  /** The notes that sound on instruments, by voice. */
+  const playing = new Map<number, { node: string; note: number }>()
+
   function releaseNote(voice: number) {
     const found = sounding.get(voice)
-    if (!found) return session.release(voice)
+    if (!found) {
+      const note = playing.get(voice)
+      if (note) noteLog.off(note.node, note.note)
+      playing.delete(voice)
+      return session.release(voice)
+    }
     sounding.delete(voice)
+    noteLog.off(found.node, found.note)
     if (found.node.startsWith('monitor:')) return view3d?.note(found.node, found.note, false)
     const event = session.graph.nodes.find((n) => n.id === found.node)?.event
     if (event?.kind !== 'midiOut') return
@@ -937,6 +975,7 @@
       checked: showLoudness,
       run: () => (showLoudness = !showLoudness),
     },
+    { kind: 'check', label: 'Show midi', checked: showMidi, run: () => (showMidi = !showMidi) },
     { kind: 'check', label: 'Show FPS', checked: showFps, run: () => (showFps = !showFps) },
     { kind: 'rule' },
     {
@@ -1093,13 +1132,21 @@
     write()
   }}
   onprop={(node, prop, value) =>
-    /^midi(out)?:/.test(node)
-      ? void chooseMidi(node)
-      : prop === 'device'
-        ? void chooseOutput()
-        : editor?.edit({ type: 'setProp', node, prop, value })}
-  onplay={(node, note) => voices.down(`${node} ${note}`, playedBy(node), note)}
-  onrelease={(node, note) => voices.up(`${node} ${note}`)}
+    node.startsWith('monitor:')
+      ? apply({ type: 'setProp', node, prop: 'mode', value })
+      : /^midi(out)?:/.test(node)
+        ? void chooseMidi(node)
+        : prop === 'device'
+          ? void chooseOutput()
+          : editor?.edit({ type: 'setProp', node, prop, value })}
+  onplay={(node, note) => {
+    noteLog.on(node, note)
+    voices.down(`${node} ${note}`, playedBy(node), note)
+  }}
+  onrelease={(node, note) => {
+    noteLog.off(node, note)
+    voices.up(`${node} ${note}`)
+  }}
   onclip={(node) => {
     const clip = session.live[node]?.clip
     if (clip)
@@ -1166,6 +1213,7 @@
   release={releaseNote}
   keyboards={keyboards.map((id) => ({ id, names: routed(id) }))}
   lit={(id, notes) => view3d?.hit(id, notes)}
+  heard={(node, note, on) => (on ? noteLog.on(node, note) : noteLog.off(node, note))}
 />
 
 <!-- no picture: MIDI devices play the instruments of the MIDI nodes -->
@@ -1174,6 +1222,7 @@
   play={playNote}
   release={releaseNote}
   {glow}
+  heard={(node, note, on) => (on ? noteLog.on(node, note) : noteLog.off(node, note))}
   {inputs}
 />
 
@@ -1269,16 +1318,20 @@
     faded={!awake && !menuOpen}
   />
 {/if}
-{#if scoped && lead !== undefined && leadData}
+{#if scoped && lead !== undefined && (leadData || midiLead)}
   <Scopes
     data={leadData}
+    midi={midiLead === undefined
+      ? undefined
+      : { log: () => noteLog.of(midiLead), now: noteLog.now }}
     theme={themeOf(theme)}
     show={{
-      wave: showWave,
-      history: showHistory,
-      spectrum: showSpectrum,
-      stereo: showStereo,
-      loudness: showLoudness,
+      wave: showWave && !!leadData,
+      history: showHistory && !!leadData,
+      spectrum: showSpectrum && !!leadData,
+      stereo: showStereo && !!leadData,
+      loudness: showLoudness && !!leadData,
+      midi: midiLead !== undefined,
     }}
     inset={editing ? panel : 0}
     left={(editing ? panel : 0) + (showFps ? 64 : 0)}

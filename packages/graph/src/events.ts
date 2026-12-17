@@ -313,12 +313,12 @@ function midiOutNodes(document: string): GraphNode[] {
 
 /** The MIDI monitors of the metadata block. */
 function monitorNodes(document: string): GraphNode[] {
-  return Object.keys(readMeta(document).meta?.monitors ?? {}).map((name) => {
+  return Object.entries(readMeta(document).meta?.monitors ?? {}).map(([name, monitor]) => {
     const at = metaEntry(document, 'monitors', name)
     return {
       ...make(monitorId(name), 'MidiMonitor', 1, 0),
       ...(at ? { source: site(document, at.start, at.end, 'declare') } : {}),
-      event: { kind: 'monitor' },
+      event: { kind: 'monitor', mode: monitor.mode ?? 'roll' },
     }
   })
 }

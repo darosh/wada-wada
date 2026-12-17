@@ -70,8 +70,11 @@ export const MIDI_OUT_CHANNEL = 1
 /** The node id that stands in the `instruments` of a sender for what it sends to. */
 export const MIDI_OUT_PREFIX = 'midiout:'
 
-/** A MIDI monitor of the graph: it shows the notes of the senders that are connected to it. It has no values. */
-export type MetaMonitor = Record<string, never>
+/** A MIDI monitor of the graph: it shows the notes of the senders that are connected to it. */
+export interface MetaMonitor {
+  /** What it shows: the notes moving past, or the name of the chord that is held. `roll` when it is missing. */
+  mode?: 'roll' | 'info'
+}
 
 /** The node id of a monitor, which a sender keeps in its `instruments` like that of a MIDI output. */
 export const MONITOR_PREFIX = 'monitor:'
@@ -175,7 +178,12 @@ function checkNodes({
   checkPlayers('pads', pads, 'pitch')
   checkPlayers('midi', midi, 'channel')
   checkPlayers('midiOut', midiOut, 'channel')
-  if (!isRecord(monitors) || !Object.values(monitors).every(isRecord))
+  if (
+    !isRecord(monitors) ||
+    !Object.values(monitors).every(
+      (m) => isRecord(m) && (m.mode === undefined || m.mode === 'roll' || m.mode === 'info'),
+    )
+  )
     throw new Error(`"monitors" must give an object for each name`)
 }
 

@@ -12,8 +12,10 @@
     keyboards: readonly { id: string; names: readonly string[] }[]
     /** The keys to show as held on a keyboard. */
     lit: (keyboard: string, notes: readonly number[]) => void
+    /** A note of a keyboard starts or ends, for the roll. */
+    heard?: (keyboard: string, note: number, on: boolean) => void
   }
-  let { enabled, play, release, keyboards, lit }: Props = $props()
+  let { enabled, play, release, keyboards, lit, heard = () => {} }: Props = $props()
 
   // the computer keyboard plays from C4: a row of white keys with the black ones above
   const typed = Object.fromEntries(
@@ -68,6 +70,7 @@
       const at = note + 12 * (octaves.get(id) ?? 0)
       if (at < 0 || at > 127) continue
       held.push({ key, keyboard: id, note: at })
+      heard(id, at, true)
       voices.down(`${id}:${key}`, names, at)
     }
     show()
@@ -75,12 +78,16 @@
   function onkeyup(event: KeyboardEvent) {
     voices.sustain(holds(event))
     const key = event.key.toLowerCase()
-    for (const h of held.filter((h) => h.key === key)) voices.up(`${h.keyboard}:${h.key}`)
+    for (const h of held.filter((h) => h.key === key)) {
+      voices.up(`${h.keyboard}:${h.key}`)
+      heard(h.keyboard, h.note, false)
+    }
     for (let i = held.length - 1; i >= 0; i--) if (held[i].key === key) held.splice(i, 1)
     show()
   }
   function releaseAll() {
     voices.all()
+    for (const h of held) heard(h.keyboard, h.note, false)
     held.length = 0
     show()
   }

@@ -544,7 +544,7 @@ test('a MIDI monitor takes notes from any sender, with many cables to and from a
     type: 'MidiMonitor',
     inputs: 1,
     outputs: 0,
-    event: { kind: 'monitor' },
+    event: { kind: 'monitor', mode: 'roll' },
   })
   for (const to of ['monitor:monitor', 'midiout:out', 'instrument:playKick'])
     document = run(document, { type: 'connect', from: 'midi:midi', to })
@@ -569,4 +569,22 @@ test('a MIDI monitor takes notes from any sender, with many cables to and from a
   expect(readMeta(gone).meta?.monitors).toBeUndefined()
   expect(readMeta(gone).meta?.midi?.midi?.instruments).toEqual(['midiout:out', 'playKick'])
   expect(isMetaEdit({ type: 'add', nodeType: 'MidiMonitor' })).toBe(true)
+})
+
+test('a monitor shows a roll, or info with the name of the chord, which is kept in the block', () => {
+  const added = run(drums, { type: 'add', nodeType: 'MidiMonitor' })
+  const info = run(added, { type: 'setProp', node: 'monitor:monitor', prop: 'mode', value: 'info' })
+  expect(readMeta(info).meta?.monitors).toEqual({ monitor: { mode: 'info' } })
+  expect(eventsOf(info).nodes.find((n) => n.id === 'monitor:monitor')?.event).toEqual({
+    kind: 'monitor',
+    mode: 'info',
+  })
+  // the roll is the default, and is not written
+  const back = run(info, { type: 'setProp', node: 'monitor:monitor', prop: 'mode', value: 'roll' })
+  expect(readMeta(back).meta?.monitors).toEqual({ monitor: {} })
+  expect(
+    refused(added, { type: 'setProp', node: 'monitor:monitor', prop: 'mode', value: 'x' }),
+  ).toMatch(/roll or info/)
+  const broken = `${drums}/* @wada\n{ "version": 2, "monitors": { "m": { "mode": "x" } } }\n*/\n`
+  expect(readMeta(broken).error).toMatch(/"monitors" must give/)
 })

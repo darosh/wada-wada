@@ -15,6 +15,8 @@ export interface Preferences {
   spectrum: boolean
   stereo: boolean
   loudness: boolean
+  /** The roll of the notes of the selected MIDI node. */
+  midi: boolean
   /** The frame rate in the corner. */
   fps: boolean
   /** A solo that is switched on takes the place of the others. */
@@ -42,6 +44,7 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
       'spectrum',
       'stereo',
       'loudness',
+      'midi',
       'fps',
       'exclusiveSolo',
     ] as const) {

@@ -53,6 +53,8 @@ export interface NodeKind<V extends object = any> {
    * what is only of the view.
    */
   read(live: NodeLive, last?: V): V | undefined
+  /** A text across the middle of the node, for what it tells in words. Nothing: none. */
+  say?(values: V): string | undefined
   /** Later shapes are on top. */
   shapes(values: V, look: Look): Shape[]
   /** `half` is the distance from the middle of a wide node to that of its end cells, in discs. */

@@ -1,10 +1,15 @@
 <script lang="ts">
-  // The stereometer, the history, the wave, the spectrum and the loudness along the bottom.
+  // The stereometer, the history, the wave, the spectrum and the loudness along the bottom,
+  // and for a MIDI node the roll of its notes.
   import type { Loudness, ScopeData } from '@wada-wada/graph'
   import type { Theme } from '@wada-wada/ui-3d'
+  import { KEEP, type Played } from './notelog.ts'
 
   interface Props {
+    /** The signal of the selected node. Without it only the roll is shown. */
     data: ScopeData | undefined
+    /** The notes of the selected MIDI node, and the clock they are timed by. */
+    midi?: { log: () => readonly Played[]; now: () => number }
     theme: Theme
     show: {
       wave: boolean
@@ -12,6 +17,7 @@
       spectrum: boolean
       stereo: boolean
       loudness: boolean
+      midi: boolean
     }
     /** Pixels at the left that the code covers, which the view starts after. */
     inset: number
@@ -20,13 +26,13 @@
     right: number
     faded: boolean
   }
-  let { data, theme, show, inset, left, right, faded }: Props = $props()
+  let { data, midi, theme, show, inset, left, right, faded }: Props = $props()
 
-  const parts = ['stereo', 'history', 'wave', 'spectrum', 'loudness'] as const
+  const parts = ['stereo', 'history', 'wave', 'spectrum', 'loudness', 'midi'] as const
   /** Pixels that stay free between the pictures and the buttons, or the frame rate. */
   const CLEAR = 48
   /** The stereometer and the loudness are squares as high as the others. */
-  const WIDTH = { history: 160, wave: 160, spectrum: 160, stereo: 48, loudness: 48 }
+  const WIDTH = { history: 160, wave: 160, spectrum: 160, stereo: 48, loudness: 48, midi: 160 }
   let screen = $state(innerWidth)
   /** At the middle of the view when there is room around, else between what is at the sides. */
   const place = $derived.by(() => {
@@ -154,6 +160,42 @@
     g.stroke()
   }
 
+  /** The fewest semitones that the roll shows, which the notes are in the middle of. */
+  const SPAN = 12
+
+  /** The notes of the last moments as bars that move left, and a note that is held reaches the right edge. */
+  function drawRoll(canvas: HTMLCanvasElement, log: readonly Played[], now: number) {
+    const g = wipe(canvas)
+    const near = log.filter(([, from, to]) => from <= now && now - (to ?? now) <= KEEP)
+    if (!near.length) return
+    const notes = near.map(([note]) => note)
+    const low = Math.min(...notes)
+    const high = Math.max(...notes)
+    const span = Math.max(SPAN, high - low + 1)
+    const bottom = (low + high) / 2 - span / 2
+    const row = Math.min(8, canvas.height / span)
+    const at = (t: number) => canvas.width - ((now - t) / KEEP) * canvas.width
+    for (const [note, from, to] of near) {
+      const x = Math.max(0, at(from))
+      const y = canvas.height * (1 - (note - bottom + 0.5) / span) - row / 2
+      g.fillStyle = to === null ? theme.marker : theme.text
+      g.fillRect(x, y, Math.max(2, at(to ?? now) - x), row)
+    }
+  }
+
+  // the roll moves with the clock, not with the frames of the signal
+  $effect(() => {
+    const roll = canvases.midi
+    if (!roll || !midi) return
+    let frame = 0
+    const loop = () => {
+      drawRoll(roll, midi.log(), midi.now())
+      frame = requestAnimationFrame(loop)
+    }
+    loop()
+    return () => cancelAnimationFrame(frame)
+  })
+
   $effect(() => {
     if (!data) return
     const { wave: samples } = data
@@ -236,7 +278,7 @@
   style:--line={theme.grid}
 >
   {#each parts as part (part)}
-    {#if show[part]}
+    {#if show[part] && (part === 'midi' ? midi : data)}
       <figure data-scope={part} aria-label={part}>
         <canvas bind:this={canvases[part]} width={WIDTH[part] === 48 ? 96 : 320} height="96"
         ></canvas>

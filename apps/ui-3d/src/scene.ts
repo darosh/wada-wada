@@ -739,7 +739,7 @@ export class Scene {
       const open = log.findLastIndex(([n, , to]) => n === note && to === null)
       if (open >= 0) log[open] = [note, log[open]![1], now]
     }
-    this.setValues(id, { log })
+    this.setValues(id, { ...was, log })
   }
 
   /** Shows a key of a keyboard as held, or none of it. */
@@ -812,13 +812,17 @@ export class Scene {
     this.#arrange()
   }
 
-  /** The channel and device of MIDI nodes follow the graph, except on one that is held. */
+  /** The channel, device and mode of MIDI nodes follow the graph, except on one that is held. */
   refreshMidi({ nodes }: Graph) {
     for (const { id, event } of nodes) {
-      if ((event?.kind !== 'midi' && event?.kind !== 'midiOut') || this.#holding === id) continue
-      const was = this.#values.get(id) as { channel?: number; device?: string } | undefined
-      if (was?.channel === event.channel && was.device === event.device) continue
-      this.setValues(id, { ...was, channel: event.channel, device: event.device })
+      if (this.#holding === id) continue
+      const was = this.#values.get(id) as Record<string, unknown> | undefined
+      if (event?.kind === 'midi' || event?.kind === 'midiOut') {
+        if (was?.channel === event.channel && was.device === event.device) continue
+        this.setValues(id, { ...was, channel: event.channel, device: event.device })
+      } else if (event?.kind === 'monitor' && was && was.mode !== event.mode) {
+        this.setValues(id, { ...was, mode: event.mode })
+      }
     }
   }
 
@@ -847,7 +851,10 @@ export class Scene {
       case 'midiOut':
         return { channel: event.channel, device: event.device, active: down }
       case 'monitor':
-        return { log: (this.#values.get(id) as { log?: unknown } | undefined)?.log ?? [] }
+        return {
+          log: (this.#values.get(id) as { log?: unknown } | undefined)?.log ?? [],
+          mode: event.mode,
+        }
       case 'pad':
         return { pitch: event.pitch, held: down !== undefined }
     }
@@ -943,6 +950,12 @@ export class Scene {
       node.label.visible = true
       this.#sketch(node, [])
       return
+    }
+    // a type that has a text of its own, as its name is on the face of a node without a picture
+    const say = kind.say?.(values)
+    if (node.label && say) {
+      node.label.texture = this.#label(say, this.#theme.palette(node.type).text)
+      node.label.visible = true
     }
     if (node.type === 'Tip') this.#say(node, (values as { text: string }).text)
     this.#sketch(

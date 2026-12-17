@@ -13,9 +13,11 @@
     /** The MIDI nodes of the graph, each with its channel (0 for all), its device (empty for all) and the instruments it is connected to. */
     /** A note starts or ends on a channel of a MIDI node: for the node to show it. */
     glow: (node: string, channel: number, on: boolean) => void
+    /** A note starts or ends on a MIDI node, for the roll. */
+    heard: (node: string, note: number, on: boolean) => void
     inputs: readonly { id: string; channel: number; device: string; names: readonly string[] }[]
   }
-  let { enabled, play, release, glow, inputs }: Props = $props()
+  let { enabled, play, release, glow, heard, inputs }: Props = $props()
 
   const route = $derived(
     inputs.map((i) => `${i.id}@${i.channel}/${i.device}>${i.names.join()}`).join('|'),
@@ -27,7 +29,7 @@
   )
 
   /** The keys that are down, to end them on silence. */
-  const held = new Map<string, { id: string; channel: number }>()
+  const held = new Map<string, { id: string; channel: number; note: number }>()
   /** One key for a note of a device on a channel, so that two devices do not end each other's notes. */
   const keyOf = (id: string, port: string, channel: number, note?: number) =>
     `${id}:${port}:${channel}:${note ?? ''}`
@@ -42,17 +44,25 @@
         const start = keyOf(id, port, event.channel)
         for (const key of [...held.keys()].filter((k) => k.startsWith(start))) {
           voices.up(key)
+          const note = held.get(key)?.note
           held.delete(key)
           glow(id, event.channel, false)
+          if (note !== undefined) heard(id, note, false)
         }
       } else {
         const key = keyOf(id, port, event.channel, event.note)
         if (event.type === 'on') {
-          if (!held.has(key)) glow(id, event.channel, true)
-          held.set(key, { id, channel: event.channel })
+          if (!held.has(key)) {
+            glow(id, event.channel, true)
+            heard(id, event.note, true)
+          }
+          held.set(key, { id, channel: event.channel, note: event.note })
           voices.down(key, names, event.note, event.velocity)
         } else {
-          if (held.delete(key)) glow(id, event.channel, false)
+          if (held.delete(key)) {
+            glow(id, event.channel, false)
+            heard(id, event.note, false)
+          }
           voices.up(key)
         }
       }
@@ -61,7 +71,10 @@
 
   function releaseAll() {
     voices.all()
-    for (const { id, channel } of held.values()) glow(id, channel, false)
+    for (const { id, channel, note } of held.values()) {
+      glow(id, channel, false)
+      heard(id, note, false)
+    }
     held.clear()
   }
 

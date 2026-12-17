@@ -1,15 +1,18 @@
 // A MIDI monitor: the notes that are sent to it, as they come, as bars that move left. Pitch
 // is up, and a note that is held reaches to the right edge. It only tells, and keeps what
 // happened lately, so it has nothing to show of what was before the page was opened.
+import { chordName } from '../chord.ts'
+import { PICTURE } from '../config.ts'
 import { rectData } from '../solid.ts'
-import { informs } from './info.ts'
+import type { Look, NodeKind } from './kind.ts'
 import type { Shape } from './shape.ts'
 
 /** A note, when it started and when it ended, in seconds of playing. Not ended: `null`. */
 export type Played = readonly [note: number, from: number, to: number | null]
 
 interface Monitor {
-  log: readonly Played[]
+  log?: readonly Played[]
+  mode: 'roll' | 'info'
 }
 
 /** How many seconds fit in the picture, and how long a note is kept. */
@@ -49,32 +52,63 @@ export function barsOf(log: readonly Played[], time: number) {
   })
 }
 
-export const monitor = {
-  ...informs<Monitor>({
-    // not in the code and has no live values: the scene keeps the log
-    read: () => undefined,
-    moves: true,
-    shapes({ log }, { theme, palette, time }): Shape[] {
-      const frame = (key: string, x: number, y: number, width: number, height: number): Shape => ({
-        key,
-        color: palette.cap,
-        layer: 0,
+/** The notes that are held now, at the end of the log. */
+export const heldOf = (log: readonly Played[]) =>
+  log.filter(([, , to]) => to === null).map(([note]) => note)
+
+const frameOf = (palette: Look['palette']): Shape[] => {
+  const frame = (key: string, x: number, y: number, width: number, height: number): Shape => ({
+    key,
+    color: palette.cap,
+    layer: 0,
+    ...rectData(x, y, width, height),
+  })
+  return [
+    frame('top', -HALF.x, HALF.y - LINE, 2 * HALF.x, LINE),
+    frame('bottom', -HALF.x, -HALF.y, 2 * HALF.x, LINE),
+    frame('left', -HALF.x, -HALF.y, LINE, 2 * HALF.y),
+    frame('right', HALF.x - LINE, -HALF.y, LINE, 2 * HALF.y),
+  ]
+}
+
+/**
+ * Roll shows the notes moving past, and info the name of what is held, written on the node. A click on the word of the mode turns to the other.
+ */
+export const monitor: NodeKind<Monitor> = {
+  params: [],
+  props: ['mode'],
+  // not in the code and has no live values: the scene keeps the log
+  read: () => undefined,
+  moves: true,
+  shapes({ log = [], mode }, { theme, palette, time }) {
+    // info is the name of what is held, and nothing else
+    if (mode === 'info') return frameOf(palette)
+    return [
+      ...frameOf(palette),
+      ...barsOf(log, time).map(({ held, x, y, width, height }, i): Shape => ({
+        key: `note ${i}`,
+        color: held ? theme.marker : palette.text,
+        layer: 1,
         ...rectData(x, y, width, height),
-      })
-      return [
-        frame('top', -HALF.x, HALF.y - LINE, 2 * HALF.x, LINE),
-        frame('bottom', -HALF.x, -HALF.y, 2 * HALF.x, LINE),
-        frame('left', -HALF.x, -HALF.y, LINE, 2 * HALF.y),
-        frame('right', HALF.x - LINE, -HALF.y, LINE, 2 * HALF.y),
-        ...barsOf(log ?? [], time).map(({ held, x, y, width, height }, i): Shape => ({
-          key: `note ${i}`,
-          color: held ? theme.marker : palette.text,
-          layer: 1,
-          ...rectData(x, y, width, height),
-        })),
-      ]
+      })),
+    ]
+  },
+  anchors: ({ mode }) => [
+    {
+      param: 'mode',
+      text: mode === 'info' ? 'info' : 'roll',
+      x: HALF.x + PICTURE.pointer,
+      y: -0.3,
+      slot: { side: 'right', level: -0.9 },
     },
-    anchors: () => [],
-  }),
-  // no `idle`: the scene would drop its values when playing starts, and with them the log
+  ],
+  // the name of what is held, across the middle of the node
+  say: ({ log = [], mode }) => (mode === 'info' ? chordName(heldOf(log)) : undefined),
+  // the picture is not taken: only the word of the mode is pressed
+  zoneAt: () => undefined,
+  cursor: (zone, off) => (zone === 'mode' && !off.has(zone) ? 'select' : undefined),
+  step: (_, from) => from,
+  drag: (_, from) => from,
+  click: (zone, from) =>
+    zone === 'mode' ? { ...from, mode: from.mode === 'info' ? 'roll' : 'info' } : undefined,
 }

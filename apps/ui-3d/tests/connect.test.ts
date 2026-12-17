@@ -47,7 +47,7 @@ describe('wiring', () => {
     expect(fits(out, out, 'in')).toBe(false)
     expect(fits(out, keys, 'in')).toBe(false)
     expect(fits(node({ id: 'a' }), out, 'in')).toBe(false)
-    const monitor = node({ id: 'm', event: { kind: 'monitor' } })
+    const monitor = node({ id: 'm', event: { kind: 'monitor', mode: 'roll' } })
     expect(fits(keys, monitor, 'in')).toBe(true)
     expect(fits(input, monitor, 'in')).toBe(true)
     expect(fits(clip, monitor, 'in')).toBe(false)
