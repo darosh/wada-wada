@@ -240,6 +240,16 @@ export const TIP = {
 }
 
 /** Taking hold of the picture of a node and of the arcs around it. */
+/** The top-down map of a spatial panner. */
+export const MAP = {
+  /** Units of space from the listener to the edge of the map, on each side. */
+  reach: 10,
+  /** The listener's triangle: its half width and its height, in discs. */
+  ear: 0.06,
+  /** Corners of the ring of the reference distance. */
+  ring: 48,
+}
+
 export const KNOB = {
   /** The middle of a disc, as a part of its radius, is the picture. */
   picture: 0.66,

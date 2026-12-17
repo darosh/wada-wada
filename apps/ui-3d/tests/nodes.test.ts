@@ -6,6 +6,7 @@ import { clip } from '../src/nodes/clip.ts'
 import { compressor, outputOf } from '../src/nodes/compressor.ts'
 import { constant } from '../src/nodes/constant.ts'
 import { pan } from '../src/nodes/pan.ts'
+import { panner } from '../src/nodes/panner.ts'
 import { delay, delayScale } from '../src/nodes/delay.ts'
 import { shaper } from '../src/nodes/shaper.ts'
 import { worklet } from '../src/nodes/worklet.ts'
@@ -287,4 +288,51 @@ test('a worklet takes the parameters that its processor has, by name', () => {
   expect(worklet.step('wet', capped, 1000).wet).toBe(1)
   expect(worklet.step('wet', capped, -1000).wet).toBe(0)
   expect(worklet.step('nope', values, 100)).toBe(values)
+})
+
+const spot = {
+  positionX: 0,
+  positionY: 0,
+  positionZ: 0,
+  refDistance: 1,
+  rolloffFactor: 1,
+}
+
+test('a spatial panner moves on the map: up is in front, and the map has an edge', () => {
+  const none = new Set<string>()
+  // 120 px is half of the 240 across, which is 20 units
+  expect(panner.drag('picture', spot, { x: 12, y: 12 }, none)).toMatchObject({
+    positionX: 1,
+    positionZ: -1,
+  })
+  expect(panner.drag('picture', spot, { x: 1e4, y: -1e4 }, none)).toMatchObject({
+    positionX: 10,
+    positionZ: 10,
+  })
+  expect(panner.drag('picture', spot, { x: 12, y: 12 }, new Set(['positionX']))).toMatchObject({
+    positionX: 0,
+    positionZ: -1,
+  })
+  expect(panner.step('positionX', spot, 12).positionX).toBe(1)
+  expect(panner.step('positionY', spot, 12).positionY).toBe(1)
+  // the reference distance by the octave, the rolloff by a line, neither below its least
+  expect(panner.step('refDistance', spot, 24).refDistance).toBeGreaterThan(1)
+  expect(panner.step('refDistance', spot, -1e4).refDistance).toBe(0.1)
+  expect(panner.step('rolloffFactor', spot, 24).rolloffFactor).toBe(2)
+  expect(panner.step('rolloffFactor', spot, -1e4).rolloffFactor).toBe(0)
+  expect(panner.anchors(spot).map((a) => a.text)).toEqual([
+    'x 0',
+    'y 0',
+    'z 0',
+    'ref 1',
+    'rolloff 1',
+  ])
+  for (const [positionX, refDistance] of [
+    [0, 1],
+    [500, 0],
+    [-3, 1e6],
+  ] as const) {
+    const values = { ...spot, positionX, refDistance }
+    expect(panner.shapes(values, look).every((s) => s.positions.every(Number.isFinite))).toBe(true)
+  }
 })

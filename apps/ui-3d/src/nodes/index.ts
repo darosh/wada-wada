@@ -18,6 +18,7 @@ import { oscillator } from './oscillator.ts'
 import { output } from './output.ts'
 import { pad } from './pad.ts'
 import { pan } from './pan.ts'
+import { panner } from './panner.ts'
 import { shaper } from './shaper.ts'
 import { tip } from './tip.ts'
 import { worklet } from './worklet.ts'
@@ -38,6 +39,7 @@ export const kinds: Record<string, NodeKind> = {
   IIRFilterNode: iir,
   DynamicsCompressorNode: compressor,
   StereoPannerNode: pan,
+  PannerNode: panner,
   DelayNode: delay,
   WaveShaperNode: shaper,
   BiquadFilterNode: filter,
