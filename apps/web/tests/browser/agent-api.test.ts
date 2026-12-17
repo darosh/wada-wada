@@ -129,3 +129,33 @@ test('a call within that time keeps the run, and a run that is heard is never st
   await sleep(300)
   expect(session.playing).toBe(true)
 })
+
+test('the document is read in lines, and a word finds the lines that have it', async () => {
+  setup()
+  const all = await wada().query!({ kind: 'line' })
+  expect(all.items).toEqual([
+    { id: '1', label: 'const ctx = new AudioContext();' },
+    { id: '2', label: 'const osc = new OscillatorNode(ctx, { frequency: 220 });' },
+    { id: '3', label: 'osc.connect(ctx.destination);' },
+    { id: '4', label: 'osc.start();' },
+  ])
+  const found = await wada().query!({ kind: 'line', text: 'OSC.' })
+  expect(found.items.map((i: { id: string }) => i.id)).toEqual(['3', '4'])
+  const later = await wada().query!({ kind: 'line', from: 3 })
+  expect(later.items.map((i: { id: string }) => i.id)).toEqual(['4'])
+})
+
+test('a long document comes in pages of lines with the number of what is left', async () => {
+  const { w } = setup()
+  w.code = Array.from({ length: 120 }, (_, i) => `// line ${i + 1}`).join('\n')
+  const page = await wada().query!({ kind: 'line' })
+  expect(page.items).toHaveLength(50)
+  expect(page.more).toBe(70)
+})
+
+test('a snapshot can leave the document out', async () => {
+  setup()
+  const light = await wada().snapshot!({ document: false })
+  expect(light.ok && light.document).toBeUndefined()
+  expect(light.lines).toBe(4)
+})

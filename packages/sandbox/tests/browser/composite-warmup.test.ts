@@ -60,5 +60,7 @@ test('an added composite source is a node of its own, with the params it shows',
   expect(Object.keys(live.nodes[node!.id]?.params ?? {})).toEqual(
     expect.arrayContaining(['frequency', 'spread', 'drift', 'gain']),
   )
+  // the offset of the constant that it extends does nothing, and the class hides it
+  expect(Object.keys(live.nodes[node!.id]?.params ?? {})).not.toContain('offset')
   added.dispose()
 })

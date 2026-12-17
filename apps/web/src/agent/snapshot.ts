@@ -72,12 +72,25 @@ function propsOf(w: Workspace, id: string) {
   return props
 }
 
+/** The lines of a text: one that ends with a line break has no empty line after it. */
+export const linesOf = (text: string) => {
+  const lines = text.split('\n')
+  if (lines.length > 1 && lines.at(-1) === '') lines.pop()
+  return lines
+}
+
+const lineCount = (text: string) => linesOf(text).length
+
 /** What an agent reads: the document, the graph with places and values, and how it runs. */
 export function snapshot(
   w: Workspace,
   limit = DEFAULT_LIMIT,
+  withDocument = true,
 ): Result<{
-  document: string
+  /** The text. Left out when the call says so: it is read in lines then. */
+  document?: string
+  /** How many lines the text has. */
+  lines: number
   /** `collapsed`: the nodes made of others are shown folded, and places are those of that view. */
   view: { collapsed: boolean }
   nodes: NodeSnapshot[]
@@ -122,7 +135,8 @@ export function snapshot(
     }))
   return {
     ok: true,
-    document: w.code,
+    ...(withDocument ? { document: w.code } : {}),
+    lines: lineCount(w.code),
     view: { collapsed: w.folded },
     nodes,
     edges,

@@ -35,6 +35,11 @@ export const stepSchemas = [
   step('group', { name: text, members: { type: 'array', items: text } }, ['name', 'members']),
   step('ungroup', { name: text }, ['name']),
   step('setSource', { code: text }, ['code']),
+  step(
+    'setLines',
+    { from: { type: 'integer', minimum: 1 }, to: { type: 'integer', minimum: 0 }, code: text },
+    ['from', 'to', 'code'],
+  ),
   step('undo', {}, []),
   step('run', {}, []),
   step('stop', {}, []),
@@ -68,6 +73,10 @@ export const tools: ActionSchema[] = [
       type: 'object',
       properties: {
         limit: { type: 'integer', minimum: 1, description: 'The most nodes to list.' },
+        document: {
+          type: 'boolean',
+          description: 'false leaves the text out: read it with query kind line.',
+        },
       },
       additionalProperties: false,
     },
@@ -85,12 +94,13 @@ export const tools: ActionSchema[] = [
   },
   {
     name: 'query',
-    description: 'Finds nodes, node types that can be added, instruments or examples.',
+    description:
+      'Finds nodes, node types that can be added, instruments, examples, or lines of the document (the id is the line number).',
     input: {
       type: 'object',
       properties: {
         text: { type: 'string' },
-        kind: { enum: ['node', 'nodeType', 'instrument', 'example'] },
+        kind: { enum: ['node', 'nodeType', 'instrument', 'example', 'line'] },
         from: { type: 'integer', minimum: 0 },
       },
       additionalProperties: false,

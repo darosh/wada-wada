@@ -123,3 +123,45 @@ test('a step of a kind that is not known, or without what it needs, is told so',
   const type = await act(w, { steps: [{ action: 'add', nodeType: 'Banana' }] })
   expect(type.ok && type.steps[0]!.error!.code).toBe('bad-step')
 })
+
+test('lines of the document are replaced, inserted and deleted by their numbers', async () => {
+  const w = bare()
+  // 1 const ctx, 2 osc, 3 connect, 4 start
+  const replaced = await act(w, {
+    steps: [{ action: 'setLines', from: 4, to: 4, code: 'osc.start(1);' }],
+  })
+  expect(replaced.ok).toBe(true)
+  expect(w.code).toBe(code.replace('osc.start();', 'osc.start(1);'))
+
+  await act(w, {
+    steps: [{ action: 'setLines', from: 2, to: 1, code: 'const a = 1;\nconst b = 2;' }],
+  })
+  expect(w.code.split('\n').slice(0, 4)).toEqual([
+    'const ctx = new AudioContext();',
+    'const a = 1;',
+    'const b = 2;',
+    'const osc = new OscillatorNode(ctx, { frequency: 220 });',
+  ])
+
+  await act(w, { steps: [{ action: 'setLines', from: 2, to: 3, code: '' }] })
+  expect(w.code.startsWith('const ctx = new AudioContext();\nconst osc =')).toBe(true)
+
+  // after the last line
+  const total = w.code.split('\n').length - 1
+  await act(w, { steps: [{ action: 'setLines', from: total + 1, to: total, code: '// end' }] })
+  expect(w.code.endsWith('osc.start(1);\n// end\n')).toBe(true)
+  expect(w.history.at(-1)!.source).toBe('agent')
+})
+
+test('lines out of range, or text that does not parse, change nothing', async () => {
+  const w = bare()
+  const out = await act(w, { steps: [{ action: 'setLines', from: 9, to: 9, code: 'x' }] })
+  expect(!out.ok || out.steps[0]!.ok).toBe(false)
+  const late = await act(w, { steps: [{ action: 'setLines', from: 3, to: 2.5, code: 'x' }] })
+  expect(!late.ok || late.steps[0]!.ok).toBe(false)
+  const broken = await act(w, {
+    steps: [{ action: 'setLines', from: 4, to: 4, code: 'osc.start(' }],
+  })
+  expect(!broken.ok || broken.steps[0]!.ok).toBe(false)
+  expect(w.code).toBe(code)
+})

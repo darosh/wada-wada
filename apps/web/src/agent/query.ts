@@ -1,8 +1,9 @@
 import { compositeTypes, eventTypes, nodeTypes } from '@wada-wada/graph'
 import type { Workspace } from '../workspace.svelte.ts'
+import { linesOf } from './snapshot.ts'
 import type { Result } from './types.ts'
 
-export type QueryKind = 'node' | 'nodeType' | 'instrument' | 'example'
+export type QueryKind = 'node' | 'nodeType' | 'instrument' | 'example' | 'line'
 
 /** How many items come in one answer. */
 const PAGE = 50
@@ -11,7 +12,7 @@ const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toL
 
 /**
  * Finds what is there by name: the nodes of the graph, the node types that can be added, the
- * instruments of the document and the examples. `from` goes on where an answer with `more` ended.
+ * instruments of the document and the examples; or the lines of the document, which a text picks. `from` goes on where an answer with `more` ended.
  */
 export function query(
   w: Workspace,
@@ -24,6 +25,9 @@ export function query(
         return [...nodeTypes, ...eventTypes, ...compositeTypes].map((id) => ({ id, label: id }))
       case 'instrument':
         return w.session.instruments.map((i) => ({ id: i.name, label: i.name }))
+      case 'line':
+        // the id is the number of the line, as `setLines` takes it
+        return linesOf(w.code).map((text, i) => ({ id: String(i + 1), label: text }))
       case 'example':
         return examples.map((id) => ({ id, label: id }))
       default:

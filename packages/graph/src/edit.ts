@@ -478,6 +478,8 @@ const compositeSourceClass = (name: string) => `class ${name} extends ConstantSo
     this.drift = range(wander.offset, 0, 50, 6);
     // the level of the whole node, in place of the offset of the constant
     Object.defineProperty(this, 'gain', { value: output.gain, enumerable: true });
+    // the offset of the constant does nothing here: a property of its own that is not listed hides it
+    Object.defineProperty(this, 'offset', { value: undefined });
   }
 
   // connecting from it connects from its last node

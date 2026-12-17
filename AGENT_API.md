@@ -20,7 +20,7 @@ await window.wada.describe()
 
 A document is plain JavaScript that builds Web Audio nodes. The format text says what else is allowed and how the layout block at the end works.
 
-## `snapshot({ limit? })`: what is there
+## `snapshot({ limit?, document? })`: what is there
 
 ```js
 await window.wada.snapshot()
@@ -35,7 +35,7 @@ await window.wada.snapshot()
 
 `view.collapsed` says whether the nodes made of others are shown folded. Then `position` is the cell of the folded view, which has places of its own, and the members of a composite (`within` names it) are `hidden`: they are not on screen, whatever cell they have in the open view. A new node goes on the first free cell of the view that is on.
 
-The node of a composite is the one its `super()` makes. A `CompositeSource` is a `ConstantSourceNode`: its own `offset` (shown, often as 1) does nothing, the params that count are those the class defines and `gain`. In a `CompositeFX` (a `GainNode`) the node is the input, and its `gain` is the level of the output. `members` lists the nodes inside.
+The node of a composite is the one its `super()` makes. A `CompositeSource` is a `ConstantSourceNode`: its own `offset` does nothing. The class of the menu hides it, one made otherwise lists it, as `offset: 1`; the params that count are those the class defines and `gain`. In a `CompositeFX` (a `GainNode`) the node is the input, and its `gain` is the level of the output. `members` lists the nodes inside.
 
 Values are those of what plays, or else those that the code sets. At most 100 nodes come; `more` says how many are left.
 
@@ -69,6 +69,7 @@ A node is its id or its name (the part after the last `/`, ignoring case and acc
 | `move`                   | `node`, `cell: [q, r]`                         | places a node in the 3D view                                                                                                                                                                                                                                |
 | `group` / `ungroup`      | `name`, `members` / `name`                     | groups, kept in the layout block                                                                                                                                                                                                                            |
 | `setSource`              | `code`                                         | replaces the whole document; refused with the parser's message (`syntax`) when it does not parse                                                                                                                                                            |
+| `setLines`               | `from`, `to`, `code`                           | replaces the lines `from` to `to` (counted from 1, both included) with `code`; `to` = `from` - 1 inserts before `from`, an empty `code` deletes them. Refused when out of range or when the result does not parse                                           |
 | `undo`                   |                                                | back to the text before the last change (100 are kept)                                                                                                                                                                                                      |
 | `run` / `stop`           |                                                | starts a run, silent if the setting says so, or stops it. A browser that needs a click first answers `needsUserAction: 'audio-start'`                                                                                                                       |
 | `play`                   | `instrument`, `note?`, `velocity?`, `seconds?` | plays an `@instrument` of the document                                                                                                                                                                                                                      |
@@ -77,9 +78,13 @@ A node is its id or its name (the part after the last `/`, ignoring case and acc
 
 While the user has typed over the document and has not run it, `act` answers `busy` and changes nothing.
 
+### Reading and changing the document in pieces
+
+The text is sent with `snapshot()`. A browser tool of the agent may block or cut such text (it has `=` and `?` in it, and some tools cut strings at about 1000 characters). Then take `snapshot({ document: false })`, which has the number of `lines` and no text, read the lines with `query({ kind: 'line', from })` (or the ones with a word, with `text`), and change them with the step `setLines`.
+
 ## `query({ text?, kind?, from? })`: what exists
 
-`kind` is `node` (the default), `nodeType` (what `add` takes), `instrument` or `example`. Fifty items come at a time, with `more` when there are others; `from` goes on.
+`kind` is `node` (the default), `nodeType` (what `add` takes), `instrument`, `example` or `line`: the lines of the document, each with its number as the `id`, and `text` picks the lines that have it. Fifty items come at a time, with `more` when there are others; `from` goes on.
 
 ```js
 await window.wada.query({ kind: 'nodeType', text: 'filter' })

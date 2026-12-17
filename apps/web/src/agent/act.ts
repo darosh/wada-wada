@@ -11,6 +11,7 @@ import {
 } from '@wada-wada/graph'
 import type { Workspace } from '../workspace.svelte.ts'
 import { stepSchemas } from './schemas.ts'
+import { linesOf } from './snapshot.ts'
 import { fail, type AgentError, type Result } from './types.ts'
 
 export type Step =
@@ -24,6 +25,7 @@ export type Step =
   | { action: 'group'; name: string; members: string[] }
   | { action: 'ungroup'; name: string }
   | { action: 'setSource'; code: string }
+  | { action: 'setLines'; from: number; to: number; code: string }
   | { action: 'undo' }
   | { action: 'run' }
   | { action: 'stop' }
@@ -302,9 +304,26 @@ async function takeStep(w: Workspace, step: Step): Promise<StepResult> {
         ? { ok: true, changed: ['document'] }
         : { ok: false, error: { code: 'syntax', message: done.reason } }
     }
+    case 'setLines':
+      return linesStep(w, step)
     case 'undo':
       return w.undo() ? { ok: true, changed: ['document'] } : refused(w, 'there is nothing to undo')
   }
+}
+
+/** Replaces lines `from` to `to` (counted from 1) of the document; `to` below `from` inserts before `from`. */
+function linesStep(w: Workspace, step: { from: number; to: number; code: string }): StepResult {
+  const lines = linesOf(w.code)
+  const { from, to } = step
+  const whole = Number.isInteger(from) && Number.isInteger(to)
+  if (!whole || from < 1 || from > lines.length + 1 || to < from - 1 || to > lines.length)
+    return refused(w, `lines ${from} to ${to} are not in a document of ${lines.length} lines`)
+  const text = step.code.replace(/\n$/, '')
+  const next = [...lines.slice(0, from - 1), ...(text === '' ? [] : [text]), ...lines.slice(to)]
+  const done = w.setSource(next.join('\n') + (w.code.endsWith('\n') ? '\n' : ''), 'agent')
+  return done.ok
+    ? { ok: true, changed: ['document'] }
+    : { ok: false, error: { code: 'syntax', message: done.reason } }
 }
 
 /** Takes the steps in order. A step that fails ends the call, and what was done before it stays. */

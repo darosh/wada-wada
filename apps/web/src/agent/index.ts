@@ -59,7 +59,9 @@ function makeApi(
     }
   return {
     describe: guard(() => describe(w)),
-    snapshot: guard((input: { limit?: number }) => snapshot(w, input.limit)),
+    snapshot: guard((input: { limit?: number; document?: boolean }) =>
+      snapshot(w, input.limit, input.document !== false),
+    ),
     act: guard((input: { steps: Step[] }) => act(w, input)),
     query: guard((input: { text?: string; kind?: QueryKind; from?: number }) =>
       query(w, input, options.examples()),

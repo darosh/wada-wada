@@ -184,3 +184,13 @@ test('with the nodes made of others folded, places are those of the folded view,
   const comp = folded.ok && folded.nodes.find((n) => n.id === 'comp')!
   expect(comp && comp.hidden).toBeUndefined()
 })
+
+test('a snapshot without the document says how many lines it has', () => {
+  const w = make()
+  const full = snapshot(w)
+  const light = snapshot(w, undefined, false)
+  expect(full.ok && full.lines).toBe(4)
+  expect(light.ok && light.lines).toBe(4)
+  expect(light.ok && light.document).toBeUndefined()
+  expect(full.ok && full.document).toBe(code)
+})
