@@ -548,8 +548,20 @@ function setParam(
     node.type === 'AudioWorkletNode'
       ? `${name}.parameters.get(${JSON.stringify(param)})`
       : `${name}.${param}`
+  // a line that an earlier edit added is changed, not added again: the one that runs last wins
+  const written = new RegExp(
+    `^${escaped(target)}\\.value = (-?[\\d.]+(?:e[+-]?\\d+)?);[ \\t]*$`,
+    'gim',
+  )
+  const last = [...document.matchAll(written)].at(-1)
+  if (last) {
+    const from = last.index + last[0].indexOf('=') + 2
+    return [{ from, to: from + last[1]!.length, insert: number(value) }]
+  }
   return [insertAfter(document, statement, `${target}.value = ${number(value)};`)]
 }
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 function setProp(
   document: string,

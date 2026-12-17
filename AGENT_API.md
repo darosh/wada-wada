@@ -13,8 +13,9 @@ Every call returns a promise of JSON with `ok`. A failure is `{ ok: false, error
 ```js
 await window.wada.describe()
 // { ok: true, version: 1, format: "# File format …" (the whole of FILE_FORMAT.md),
-//   actions: [{ name, description, input: <JSON Schema> }, …],
-//   capabilities: { audio: false, midi: true, silentRuns: true } }
+//   actions: [{ name, description, input: <JSON Schema> }, …],   // the six tools
+//   steps: [{ properties: { action: { const: 'setParam' }, … }, required }, …],   // the steps of act
+//   capabilities: { playing: false, midi: true, silentRuns: true } }
 ```
 
 A document is plain JavaScript that builds Web Audio nodes. The format text says what else is allowed and how the layout block at the end works.
@@ -54,20 +55,20 @@ await window.wada.act({ steps: [{ action: 'connect', from: 'nothing', to: 'maste
 
 A node is its id or its name (the part after the last `/`, ignoring case and accents). A name that fits several nodes is `ambiguous`, with the ids in the hint.
 
-| `action`                 | Fields                                         | Does                                                                                                                                  |
-| ------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `add`                    | `nodeType`                                     | adds a node, an instrument, a keyboard, a `CompositeSource`… (see `query`)                                                            |
-| `connect` / `disconnect` | `from`, `to`, `param?` / `edge`                | adds or removes a `connect`                                                                                                           |
-| `delete`                 | `node`                                         | removes the node and its statements                                                                                                   |
-| `setParam` / `setProp`   | `node`, `param`/`prop`, `value`                | rewrites the value in the code, and applies it to what plays                                                                          |
-| `move`                   | `node`, `cell: [q, r]`                         | places a node in the 3D view                                                                                                          |
-| `group` / `ungroup`      | `name`, `members` / `name`                     | groups, kept in the layout block                                                                                                      |
-| `setSource`              | `code`                                         | replaces the whole document; refused with the parser's message (`syntax`) when it does not parse                                      |
-| `undo`                   |                                                | back to the text before the last change (100 are kept)                                                                                |
-| `run` / `stop`           |                                                | starts a run, silent if the setting says so, or stops it. A browser that needs a click first answers `needsUserAction: 'audio-start'` |
-| `play`                   | `instrument`, `note?`, `velocity?`, `seconds?` | plays an `@instrument` of the document                                                                                                |
-| `clip`                   | `node`, `state: 'start'\|'stop'`               | starts or stops a sequence                                                                                                            |
-| `mute` / `solo`          | `node`, `on`                                   |                                                                                                                                       |
+| `action`                 | Fields                                         | Does                                                                                                                                                                                                                                                        |
+| ------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `add`                    | `nodeType`                                     | adds a node, an instrument, a keyboard, a `CompositeSource`… (see `query`). **It is not connected to anything**: take a `connect` step. A param of a composite, such as its `width`, is set by a line below the node; a later `setParam` changes that line. |
+| `connect` / `disconnect` | `from`, `to`, `param?` / `edge`                | adds or removes a `connect`                                                                                                                                                                                                                                 |
+| `delete`                 | `node`                                         | removes the node and its statements                                                                                                                                                                                                                         |
+| `setParam` / `setProp`   | `node`, `param`/`prop`, `value`                | rewrites the value in the code, and applies it to what plays                                                                                                                                                                                                |
+| `move`                   | `node`, `cell: [q, r]`                         | places a node in the 3D view                                                                                                                                                                                                                                |
+| `group` / `ungroup`      | `name`, `members` / `name`                     | groups, kept in the layout block                                                                                                                                                                                                                            |
+| `setSource`              | `code`                                         | replaces the whole document; refused with the parser's message (`syntax`) when it does not parse                                                                                                                                                            |
+| `undo`                   |                                                | back to the text before the last change (100 are kept)                                                                                                                                                                                                      |
+| `run` / `stop`           |                                                | starts a run, silent if the setting says so, or stops it. A browser that needs a click first answers `needsUserAction: 'audio-start'`                                                                                                                       |
+| `play`                   | `instrument`, `note?`, `velocity?`, `seconds?` | plays an `@instrument` of the document                                                                                                                                                                                                                      |
+| `clip`                   | `node`, `state: 'start'\|'stop'`               | starts or stops a sequence                                                                                                                                                                                                                                  |
+| `mute` / `solo`          | `node`, `on`                                   |                                                                                                                                                                                                                                                             |
 
 While the user has typed over the document and has not run it, `act` answers `busy` and changes nothing.
 

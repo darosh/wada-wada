@@ -364,3 +364,21 @@ test('a composite source extends a source, so it has an output and no input', ()
   expect(done).toContain('const compositeSource = new CompositeSource(ctx);')
   expect(() => parseProgram(done)).not.toThrow()
 })
+
+test('a value added to a param the graph does not know is changed in place, not added again', () => {
+  // a param of a composite is not one of the node, so no earlier write of it is found
+  const source = `const ctx = new AudioContext();
+const comp = new GainNode(ctx);
+comp.connect(ctx.destination);
+`
+  const known = graphOf(source, { comp: 'new GainNode(ctx)' })
+  const once = edit(source, known, { type: 'setParam', node: 'comp', param: 'width', value: 1 })
+  expect(once).toContain('comp.width.value = 1;')
+  const twice = edit(once, known, { type: 'setParam', node: 'comp', param: 'width', value: 0.3 })
+  expect(twice.match(/comp\.width\.value/g)).toHaveLength(1)
+  expect(twice).toContain('comp.width.value = 0.3;')
+  // another param is another line
+  const other = edit(twice, known, { type: 'setParam', node: 'comp', param: 'detune', value: 20 })
+  expect(other).toContain('comp.width.value = 0.3;')
+  expect(other).toContain('comp.detune.value = 20;')
+})

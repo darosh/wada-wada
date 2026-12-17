@@ -112,8 +112,11 @@ test('the description has the file format and a schema for each tool', () => {
     'check',
   ])
   for (const action of result.actions) expect(action.input.type).toBe('object')
+  // the steps of `act` are told apart from the tools
+  expect(result.steps.map((s) => s.properties.action.const)).toContain('setParam')
+  expect(result.steps.map((s) => s.properties.action.const)).toContain('run')
   expect(result.capabilities).toEqual({
-    audio: false,
+    playing: false,
     midi: expect.any(Boolean),
     // Chrome, where the tests run, can make a context without an output
     silentRuns: true,
