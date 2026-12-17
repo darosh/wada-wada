@@ -43,6 +43,8 @@ export class Workspace {
   /** The agent runs patches with no output: it measures and nobody hears. */
   silentAgent = $state(true)
 
+  /** The text as the last change left it: typing since then is not to be undone with it. */
+  #after: string | undefined
   /** What the last `add` made. */
   #added: string | undefined
   /** Where the nodes are is kept as it is, while the links or the nodes change. */
@@ -114,6 +116,7 @@ export class Workspace {
     // where nodes are is kept in the block of the text, and goes with the change that moved them
     if (edit.type !== 'place') this.#remember(source)
     this.code = next
+    this.#after = next
     if (this.#added) this.selected = [this.#added]
     if (stale || session.source === undefined) return true
     if (session.update(next, ramped)) {
@@ -160,16 +163,21 @@ export class Workspace {
     if (reason) return { ok: false, reason }
     this.#remember(source)
     this.code = next
+    this.#after = next
     this.#follow(next)
     return { ok: true }
   }
 
-  /** Goes back to the text before the last change. False when there is none. */
+  /**
+   * Goes back to the text before the last change. False when there is none, or when the text has
+   * been typed over since: that is not undone with it.
+   */
   undo() {
     const last = this.history.at(-1)
-    if (!last) return false
+    if (!last || this.code !== this.#after) return false
     this.history = this.history.slice(0, -1)
     this.code = last.code
+    this.#after = last.code
     this.selected = []
     this.#follow(last.code)
     return true

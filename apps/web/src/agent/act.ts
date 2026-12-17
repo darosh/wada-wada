@@ -197,9 +197,34 @@ const isControl = (step: Step): step is Control =>
 /** How long a run is given to say that the browser did not let audio start. */
 const BLOCKED_AFTER = 300
 
+/** Plays a note of an instrument of the document, and lets go of it after a while. */
+async function playStep(
+  w: Workspace,
+  step: Extract<Step, { action: 'play' }>,
+): Promise<StepResult> {
+  const { session } = w
+  if (!session.playing) return stepFail('not-running', 'nothing runs: take a run step first')
+  if (!session.instruments.some((i) => i.name === step.instrument))
+    return stepFail(
+      'unknown',
+      `there is no instrument '${step.instrument}'`,
+      `the instruments are: ${session.instruments.map((i) => i.name).join(', ')}`,
+    )
+  const voice = await session.play(step.instrument, { note: step.note, velocity: step.velocity })
+  if (voice !== undefined) setTimeout(() => session.release(voice), (step.seconds ?? 1) * 1000)
+  return { ok: true, changed: [step.instrument] }
+}
+
 /** What starts and stops the sound, and what is done to it while it plays. */
 async function controlStep(w: Workspace, step: Control, ids: Record<string, string>) {
   const { session } = w
+  // the user is listening: a run of theirs is not started over or stopped by an agent
+  if ((step.action === 'run' || step.action === 'stop') && session.playing && !session.silent)
+    return stepFail(
+      'user-playing',
+      'the user is playing: it is not for an agent to restart or stop that',
+      'measure it with observe, or ask the user to stop it',
+    )
   switch (step.action) {
     case 'run': {
       void session.run(w.code, false, w.silentAgent)
@@ -212,21 +237,8 @@ async function controlStep(w: Workspace, step: Control, ids: Record<string, stri
     case 'stop':
       session.stop()
       return { ok: true, changed: ['run'] } satisfies StepResult
-    case 'play': {
-      if (!session.playing) return stepFail('not-running', 'nothing runs: take a run step first')
-      if (!session.instruments.some((i) => i.name === step.instrument))
-        return stepFail(
-          'unknown',
-          `there is no instrument '${step.instrument}'`,
-          `the instruments are: ${session.instruments.map((i) => i.name).join(', ')}`,
-        )
-      const voice = await session.play(step.instrument, {
-        note: step.note,
-        velocity: step.velocity,
-      })
-      if (voice !== undefined) setTimeout(() => session.release(voice), (step.seconds ?? 1) * 1000)
-      return { ok: true, changed: [step.instrument] } satisfies StepResult
-    }
+    case 'play':
+      return playStep(w, step)
     case 'clip': {
       const clip = session.live[ids.node!]?.clip
       if (!clip) return stepFail('unknown', `'${ids.node}' is not a sequence that plays now`)

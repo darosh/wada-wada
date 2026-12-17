@@ -78,3 +78,18 @@ test('where nodes are placed is not a change of its own to undo', () => {
   expect(w.undo()).toBe(true)
   expect(w.code).toBe(base)
 })
+
+test('undo does not throw away text that was typed after the last change', () => {
+  const w = make()
+  w.apply({ type: 'add', nodeType: 'GainNode' }, 'agent')
+  const typed = `${w.code}// typed by the user\n`
+  w.code = typed
+  expect(w.undo()).toBe(false)
+  expect(w.code).toBe(typed)
+  // a change of where nodes are is not typing: it does not stop an undo
+  const v = make()
+  v.apply({ type: 'add', nodeType: 'GainNode' }, 'agent')
+  v.apply({ type: 'place', cells: { gain: [1, 1] } })
+  expect(v.undo()).toBe(true)
+  expect(v.code).toBe(base)
+})

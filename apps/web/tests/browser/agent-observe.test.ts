@@ -1,5 +1,5 @@
 // Measuring a patch that runs, and telling what is wrong with it.
-import { afterEach, expect, test } from 'vite-plus/test'
+import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { fromClick } from '../../../../packages/sandbox/tests/browser/click.ts'
 import { act } from '../../src/agent/act.ts'
 import { check, observe } from '../../src/agent/observe.ts'
@@ -117,4 +117,21 @@ function blip(time, midi) {
   const stopped = await act(w, { steps: [{ action: 'stop' }] })
   expect(stopped.ok && stopped.steps[0]).toMatchObject({ ok: true })
   expect(w.session.playing).toBe(false)
+}, 30_000)
+
+test('a run that the user is listening to is not taken over or stopped by the agent', async () => {
+  session = new Session()
+  const w = new Workspace(session, TONE(0.5))
+  await fromClick(() => void session!.run(w.code))
+  await vi.waitFor(() => expect(session!.ready).toBe(true), 10_000)
+  expect(session.silent).toBe(false)
+  const run = await act(w, { steps: [{ action: 'run' }] })
+  expect(run.ok && run.steps[0]).toMatchObject({ ok: false, error: { code: 'user-playing' } })
+  const stop = await act(w, { steps: [{ action: 'stop' }] })
+  expect(stop.ok && stop.steps[0]).toMatchObject({ ok: false, error: { code: 'user-playing' } })
+  expect(session.playing).toBe(true)
+  expect(session.silent).toBe(false)
+  // it can be measured all the same
+  const seen = await observe(w, { seconds: 0.3 })
+  expect(seen.ok && seen.destinations[0]!.peak).toBeCloseTo(0.5, 1)
 }, 30_000)
