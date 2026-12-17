@@ -315,5 +315,7 @@ export async function act(
     steps.push(result)
     if (!result.ok) break
   }
+  // what comes next reads the graph: it is there when the call is answered
+  if (steps.some((s) => s.ok)) await settled(w)
   return { ok: true, steps }
 }

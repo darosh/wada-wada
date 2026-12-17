@@ -1,0 +1,39 @@
+import { compositeTypes, eventTypes, nodeTypes } from '@wada-wada/graph'
+import type { Workspace } from '../workspace.svelte.ts'
+import type { Result } from './types.ts'
+
+export type QueryKind = 'node' | 'nodeType' | 'instrument' | 'example'
+
+/** How many items come in one answer. */
+const PAGE = 50
+
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/**
+ * Finds what is there by name: the nodes of the graph, the node types that can be added, the
+ * instruments of the document and the examples. `from` goes on where an answer with `more` ended.
+ */
+export function query(
+  w: Workspace,
+  input: { text?: string; kind?: QueryKind; from?: number },
+  examples: readonly string[],
+): Result<{ items: { id: string; label: string }[]; more?: number }> {
+  const all: { id: string; label: string }[] = (() => {
+    switch (input.kind ?? 'node') {
+      case 'nodeType':
+        return [...nodeTypes, ...eventTypes, ...compositeTypes].map((id) => ({ id, label: id }))
+      case 'instrument':
+        return w.session.instruments.map((i) => ({ id: i.name, label: i.name }))
+      case 'example':
+        return examples.map((id) => ({ id, label: id }))
+      default:
+        return w.session.graph.nodes.map((n) => ({ id: n.id, label: `${n.id} (${n.type})` }))
+    }
+  })()
+  const wanted = plain(input.text ?? '')
+  const found = all.filter((item) => plain(item.label).includes(wanted))
+  const from = Math.max(0, Math.floor(input.from ?? 0))
+  const items = found.slice(from, from + PAGE)
+  const more = found.length - from - items.length
+  return { ok: true, items, ...(more > 0 ? { more } : {}) }
+}

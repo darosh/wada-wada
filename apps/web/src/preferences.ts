@@ -21,6 +21,8 @@ export interface Preferences {
   fps: boolean
   /** A solo that is switched on takes the place of the others. */
   exclusiveSolo: boolean
+  /** What an agent runs sends nothing to the output. */
+  silentAgent: boolean
   theme: string
 }
 
@@ -47,6 +49,7 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
       'midi',
       'fps',
       'exclusiveSolo',
+      'silentAgent',
     ] as const) {
       const value = (found as Record<string, unknown>)[key]
       if (typeof value === 'boolean') kept[key] = value

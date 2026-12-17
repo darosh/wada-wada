@@ -63,6 +63,7 @@
   import { createNoteLog } from './notelog.ts'
   import Loader from './Loader.svelte'
   import { isRunKey, keyAction, typed } from './keys.ts'
+  import { installAgent } from './agent/index.ts'
   import { isInMeta } from './apply.ts'
   import { Session } from './session.svelte.ts'
   import { Workspace } from './workspace.svelte.ts'
@@ -135,6 +136,13 @@
   /** The frame rate is shown in the corner. */
   let showFps = $state(kept.fps ?? false)
   let exclusiveSolo = $state(kept.exclusiveSolo ?? true)
+  /**
+   * An AI agent may drive the page through `window.wada`. On in development, and in a build the
+   * user has to allow it, every visit.
+   */
+  let agentAllowed = $state(import.meta.env.DEV)
+  let agentSilent = $state(kept.silentAgent ?? true)
+  let agentBusy = $state(0)
   $effect(() => {
     // typing, or a change made in 3D: kept for the next visit, and no longer the example of the address
     const now = workspace.code
@@ -162,6 +170,7 @@
       midi: showMidi,
       fps: showFps,
       exclusiveSolo,
+      silentAgent: agentSilent,
     }),
   )
   /** Why there is no 3D view. */
@@ -396,6 +405,14 @@
   /** Adds a node, in the cell last clicked or the first free one to its right. */
   const addNode = (type: NodeType | EventType | CompositeType) => void workspace.addNode(type)
   $effect(() => workspace.place())
+  $effect(() =>
+    installAgent(workspace, {
+      enabled: () => agentAllowed,
+      silent: () => agentSilent,
+      examples: () => Object.keys(examples),
+      busy: (delta) => (agentBusy += delta),
+    }),
+  )
   $effect(() => {
     workspace.view = view3d
   })
@@ -1019,6 +1036,19 @@
       run: cycleTheme,
     },
     { kind: 'rule' },
+    {
+      kind: 'check',
+      label: 'Allow an AI agent to control this page',
+      checked: agentAllowed,
+      run: () => (agentAllowed = !agentAllowed),
+    },
+    {
+      kind: 'check',
+      label: 'Silent agent',
+      checked: agentSilent,
+      run: () => (agentSilent = !agentSilent),
+    },
+    { kind: 'rule' },
     { kind: 'action', label: 'Reset view', run: () => view3d?.resetView() },
     { kind: 'action', label: 'Reset layout', run: () => void apply({ type: 'place', cells: {} }) },
     { kind: 'rule' },
@@ -1368,6 +1398,7 @@
 
 <div class="notes" style:--warn={themeOf(theme).warn}>
   {#if unavailable}<span class="note">3D view unavailable: {unavailable}</span>{/if}
+  {#if agentBusy > 0}<span class="note" data-agent-busy>An AI agent is working…</span>{/if}
   {#if session.errors.length && !editing}<span class="note"
       >{session.errors.length} error{session.errors.length > 1 ? 's' : ''}: press Esc</span
     >{/if}
