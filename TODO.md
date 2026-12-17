@@ -29,12 +29,12 @@
 - [x] blob support
 - [x] stereo meter
 - [x] clip instrument detects start/stop click outside of node in the drag only aread
-- [ ] midi in/out
+- [x] midi in/out
 - [x] keyboard and pad take notes (monitor dot, thru)
 - [x] sequences (clips) as senders of notes to keyboards, pads, monitors and MIDI outputs (cables in the `clips` key; MIDI out is timed with `setTimeout`, not MIDI timestamps)
-- [ ] chord detect
-- [ ] roll vis, (pitch bend?, scale aware)
-- [ ] midi scope
+- [x] chord detect
+- [x] roll vis, ~~(pitch bend?, scale aware)~~
+- [x] midi scope
 - [ ] context radial/flick menu
 - [ ] touch/pen check/support
 - [ ] bg mask for text
