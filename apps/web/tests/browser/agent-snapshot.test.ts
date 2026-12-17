@@ -1,0 +1,116 @@
+// What an agent reads: the description of the app and a snapshot of the document.
+import { expect, test } from 'vite-plus/test'
+import type { Graph, GraphEdge, GraphNode } from '@wada-wada/graph'
+import { describe as describeApp } from '../../src/agent/describe.ts'
+import { snapshot } from '../../src/agent/snapshot.ts'
+import { Session } from '../../src/session.svelte.ts'
+import { Workspace } from '../../src/workspace.svelte.ts'
+
+const code = `const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+osc.connect(ctx.destination);
+osc.start();
+`
+
+const node = (id: string, type: string, line?: number): GraphNode => ({
+  id,
+  key: id,
+  type,
+  source: line
+    ? { file: 'index.js', start: 0, end: 1, line, kind: 'new', literals: [] }
+    : undefined,
+  instances: { created: 1, alive: 1, started: 0, ended: 0 },
+  params: type === 'OscillatorNode' ? { frequency: { calls: {}, sources: [] } } : {},
+  props: {},
+})
+
+const edge = (from: string, to: string): GraphEdge => ({
+  id: `${from}>${to}`,
+  from,
+  to,
+  kind: 'audio',
+  output: 0,
+  input: 0,
+  sources: [],
+  live: 1,
+  total: 1,
+})
+
+function make(extra: GraphNode[] = []) {
+  const session = new Session()
+  session.ready = true
+  const graph: Graph = {
+    nodes: [
+      node('osc', 'OscillatorNode', 2),
+      node('destination', 'AudioDestinationNode'),
+      ...extra,
+    ],
+    edges: [edge('osc', 'destination')],
+  }
+  session.graph = graph
+  return new Workspace(session, code)
+}
+
+test('a snapshot has the text, the nodes and the cables', () => {
+  const w = make()
+  const result = snapshot(w)
+  if (!result.ok) throw new Error(result.error.message)
+  expect(result.document).toBe(code)
+  expect(result.nodes.map((n) => n.id)).toEqual(['osc', 'destination'])
+  expect(result.nodes[0]).toMatchObject({ type: 'OscillatorNode', line: 2, muted: false })
+  expect(result.edges).toEqual([
+    { id: 'osc>destination', from: 'osc', to: 'destination', kind: 'audio' },
+  ])
+  expect(result.run).toEqual({ playing: false, ready: true, pending: false })
+})
+
+test('the values of parameters are those of the code, or of what plays', () => {
+  const w = make()
+  const result = snapshot(w)
+  expect(result.ok && result.nodes[0]!.params).toEqual({})
+  w.session.live = {
+    osc: {
+      created: 1,
+      started: 1,
+      ended: 0,
+      params: { frequency: { value: 440, default: 440 } },
+      settings: { type: { value: 'sine' } },
+    },
+  }
+  const playing = snapshot(w)
+  expect(playing.ok && playing.nodes[0]).toMatchObject({
+    params: { frequency: 440 },
+    props: { type: 'sine' },
+  })
+})
+
+test('the place of a node is the one that the metadata block gives', () => {
+  const w = make()
+  w.apply({ type: 'place', cells: { osc: [2, 3] } })
+  const result = snapshot(w)
+  expect(result.ok && result.nodes[0]!.position).toEqual([2, 3])
+  expect(result.ok && result.nodes[1]!.position).toBeUndefined()
+})
+
+test('a long graph is cut, and the snapshot says how much is left', () => {
+  const w = make([node('a', 'GainNode'), node('b', 'GainNode'), node('c', 'GainNode')])
+  const result = snapshot(w, 2)
+  expect(result.ok && result.nodes).toHaveLength(2)
+  expect(result.ok && result.more).toBe(3)
+})
+
+test('the description has the file format and a schema for each tool', () => {
+  const result = describeApp(make())
+  if (!result.ok) throw new Error(result.error.message)
+  expect(result.format).toContain('# File format')
+  expect(result.actions.map((a) => a.name)).toEqual([
+    'describe',
+    'snapshot',
+    'act',
+    'query',
+    'observe',
+    'check',
+  ])
+  for (const action of result.actions) expect(action.input.type).toBe('object')
+  expect(result.capabilities).toEqual({ audio: false, midi: expect.any(Boolean) })
+})
