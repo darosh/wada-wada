@@ -1,0 +1,118 @@
+# Agent API: `window.wada`
+
+An AI agent that can run JavaScript in the page (Claude in Chrome, Playwright, a script of your own) can build, run and check patches through `window.wada`, without screenshots. Browsers that have WebMCP offer the same six tools to their own agent as `wada_describe`, `wada_snapshot`, `wada_act`, `wada_query`, `wada_observe` and `wada_check`.
+
+**It is off unless the user allows it.** Menu → "Allow an AI agent to control this page". It is on in development and not remembered between visits. While it is off, every call answers `{ ok: false, error: { code: 'disabled', … } }`. While a call lasts the page shows "An AI agent is working…".
+
+**It is silent by default.** Menu → "Silent agent". A run that the agent starts has no output, so nobody hears it, and everything is measured as if it were heard. The runs of the user are never silent. A browser that cannot make a context without an output reports `silentRuns: false` in `describe()` and the run says so in `errors`.
+
+Every call returns a promise of JSON with `ok`. A failure is `{ ok: false, error: { code, message, hint? } }`; the hint says what to try.
+
+## Start with `describe()`
+
+```js
+await window.wada.describe()
+// { ok: true, version: 1, format: "# File format …" (the whole of FILE_FORMAT.md),
+//   actions: [{ name, description, input: <JSON Schema> }, …],
+//   capabilities: { audio: false, midi: true, silentRuns: true } }
+```
+
+A document is plain JavaScript that builds Web Audio nodes. The format text says what else is allowed and how the layout block at the end works.
+
+## `snapshot({ limit? })`: what is there
+
+```js
+await window.wada.snapshot()
+// { ok: true, document: "const ctx = new AudioContext();\nconst master = …",
+//   nodes: [{ id: "master", type: "GainNode", params: { gain: 3 }, props: {…}, line: 2,
+//             muted: false, soloed: false, position?: [q, r], group?: "…" }, …],
+//   edges: [{ id: "osc>master", from: "osc", to: "master", kind: "audio" }, …],
+//   run: { playing: false, ready: true, pending: false }, errors: [], selected: [],
+//   more?: <nodes left out> }
+```
+
+Values are those of what plays, or else those that the code sets. At most 100 nodes come; `more` says how many are left.
+
+## `act({ steps })`: change things
+
+Steps are taken in order. A step that fails ends the call; the steps before it stay. A step may name what the one before it made: the call waits for the graph.
+
+```js
+await window.wada.act({
+  steps: [
+    { action: 'add', nodeType: 'DelayNode' },
+    { action: 'connect', from: 'delay', to: 'master' },
+  ],
+})
+// { ok: true, steps: [ { ok: true, created: "delay", changed: ["delay"] },
+//                      { ok: true, changed: ["delay", "master"] } ] }
+
+await window.wada.act({ steps: [{ action: 'connect', from: 'nothing', to: 'master' }] })
+// { ok: true, steps: [ { ok: false, error: { code: "unknown",
+//     message: "there is no node 'nothing'", hint: "the nodes are: master, osc, delay, destination" } } ] }
+```
+
+A node is its id or its name (the part after the last `/`, ignoring case and accents). A name that fits several nodes is `ambiguous`, with the ids in the hint.
+
+| `action`                 | Fields                                         | Does                                                                                                                                  |
+| ------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `add`                    | `nodeType`                                     | adds a node, an instrument, a keyboard, a `CompositeSource`… (see `query`)                                                            |
+| `connect` / `disconnect` | `from`, `to`, `param?` / `edge`                | adds or removes a `connect`                                                                                                           |
+| `delete`                 | `node`                                         | removes the node and its statements                                                                                                   |
+| `setParam` / `setProp`   | `node`, `param`/`prop`, `value`                | rewrites the value in the code, and applies it to what plays                                                                          |
+| `move`                   | `node`, `cell: [q, r]`                         | places a node in the 3D view                                                                                                          |
+| `group` / `ungroup`      | `name`, `members` / `name`                     | groups, kept in the layout block                                                                                                      |
+| `setSource`              | `code`                                         | replaces the whole document; refused with the parser's message (`syntax`) when it does not parse                                      |
+| `undo`                   |                                                | back to the text before the last change (100 are kept)                                                                                |
+| `run` / `stop`           |                                                | starts a run, silent if the setting says so, or stops it. A browser that needs a click first answers `needsUserAction: 'audio-start'` |
+| `play`                   | `instrument`, `note?`, `velocity?`, `seconds?` | plays an `@instrument` of the document                                                                                                |
+| `clip`                   | `node`, `state: 'start'\|'stop'`               | starts or stops a sequence                                                                                                            |
+| `mute` / `solo`          | `node`, `on`                                   |                                                                                                                                       |
+
+While the user has typed over the document and has not run it, `act` answers `busy` and changes nothing.
+
+## `query({ text?, kind?, from? })`: what exists
+
+`kind` is `node` (the default), `nodeType` (what `add` takes), `instrument` or `example`. Fifty items come at a time, with `more` when there are others; `from` goes on.
+
+```js
+await window.wada.query({ kind: 'nodeType', text: 'filter' })
+// { ok: true, items: [{ id: "BiquadFilterNode", label: "BiquadFilterNode" }, { id: "IIRFilterNode", … }] }
+```
+
+## `observe({ seconds?, nodes? })` and `check()`: hearing without ears
+
+A run has to be going (take the step `run`). `observe` measures for `seconds` (0.5, at most 5) and gives numbers for each destination and each node asked for:
+
+```js
+await window.wada.observe({ seconds: 0.3 })
+// { ok: true, seconds: 0.3, nodes: {},
+//   destinations: [{ peak: 3, rms: 2.1206, dc: 0.0343, clipping: true, silent: false,
+//                    correlation: 1, width: 0, bands: [0.261, 0.5972, 0.6389, 0.0561, 0, 0, 0, 0] }] }
+```
+
+- `peak`, `rms`: of the samples, 1 is full scale. `clipping` is a peak of 1 or more. `silent` is under -80 dBFS. `dc` is the mean, which should be about 0.
+- `correlation` is 1 when both sides are the same, 0 when unrelated, -1 when opposite. `width` is 0 for mono, about 0.7 for two unrelated signals, 1 for opposite.
+- `bands`: the energy, 0 to 1, in 0 to 100, 200, 400, 800, 1600, 3200, 6400 Hz and above.
+- When the browser has not let audio start: `needsUserAction: 'audio-start'`, and no numbers.
+
+`check()` measures and says what is wrong:
+
+```js
+await window.wada.check()
+// { ok: true, findings: [
+//   { code: "clipping", node: "master", message: "the output reaches 3.00, past full scale",
+//     hint: "lower the gain of 'master', or put a gain below 1 before the destination" },
+//   { code: "mono", message: "both sides of the output are the same", hint: "if a stereo image is wanted, detune or pan some voices apart" } ] }
+```
+
+Codes: `clipping`, `silent`, `error` (what the code threw), `dc-offset`, `mono`. An empty list means nothing was found.
+
+## A round
+
+1. `describe()` once. `snapshot()` to see the document.
+2. `act` with `setSource`, or with small steps. Then the step `run`.
+3. `check()`. Fix what it names with `act` (`setParam` for a level), and `check()` again. A change of a number is heard at once; wait a moment (a tenth of a second) after it before measuring.
+4. When something needs the user (`needsUserAction`), say so in plain words and wait.
+
+What it cannot do: choose the output device, grant the permission for MIDI, or start audio in a browser that wants a click. Those are the user's.

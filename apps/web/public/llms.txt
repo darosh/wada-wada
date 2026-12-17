@@ -1,0 +1,7 @@
+# wada-wada
+
+A browser tool in which a JavaScript file that builds Web Audio nodes is also a node graph: edits to the graph change the code.
+
+If you are an AI agent that can run JavaScript in this page: it has `window.wada`, with `describe`, `snapshot`, `act`, `query`, `observe` and `check`. Call `await window.wada.describe()` first: it gives the file format and the tools. The user must switch it on in the menu ("Allow an AI agent to control this page"); until then every call answers `disabled`. Runs you start are silent by default, and `observe` and `check` give numbers (peak, level, clipping, stereo, bands) in place of hearing.
+
+Full description: https://github.com/darosh/wada-wada/blob/main/AGENT_API.md

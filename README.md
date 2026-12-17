@@ -33,6 +33,10 @@ Import of JS libraries from CDN and [`@wada-wada/runtime`](./packages/runtime/) 
 
 See [FILE_FORMAT.md](./FILE_FORMAT.md).
 
+## For agents
+
+An AI agent that can run JavaScript in the page can build and check patches through `window.wada`: it reads the graph as data, changes it with batched steps, runs the patch silently, and gets numbers (peak, level, clipping, stereo width, bands) in place of hearing. The user switches it on in the menu. See [`AGENT_API.md`](./AGENT_API.md); the page also serves [`llms.txt`](./apps/web/public/llms.txt).
+
 ## How it works
 
 The graph is not declared anywhere. It is found by running the code, and then tied back to the source text.
