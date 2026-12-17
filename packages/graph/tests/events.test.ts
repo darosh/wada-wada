@@ -588,3 +588,70 @@ test('a monitor shows a roll, or info with the name of the chord, which is kept 
   const broken = `${drums}/* @wada\n{ "version": 2, "monitors": { "m": { "mode": "x" } } }\n*/\n`
   expect(readMeta(broken).error).toMatch(/"monitors" must give/)
 })
+
+test('a keyboard or pad takes notes from other senders, and passes them on unless thru is off', () => {
+  let document = run(drums, { type: 'add', nodeType: 'Keyboard' })
+  document = run(document, { type: 'add', nodeType: 'Keyboard' })
+  document = run(document, { type: 'add', nodeType: 'Pad' })
+  document = run(document, { type: 'add', nodeType: 'MidiIn' })
+  const [first, second] = Object.keys(readMeta(document).meta!.keyboards!).map(
+    (n) => `keyboard:${n}`,
+  )
+  expect(eventsOf(document).nodes.find((n) => n.id === first)).toMatchObject({
+    inputs: 1,
+    outputs: 1,
+    event: { kind: 'keyboard', thru: true },
+  })
+  expect(eventsOf(document).nodes.find((n) => n.id === 'pad:pad')?.event).toMatchObject({
+    thru: true,
+  })
+  document = run(document, { type: 'connect', from: 'midi:midi', to: first! })
+  document = run(document, { type: 'connect', from: 'pad:pad', to: first! })
+  document = run(document, { type: 'connect', from: first!, to: second! })
+  document = run(document, { type: 'connect', from: second!, to: 'instrument:playKick' })
+  expect(readMeta(document).meta?.midi?.midi?.instruments).toEqual([first])
+  expect(eventsOf(document).edges.map((e) => e.id)).toEqual(
+    expect.arrayContaining([
+      `midi:midi>${first}`,
+      `${first}>${second}`,
+      `${second}>instrument:playKick`,
+    ]),
+  )
+})
+
+test('notes may not go round in a loop', () => {
+  let document = run(drums, { type: 'add', nodeType: 'Keyboard' })
+  document = run(document, { type: 'add', nodeType: 'Keyboard' })
+  const [a, b] = Object.keys(readMeta(document).meta!.keyboards!).map((n) => `keyboard:${n}`)
+  document = run(document, { type: 'connect', from: a!, to: b! })
+  expect(refused(document, { type: 'connect', from: b!, to: a! })).toMatch(/loop/)
+})
+
+test('thru is kept in the block only when it is off', () => {
+  const added = run(drums, { type: 'add', nodeType: 'Keyboard' })
+  const off = run(added, { type: 'setProp', node: 'keyboard:keys', prop: 'thru', value: false })
+  expect(readMeta(off).meta?.keyboards?.keys).toMatchObject({ thru: false })
+  expect(eventsOf(off).nodes.find((n) => n.id === 'keyboard:keys')?.event).toMatchObject({
+    thru: false,
+  })
+  const on = run(off, { type: 'setProp', node: 'keyboard:keys', prop: 'thru', value: true })
+  expect(readMeta(on).meta?.keyboards?.keys).not.toHaveProperty('thru')
+  const pad = run(added, { type: 'add', nodeType: 'Pad' })
+  const padOff = run(pad, { type: 'setProp', node: 'pad:pad', prop: 'thru', value: false })
+  expect(readMeta(padOff).meta?.pads?.pad).toMatchObject({ thru: false })
+  expect(
+    refused(added, { type: 'setProp', node: 'keyboard:keys', prop: 'thru', value: 'x' }),
+  ).toMatch(/on or off/)
+  const broken = `${drums}/* @wada\n{ "version": 2, "pads": { "p": { "thru": 1 } } }\n*/\n`
+  expect(readMeta(broken).error).toMatch(/"pads" must give/)
+})
+
+test('deleting a keyboard cuts the cables that came to it', () => {
+  let document = run(drums, { type: 'add', nodeType: 'Keyboard' })
+  document = run(document, { type: 'add', nodeType: 'Pad' })
+  document = run(document, { type: 'connect', from: 'pad:pad', to: 'keyboard:keys' })
+  expect(readMeta(document).meta?.pads?.pad?.instruments).toEqual(['keyboard:keys'])
+  const gone = run(document, { type: 'delete', node: 'keyboard:keys' })
+  expect(readMeta(gone).meta?.keyboards).toBeUndefined()
+  expect(readMeta(gone).meta?.pads?.pad?.instruments).toBeUndefined()
+})

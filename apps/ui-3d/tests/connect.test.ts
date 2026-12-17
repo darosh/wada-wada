@@ -21,13 +21,15 @@ describe('wiring', () => {
       'frequency',
       'gain',
     ])
-    expect(paramsOf(node({ event: { kind: 'keyboard', pitch: 60, range: 1 } }), ['x'])).toEqual([])
+    expect(
+      paramsOf(node({ event: { kind: 'keyboard', pitch: 60, range: 1, thru: true } }), ['x']),
+    ).toEqual([])
   })
 
   test('sound goes to sound or a parameter, notes to instruments, never to itself', () => {
     const a = node({ id: 'a' })
     const b = node({ id: 'b' })
-    const keys = node({ id: 'k', event: { kind: 'keyboard', pitch: 60, range: 1 } })
+    const keys = node({ id: 'k', event: { kind: 'keyboard', pitch: 60, range: 1, thru: true } })
     const player = node({ id: 'p', event: { kind: 'instrument', name: 'p' } as never })
     expect(fits(a, b, 'param')).toBe(true)
     expect(fits(a, a, 'in')).toBe(false)
@@ -38,7 +40,7 @@ describe('wiring', () => {
 
   test('notes go from keyboards, pads and MIDI inputs to a MIDI output, not from sequences', () => {
     const out = node({ id: 'o', event: { kind: 'midiOut', channel: 1, device: '' } })
-    const keys = node({ id: 'k', event: { kind: 'keyboard', pitch: 60, range: 1 } })
+    const keys = node({ id: 'k', event: { kind: 'keyboard', pitch: 60, range: 1, thru: true } })
     const input = node({ id: 'i', event: { kind: 'midi', channel: 0, device: '' } })
     const clip = node({ id: 'c', event: { kind: 'clip', name: 'c' } })
     expect(fits(keys, out, 'in')).toBe(true)
@@ -52,6 +54,20 @@ describe('wiring', () => {
     expect(fits(input, monitor, 'in')).toBe(true)
     expect(fits(clip, monitor, 'in')).toBe(false)
     expect(fits(monitor, out, 'in')).toBe(false)
+  })
+
+  test('keyboards and pads take notes from keyboards, pads and MIDI inputs, not from sequences', () => {
+    const keys = node({ id: 'k', event: { kind: 'keyboard', pitch: 60, range: 1, thru: true } })
+    const pad = node({ id: 'p', event: { kind: 'pad', pitch: 60, thru: true } })
+    const input = node({ id: 'i', event: { kind: 'midi', channel: 0, device: '' } })
+    const clip = node({ id: 'c', event: { kind: 'clip', name: 'c' } })
+    expect(fits(input, keys, 'in')).toBe(true)
+    expect(fits(pad, keys, 'in')).toBe(true)
+    expect(fits(keys, pad, 'in')).toBe(true)
+    expect(fits(keys, keys, 'in')).toBe(false)
+    expect(fits(clip, keys, 'in')).toBe(false)
+    expect(fits(keys, node({ id: 'a' }), 'in')).toBe(false)
+    expect(fits(keys, pad, 'param')).toBe(false)
   })
 
   test('new ports go in the middle of the widest gap', () => {

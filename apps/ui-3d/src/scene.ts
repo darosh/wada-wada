@@ -323,6 +323,8 @@ export class Scene {
   #hovered: { node?: string; zone?: string; link?: string } = {}
   /** The key that is held on a keyboard. */
   #keys = new Map<string, number[]>()
+  /** The notes that are sent to a keyboard or a pad now, by node. */
+  #heard = new Map<string, number[]>()
   /** How far the dashes around selected nodes have moved. */
   #march = 0
   /** Seconds that it has played, for pictures that move. */
@@ -762,6 +764,16 @@ export class Scene {
     this.#draw(id)
   }
 
+  /** Shows the notes that are sent to a keyboard or a pad, as a dot on the keys of them. */
+  heard(id: string, notes: readonly number[]) {
+    if (notes.length) this.#heard.set(id, [...notes])
+    else this.#heard.delete(id)
+    const values = this.#values.get(id)
+    if (!values) return
+    this.#values.set(id, { ...values, monitored: notes.length ? [...notes] : undefined })
+    this.#draw(id)
+  }
+
   #clear() {
     for (const link of this.#links.values()) this.#destroyShapes(link)
     for (const { picture, ring } of this.#nodes.values()) {
@@ -822,6 +834,8 @@ export class Scene {
         this.setValues(id, { ...was, channel: event.channel, device: event.device })
       } else if (event?.kind === 'monitor' && was && was.mode !== event.mode) {
         this.setValues(id, { ...was, mode: event.mode })
+      } else if ((event?.kind === 'keyboard' || event?.kind === 'pad') && was) {
+        if (was.thru !== event.thru) this.setValues(id, { ...was, thru: event.thru })
       }
     }
   }
@@ -856,13 +870,20 @@ export class Scene {
           mode: event.mode,
         }
       case 'pad':
-        return { pitch: event.pitch, held: down !== undefined }
+        return {
+          pitch: event.pitch,
+          thru: event.thru,
+          held: down !== undefined,
+          monitored: this.#heard.get(id),
+        }
     }
     if (type !== 'Keyboard') return
     return {
       pitch: event?.kind === 'keyboard' ? event.pitch : KEYBOARD.pitch,
       range: event?.kind === 'keyboard' ? event.range : KEYBOARD.range,
+      thru: event?.kind === 'keyboard' ? event.thru : true,
       down,
+      monitored: this.#heard.get(id),
     }
   }
 

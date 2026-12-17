@@ -73,6 +73,11 @@
     }
   })
 
+  /** The notes that are sent to a keyboard or a pad now, shown as a dot on its keys. */
+  export function heard(node: string, notes: readonly number[]) {
+    view?.heard(node, notes)
+  }
+
   /** A note starts or ends on a MIDI monitor. */
   export function note(node: string, note: number, on: boolean) {
     view?.note(node, note, on)

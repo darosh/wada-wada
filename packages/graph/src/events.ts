@@ -213,6 +213,7 @@ function metaSenders(meta: ReturnType<typeof readMeta>['meta']): Sender[] {
       kind: 'keyboard',
       pitch: keyboard.pitch ?? KEYBOARD_PITCH,
       range: keyboard.range ?? KEYBOARD_RANGE,
+      thru: keyboard.thru ?? true,
     }
     return {
       id: keyboardId(name),
@@ -225,7 +226,7 @@ function metaSenders(meta: ReturnType<typeof readMeta>['meta']): Sender[] {
   const pads = Object.entries(meta?.pads ?? {}).map(([name, pad]): Sender => ({
     id: padId(name),
     type: 'Pad',
-    event: { kind: 'pad', pitch: pad.pitch ?? PAD_PITCH },
+    event: { kind: 'pad', pitch: pad.pitch ?? PAD_PITCH, thru: pad.thru ?? true },
     played: pad.instruments ?? [],
     entry: { list: 'pads', name },
   }))
@@ -323,6 +324,19 @@ function monitorNodes(document: string): GraphNode[] {
   })
 }
 
+/** Keyboards and pads show and pass on the notes that other nodes send them. */
+const takesNotes = (type: string) => type === 'Keyboard' || type === 'Pad'
+
+/** The node of a keyboard, a pad or a MIDI input. */
+function senderNode(document: string, { id, type, event, entry }: Sender): GraphNode {
+  const at = metaEntry(document, entry.list, entry.name)
+  return {
+    ...make(id, type, takesNotes(type) ? 1 : 0, 1),
+    ...(at ? { source: site(document, at.start, at.end, 'declare') } : {}),
+    event,
+  }
+}
+
 /** Nodes and cables of instruments, sequences and keyboards of a document. */
 export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
   const nodes: GraphNode[] = []
@@ -385,17 +399,17 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
     outs.add(node.id)
     nodes.push(node)
   }
-  for (const { id, type, event, played, entry } of metaSenders(readMeta(document).meta)) {
-    const at = metaEntry(document, entry.list, entry.name)
-    nodes.push({
-      ...make(id, type, 0, 1),
-      ...(at ? { source: site(document, at.start, at.end, 'declare') } : {}),
-      event,
-    })
+  const senders = metaSenders(readMeta(document).meta)
+  // a keyboard and a pad take notes too, and show them
+  for (const { id, type } of senders) if (takesNotes(type)) outs.add(id)
+  for (const sender of senders) {
+    nodes.push(senderNode(document, sender))
     // a MIDI output is in the list by its id, an instrument by its name
-    for (const instrument of played)
-      if (instruments.some((i) => i.name === instrument)) cable(id, instrumentId(instrument), [])
-      else if (isNodeEntry(instrument) && outs.has(instrument)) cable(id, instrument, [])
+    for (const instrument of sender.played)
+      if (instruments.some((i) => i.name === instrument))
+        cable(sender.id, instrumentId(instrument), [])
+      else if (isNodeEntry(instrument) && instrument !== sender.id && outs.has(instrument))
+        cable(sender.id, instrument, [])
   }
   nodes.push(...tipsOf(document))
   return { nodes, edges }

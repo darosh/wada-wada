@@ -11,6 +11,8 @@ import {
   MIDI_CHANNELS,
   MIDI_OUT_CHANNEL,
   MIDI_OUT_PREFIX,
+  KEYBOARD_PREFIX,
+  PAD_PREFIX,
   isNodeEntry,
   TIP_TEXT,
   playedBy,
@@ -267,6 +269,19 @@ function setPitch(document: string, id: string, param: string, value: number): C
 
 /** The device that a MIDI input listens to: its name, or nothing for all of them. */
 function setDevice(document: string, id: string, prop: string, value: unknown): Change[] {
+  if (id.startsWith(KEYBOARD_PREFIX) || id.startsWith(PAD_PREFIX)) {
+    if (prop !== 'thru') refuse(`${id} has no ${prop}`)
+    if (typeof value !== 'boolean') refuse('thru is on or off')
+    // on is the way it is without it
+    const set = <T extends { thru?: boolean }>(was: T): T => {
+      const { thru: _, ...rest } = was
+      return (value ? rest : { ...rest, thru: false }) as T
+    }
+    return arrange(document, ({ keyboards, pads }) => {
+      const list = id.startsWith(KEYBOARD_PREFIX) ? keyboards : pads
+      list[nameOf(id)] = set(list[nameOf(id)] ?? refuse(`there is no node ${id}`))
+    })
+  }
   if (id.startsWith('monitor:')) {
     if (prop !== 'mode') refuse(`a monitor has no ${prop}`)
     if (value !== 'roll' && value !== 'info') refuse('a monitor shows a roll or info')
@@ -356,6 +371,19 @@ function connectSender(document: string, type: string, from: string, name: strin
   })
 }
 
+/** Whether notes sent to a node arrive at another, over the cables that there are. */
+function reaches(graph: Graph, from: string, to: string): boolean {
+  const seen = new Set<string>()
+  const todo = [from]
+  for (let id = todo.pop(); id !== undefined; id = todo.pop()) {
+    if (id === to) return true
+    if (seen.has(id)) continue
+    seen.add(id)
+    for (const e of graph.edges) if (e.kind === 'event' && e.from === id) todo.push(e.to)
+  }
+  return false
+}
+
 /** Refuses a cable that is not notes from a sender to what plays them. Whether it comes from a sender. */
 function checkConnect(graph: Graph, source: GraphNode, target: GraphNode): boolean {
   if (!isEventNode(source) || !isEventNode(target))
@@ -367,9 +395,11 @@ function checkConnect(graph: Graph, source: GraphNode, target: GraphNode): boole
     source.type === 'Instrument' ||
     source.type === 'MidiOut' ||
     source.type === 'MidiMonitor' ||
-    !['Instrument', 'MidiOut', 'MidiMonitor'].includes(target.type)
+    !['Instrument', 'MidiOut', 'MidiMonitor', 'Keyboard', 'Pad'].includes(target.type)
   )
     refuse('notes go from a sequence, a keyboard, a pad or a MIDI input to an instrument')
+  if (reaches(graph, target.id, source.id))
+    refuse('that would be a loop: the notes would come back to where they started')
   if (target.type !== 'Instrument' && !sender)
     refuse("a sequence can't send MIDI yet: use a keyboard, a pad or a MIDI input")
   if (graph.edges.some((e) => e.from === source.id && e.to === target.id))
@@ -572,20 +602,15 @@ function deleteEvent(
   const node = graph.nodes.find((n) => n.id === id) ?? refuse(`there is no node ${id}`)
   const name = nameOf(id)
 
+  // the senders that played it have none
   if (node!.type === 'Keyboard')
-    return arrange(document, ({ keyboards, nodes, cells, groups }) => {
+    return tidy(document, id, id, ({ keyboards }) => {
       delete keyboards[name]
-      delete nodes[id]
-      delete cells[id]
-      without(groups, [id])
     })
 
   if (node!.type === 'Pad')
-    return arrange(document, ({ pads, nodes, cells, groups }) => {
+    return tidy(document, id, id, ({ pads }) => {
       delete pads[name]
-      delete nodes[id]
-      delete cells[id]
-      without(groups, [id])
     })
 
   if (node!.type === 'MidiOut')

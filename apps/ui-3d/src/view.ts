@@ -44,6 +44,8 @@ export interface View {
   resetView(): void
   /** Shows a key of a keyboard as held, or none of it: for notes that come from elsewhere. */
   hit(node: string, notes?: number | readonly number[]): void
+  /** The notes that are sent to a keyboard or a pad now, shown as a dot on its keys. */
+  heard(node: string, notes: readonly number[]): void
   /** A note starts or ends on a MIDI monitor. */
   note(node: string, note: number, on: boolean): void
   /** The cell of every node now. */
@@ -331,6 +333,22 @@ export async function createView(
     outline()
   }
 
+  /**
+   * A run gives the graph in pieces: follow it while the camera was left alone, but not
+   * when it shrinks: a node taken away leaves the view where it is.
+   */
+  function follow(now: ViewState, changed: boolean) {
+    const shrunk = now.graph.nodes.length < count
+    if (changed) count = now.graph.nodes.length
+    if (
+      now.graph.nodes.length &&
+      (framed !== now.document || (changed && !shrunk && untouched()))
+    ) {
+      frame()
+      framed = now.document
+    }
+  }
+
   /** Brings the scene up to date with the last state. */
   function sync() {
     if (!state) return
@@ -356,17 +374,7 @@ export async function createView(
     floor.show(state.grid ?? false)
     outline()
     hud.update(state)
-    // a run gives the graph in pieces: follow it while the camera was left alone
-    // but not when it shrinks: a node taken away leaves the view where it is
-    const shrunk = state.graph.nodes.length < count
-    if (changed) count = state.graph.nodes.length
-    if (
-      state.graph.nodes.length &&
-      (framed !== state.document || (changed && !shrunk && untouched()))
-    ) {
-      frame()
-      framed = state.document
-    }
+    follow(state, changed)
   }
 
   const drag = createDrag(view, scene, floor, {
@@ -814,6 +822,7 @@ export async function createView(
     },
     resetView: () => frame(),
     hit: (node, notes) => scene.hit(node, notes),
+    heard: (node, notes) => scene.heard(node, notes),
     note: (node, note, on) => scene.note(node, note, on),
     cells: () => Object.fromEntries([...scene.cells].map(([id, { q, r }]) => [id, [q, r]])),
     freeCells(relative) {

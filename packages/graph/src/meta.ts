@@ -25,6 +25,8 @@ export interface MetaKeyboard {
   pitch?: number
   /** How many semitones it reaches up from the lowest key. 12, C to C, when it is missing. */
   range?: number
+  /** Notes that other nodes send to it are passed on to what it plays. On when it is missing. */
+  thru?: boolean
 }
 
 export const KEYBOARD_PITCH = 60
@@ -42,6 +44,8 @@ export interface MetaPad {
   instruments?: string[]
   /** The note it plays, as a MIDI number. Middle C, 60, when it is missing. */
   pitch?: number
+  /** Notes that other nodes send to it are passed on to what it plays. On when it is missing. */
+  thru?: boolean
 }
 
 export const PAD_PITCH = 60
@@ -79,9 +83,19 @@ export interface MetaMonitor {
 /** The node id of a monitor, which a sender keeps in its `instruments` like that of a MIDI output. */
 export const MONITOR_PREFIX = 'monitor:'
 
+/**
+ * The node ids of a keyboard and of a pad, which a sender keeps in its `instruments` too: a
+ * keyboard or pad that is sent notes shows them, and passes them on unless its `thru` is off.
+ */
+export const KEYBOARD_PREFIX = 'keyboard:'
+export const PAD_PREFIX = 'pad:'
+
 /** Whether an entry of `instruments` is a node of the block, and not an instrument of the code. */
 export const isNodeEntry = (entry: string) =>
-  entry.startsWith(MIDI_OUT_PREFIX) || entry.startsWith(MONITOR_PREFIX)
+  entry.startsWith(MIDI_OUT_PREFIX) ||
+  entry.startsWith(MONITOR_PREFIX) ||
+  entry.startsWith(KEYBOARD_PREFIX) ||
+  entry.startsWith(PAD_PREFIX)
 
 /** The channels of MIDI. 0 is no channel: all of them. */
 export const MIDI_CHANNELS = 16
@@ -161,6 +175,7 @@ function checkPlayers(name: string, list: unknown, number: 'pitch' | 'channel') 
         isRecord(p) &&
         (p[number] === undefined || Number.isFinite(p[number])) &&
         (p.device === undefined || typeof p.device === 'string') &&
+        (p.thru === undefined || typeof p.thru === 'boolean') &&
         (p.instruments === undefined ||
           (Array.isArray(p.instruments) && p.instruments.every((i) => typeof i === 'string'))),
     )
@@ -216,6 +231,7 @@ function check(meta: unknown): asserts meta is Meta {
         (k.instrument === undefined || typeof k.instrument === 'string') &&
         (k.pitch === undefined || Number.isFinite(k.pitch)) &&
         (k.range === undefined || Number.isFinite(k.range)) &&
+        (k.thru === undefined || typeof k.thru === 'boolean') &&
         (k.instruments === undefined ||
           (Array.isArray(k.instruments) && k.instruments.every((i) => typeof i === 'string'))),
     )

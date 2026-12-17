@@ -126,8 +126,12 @@ function toward(here: Point, there: Point, view?: Basis): [number, number] {
   return [(t * sx) / seen + (1 - t) * x, (t * sy) / seen + (1 - t) * y]
 }
 
-/** Notes go into an instrument or a MIDI output. */
+/** Notes go into an instrument, a MIDI output, a monitor, or a keyboard or a pad. */
 const isNoteTaker = (node: GraphNode) =>
+  isNoteSink(node) || node.event?.kind === 'keyboard' || node.event?.kind === 'pad'
+
+/** Notes go into it and nowhere out of it. */
+const isNoteSink = (node: GraphNode) =>
   node.event?.kind === 'instrument' ||
   node.event?.kind === 'midiOut' ||
   node.event?.kind === 'monitor'
@@ -156,7 +160,7 @@ function portsFor(
   // is where nothing can be connected from, and is not offered
   const opened = node.members?.some((member) => centers.has(member)) ?? false
   if (
-    ((node.outputs ?? 0) > 0 || (node.event && !takesNotes && node.event.kind !== 'tip')) &&
+    ((node.outputs ?? 0) > 0 || (node.event && !isNoteSink(node) && node.event.kind !== 'tip')) &&
     !outgoing.length &&
     !opened
   )

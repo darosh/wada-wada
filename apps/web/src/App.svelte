@@ -685,7 +685,10 @@
         const event = session.graph.nodes.find((n) => n.id === e.to)?.event
         return event?.kind === 'instrument'
           ? [event.name]
-          : event?.kind === 'midiOut' || event?.kind === 'monitor'
+          : event?.kind === 'midiOut' ||
+              event?.kind === 'monitor' ||
+              event?.kind === 'keyboard' ||
+              event?.kind === 'pad'
             ? [e.to]
             : []
       })
@@ -707,12 +710,56 @@
   }
 
   /** Notes that go out as MIDI have a voice of their own, below 0, so that a release finds them. */
-  const sounding = new Map<number, { node: string; note: number }>()
+  const sounding = new Map<
+    number,
+    { node: string; note: number; through?: Promise<number | undefined>[] }
+  >()
   let lastVoice = 0
   const midiOutput = createMidiOutput()
 
-  /** Plays an instrument of the code, or sends the note to a MIDI output. */
-  async function playNote(name: string, note?: number, velocity?: number) {
+  /** The notes that are sent to keyboards and pads now, with how many senders hold each. */
+  const heard = new Map<string, Map<number, number>>()
+  function hear(node: string, note: number, on: boolean) {
+    const counts = heard.get(node) ?? new Map<number, number>()
+    heard.set(node, counts)
+    counts.set(note, Math.max(0, (counts.get(note) ?? 0) + (on ? 1 : -1)))
+    view3d?.heard(
+      node,
+      [...counts].filter(([, n]) => n > 0).map(([n]) => n),
+    )
+  }
+
+  /**
+   * A keyboard or a pad is sent a note: it shows it, and passes it on unless it has thru off.
+   * `path` is the keyboards and pads that the note went through, so that a loop in the file
+   * is no endless one.
+   */
+  async function receive(
+    name: string,
+    note: number | undefined,
+    velocity?: number,
+    path: string[] = [],
+  ) {
+    const event = session.graph.nodes.find((n) => n.id === name)?.event
+    if (note === undefined || path.includes(name)) return
+    if (event?.kind !== 'keyboard' && event?.kind !== 'pad') return
+    const voice = --lastVoice
+    const through = event.thru
+      ? routed(name).map((to) => playNote(to, note, velocity, [...path, name]))
+      : []
+    sounding.set(voice, { node: name, note, through })
+    hear(name, note, true)
+    noteLog.on(name, note)
+    return voice
+  }
+
+  /**
+   * Plays an instrument of the code, sends the note to a MIDI output or a monitor, or sends it
+   * to a keyboard or a pad.
+   */
+  async function playNote(name: string, note?: number, velocity?: number, path: string[] = []) {
+    if (name.startsWith('keyboard:') || name.startsWith('pad:'))
+      return receive(name, note, velocity, path)
     if (name.startsWith('monitor:')) {
       if (note === undefined) return
       const voice = --lastVoice
@@ -757,6 +804,11 @@
     }
     sounding.delete(voice)
     noteLog.off(found.node, found.note)
+    if (found.through) {
+      // what it passed on ends with it
+      for (const to of found.through) void to.then((v) => v !== undefined && releaseNote(v))
+      return hear(found.node, found.note, false)
+    }
     if (found.node.startsWith('monitor:')) return view3d?.note(found.node, found.note, false)
     const event = session.graph.nodes.find((n) => n.id === found.node)?.event
     if (event?.kind !== 'midiOut') return
@@ -1134,11 +1186,13 @@
   onprop={(node, prop, value) =>
     node.startsWith('monitor:')
       ? apply({ type: 'setProp', node, prop: 'mode', value })
-      : /^midi(out)?:/.test(node)
-        ? void chooseMidi(node)
-        : prop === 'device'
-          ? void chooseOutput()
-          : editor?.edit({ type: 'setProp', node, prop, value })}
+      : prop === 'thru'
+        ? apply({ type: 'setProp', node, prop, value })
+        : /^midi(out)?:/.test(node)
+          ? void chooseMidi(node)
+          : prop === 'device'
+            ? void chooseOutput()
+            : editor?.edit({ type: 'setProp', node, prop, value })}
   onplay={(node, note) => {
     noteLog.on(node, note)
     voices.down(`${node} ${note}`, playedBy(node), note)

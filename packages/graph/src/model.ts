@@ -70,10 +70,10 @@ export type EventInfo =
       name: string
       pattern?: string
     }
-  /** A keyboard reaches `range` octaves up from the MIDI note `pitch`. */
-  | { kind: 'keyboard'; pitch: number; range: number }
-  /** A pad plays one note: `pitch` is a MIDI number. */
-  | { kind: 'pad'; pitch: number }
+  /** A keyboard reaches `range` semitones up from the MIDI note `pitch`. `thru`: it passes on the notes it is sent. */
+  | { kind: 'keyboard'; pitch: number; range: number; thru: boolean }
+  /** A pad plays one note: `pitch` is a MIDI number. `thru` as for a keyboard. */
+  | { kind: 'pad'; pitch: number; thru: boolean }
   /** A MIDI input plays what the devices send. `channel` is 0 for all of them, and `device` is empty for all devices. */
   | { kind: 'midi'; channel: number; device: string }
   /** A MIDI output sends the notes it gets to a device: `channel` is 1 to 16, `device` empty for all. */

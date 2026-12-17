@@ -189,7 +189,7 @@ Instruments, sequences and keyboards as nodes, made from the document and not ob
 
 A cable such as `clip:left>instrument:playPiano` has the entry of the voices as its source. In `connect`, a sequence gets a new entry `{ …, bass: playBass }` (the pattern is yours to change), and `disconnect` takes it out unless the pattern still uses the word. `connect` to a sequence that plays one instrument for all notes (`play("c3 e3", playPiano)`) points it at the new one; `disconnect` of it is refused, as its words are notes. Voices that are not a plain object, or a pattern that is not a plain string, are refused too, and an instrument declared below the sequence. `delete` is refused while a sequence plays an instrument, or the code uses the variable.
 
-The node has `event`: `{ kind: "instrument", name, pitch, gate, description }`, `{ kind: "clip", name, pattern }` (`name` is what the runtime lists the clip as), `{ kind: "keyboard", pitch, range }` (lowest MIDI note and semitones up from it, C to C by default) or `{ kind: "pad", pitch }` (a MIDI note).
+The node has `event`: `{ kind: "instrument", name, pitch, gate, description }`, `{ kind: "clip", name, pattern }` (`name` is what the runtime lists the clip as), `{ kind: "keyboard", pitch, range, thru }` (lowest MIDI note and semitones up from it, C to C by default; `thru`, on by default, is whether the notes it is sent are passed on) or `{ kind: "pad", pitch, thru }` (a MIDI note). A keyboard and a pad take notes as well as send them: another keyboard, a pad or a MIDI input can be connected to them, as long as the notes do not go round in a loop.
 
 ### `propEditing(document, graph, node, prop): PropEditing`
 

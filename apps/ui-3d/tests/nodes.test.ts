@@ -131,7 +131,15 @@ test('a keyboard sets its pitch and its range by semitones, within MIDI', async 
   expect(keyboard.step('pitch', keys, 9999).pitch).toBe(115)
   expect(keyboard.step('pitch', keys, -9999).pitch).toBe(0)
   expect(keyboard.step('range', { pitch: 120, range: 6 }, 999)).toEqual({ pitch: 79, range: 48 })
-  expect(keyboard.anchors(keys).map((a) => a.text)).toEqual(['pitch C4', 'range 12'])
+  expect(keyboard.anchors(keys).map((a) => a.text)).toEqual(['pitch C4', 'range 12', 'thru on'])
+  expect(keyboard.anchors({ ...keys, thru: false }).at(-1)?.text).toBe('thru off')
+  // a name that is no value of the keys leaves them as they are
+  expect(keyboard.step('thru', keys, 80)).toBe(keys)
+  expect(keyboard.click?.('thru', keys, new Set())).toEqual({ ...keys, thru: false })
+  expect(keyboard.click?.('thru', { ...keys, thru: false }, new Set())).toEqual({
+    ...keys,
+    thru: true,
+  })
 })
 
 test('however far it is dragged, the frequency of an oscillator stays one it can have', () => {
@@ -412,4 +420,57 @@ test('a monitor keeps its values when playing starts and stops', async () => {
   const { monitor } = await import('../src/nodes/monitor.ts')
   // the scene resets what has `idle` on a run, and the monitor's log is only there
   expect('idle' in monitor).toBe(false)
+})
+
+test('a dot on a key tells which note is sent to the keyboard, on any octave', async () => {
+  const { keyboard } = await import('../src/nodes/keyboard.ts')
+  const { pad } = await import('../src/nodes/pad.ts')
+  const keys = { pitch: 60, range: 12 }
+  const dots = (monitored: number[]) =>
+    keyboard
+      .shapes({ ...keys, monitored }, { ...look, reach: 3 })
+      .filter((s) => s.key.startsWith('dot'))
+  expect(dots([])).toEqual([])
+  // C and F# of other octaves: a white and a black key, which are as wide
+  expect(
+    dots([36, 78])
+      .map((s) => s.key)
+      .toSorted(),
+  ).toEqual(['dot 60', 'dot 66', 'dot 72'])
+  const [white, black] = [dots([60])[0]!, dots([61])[0]!]
+  const width = (s: typeof white) => {
+    const xs = Array.from({ length: s.positions.length / 3 }, (_, i) => s.positions[i * 3]!)
+    return Math.max(...xs) - Math.min(...xs)
+  }
+  expect(width(white)).toBeCloseTo(width(black), 5)
+  const other = pad.shapes({ pitch: 62, monitored: [50, 74] }, look).filter((s) => s.key === 'dot')
+  expect(other).toHaveLength(1)
+  expect(pad.shapes({ pitch: 62, monitored: [61] }, look).some((s) => s.key === 'dot')).toBe(false)
+  expect(pad.step('thru', { pitch: 62 }, 80)).toEqual({ pitch: 62 })
+  expect(pad.click?.('thru', { pitch: 62 }, new Set())).toEqual({ pitch: 62, thru: false })
+})
+
+const light = (hex: string) =>
+  [1, 3, 5]
+    .map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0)
+
+const ratio = (a: string, b: string) =>
+  (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05)
+
+test('the dot can be seen on a white key, a black key and a key that is held, in every theme', async () => {
+  const { dotColor } = await import('../src/nodes/pad.ts')
+  const { themeNames, themeOf } = await import('../src/theme.ts')
+  for (const name of themeNames) {
+    const theme = themeOf(name)
+    for (const type of ['Keyboard', 'Pad']) {
+      const palette = theme.palette(type)
+      for (const surface of [palette.text, palette.cap, theme.marker])
+        expect(
+          ratio(dotColor(surface, theme, palette), surface),
+          `${name} ${surface}`,
+        ).toBeGreaterThan(2)
+    }
+  }
 })

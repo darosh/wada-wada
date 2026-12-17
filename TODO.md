@@ -30,6 +30,8 @@
 - [x] stereo meter
 - [x] clip instrument detects start/stop click outside of node in the drag only aread
 - [ ] midi in/out
+- [x] keyboard and pad take notes (monitor dot, thru)
+- [ ] sequences (clips) as senders of notes to keyboards, pads, monitors and MIDI outputs: needs the sandbox to report the notes of a clip with their time, and a place in the file for a cable that starts in the code
 - [ ] chord detect
 - [ ] roll vis, (pitch bend?, scale aware)
 - [ ] midi scope

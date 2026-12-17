@@ -64,7 +64,8 @@ const playPiano = (time, frequency, velocity = 0.7) => {
 {
   "version": 2,
   "keyboards": {
-    "keys": {"instruments":["playPiano","monitor:monitor2"]}
+    "keys": {"instruments":["keyboard:echo","monitor:monitor2"]},
+    "echo": {"instruments":["playPiano"]}
   },
   "cells": {
     "destination": [0,0],
@@ -81,7 +82,7 @@ const playPiano = (time, frequency, velocity = 0.7) => {
     "monitor:monitor2": [-1,-2]
   },
   "midi": {
-    "midi": {"instruments":["playPiano","midiout:out","monitor:monitor"],"device":"IAC Driver Bus 1"}
+    "midi": {"instruments":["keyboard:echo","midiout:out","monitor:monitor"],"device":"IAC Driver Bus 1"}
   },
   "midiOut": {
     "out": {"device":"IAC Driver Bus 2"}
