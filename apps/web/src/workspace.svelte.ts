@@ -47,6 +47,8 @@ export class Workspace {
   #after: string | undefined
   /** What the last `add` made. */
   #added: string | undefined
+  /** The type of what is to be placed, to find it another cell if its own is taken. */
+  #placingType = ''
   /** Where the nodes are is kept as it is, while the links or the nodes change. */
   #pinning = false
 
@@ -135,7 +137,10 @@ export class Workspace {
     const cell = this.view?.freeCell(type)
     if (!this.apply({ type: 'add', nodeType: type }, source)) return undefined
     const added = this.#added
-    if (added && cell) this.placing = { [added]: cell }
+    if (added && cell) {
+      this.placing = { [added]: cell }
+      this.#placingType = type
+    }
     return added
   }
 
@@ -149,9 +154,19 @@ export class Workspace {
       return
     this.placing = undefined
     // the view has the nodes once it has drawn the graph
-    void tick().then(() =>
-      this.apply({ type: 'place', cells: { ...this.view?.cells(), ...wanted } }),
-    )
+    void tick().then(() => {
+      const cells = this.view?.cells() ?? {}
+      const places = { ...wanted }
+      // the graph came after the cell was chosen: the members of a composite may be laid out on it
+      for (const [id, [q, r]] of Object.entries(wanted)) {
+        const taken = Object.entries(cells).some(
+          ([other, c]) => other !== id && c[0] === q && c[1] === r,
+        )
+        const elsewhere = taken ? this.view?.freeCell(this.#placingType) : undefined
+        if (elsewhere) places[id] = elsewhere
+      }
+      this.apply({ type: 'place', cells: { ...cells, ...places } })
+    })
   }
 
   /** Replaces the whole text. Refused, with the parser's message, when it does not parse. */

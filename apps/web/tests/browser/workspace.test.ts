@@ -1,6 +1,7 @@
 // The document and the edits made to it, without the app around them.
 import { expect, test } from 'vite-plus/test'
 import { Session } from '../../src/session.svelte.ts'
+import { readMeta, type GraphNode } from '@wada-wada/graph'
 import { Workspace } from '../../src/workspace.svelte.ts'
 
 const base = 'const ctx = new AudioContext();\n'
@@ -92,4 +93,43 @@ test('undo does not throw away text that was typed after the last change', () =>
   v.apply({ type: 'place', cells: { gain: [1, 1] } })
   expect(v.undo()).toBe(true)
   expect(v.code).toBe(base)
+})
+
+const named = (id: string): GraphNode => ({
+  id,
+  key: id,
+  type: 'GainNode',
+  instances: { created: 1, alive: 1, started: 0, ended: 0 },
+  params: {},
+  props: {},
+})
+
+test('a new node does not go on a cell that a node of its own graph took in the meantime', async () => {
+  const w = make()
+  // the free cell is chosen before the graph has the members of the composite
+  let asked = 0
+  let cells: Record<string, [number, number]> = {}
+  w.view = {
+    cells: () => cells,
+    freeCell: () => (asked++ ? [4, 0] : [1, 0]),
+  }
+  const id = w.addNode('CompositeSource')
+  expect(id).toBe('compositeSource')
+  expect(w.placing).toEqual({ compositeSource: [1, 0] })
+  // the graph comes, and a member of the composite is laid out on that cell
+  w.session.graph = { nodes: [named('compositeSource'), named('depth')], edges: [] }
+  cells = { depth: [1, 0], compositeSource: [2, 0] }
+  w.place()
+  await new Promise((r) => setTimeout(r, 50))
+  expect(readMeta(w.code).meta?.cells?.compositeSource).toEqual([4, 0])
+})
+
+test('a cell that is still free is kept', async () => {
+  const w = make()
+  w.view = { cells: () => ({ other: [0, 0] }), freeCell: () => [1, 0] }
+  w.addNode('GainNode')
+  w.session.graph = { nodes: [named('gain'), named('other')], edges: [] }
+  w.place()
+  await new Promise((r) => setTimeout(r, 50))
+  expect(readMeta(w.code).meta?.cells?.gain).toEqual([1, 0])
 })

@@ -549,16 +549,30 @@ function setParam(
       ? `${name}.parameters.get(${JSON.stringify(param)})`
       : `${name}.${param}`
   // a line that an earlier edit added is changed, not added again: the one that runs last wins
-  const written = new RegExp(
-    `^${escaped(target)}\\.value = (-?[\\d.]+(?:e[+-]?\\d+)?);[ \\t]*$`,
-    'gim',
-  )
-  const last = [...document.matchAll(written)].at(-1)
+  const last = lastWrite(document, target)
   if (last) {
     const from = last.index + last[0].indexOf('=') + 2
     return [{ from, to: from + last[1]!.length, insert: number(value) }]
   }
   return [insertAfter(document, statement, `${target}.value = ${number(value)};`)]
+}
+
+/** The last line at the start of a line that sets `target.value` to a number, as an edit writes it. */
+function lastWrite(document: string, target: string) {
+  const written = new RegExp(
+    `^${escaped(target)}\\.value = (-?[\\d.]+(?:e[+-]?\\d+)?);[ \\t]*$`,
+    'gim',
+  )
+  return [...document.matchAll(written)].at(-1)
+}
+
+/**
+ * The number that a line `name.param.value = 0.3;` at the start of a line sets, the last of
+ * them: what an edit wrote for a param that the graph does not know, such as one of a composite.
+ */
+export function lastWrittenValue(document: string, name: string, param: string) {
+  const found = lastWrite(document, `${name}.${param}`)
+  return found ? Number(found[1]) : undefined
 }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

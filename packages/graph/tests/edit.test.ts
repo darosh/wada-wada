@@ -12,6 +12,7 @@ import {
   type Graph,
   type SourceSite,
   removalReason,
+  lastWrittenValue,
   wiringReason,
   COMPOSITE_FX,
   COMPOSITE_SOURCE,
@@ -381,4 +382,16 @@ comp.connect(ctx.destination);
   const other = edit(twice, known, { type: 'setParam', node: 'comp', param: 'detune', value: 20 })
   expect(other).toContain('comp.width.value = 0.3;')
   expect(other).toContain('comp.detune.value = 20;')
+})
+
+test('the value that an edit wrote for a param can be read back from the text', () => {
+  const source = `const comp = new GainNode(ctx);
+comp.width.value = 0.8;
+comp.width.value = 0.3;
+comp.detune.value = -2.5;
+`
+  expect(lastWrittenValue(source, 'comp', 'width')).toBe(0.3)
+  expect(lastWrittenValue(source, 'comp', 'detune')).toBe(-2.5)
+  expect(lastWrittenValue(source, 'comp', 'drift')).toBeUndefined()
+  expect(lastWrittenValue(source, 'other', 'width')).toBeUndefined()
 })

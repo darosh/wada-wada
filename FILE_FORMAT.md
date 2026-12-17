@@ -118,6 +118,16 @@ const playPiano = (time, frequency, velocity = 0.7) => {
 
 The functions are found by [`instrumentsOf`](./packages/graph/README.md), and played from the UI with the roles turned into arguments.
 
+## Composites
+
+A class that extends a node, such as `class Tremolo extends GainNode`, makes a node of several: the nodes its constructor makes are its members, and a cable to or from it goes to or from the composite. The menu adds two templates, `CompositeSource` (extends `ConstantSourceNode`: an output and no input) and `CompositeFX` (extends `GainNode`: the node itself is the input). They are plain code, to be changed. The conventions that they follow, which the app reads:
+
+- **Parameters** are properties of the instance that are `AudioParam`s: `this.detune = range(apart.offset, 0, 50, 14)`. The one that drives several nodes can be a `ConstantSourceNode` whose `offset` is the param, connected to what it drives. `range(param, min, max, value)` defines `minValue`, `maxValue` and `defaultValue` on a param, which stays a real and connectable one: it reports the range and the default.
+- **The output** is the last node inside, kept in a private field. `connect` and `disconnect` are overridden to go from it, and `connect` returns its argument, as the native one does.
+- **The level**: `Object.defineProperty(this, 'gain', { value: output.gain, enumerable: true })` makes `gain` the level of the whole, in place of the node's own.
+- **A parameter that is given to the constructor** (`new CompositeSource(ctx, { detune: 28 })`) is edited in place by the app. One that is set below it (`composite.width.value = 0.5;`) is a line that the app changes in place too.
+- A param that the class inherits and does not use, such as the `offset` of a `ConstantSourceNode`, is still there.
+
 ## Composite labels
 
 A class that extends a node, such as `class Tremolo extends GainNode`, is drawn with a rotating hub. A `/** */` comment right above it with `@label` gives it a short text instead, shown on its nodes when "Labels" is on in the menu (hotkey `l`).

@@ -1,4 +1,4 @@
-import { paramEditing, readMeta, type GraphNode } from '@wada-wada/graph'
+import { lastWrittenValue, paramEditing, readMeta, type GraphNode } from '@wada-wada/graph'
 import type { Workspace } from '../workspace.svelte.ts'
 import type { Result } from './types.ts'
 
@@ -15,6 +15,10 @@ export interface NodeSnapshot {
   line?: number
   /** The library objects it is part of, outermost first. */
   group?: string
+  /** A node made inside a composite: the composite. */
+  within?: string
+  /** A composite: the nodes its constructor made. */
+  members?: string[]
   muted: boolean
   soloed: boolean
 }
@@ -30,18 +34,30 @@ export interface EdgeSnapshot {
 /** The most nodes that a snapshot lists, unless it is asked for more. */
 export const DEFAULT_LIMIT = 100
 
+/** What the code says a param is, when it says: the number in it, or the line that an edit wrote. */
+function writtenValue(w: Workspace, node: GraphNode, name: string) {
+  try {
+    return (
+      paramEditing(w.code, w.session.graph, node.id, name).main?.value ??
+      lastWrittenValue(w.code, node.id, name)
+    )
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The values of the params: of what plays while it plays. When it does not, those of the code, as
+ * what played last is not what is written; and where the code does not say, what the warm-up found.
+ */
 function paramsOf(w: Workspace, node: GraphNode) {
   const params: Record<string, number> = {}
   const live = w.session.live[node.id]?.params
   for (const name of Object.keys(live ?? node.params)) {
-    let value: number | undefined = live?.[name]?.value
-    if (value === undefined) {
-      try {
-        value = paramEditing(w.code, w.session.graph, node.id, name).main?.value
-      } catch {
-        value = undefined
-      }
-    }
+    const value =
+      (w.session.playing ? live?.[name]?.value : undefined) ??
+      writtenValue(w, node, name) ??
+      live?.[name]?.value
     if (typeof value === 'number') params[name] = value
   }
   return params
@@ -81,6 +97,8 @@ export function snapshot(
       ...(position ? { position } : {}),
       ...(node.source?.line ? { line: node.source.line } : {}),
       ...(node.group?.length ? { group: node.group.map((g) => g.name).join('/') } : {}),
+      ...(node.within ? { within: node.within } : {}),
+      ...(node.members ? { members: [...node.members] } : {}),
       muted: session.muted.has(node.id),
       soloed: session.soloed.has(node.id),
     }

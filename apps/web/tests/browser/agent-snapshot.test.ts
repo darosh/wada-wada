@@ -122,3 +122,42 @@ test('the description has the file format and a schema for each tool', () => {
     silentRuns: true,
   })
 })
+
+test('once stopped, the values are those of the code and not the last that played', () => {
+  const w = make()
+  // what played before the stop
+  w.session.live = {
+    osc: {
+      created: 1,
+      started: 1,
+      ended: 0,
+      params: { frequency: { value: 440, default: 440 }, width: { value: 1, default: 0 } },
+      settings: {},
+    },
+  }
+  w.session.graph = {
+    ...w.session.graph,
+    nodes: w.session.graph.nodes.map((n) =>
+      n.id === 'osc' ? { ...n, params: { ...n.params, width: { calls: {}, sources: [] } } } : n,
+    ),
+  }
+  w.code = `${code}osc.width.value = 0.3;\n`
+  const stopped = snapshot(w)
+  // a param that the code writes: its value; one that nothing writes: what the warm-up found
+  expect(stopped.ok && stopped.nodes[0]!.params).toEqual({ frequency: 440, width: 0.3 })
+  w.session.playing = true
+  const playing = snapshot(w)
+  expect(playing.ok && playing.nodes[0]!.params).toEqual({ frequency: 440, width: 1 })
+})
+
+test('a node made inside a composite says which, and the composite lists its members', () => {
+  const w = make([
+    { ...node('inner', 'GainNode'), within: 'comp' },
+    { ...node('comp', 'ConstantSourceNode'), members: ['inner'] },
+  ])
+  const result = snapshot(w)
+  expect(result.ok && result.nodes.find((n) => n.id === 'inner')).toMatchObject({ within: 'comp' })
+  expect(result.ok && result.nodes.find((n) => n.id === 'comp')).toMatchObject({
+    members: ['inner'],
+  })
+})
