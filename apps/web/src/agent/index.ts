@@ -6,6 +6,7 @@ import { check, observe } from './observe.ts'
 import { query, type QueryKind } from './query.ts'
 import { snapshot } from './snapshot.ts'
 import { fail } from './types.ts'
+import { registerWebMcp } from './webmcp.ts'
 
 export interface AgentOptions {
   /** The user has allowed an agent to control the page. */
@@ -55,7 +56,10 @@ export function installAgent(w: Workspace, options: AgentOptions) {
   const api = makeApi(w, options)
   const target = window as unknown as { wada?: AgentApi }
   target.wada = api
+  // the browsers that have WebMCP offer the same tools to their own agents
+  const unregister = registerWebMcp(api)
   return () => {
+    unregister?.()
     if (target.wada === api) delete target.wada
   }
 }
