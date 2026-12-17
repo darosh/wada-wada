@@ -53,8 +53,18 @@ function shapes(values: Panner, { palette, off, hover }: Look): Shape[] {
       ...rectData(-high, -high, 2 * high, 2 * high),
     },
     // the middle, as the lines of a map
-    { key: 'across', color: palette.off, layer: 1, ...rectData(-high, -thin / 2, 2 * high, thin) },
-    { key: 'down', color: palette.off, layer: 1, ...rectData(-thin / 2, -high, thin, 2 * high) },
+    {
+      key: 'across',
+      color: palette.control,
+      layer: 1,
+      ...rectData(-high, -thin / 2, 2 * high, thin),
+    },
+    {
+      key: 'down',
+      color: palette.control,
+      layer: 1,
+      ...rectData(-thin / 2, -high, thin, 2 * high),
+    },
     { key: 'ring', color: palette.off, layer: 2, ...ribbonData(circle, thin) },
     // the listener, facing up
     {
@@ -69,7 +79,7 @@ function shapes(values: Panner, { palette, off, hover }: Look): Shape[] {
     },
     {
       key: 'source',
-      color: palette[locked ? 'off' : 'control'],
+      color: palette[locked ? 'off' : 'text'],
       layer: 4,
       ...discData(x, y, dot, 16),
     },
