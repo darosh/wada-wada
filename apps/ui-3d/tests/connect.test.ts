@@ -38,25 +38,26 @@ describe('wiring', () => {
     expect(fits(keys, b, 'in')).toBe(false)
   })
 
-  test('notes go from keyboards, pads and MIDI inputs to a MIDI output, not from sequences', () => {
+  test('notes go from keyboards, pads, MIDI inputs and sequences to a MIDI output', () => {
     const out = node({ id: 'o', event: { kind: 'midiOut', channel: 1, device: '' } })
     const keys = node({ id: 'k', event: { kind: 'keyboard', pitch: 60, range: 1, thru: true } })
     const input = node({ id: 'i', event: { kind: 'midi', channel: 0, device: '' } })
     const clip = node({ id: 'c', event: { kind: 'clip', name: 'c' } })
     expect(fits(keys, out, 'in')).toBe(true)
     expect(fits(input, out, 'in')).toBe(true)
-    expect(fits(clip, out, 'in')).toBe(false)
+    expect(fits(clip, out, 'in')).toBe(true)
+    expect(fits(out, clip, 'in')).toBe(false)
     expect(fits(out, out, 'in')).toBe(false)
     expect(fits(out, keys, 'in')).toBe(false)
     expect(fits(node({ id: 'a' }), out, 'in')).toBe(false)
     const monitor = node({ id: 'm', event: { kind: 'monitor', mode: 'roll' } })
     expect(fits(keys, monitor, 'in')).toBe(true)
     expect(fits(input, monitor, 'in')).toBe(true)
-    expect(fits(clip, monitor, 'in')).toBe(false)
+    expect(fits(clip, monitor, 'in')).toBe(true)
     expect(fits(monitor, out, 'in')).toBe(false)
   })
 
-  test('keyboards and pads take notes from keyboards, pads and MIDI inputs, not from sequences', () => {
+  test('keyboards and pads take notes from keyboards, pads, MIDI inputs and sequences', () => {
     const keys = node({ id: 'k', event: { kind: 'keyboard', pitch: 60, range: 1, thru: true } })
     const pad = node({ id: 'p', event: { kind: 'pad', pitch: 60, thru: true } })
     const input = node({ id: 'i', event: { kind: 'midi', channel: 0, device: '' } })
@@ -65,7 +66,8 @@ describe('wiring', () => {
     expect(fits(pad, keys, 'in')).toBe(true)
     expect(fits(keys, pad, 'in')).toBe(true)
     expect(fits(keys, keys, 'in')).toBe(false)
-    expect(fits(clip, keys, 'in')).toBe(false)
+    expect(fits(clip, keys, 'in')).toBe(true)
+    expect(fits(keys, clip, 'in')).toBe(false)
     expect(fits(keys, node({ id: 'a' }), 'in')).toBe(false)
     expect(fits(keys, pad, 'param')).toBe(false)
   })

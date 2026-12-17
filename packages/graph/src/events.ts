@@ -324,6 +324,22 @@ function monitorNodes(document: string): GraphNode[] {
   })
 }
 
+/**
+ * The cables of sequences to the nodes of the block: they are in the block, as the sound of
+ * a sequence is in the code.
+ */
+function clipCables(
+  meta: ReturnType<typeof readMeta>['meta'],
+  nodes: GraphNode[],
+  outs: ReadonlySet<string>,
+  cable: (from: string, to: string) => void,
+): void {
+  const ids = new Set(nodes.map((n) => n.id))
+  for (const [name, { instruments = [] }] of Object.entries(meta?.clips ?? {}))
+    if (ids.has(`clip:${name}`))
+      for (const to of instruments) if (isNodeEntry(to) && outs.has(to)) cable(`clip:${name}`, to)
+}
+
 /** Keyboards and pads show and pass on the notes that other nodes send them. */
 const takesNotes = (type: string) => type === 'Keyboard' || type === 'Pad'
 
@@ -411,6 +427,7 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
       else if (isNodeEntry(instrument) && instrument !== sender.id && outs.has(instrument))
         cable(sender.id, instrument, [])
   }
+  clipCables(readMeta(document).meta, nodes, outs, (from, to) => cable(from, to, []))
   nodes.push(...tipsOf(document))
   return { nodes, edges }
 }

@@ -163,3 +163,31 @@ play("beep", { beep }, { clock, autostart: false });
   expect(updated?.graph.nodes.map((n) => n.id)).toContain('keyboard:keys')
   expect(updated?.graph.edges.map((e) => e.id)).toContain('keyboard:keys>instrument:beep')
 })
+
+test('live() hands over the notes that clips make, a moment before they play, on the clock of the system', async () => {
+  await start(`
+import { Clock, play } from "@wada-wada/runtime";
+const ctx = new AudioContext();
+const clock = new Clock(ctx, { cps: 4 });
+/** @instrument */
+const beep = (time) => {};
+/** @instrument */
+const boop = (time) => {};
+play("beep boop", { beep, boop }, { clock });
+`)
+  await sleep(1200)
+  const { notes, clips } = await sandbox!.live()
+  expect(notes.length).toBeGreaterThanOrEqual(4)
+  // the first word of the map is C1, and the second the next semitone
+  expect(new Set(notes.map((n) => n.note))).toEqual(new Set([24, 25]))
+  expect(notes.every((n) => n.clip === clips[0]!.id)).toBe(true)
+  // the instrument of the word is named, so its scope can show the note
+  expect(notes.find((n) => n.note === 24)!.instrument).toBe('beep')
+  expect(notes.find((n) => n.note === 25)!.instrument).toBe('boop')
+  // two events in a cycle of a quarter second: 125 ms each
+  expect(notes[0]!.length).toBeCloseTo(125, -1)
+  const now = performance.timeOrigin + performance.now()
+  expect(Math.abs(notes.at(-1)!.at - now)).toBeLessThan(1500)
+  // asking takes them: the next call has only what was made since
+  expect((await sandbox!.live()).notes.length).toBeLessThan(notes.length)
+})

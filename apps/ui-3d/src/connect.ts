@@ -15,11 +15,10 @@ export function fits(from: GraphNode, to: GraphNode, kind: 'in' | 'param') {
   if (from.event?.kind === 'tip' || to.event?.kind === 'tip') return false
   if (from.event) {
     const [sends, takes] = [from.event.kind, to.event?.kind]
-    // a sequence can not send MIDI yet: its notes are in the sandbox
     const takesNotes =
       takes === 'midiOut' || takes === 'monitor' || takes === 'keyboard' || takes === 'pad'
     const sinks = sends === 'instrument' || sends === 'midiOut' || sends === 'monitor'
-    if (takesNotes) return kind === 'in' && sends !== 'clip' && !sinks
+    if (takesNotes) return kind === 'in' && !sinks
     return takes === 'instrument' && kind === 'in' && !sinks
   }
   return !to.event

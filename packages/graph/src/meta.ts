@@ -60,6 +60,16 @@ export interface MetaMidi {
   device?: string
 }
 
+/**
+ * What a sequence (clip) of the code sends its notes to, besides the instruments in its
+ * code: keyboards, pads, monitors and MIDI outputs, by their ids. By the variable of the clip,
+ * or `#1`, `#2` for those without one, in the order of the code.
+ */
+export interface MetaClip {
+  /** Ids of nodes of the block, as a sender of them has them in `instruments`. */
+  instruments?: string[]
+}
+
 /** A MIDI output of the graph: notes of keyboards, pads and MIDI inputs, sent to a device. */
 export interface MetaMidiOut {
   /** The channel the notes go out on, 1 to 16. 1 when it is missing. */
@@ -128,6 +138,8 @@ export interface Meta {
   midiOut?: Record<string, MetaMidiOut>
   /** By name, the node is `monitor:<name>`. A cable to it is its id in `instruments` of the sender. */
   monitors?: Record<string, MetaMonitor>
+  /** By the name of the clip in the code, the node is `clip:<name>`. Cables to nodes of the block. */
+  clips?: Record<string, MetaClip>
   /** By name, the node is `tip:<name>`. */
   tips?: Record<string, MetaTip>
   /** Anything else is kept as it is. */
@@ -189,7 +201,9 @@ function checkNodes({
   midi = {},
   midiOut = {},
   monitors = {},
+  clips = {},
 }: Record<string, unknown>) {
+  checkPlayers('clips', clips, 'pitch')
   checkPlayers('pads', pads, 'pitch')
   checkPlayers('midi', midi, 'channel')
   checkPlayers('midiOut', midiOut, 'channel')

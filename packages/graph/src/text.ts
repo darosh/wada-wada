@@ -59,6 +59,7 @@ type Arranged = Required<
     | 'midi'
     | 'midiOut'
     | 'monitors'
+    | 'clips'
     | 'tips'
     | 'collapsed'
   >
@@ -76,12 +77,25 @@ export function arrange(document: string, change: (meta: Arranged) => void) {
   const midi = { ...meta?.midi }
   const midiOut = { ...meta?.midiOut }
   const monitors = { ...meta?.monitors }
+  const clips = { ...meta?.clips }
   const tips = { ...meta?.tips }
   const collapsed = { ...meta?.collapsed }
-  change({ nodes, cells, groups, keyboards, pads, midi, midiOut, monitors, tips, collapsed })
+  change({ nodes, cells, groups, keyboards, pads, midi, midiOut, monitors, clips, tips, collapsed })
   for (const [name, group] of Object.entries(groups)) if (!group.members.length) delete groups[name]
   const next: Meta = { ...meta, version: 2 }
-  const lists = { nodes, cells, groups, keyboards, pads, midi, midiOut, monitors, tips, collapsed }
+  const lists = {
+    nodes,
+    cells,
+    groups,
+    keyboards,
+    pads,
+    midi,
+    midiOut,
+    monitors,
+    clips,
+    tips,
+    collapsed,
+  }
   // a list that is empty is not written
   for (const [key, list] of Object.entries(lists))
     if (Object.keys(list).length) next[key] = list

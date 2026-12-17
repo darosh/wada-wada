@@ -171,3 +171,20 @@ test('a sequence with no instruments keeps its time and plays nothing', () => {
   advance(14)
   expect(made.state).toBe('playing')
 })
+
+test('the hook of wada-wada is told the notes: a map counts up from C1, one instrument sends its notes', () => {
+  const told: { note: number; time: number; length: number }[] = []
+  const g = globalThis as { __w?: unknown }
+  g.__w = { note: (_: unknown, e: (typeof told)[number]) => told.push(e) }
+  try {
+    const { clock, advance } = setup()
+    play('kick hats', voices([], ['kick', 'hats']), { clock })
+    play('c3 e3', (() => {}) as Instrument, { clock })
+    advance(11.5)
+    expect(told.map((e) => e.note).toSorted((a, b) => a - b)).toEqual([24, 25, 48, 52])
+    expect(told[0]!.time).toBeCloseTo(10.05, 4)
+    expect(told[0]!.length).toBeCloseTo(1, 4)
+  } finally {
+    delete g.__w
+  }
+})

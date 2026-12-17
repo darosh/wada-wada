@@ -19,6 +19,7 @@ import type {
 import type { Host, libraries } from './libraries.ts'
 import type {
   ClipLive,
+  ClipNote,
   FrameLive,
   FrameState,
   FrameStatus,
@@ -70,6 +71,9 @@ export function frame(
     stop(): void
   }
   const clips = new Map<number, ClipLike>()
+  // the notes that clips made, until the app asks for them
+  const clipNotes: ClipNote[] = []
+  const MAX_NOTES = 4000 // nobody asks while the app is hidden, say
   const MAX_COPIES = 16 // a long loop must not flood the graph
   const MAX_VIA = 6 // calls that tell two paths apart, nearest first
   const topLevel: Pick<Frame, 'made'> = {}
@@ -103,6 +107,23 @@ export function frame(
       Object.defineProperty(fn, Symbol.for('wada.instrument'), { value: { roles, gate } })
     },
     clip: (clip: ClipLike) => void clips.set(clips.size + 1, clip),
+    note: (
+      clip: ClipLike & { clock?: { context: { currentTime: number } } },
+      {
+        note,
+        time,
+        length,
+        instrument,
+      }: { note: number; time: number; length: number; instrument?: unknown },
+    ) => {
+      const id = [...clips].find(([, c]) => c === clip)?.[0]
+      const context = clip.clock?.context
+      if (id === undefined || !context) return
+      if (clipNotes.length >= MAX_NOTES) clipNotes.shift()
+      const at = performance.timeOrigin + performance.now() + (time - context.currentTime) * 1000
+      const name = [...instruments].find(([, fn]) => fn === instrument)?.[0]
+      clipNotes.push({ clip: id, note, at, length: length * 1000, instrument: name })
+    },
     start: () => adapt((l) => l.prepare()),
     enter: (id: number, around?: number) => {
       reached.add(id)
@@ -1357,7 +1378,7 @@ export function frame(
       }
     }
     const clipList = [...clips].map(([id, { name, state }]) => ({ id, name, state }))
-    return { ...status(), clips: clipList, nodes: all, scopes: found }
+    return { ...status(), clips: clipList, notes: clipNotes.splice(0), nodes: all, scopes: found }
   }
 
   /** Time shortly ahead, so the first samples of a note are not missed. */
@@ -1427,6 +1448,7 @@ export function frame(
       if (context.state !== 'closed') void nativeClose.call(context).catch(() => {})
     for (const map of [nodes, edges, homes, latest, meters, scopes, ears, pairs]) map.clear()
     for (const map of [instruments, voices, clips, voiced, firstCalled, files]) map.clear()
+    clipNotes.length = 0
     reached.clear()
     for (const list of [contexts, errors, stack, changed, reads]) list.length = 0
     gated.clear()

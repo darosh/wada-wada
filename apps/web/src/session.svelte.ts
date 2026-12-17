@@ -14,6 +14,7 @@ import {
 import {
   createSandbox,
   type ClipLive,
+  type ClipNote,
   type Note,
   type Progress,
   type Sandbox,
@@ -23,28 +24,45 @@ import {
 const INTERVAL = 70 // ms between live updates
 
 /**
- * Puts the state of the clips of the runtime on the sequences of the graph. A clip is
- * known by its name, and of several with one name the n-th goes to the n-th.
+ * The clips of the runtime with the sequences of the graph that they are. A clip is known
+ * by its name, and of several with one name the n-th goes to the n-th.
  */
-function withClips(nodes: Record<string, NodeLive>, graph: Graph, clips: readonly ClipLive[]) {
-  const result = { ...nodes }
+function clipsOf(graph: Graph, clips: readonly ClipLive[]) {
+  const found: [ClipLive, string][] = []
   const taken = new Map<string, number>()
   for (const { id, event } of graph.nodes) {
     if (event?.kind !== 'clip') continue
     const n = taken.get(event.name) ?? 0
     taken.set(event.name, n + 1)
     const clip = clips.filter((c) => c.name === event.name)[n]
-    if (clip)
-      result[id] = {
-        created: 0,
-        started: 0,
-        ended: 0,
-        params: {},
-        settings: {},
-        clip: { id: clip.id, state: clip.state },
-      }
+    if (clip) found.push([clip, id])
+  }
+  return found
+}
+
+/** Puts the state of the clips of the runtime on the sequences of the graph. */
+function withClips(nodes: Record<string, NodeLive>, graph: Graph, clips: readonly ClipLive[]) {
+  const result = { ...nodes }
+  for (const [clip, id] of clipsOf(graph, clips)) {
+    result[id] = {
+      created: 0,
+      started: 0,
+      ended: 0,
+      params: {},
+      settings: {},
+      clip: { id: clip.id, state: clip.state },
+    }
   }
   return result
+}
+
+/** A note of a sequence of the graph, a moment before it plays. Times are those of `ClipNote`. */
+export interface SentNote {
+  node: string
+  note: number
+  at: number
+  length: number
+  instrument?: string
 }
 
 /** What a warm-up found, which a run of the same document fills. */
@@ -76,6 +94,9 @@ export class Session {
   /** Patterns of the code that can be started and stopped. */
   clips = $state.raw<ClipLive[]>([])
 
+  /** Told the notes that sequences are about to play, by the node of the sequence. Set by the app. */
+  onNotes?: (notes: SentNote[]) => void
+
   /** Nodes that are muted, and soloed, by id. They stay over runs and edits. */
   muted = $state.raw<ReadonlySet<string>>(new Set())
   soloed = $state.raw<ReadonlySet<string>>(new Set())
@@ -98,6 +119,16 @@ export class Session {
 
   #merged(graph: Graph) {
     return this.#over ? withSkeleton(graph, this.#over.graph) : graph
+  }
+
+  #passNotes(notes: readonly ClipNote[], clips: readonly ClipLive[]) {
+    if (!notes.length || !this.onNotes) return
+    const nodes = new Map(clipsOf(this.graph, clips).map(([clip, id]) => [clip.id, id]))
+    const found = notes.flatMap(({ clip, ...rest }) => {
+      const node = nodes.get(clip)
+      return node ? [{ node, ...rest }] : []
+    })
+    if (found.length) this.onNotes(found)
   }
 
   /** Notes the nodes that a run of this text has. */
@@ -305,6 +336,7 @@ export class Session {
           continue // the live values are keyed by the old graph
         }
         this.live = withClips(live.nodes, this.graph, live.clips)
+        this.#passNotes(live.notes, live.clips)
         if (JSON.stringify(live.clips) !== JSON.stringify(this.clips)) this.clips = live.clips
         this.scopes = live.scopes
         if (live.errors.length !== this.errors.length) this.errors = live.errors

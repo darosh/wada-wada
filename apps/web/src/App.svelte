@@ -17,6 +17,7 @@
     type CompositeType,
     constructorProps,
     isMetaEdit,
+    isNodeEntry,
     nodeTypes,
     paramEditing,
     pasteSnippet,
@@ -315,7 +316,9 @@
       session.graph.nodes.some(
         (n) =>
           n.id === lead &&
-          ['MidiIn', 'MidiOut', 'MidiMonitor', 'Keyboard', 'Pad', 'Instrument'].includes(n.type),
+          ['MidiIn', 'MidiOut', 'MidiMonitor', 'Keyboard', 'Pad', 'Instrument', 'Clip'].includes(
+            n.type,
+          ),
       )
       ? lead
       : undefined,
@@ -659,6 +662,69 @@
       }),
     ),
   )
+
+  /**
+   * The notes that sequences play go on to the keyboards, pads, monitors and MIDI outputs that
+   * they are connected to, at the time that they play. The instruments in their code sound by
+   * themselves, so they are left out.
+   */
+  const epoch = () => performance.timeOrigin + performance.now()
+  /** What happens at a time of `ClipNote`, and what is waiting for its time when playing stops. */
+  const waiting = new Map<ReturnType<typeof setTimeout>, () => void>()
+  const starting = new Set<ReturnType<typeof setTimeout>>()
+  /** An end is done when playing stops, a start is dropped. */
+  function later(time: number, what: () => void, ends = false) {
+    const timer = setTimeout(
+      () => {
+        waiting.delete(timer)
+        starting.delete(timer)
+        what()
+      },
+      Math.max(0, time - epoch()),
+    )
+    if (ends) waiting.set(timer, what)
+    else starting.add(timer)
+  }
+  /** Stopped: notes that began end now, and those that did not begin are dropped. */
+  $effect(() => {
+    if (session.playing) return
+    for (const timer of starting) clearTimeout(timer)
+    starting.clear()
+    for (const [timer, what] of waiting) {
+      clearTimeout(timer)
+      waiting.delete(timer)
+      what()
+    }
+  })
+  session.onNotes = (notes) => {
+    for (const { node, note, at, length, instrument } of notes) {
+      // a note ends a little before the next of its slot begins, so that the same note twice
+      // in a row is two notes, and not one that never ends
+      const end = at + length - Math.min(30, length * 0.2)
+      // the MIDI scope of the sequence, and of the instrument it plays, shows the note
+      const shown = [node, ...(instrument ? [`instrument:${instrument}`] : [])]
+      later(at, () => {
+        for (const id of shown) noteLog.on(id, note)
+        later(
+          end,
+          () => {
+            for (const id of shown) noteLog.off(id, note)
+          },
+          true,
+        )
+      })
+      for (const to of routed(node).filter(isNodeEntry))
+        later(at, () => {
+          // the voice is there when the note ends, or never, and a failure is no stuck note
+          const started = playNote(to, note).catch(() => undefined)
+          later(
+            end,
+            () => void started.then((voice) => voice !== undefined && releaseNote(voice)),
+            true,
+          )
+        })
+    }
+  }
 
   /** The nodes that no cable can be drawn from or to, with why: say, a node made in a loop. */
   const unwired = $derived(

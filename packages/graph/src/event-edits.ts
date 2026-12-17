@@ -17,6 +17,8 @@ import {
   TIP_TEXT,
   playedBy,
   readMeta,
+  type Meta,
+  type MetaClip,
   type MetaKeyboard,
 } from './meta.ts'
 import { eventTypes, isEventNode, type Graph, type GraphNode } from './model.ts'
@@ -358,9 +360,12 @@ function raise(
 
 /** A keyboard, pad or MIDI input plays one more instrument. */
 function connectSender(document: string, type: string, from: string, name: string): Change[] {
-  return arrange(document, ({ keyboards, pads, midi }) => {
+  return arrange(document, ({ keyboards, pads, midi, clips }) => {
     const key = nameOf(from)
-    if (type === 'Keyboard') {
+    if (type === 'Clip') {
+      const was = clips[key] ?? {}
+      clips[key] = { ...was, instruments: [...(was.instruments ?? []), name] }
+    } else if (type === 'Keyboard') {
       const keyboard = keyboards[key] ?? {}
       keyboards[key] = replaying(keyboard, [...playedBy(keyboard), name])
     } else {
@@ -390,7 +395,10 @@ function checkConnect(graph: Graph, source: GraphNode, target: GraphNode): boole
     refuse(
       "notes and audio can't be mixed: connect sequences, keyboards, pads and MIDI inputs to instruments",
     )
-  const sender = ['Keyboard', 'Pad', 'MidiIn'].includes(source.type)
+  // a sequence plays its instruments in its code, and sends to the rest from the block
+  const sender =
+    ['Keyboard', 'Pad', 'MidiIn'].includes(source.type) ||
+    (source.type === 'Clip' && target.type !== 'Instrument')
   if (
     source.type === 'Instrument' ||
     source.type === 'MidiOut' ||
@@ -400,8 +408,6 @@ function checkConnect(graph: Graph, source: GraphNode, target: GraphNode): boole
     refuse('notes go from a sequence, a keyboard, a pad or a MIDI input to an instrument')
   if (reaches(graph, target.id, source.id))
     refuse('that would be a loop: the notes would come back to where they started')
-  if (target.type !== 'Instrument' && !sender)
-    refuse("a sequence can't send MIDI yet: use a keyboard, a pad or a MIDI input")
   if (graph.edges.some((e) => e.from === source.id && e.to === target.id))
     refuse('already connected')
   return sender
@@ -467,6 +473,26 @@ function connectEvent(
   return [addVoice(document, clip!, word, instrument.name), ...reorder]
 }
 
+/** A pad or a MIDI input plays one instrument less. */
+function dropCable(list: Record<string, { instruments?: string[] }>, name: string, to: string) {
+  const was = list[name]
+  if (!was) return
+  const { instruments: _, ...rest } = was
+  const left = (was.instruments ?? []).filter((i) => i !== entryOf(to))
+  list[name] = left.length ? { ...rest, instruments: left } : rest
+}
+
+/** The cables of a sequence to what is not in the code are in the block. */
+function disconnectClip(document: string, from: string, to: string): Change[] {
+  return arrange(document, ({ clips }) => {
+    const was = clips[nameOf(from)]
+    if (!was) return
+    const left = (was.instruments ?? []).filter((i) => i !== to)
+    if (left.length) clips[nameOf(from)] = { ...was, instruments: left }
+    else delete clips[nameOf(from)]
+  })
+}
+
 function disconnectEvent(
   document: string,
   program: () => Program,
@@ -484,31 +510,26 @@ function disconnectEvent(
         )
     })
 
-  if (edge!.from.startsWith('pad:'))
-    return arrange(document, ({ pads }) => {
-      const pad = pads[nameOf(edge!.from)]
-      if (!pad) return
-      const { instruments: _, ...rest } = pad
-      const left = (pad.instruments ?? []).filter((i) => i !== entryOf(edge!.to))
-      pads[nameOf(edge!.from)] = left.length ? { ...rest, instruments: left } : rest
-    })
+  if (edge!.from.startsWith('pad:') || edge!.from.startsWith('midi:'))
+    return arrange(document, ({ pads, midi }) =>
+      dropCable(edge!.from.startsWith('pad:') ? pads : midi, nameOf(edge!.from), edge!.to),
+    )
 
-  if (edge!.from.startsWith('midi:'))
-    return arrange(document, ({ midi }) => {
-      const input = midi[nameOf(edge!.from)]
-      if (!input) return
-      const { instruments: _, ...rest } = input
-      const left = (input.instruments ?? []).filter((i) => i !== entryOf(edge!.to))
-      midi[nameOf(edge!.from)] = left.length ? { ...rest, instruments: left } : rest
-    })
+  if (edge!.from.startsWith('clip:') && isNodeEntry(edge!.to))
+    return disconnectClip(document, edge!.from, edge!.to)
 
-  const clip = clipSites(program()).find((c) => c.id === edge!.from) ?? refuse('no such sequence')
-  const name = nameOf(edge!.from)
+  return disconnectVoice(program(), edge!)
+}
+
+/** A sequence plays an instrument less: the voice is taken out of its code. */
+function disconnectVoice(program: Program, edge: { from: string; to: string }): Change[] {
+  const clip = clipSites(program).find((c) => c.id === edge.from) ?? refuse('no such sequence')
+  const name = nameOf(edge.from)
   // all notes go to one instrument: it is none then
   if (clip!.voices?.type === 'Identifier')
     return [{ from: clip!.voices.start, to: clip!.voices.end, insert: 'null' }]
   if (!clip!.entries) refuse(`the voices of ${name} are not a plain object`)
-  const instrument = nameOf(edge!.to)
+  const instrument = nameOf(edge.to)
   const entries = clip!.entries!.filter((e) => e.name === instrument)
   if (!entries.length) refuse('the connection is not in the voices')
   if (clip!.pattern === undefined) refuse(`the pattern of ${name} is not a plain string`)
@@ -543,6 +564,44 @@ function disconnectEvent(
   return merged
 }
 
+const listsInstrument = (p: { instruments?: string[] }, instrument?: string) =>
+  instrument !== undefined && !!p.instruments?.includes(instrument)
+
+/** Whether a list of pads or MIDI inputs has one that plays the instrument. */
+const holds = (list: Record<string, { instruments?: string[] }> | undefined, instrument?: string) =>
+  Object.values(list ?? {}).some((p) => listsInstrument(p, instrument))
+
+/** What a list of pads or MIDI inputs plays is without the instrument. */
+function letGo(list: Record<string, { instruments?: string[] }>, instrument?: string) {
+  for (const [name, was] of Object.entries(list)) {
+    if (!listsInstrument(was, instrument)) continue
+    const { instruments: _, ...rest } = was
+    const left = was.instruments!.filter((i) => i !== instrument)
+    list[name] = left.length ? { ...rest, instruments: left } : rest
+  }
+}
+
+/** Whether the block has an entry of a sequence that is the deleted node, or sends to it. */
+function clipsSending(meta: Meta | undefined, id: string, instrument?: string): boolean {
+  const clips = meta?.clips ?? {}
+  if (id.startsWith('clip:') && clips[nameOf(id)]) return true
+  return (
+    instrument !== undefined &&
+    Object.values(clips).some((c) => c.instruments?.includes(instrument))
+  )
+}
+
+/** Takes a deleted sequence out of the block, and a deleted node out of what sequences send to. */
+function forgetClips(clips: Record<string, MetaClip>, id: string, instrument?: string) {
+  if (id.startsWith('clip:')) delete clips[nameOf(id)]
+  for (const [name, clip] of Object.entries(clips)) {
+    const left = (clip.instruments ?? []).filter((i) => i !== instrument)
+    if (left.length === (clip.instruments ?? []).length) continue
+    if (left.length) clips[name] = { ...clip, instruments: left }
+    else delete clips[name]
+  }
+}
+
 /**
  * Takes the place and groups of a deleted node out of the metadata block, and lets the
  * keyboards that played it have none. Nothing when the block has nothing to change.
@@ -557,20 +616,17 @@ function tidy(
   const played = Object.entries(meta?.keyboards ?? {}).filter(
     ([, k]) => instrument !== undefined && playedBy(k).includes(instrument),
   )
-  const padded = Object.entries(meta?.pads ?? {}).filter(
-    ([, p]) => instrument !== undefined && p.instruments?.includes(instrument),
-  )
-  const inputs = Object.entries(meta?.midi ?? {}).filter(
-    ([, m]) => instrument !== undefined && m.instruments?.includes(instrument),
-  )
+  const listing = [meta?.pads, meta?.midi].some((list) => holds(list, instrument))
+  const sent = clipsSending(meta, id, instrument)
   const listed =
     meta?.nodes?.[id] ||
     meta?.cells?.[id] ||
     Object.values(meta?.groups ?? {}).some((g) => g.members.includes(id))
-  if (!drop && !listed && !played.length && !padded.length && !inputs.length) return []
+  if (!drop && !listed && !played.length && !listing && !sent) return []
   return arrange(document, (meta) => {
-    const { nodes, cells, groups, keyboards, pads, midi } = meta
+    const { nodes, cells, groups, keyboards, pads, midi, clips } = meta
     drop?.(meta)
+    forgetClips(clips, id, instrument)
     delete nodes[id]
     delete cells[id]
     without(groups, [id])
@@ -579,16 +635,7 @@ function tidy(
         keyboard,
         playedBy(keyboard).filter((i) => i !== instrument),
       )
-    for (const [name, pad] of padded) {
-      const { instruments: _, ...rest } = pad
-      const left = (pad.instruments ?? []).filter((i) => i !== instrument)
-      pads[name] = left.length ? { ...rest, instruments: left } : rest
-    }
-    for (const [name, input] of inputs) {
-      const { instruments: _, ...rest } = input
-      const left = (input.instruments ?? []).filter((i) => i !== instrument)
-      midi[name] = left.length ? { ...rest, instruments: left } : rest
-    }
+    for (const list of [pads, midi]) letGo(list, instrument)
   })
 }
 

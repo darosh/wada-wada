@@ -655,3 +655,50 @@ test('deleting a keyboard cuts the cables that came to it', () => {
   expect(readMeta(gone).meta?.keyboards).toBeUndefined()
   expect(readMeta(gone).meta?.pads?.pad?.instruments).toBeUndefined()
 })
+
+test('a sequence sends its notes to monitors, MIDI outputs, keyboards and pads, with the cables in the block', () => {
+  let document = run(drums, { type: 'add', nodeType: 'MidiMonitor' })
+  document = run(document, { type: 'add', nodeType: 'MidiOut' })
+  document = run(document, { type: 'add', nodeType: 'Keyboard' })
+  for (const to of ['monitor:monitor', 'midiout:out', 'keyboard:keys'])
+    document = run(document, { type: 'connect', from: 'clip:beat', to })
+  // the code is not touched: the cables of the code are the instruments that play
+  expect(document.startsWith(drums)).toBe(true)
+  expect(readMeta(document).meta?.clips).toEqual({
+    beat: { instruments: ['monitor:monitor', 'midiout:out', 'keyboard:keys'] },
+  })
+  const ids = eventsOf(document).edges.map((e) => e.id)
+  expect(ids).toEqual(
+    expect.arrayContaining([
+      'clip:beat>monitor:monitor',
+      'clip:beat>midiout:out',
+      'clip:beat>keyboard:keys',
+      'clip:beat>instrument:playKick',
+    ]),
+  )
+  // one that is not in the graph (any more) is not a cable
+  const lost = document.replace('"midiout:out"', '"midiout:gone"')
+  expect(eventsOf(lost).edges.map((e) => e.id)).not.toContain('clip:beat>midiout:gone')
+  // loops and notes into an instrument of the code are as for the other senders
+  expect(
+    refused(document, { type: 'connect', from: 'keyboard:keys', to: 'clip:beat' }),
+  ).toBeDefined()
+  expect(refused(document, { type: 'connect', from: 'clip:beat', to: 'monitor:monitor' })).toMatch(
+    /already/,
+  )
+  const cut = run(document, { type: 'disconnect', edge: 'clip:beat>monitor:monitor' })
+  expect(readMeta(cut).meta?.clips?.beat?.instruments).toEqual(['midiout:out', 'keyboard:keys'])
+  // the last cable takes the entry with it
+  let none = cut
+  for (const to of ['midiout:out', 'keyboard:keys'])
+    none = run(none, { type: 'disconnect', edge: `clip:beat>${to}` })
+  expect(readMeta(none).meta?.clips).toBeUndefined()
+  // a node that is deleted is taken out of it, and so is the sequence
+  const gone = run(document, { type: 'delete', node: 'midiout:out' })
+  expect(readMeta(gone).meta?.clips?.beat?.instruments).toEqual([
+    'monitor:monitor',
+    'keyboard:keys',
+  ])
+  const without = run(document, { type: 'delete', node: 'clip:beat' })
+  expect(readMeta(without).meta?.clips).toBeUndefined()
+})

@@ -37,6 +37,8 @@ Parses the pattern and starts a clip. `voices` is a map of names to instruments,
 
 Options: `clock`, or `ctx` (and `cps`) to use a clock shared by the context; `quantize` (whole cycles that a start or stop waits for, default 1); `autostart` (default `true`); `name`.
 
+When `globalThis.__w.note` exists, as in wada-wada, each event is also reported to it: `(clip, { note, time, length })`, with `time` in seconds of the audio clock. The note is the note of the word, or for a map of instruments the n-th key counted up from C1 (24). It is not an argument of the instrument. Without `__w` nothing is called.
+
 ### `pattern(source, voices): Pattern`, `clip(pattern, options?): Clip`
 
 The two halves of `play`, to change the pattern in between with undertone's `.fast()`, `.slow()`, `.every()`, `.rev()` and `.euclid()`.

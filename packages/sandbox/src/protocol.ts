@@ -84,8 +84,26 @@ export interface ClipLive {
   state: 'stopped' | 'queued' | 'playing' | 'stopping'
 }
 
+/**
+ * A note that a clip is about to play, a moment before. The times are on the clock of the
+ * system (`performance.timeOrigin + performance.now()`, in ms), not the audio clock, so
+ * the app can use them without knowing the context.
+ */
+export interface ClipNote {
+  /** `ClipLive.id`. */
+  clip: number
+  note: number
+  at: number
+  /** How long it lasts, in ms. */
+  length: number
+  /** The `@instrument` that it plays, by name, if it is one. */
+  instrument?: string
+}
+
 export interface FrameLive extends FrameStatus {
   clips: ClipLive[]
+  /** The notes made by clips since the last call. */
+  notes: ClipNote[]
   nodes: Record<string, NodeLive>
   /** By `<key>|<output>`. */
   scopes: Record<string, ScopeData>

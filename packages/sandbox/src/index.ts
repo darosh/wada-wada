@@ -20,9 +20,9 @@ import { argumentsFor, type Note } from '@wada-wada/runtime/roles'
 import { splitFiles, trace, type SourceNumber } from '@wada-wada/trace'
 import { frame } from './frame.ts'
 import { libraries } from './libraries.ts'
-import type { ClipLive, FrameLive, FrameState, FrameStatus, Request } from './protocol.ts'
+import type { ClipLive, ClipNote, FrameLive, FrameState, FrameStatus, Request } from './protocol.ts'
 
-export type { ClipLive, Note }
+export type { ClipLive, ClipNote, Note }
 
 export interface Snapshot extends FrameStatus {
   graph: Graph
@@ -55,6 +55,8 @@ export interface Live extends FrameStatus {
   scopes: Record<string, ScopeData>
   /** Patterns made with `@wada-wada/runtime` that can be started and stopped. */
   clips: ClipLive[]
+  /** The notes that clips made since the last call. */
+  notes: ClipNote[]
 }
 
 export interface Update {

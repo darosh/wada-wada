@@ -14,7 +14,16 @@ export interface Event {
   note?: number
   /** The word, for messages. */
   word: string
+  /**
+   * The note that wada-wada sends on to a keyboard, a monitor or MIDI out. The instrument
+   * never sees it. The note of the word, or for a map of instruments the n-th word of the
+   * map, counted up from `SENT_FROM`.
+   */
+  sent?: number
 }
+
+/** The note that the first word of a map of instruments is sent as: C1. */
+export const SENT_FROM = 24
 
 /** `"c3"`, `"f#4"`, `"bb2"`, or a MIDI number such as `"60"`. */
 function noteOf(word: string): number {
@@ -32,11 +41,16 @@ export function pattern(
 ): Pattern<Event> {
   if (voices == null) return mini(source, (word): Event => ({ word }))
   if (typeof voices === 'function')
-    return mini(source, (word): Event => ({ instrument: voices, note: noteOf(word), word }))
+    return mini(source, (word): Event => {
+      const note = noteOf(word)
+      return { instrument: voices, note, word, sent: note }
+    })
+  // keys of an object stay in the order they were written, except whole numbers
+  const words = Object.keys(voices)
   return mini(source, (word): Event => {
     const instrument = Object.hasOwn(voices, word) ? voices[word] : undefined
     if (!instrument) throw new Error(`no instrument named "${word}"`)
-    return { instrument, word }
+    return { instrument, word, sent: SENT_FROM + words.indexOf(word) }
   })
 }
 
@@ -69,6 +83,16 @@ export interface PlayOptions extends Omit<ClipOptions<Event>, 'trigger'> {
   cps?: number
 }
 
+/** What wada-wada puts in `globalThis.__w` for the runtime to call. Without it, nothing happens. */
+interface Hooks {
+  clip?: (clip: Clip<Event>) => void
+  /** An event is made, a moment before its time. `time` is in seconds of the audio clock. */
+  note?: (
+    clip: Clip<Event>,
+    event: { note: number; time: number; length: number; instrument?: Instrument },
+  ) => void
+}
+
 const clocks = new WeakMap<TimeSource, Clock>()
 
 /** A pattern of events as a clip, which starts by itself unless `autostart` is `false`. */
@@ -79,9 +103,24 @@ export function clip(events: Pattern<Event>, options: PlayOptions = {}): Clip<Ev
     clock = clocks.get(options.ctx) ?? new Clock(options.ctx, { cps: options.cps })
     clocks.set(options.ctx, clock)
   }
-  const made = new Clip(clock, events, { ...options, trigger: playEvent })
+  const w = (globalThis as { __w?: Hooks }).__w
+  const made: Clip<Event> = new Clip(clock, events, {
+    ...options,
+    trigger(onset) {
+      playEvent(onset)
+      // wada-wada shows the note, and sends it where the clip is connected to
+      const { sent } = onset.value
+      if (sent !== undefined)
+        w?.note?.(made, {
+          note: sent,
+          time: onset.time,
+          length: onset.length,
+          instrument: onset.value.instrument,
+        })
+    },
+  })
   // wada-wada lists the clips, so they can be started and stopped from its UI
-  ;(globalThis as { __w?: { clip?: (clip: Clip<Event>) => void } }).__w?.clip?.(made)
+  w?.clip?.(made)
   return made
 }
 
