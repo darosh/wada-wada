@@ -1,6 +1,43 @@
 // The tools of the API with their input, told once for `describe()` and for WebMCP.
 import type { ActionSchema } from './types.ts'
 
+const text = { type: 'string' }
+const step = <T extends Record<string, unknown>>(
+  action: string,
+  properties: T,
+  required: string[],
+) => ({
+  type: 'object' as const,
+  properties: { action: { const: action }, ...properties },
+  required: ['action', ...required],
+  additionalProperties: false,
+})
+
+/**
+ * The steps of `act`. A node is its id or its name. Properties are `{ type }` of JSON Schema,
+ * which `act` uses to see that a step has what it needs.
+ */
+export const stepSchemas = [
+  step('add', { nodeType: text }, ['nodeType']),
+  step('connect', { from: text, to: text, param: text }, ['from', 'to']),
+  step('disconnect', { edge: text }, ['edge']),
+  step('delete', { node: text }, ['node']),
+  step('setParam', { node: text, param: text, value: { type: 'number' } }, [
+    'node',
+    'param',
+    'value',
+  ]),
+  step('setProp', { node: text, prop: text, value: {} }, ['node', 'prop', 'value']),
+  step('move', { node: text, cell: { type: 'array', items: { type: 'number' } } }, [
+    'node',
+    'cell',
+  ]),
+  step('group', { name: text, members: { type: 'array', items: text } }, ['name', 'members']),
+  step('ungroup', { name: text }, ['name']),
+  step('setSource', { code: text }, ['code']),
+  step('undo', {}, []),
+]
+
 export const tools: ActionSchema[] = [
   {
     name: 'describe',
@@ -26,7 +63,7 @@ export const tools: ActionSchema[] = [
       'Makes changes, one step after the other. A failed step stops the rest, the ones before it stay.',
     input: {
       type: 'object',
-      properties: { steps: { type: 'array', items: { type: 'object' } } },
+      properties: { steps: { type: 'array', items: { oneOf: stepSchemas } } },
       required: ['steps'],
       additionalProperties: false,
     },

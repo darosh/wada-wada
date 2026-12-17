@@ -1,0 +1,125 @@
+// The steps that an agent takes, applied to a document.
+import { expect, test } from 'vite-plus/test'
+import type { Graph, GraphNode } from '@wada-wada/graph'
+import { act } from '../../src/agent/act.ts'
+import { Session } from '../../src/session.svelte.ts'
+import { Workspace } from '../../src/workspace.svelte.ts'
+
+const code = `const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+osc.connect(ctx.destination);
+osc.start();
+`
+
+/** A workspace of a session that is not run: edits only change the text. */
+function bare(nodes: string[] = ['osc', 'destination']) {
+  const session = new Session()
+  session.ready = true
+  const graph: Graph = {
+    nodes: nodes.map((id): GraphNode => ({
+      id,
+      key: id,
+      type: id === 'destination' ? 'AudioDestinationNode' : 'GainNode',
+      instances: { created: 1, alive: 1, started: 0, ended: 0 },
+      params: {},
+      props: {},
+    })),
+    edges: [],
+  }
+  session.graph = graph
+  return new Workspace(session, code)
+}
+
+test('a node is added and connected in one call, once the graph has it', async () => {
+  const session = new Session()
+  const w = new Workspace(session, code)
+  await session.warmup(code)
+  const result = await act(w, {
+    steps: [
+      { action: 'add', nodeType: 'GainNode' },
+      { action: 'connect', from: 'gain', to: 'destination' },
+    ],
+  })
+  if (!result.ok) throw new Error(result.error.message)
+  expect(result.steps.map((s) => s.ok)).toEqual([true, true])
+  expect(result.steps[0]!.created).toBe('gain')
+  expect(w.code).toContain('new GainNode(ctx)')
+  expect(w.code).toContain('gain.connect(ctx.destination)')
+}, 30_000)
+
+test('a name that fits several nodes is not guessed, and the step is not made', async () => {
+  const w = bare(['a/env', 'b/env', 'destination'])
+  const result = await act(w, { steps: [{ action: 'delete', node: 'env' }] })
+  if (!result.ok) throw new Error(result.error.message)
+  expect(result.steps).toHaveLength(1)
+  expect(result.steps[0]).toMatchObject({ ok: false, error: { code: 'ambiguous' } })
+  expect(result.steps[0]!.error!.hint).toContain('a/env')
+  expect(result.steps[0]!.error!.hint).toContain('b/env')
+  expect(w.code).toBe(code)
+})
+
+test('a step that fails stops the call, and the steps before it stay', async () => {
+  const w = bare()
+  const result = await act(w, {
+    steps: [
+      { action: 'add', nodeType: 'GainNode' },
+      { action: 'connect', from: 'nothing', to: 'destination' },
+      { action: 'add', nodeType: 'DelayNode' },
+    ],
+  })
+  if (!result.ok) throw new Error(result.error.message)
+  expect(result.steps.map((s) => s.ok)).toEqual([true, false])
+  expect(result.steps[1]!.error!.code).toBe('unknown')
+  expect(w.code).toContain('new GainNode(ctx)')
+  expect(w.code).not.toContain('DelayNode')
+})
+
+test('text that does not parse is refused with the message of the parser', async () => {
+  const w = bare()
+  const result = await act(w, { steps: [{ action: 'setSource', code: 'const x = (' }] })
+  expect(result.ok && result.steps[0]!.error!.code).toBe('syntax')
+  expect(result.ok && result.steps[0]!.error!.message).toMatch(/Unexpected token/)
+  expect(w.code).toBe(code)
+})
+
+test('undo takes back the last change', async () => {
+  const w = bare()
+  await act(w, { steps: [{ action: 'add', nodeType: 'GainNode' }] })
+  expect(w.code).not.toBe(code)
+  const result = await act(w, { steps: [{ action: 'undo' }] })
+  expect(result.ok && result.steps[0]!.ok).toBe(true)
+  expect(w.code).toBe(code)
+  const again = await act(w, { steps: [{ action: 'undo' }] })
+  expect(again.ok && again.steps[0]!.error!.code).toBe('refused')
+})
+
+test('nothing is changed while the text is typed over and has not been run', async () => {
+  const w = bare()
+  w.session.source = 'something else'
+  const result = await act(w, { steps: [{ action: 'add', nodeType: 'GainNode' }] })
+  expect(result).toMatchObject({ ok: false, error: { code: 'busy' } })
+  expect(w.code).toBe(code)
+})
+
+test('an edit that the graph refuses is refused with its reason', async () => {
+  const w = bare()
+  const result = await act(w, {
+    steps: [{ action: 'setParam', node: 'osc', param: 'frequency', value: 440 }],
+  })
+  expect(result.ok && result.steps[0]).toMatchObject({
+    ok: false,
+    error: { code: 'refused', message: 'the node has no source' },
+  })
+})
+
+test('a step of a kind that is not known, or without what it needs, is told so', async () => {
+  const w = bare()
+  const result = await act(w, {
+    steps: [{ action: 'fly' } as never],
+  })
+  expect(result.ok && result.steps[0]!.error!.code).toBe('unknown-action')
+  const missing = await act(w, { steps: [{ action: 'connect', from: 'osc' } as never] })
+  expect(missing.ok && missing.steps[0]!.error!.code).toBe('bad-step')
+  const type = await act(w, { steps: [{ action: 'add', nodeType: 'Banana' }] })
+  expect(type.ok && type.steps[0]!.error!.code).toBe('bad-step')
+})

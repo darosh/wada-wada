@@ -1,0 +1,246 @@
+// The steps of an agent: each one is an edit of the document, made as the user would make it.
+import {
+  compositeTypes,
+  eventTypes,
+  nodeTypes,
+  readMeta,
+  type CompositeType,
+  type Edit,
+  type EventType,
+  type NodeType,
+} from '@wada-wada/graph'
+import type { Workspace } from '../workspace.svelte.ts'
+import { stepSchemas } from './schemas.ts'
+import { fail, type AgentError, type Result } from './types.ts'
+
+export type Step =
+  | { action: 'add'; nodeType: string }
+  | { action: 'connect'; from: string; to: string; param?: string }
+  | { action: 'disconnect'; edge: string }
+  | { action: 'delete'; node: string }
+  | { action: 'setParam'; node: string; param: string; value: number }
+  | { action: 'setProp'; node: string; prop: string; value: string | number | boolean }
+  | { action: 'move'; node: string; cell: [number, number] }
+  | { action: 'group'; name: string; members: string[] }
+  | { action: 'ungroup'; name: string }
+  | { action: 'setSource'; code: string }
+  | { action: 'undo' }
+
+export interface StepResult {
+  ok: boolean
+  /** The ids of what the step touched. */
+  changed?: string[]
+  /** The id of the node that an `add` made. */
+  created?: string
+  error?: AgentError
+}
+
+/** How long to wait for the graph to catch up with an edit. */
+const SETTLE = 10_000
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Waits until the graph is the one of the text, as a step may name what the one before made. */
+async function settled(w: Workspace, timeout = SETTLE) {
+  const end = performance.now() + timeout
+  while (performance.now() < end) {
+    const { session } = w
+    // nothing runs: the graph is not going to change
+    if (session.source === undefined) return true
+    if (session.source === w.code && session.ready && !session.loading) return true
+    await sleep(20)
+  }
+  return false
+}
+
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** What a person calls a node: the name after the last slash and after the kind of an event. */
+const leafOf = (id: string) => id.split('/').at(-1)!.replace(/^\w+:/, '')
+
+/** A node by its id, or by its name when only one has it, ignoring case and accents. */
+function nodeId(w: Workspace, ref: string): { id: string } | { error: AgentError } {
+  const ids = w.session.graph.nodes.map((n) => n.id)
+  if (ids.includes(ref)) return { id: ref }
+  const hits = ids.filter((id) => plain(leafOf(id)) === plain(ref) || plain(id) === plain(ref))
+  if (hits.length === 1) return { id: hits[0]! }
+  if (hits.length > 1)
+    return {
+      error: {
+        code: 'ambiguous',
+        message: `'${ref}' fits more than one node`,
+        hint: `use one of: ${hits.join(', ')}`,
+      },
+    }
+  return {
+    error: {
+      code: 'unknown',
+      message: `there is no node '${ref}'`,
+      hint: `the nodes are: ${ids.slice(0, 30).join(', ')}${ids.length > 30 ? ', …' : ''}`,
+    },
+  }
+}
+
+const isText = (v: unknown): v is string => typeof v === 'string' && v !== ''
+
+/** Whether a step has what it needs, by the schema of its kind. */
+function missing(step: Record<string, unknown>) {
+  const schema = stepSchemas.find((s) => s.properties.action.const === step.action)!
+  for (const name of schema.required) {
+    const kind = (schema.properties as Record<string, { type?: string }>)[name]!.type
+    const value = step[name]
+    const good =
+      kind === 'string'
+        ? isText(value) || (name === 'code' && typeof value === 'string')
+        : kind === 'number'
+          ? typeof value === 'number' && Number.isFinite(value)
+          : kind === 'array'
+            ? Array.isArray(value)
+            : value !== undefined
+    if (!good) return name
+  }
+  return undefined
+}
+
+const known = new Set<string>([...nodeTypes, ...eventTypes, ...compositeTypes])
+
+function refused(w: Workspace, message = w.refused): StepResult {
+  return { ok: false, error: { code: 'refused', message: message || 'the edit was not made' } }
+}
+
+/** Makes an edit as the agent, and says what it did. */
+function edit(w: Workspace, command: Edit, changed: string[]): StepResult {
+  return w.apply(command, 'agent') ? { ok: true, changed } : refused(w)
+}
+
+/** Checks that a step is one that is known and has what it needs, and finds the ids of its nodes. */
+function prepare(
+  w: Workspace,
+  step: Step,
+): { ids: Record<string, string> } | { error: AgentError } {
+  const raw = step as Record<string, unknown>
+  if (!stepSchemas.some((s) => s.properties.action.const === raw.action))
+    return {
+      error: {
+        code: 'unknown-action',
+        message: `there is no action '${String(raw.action)}'`,
+        hint: `the actions are: ${stepSchemas.map((s) => s.properties.action.const).join(', ')}`,
+      },
+    }
+  const lacking = missing(raw)
+  if (lacking)
+    return { error: { code: 'bad-step', message: `'${step.action}' needs '${lacking}'` } }
+  // names of nodes become ids
+  const ids: Record<string, string> = {}
+  for (const key of ['node', 'from', 'to'] as const) {
+    const ref = raw[key]
+    if (typeof ref !== 'string') continue
+    const found = nodeId(w, ref)
+    if ('error' in found) return found
+    ids[key] = found.id
+  }
+  return { ids }
+}
+
+function addStep(w: Workspace, nodeType: string): StepResult {
+  if (!known.has(nodeType))
+    return {
+      ok: false,
+      error: {
+        code: 'bad-step',
+        message: `'${nodeType}' is not a type that can be added`,
+        hint: `use query with kind 'nodeType'`,
+      },
+    }
+  const created = w.addNode(nodeType as NodeType | EventType | CompositeType, 'agent')
+  return created ? { ok: true, created, changed: [created] } : refused(w)
+}
+
+function disconnectStep(w: Workspace, id: string): StepResult {
+  if (!w.session.graph.edges.some((e) => e.id === id))
+    return {
+      ok: false,
+      error: {
+        code: 'unknown',
+        message: `there is no cable '${id}'`,
+        hint: `the cables are: ${w.session.graph.edges.map((e) => e.id).join(', ')}`,
+      },
+    }
+  return edit(w, { type: 'disconnect', edge: id }, [id])
+}
+
+function groupStep(w: Workspace, name: string, refs: string[]): StepResult {
+  const members: string[] = []
+  for (const ref of refs) {
+    const found = nodeId(w, ref)
+    if ('error' in found) return { ok: false, error: found.error }
+    members.push(found.id)
+  }
+  return edit(w, { type: 'group', name, members }, members)
+}
+
+function takeStep(w: Workspace, step: Step): StepResult {
+  const prepared = prepare(w, step)
+  if ('error' in prepared) return { ok: false, error: prepared.error }
+  const { ids } = prepared
+  switch (step.action) {
+    case 'add':
+      return addStep(w, step.nodeType)
+    case 'connect':
+      return edit(w, { type: 'connect', from: ids.from!, to: ids.to!, param: step.param }, [
+        ids.from!,
+        ids.to!,
+      ])
+    case 'disconnect':
+      return disconnectStep(w, step.edge)
+    case 'delete':
+      return edit(w, { type: 'delete', node: ids.node! }, [ids.node!])
+    case 'setParam':
+      return edit(w, { type: 'setParam', node: ids.node!, param: step.param, value: step.value }, [
+        ids.node!,
+      ])
+    case 'setProp':
+      return edit(w, { type: 'setProp', node: ids.node!, prop: step.prop, value: step.value }, [
+        ids.node!,
+      ])
+    case 'move': {
+      const cells = { ...readMeta(w.code).meta?.cells, ...w.view?.cells(), [ids.node!]: step.cell }
+      return edit(w, { type: 'place', cells }, [ids.node!])
+    }
+    case 'group':
+      return groupStep(w, step.name, step.members)
+    case 'ungroup':
+      return edit(w, { type: 'ungroup', name: step.name }, [step.name])
+    case 'setSource': {
+      const done = w.setSource(step.code, 'agent')
+      return done.ok
+        ? { ok: true, changed: ['document'] }
+        : { ok: false, error: { code: 'syntax', message: done.reason } }
+    }
+    case 'undo':
+      return w.undo() ? { ok: true, changed: ['document'] } : refused(w, 'there is nothing to undo')
+  }
+}
+
+/** Takes the steps in order. A step that fails ends the call, and what was done before it stays. */
+export async function act(
+  w: Workspace,
+  input: { steps: Step[] },
+): Promise<Result<{ steps: StepResult[] }>> {
+  if (w.edited)
+    return fail(
+      'busy',
+      'the text was typed over and has not been run: nothing is changed',
+      'try again when the user has run it',
+    )
+  const steps: StepResult[] = []
+  for (const step of input.steps) {
+    // a step may name what the one before it made
+    if (steps.length && !(await settled(w)))
+      return fail('timeout', 'the graph did not catch up with the last step')
+    const result = takeStep(w, step)
+    steps.push(result)
+    if (!result.ok) break
+  }
+  return { ok: true, steps }
+}
