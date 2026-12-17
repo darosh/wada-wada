@@ -36,10 +36,26 @@ function copyExamples(): Plugin {
         }
       }
       walk('')
+
+      const sorted = listed.toSorted((a: string, b: string) => {
+        const ad = a.includes('/')
+        const bd = b.includes('/')
+
+        if (ad && bd) {
+          return a.localeCompare(b)
+        } else if (ad) {
+          return 1
+        } else if (bd) {
+          return -1
+        }
+
+        return a.localeCompare(b)
+      })
+
       this.emitFile({
         type: 'asset',
         fileName: 'examples/index.json',
-        source: JSON.stringify(listed),
+        source: JSON.stringify(sorted),
       })
     },
   }

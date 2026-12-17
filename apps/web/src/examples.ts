@@ -12,11 +12,36 @@ export async function loadExamples(): Promise<void> {
       import: 'default',
       eager: true,
     })
-    for (const [path, code] of Object.entries(found)) files[path.replace(/^(\.\.\/)+/, '')] = code
+
+    const sorted = Object.entries(found).toSorted(([aa], [bb]) => {
+      const a = aa.replace('../../../examples/', '')
+      const b = bb.replace('../../../examples/', '')
+
+      const ad = a.includes('/')
+      const bd = b.includes('/')
+
+      if (ad && bd) {
+        return a.localeCompare(b)
+      } else if (ad) {
+        return 1
+      } else if (bd) {
+        return -1
+      }
+
+      return a.localeCompare(b)
+    })
+
+    console.log(sorted)
+
+    for (const [path, code] of sorted) {
+      files[path.replace(/^(\.\.\/)+/, '')] = code
+    }
+
     return
   }
   const base = `${import.meta.env.BASE_URL}examples/`
   const list: string[] = await (await fetch(`${base}index.json`)).json()
+
   await Promise.all(
     list.map(async (path) => {
       const response = await fetch(base + path.split('/').map(encodeURIComponent).join('/'))
