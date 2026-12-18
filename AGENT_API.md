@@ -88,7 +88,7 @@ The text is sent with `snapshot()`. A browser tool of the agent may block or cut
 
 ## `query({ text?, kind?, from? })`: what exists
 
-`kind` is `node` (the default), `nodeType` (what `add` takes), `instrument`, `example` or `line`: the lines of the document, each with its number as the `id`, and `text` picks the lines that have it. Fifty items come at a time. When there are others the answer has `more` (how many) and `next`: the `from` for the next answer, so that nothing is counted. For `line`, `from` is a line number, counted from 1 as the ids are (`from: 1` is the first line); for the others it is an offset counted from 0.
+Each item is `{ id, label }`. For `line` the `id` is the line number (as a string) and the `label` is the text of the line; `text`, the parameter, only picks which lines come. `kind` is `node` (the default), `nodeType` (what `add` takes), `instrument`, `example` or `line`: the lines of the document, each with its number as the `id`, and `text` picks the lines that have it. Fifty items come at a time. When there are others the answer has `more` (how many) and `next`: the `from` for the next answer, so that nothing is counted. For `line`, `from` is a line number, counted from 1 as the ids are (`from: 1` is the first line); for the others it is an offset counted from 0.
 
 ```js
 await window.wada.query({ kind: 'nodeType', text: 'filter' })
