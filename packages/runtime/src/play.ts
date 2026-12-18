@@ -30,15 +30,28 @@ function noteOf(word: string): number {
   return /^-?\d+(\.\d+)?$/.test(word) ? Number(word) : noteToMidi(word)
 }
 
+/** A pattern as text, or voices that play at once: `['c3 e3', 'g2']` is `'c3 e3, g2'`. */
+export type Source = string | string[]
+
+/** The text of a source: voices are parallel, which is what a comma is in mini-notation. */
+export function sourceText(source: Source): string {
+  if (typeof source === 'string') return source
+  if (!Array.isArray(source) || source.some((voice) => typeof voice !== 'string'))
+    throw new TypeError('a pattern is a string, or an array of strings: voices that play at once')
+  if (!source.length) throw new Error('a pattern needs at least one voice')
+  return source.join(', ')
+}
+
 /**
  * Parses mini-notation. With a map of names, each word is the name of an instrument:
  * `"[kick <hats snare>]*2"`. With one instrument, each word is a note: `"c3 e3 [g3 b3]"`.
  * With `null`, nothing is connected, and the pattern keeps its time and plays nothing.
  */
 export function pattern(
-  source: string,
+  source: Source,
   voices: Instrument | Record<string, Instrument> | null | undefined,
 ): Pattern<Event> {
+  source = sourceText(source)
   if (voices == null) return mini(source, (word): Event => ({ word }))
   if (typeof voices === 'function')
     return mini(source, (word): Event => {
@@ -126,9 +139,9 @@ export function clip(events: Pattern<Event>, options: PlayOptions = {}): Clip<Ev
 
 /** Parses a pattern and starts it as a clip: `play("kick ~ snare ~", { kick, snare }, { clock })`. */
 export function play(
-  source: string,
+  source: Source,
   voices: Instrument | Record<string, Instrument> | null | undefined,
   options?: PlayOptions,
 ): Clip<Event> {
-  return clip(pattern(source, voices), { name: source, ...options })
+  return clip(pattern(source, voices), { name: sourceText(source), ...options })
 }
