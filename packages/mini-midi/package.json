@@ -1,0 +1,21 @@
+{
+  "name": "@wada-wada/mini-midi",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MIDI files to short mini-notation clips.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test"
+  },
+  "dependencies": {
+    "midi-file": "catalog:"
+  },
+  "devDependencies": {
+    "@liminal-hq/undertone": "0.3.0",
+    "vite-plus": "catalog:"
+  }
+}

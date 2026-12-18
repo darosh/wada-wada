@@ -213,6 +213,9 @@ catalogs:
     loudness-worklet:
       specifier: 2.1.0
       version: 2.1.0
+    midi-file:
+      specifier: ^1.2.4
+      version: 1.2.4
     monaco-editor:
       specifier: 0.58.0
       version: 0.58.0
@@ -341,6 +344,19 @@ importers:
         specifier: 'catalog:'
         version: 9.1.2
     devDependencies:
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.9.0(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(playwright@1.65.2)(svelte@5.60.2)(typescript@6.0.3)
+
+  packages/mini-midi:
+    dependencies:
+      midi-file:
+        specifier: 'catalog:'
+        version: 1.2.4
+    devDependencies:
+      '@liminal-hq/undertone':
+        specifier: 0.3.0
+        version: 0.3.0
       vite-plus:
         specifier: 'catalog:'
         version: 1.9.0(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(playwright@1.65.2)(svelte@5.60.2)(typescript@6.0.3)
@@ -1273,6 +1289,9 @@ packages:
   meshoptimizer@1.3.0:
     resolution: {integrity: sha512-2oZqMAcEEiCtXWUjIGtZ71oPx1B0ZxYGTqIKsXB1wzWFhleNsCFxQuUJzgCV706bRcwPWtMGf1odmQvAcqKkIw==}
 
+  midi-file@1.2.4:
+    resolution: {integrity: sha512-B5SnBC6i2bwJIXTY9MElIydJwAmnKx+r5eJ1jknTLetzLflEl0GWveuBB6ACrQpecSRkOB6fhTx1PwXk2BVxnA==}
+
   monaco-editor@0.58.0:
     resolution: {integrity: sha512-Lj5hlfT4zdM5GSG9VxTHslWnwibGBvO6d9Mq/+9zmb1CkTZnib4+uAZUKl1zg+tMHRgY2OGax6hHKZNBtldR1g==}
 
@@ -2135,6 +2154,8 @@ snapshots:
   marked@14.0.0: {}
 
   meshoptimizer@1.3.0: {}
+
+  midi-file@1.2.4: {}
 
   monaco-editor@0.58.0:
     dependencies:

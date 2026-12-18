@@ -24,6 +24,7 @@ catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.4.0
   vite-plus: 1.9.0
   loudness-worklet: 2.1.0
+  midi-file: ^1.2.4
   '@tonaljs/chord-detect': ^4.12.0
   '@tonaljs/midi': ^4.11.3
 overrides:
