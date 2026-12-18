@@ -6,6 +6,7 @@ import {
   type CompositeType,
   type Edit,
   type EventType,
+  type NodeCell,
   type NodeType,
 } from '@wada-wada/graph'
 import { applyEdit } from './apply.ts'
@@ -16,8 +17,8 @@ export type ChangeSource = 'user' | 'agent'
 
 /** What the workspace needs of the view that places the nodes: the 3D view. */
 export interface WorkspaceView {
-  cells(): Record<string, [number, number]>
-  freeCell(type: string): [number, number] | undefined
+  cells(): Record<string, NodeCell>
+  freeCell(type: string): NodeCell | undefined
 }
 
 /** How many changes are kept to be undone. */
@@ -30,13 +31,13 @@ export class Workspace {
   /** Why the last edit was not made. */
   refused = $state('')
   /** Where new nodes are to go once the graph has them. */
-  placing = $state.raw<Record<string, [number, number]>>()
+  placing = $state.raw<Record<string, NodeCell>>()
   /** Nodes deleted by an edit, kept off the view until the graph no longer has them. */
   deleted = $state.raw<ReadonlySet<string>>(new Set())
   /** The nodes made of others are shown without them. Only for the view: nothing keeps it. */
   folded = $state(false)
   /** Where the nodes were when they were folded, for those that no block places. */
-  before = $state.raw<Record<string, [number, number]>>({})
+  before = $state.raw<Record<string, NodeCell>>({})
   /** The text before each change, the last one last. */
   history = $state.raw<{ code: string; source: ChangeSource }[]>([])
   view?: WorkspaceView

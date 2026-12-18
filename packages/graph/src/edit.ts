@@ -2,7 +2,7 @@
 // can't be done safely is refused with the reason, never guessed.
 import { applyChanges, type Change } from './changes.ts'
 import { eventChanges } from './event-edits.ts'
-import { readMeta, type Position } from './meta.ts'
+import { readMeta, type NodeCell, type Position } from './meta.ts'
 import type { Graph, GraphNode, Primitive } from './model.ts'
 import { constructorProps, declarationOf, paramEditing, propEditing, type Field } from './params.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
@@ -43,7 +43,7 @@ export type Edit =
    * Writes cells of the 3D view, to `collapsed` while the nodes made of others are collapsed.
    * With none, forgets the ones there.
    */
-  | { type: 'place'; cells: Record<string, [number, number]>; collapsed?: boolean }
+  | { type: 'place'; cells: Record<string, NodeCell>; collapsed?: boolean }
   | { type: 'group'; name: string; members: string[] }
   | { type: 'ungroup'; name: string }
   /** Adds the code of a snippet, see `snippetOf`, with its variables renamed where needed. */

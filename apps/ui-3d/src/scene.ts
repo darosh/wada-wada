@@ -28,7 +28,21 @@ import { labelOf } from './labels.ts'
 import { cellsOf, centerOf, widthOf } from './footprint.ts'
 import { layoutGraph, pinned } from './layout.ts'
 import { basis, type Basis } from './basis.ts'
-import { BALL, GRID, LABEL, LINK, MIX, NODE, PORT, RING, SEGMENTS, TIP } from './config.ts'
+import {
+  BALL,
+  FLOORS,
+  GRID,
+  LABEL,
+  LINK,
+  MIX,
+  MOTION,
+  NODE,
+  PORT,
+  RING,
+  SEGMENTS,
+  TIP,
+} from './config.ts'
+import { Glide } from './ease.ts'
 import { endsOf, linkEnd, placeOf, portsOf, reachOf, type Port } from './ports.ts'
 import { pathBetween, shifted, type End } from './route.ts'
 import { CHANNELS } from './nodes/channels.ts'
@@ -337,6 +351,12 @@ export class Scene {
   #graph?: Graph
   /** How the camera is turned. */
   #turn = { x: 0, y: 0, z: 0, w: 1 }
+  /** The floor of each node, 0 for those not in it. Kept while nodes are built again. */
+  #floors = new Map<string, number>()
+  /** The floors that are not seen, with their nodes and links. */
+  #hidden: ReadonlySet<number> = new Set()
+  /** How far each node has turned from its floor to the camera, 0 to 1. Kept like the floors. */
+  #facing = new Map<string, Glide>()
   #chosen = new Set<string>()
   #wireframe = false
   /** The text that stands for a type, in place of its picture, while labels are on. */
@@ -384,11 +404,46 @@ export class Scene {
     return centerOf({ q: 0, r: 0 }, this.widthOf(id)).x
   }
 
-  /** The cells that all nodes take, or all but one. */
-  covered(but?: string) {
+  /** The cells that all nodes take, or all but one, or those of one floor. */
+  covered(but?: string, floor?: number) {
     return [...this.cells].flatMap(([id, anchor]) =>
-      id === but ? [] : cellsOf(anchor, this.widthOf(id)),
+      id === but || (floor !== undefined && this.floorOf(id) !== floor)
+        ? []
+        : cellsOf(anchor, this.widthOf(id)),
     )
+  }
+
+  /** The floor that a node is on. */
+  floorOf(id: string) {
+    return this.#floors.get(id) ?? 0
+  }
+
+  /** Whether a node is on a floor that is seen. */
+  shown(id: string) {
+    return !this.#hidden.has(this.floorOf(id))
+  }
+
+  /** Takes the nodes and links of these floors out of sight, and brings back the others. */
+  setHidden(floors: ReadonlySet<number>) {
+    this.#hidden = new Set(floors)
+    for (const [id, { group }] of this.#nodes) group.visible = this.shown(id)
+    for (const link of this.#links.values())
+      link.mesh.visible = this.shown(link.edge.from) && this.shown(link.edge.to)
+  }
+
+  /** Where the nodes of a floor are, in the world. */
+  zOf(floor: number) {
+    return floor * FLOORS.gap
+  }
+
+  /** The cells that nodes take, by floor. */
+  floorCells() {
+    const floors = new Map<number, Hex[]>()
+    for (const [id, anchor] of this.cells) {
+      const floor = this.floorOf(id)
+      floors.set(floor, [...(floors.get(floor) ?? []), ...cellsOf(anchor, this.widthOf(id))])
+    }
+    return floors
   }
 
   /** Takes effect with the next `build`: what is on screen is drawn with the old one. */
@@ -641,7 +696,10 @@ export class Scene {
     hit.on('pointerdown', (event: Pointer3DEvent) => this.onpress?.(id, event))
     const group = new Container3D()
     const face = new Container3D()
-    face.quaternion.set(this.#turn.x, this.#turn.y, this.#turn.z, this.#turn.w)
+    const glide = this.#facing.get(id) ?? new Glide(this.#faces(id) ? 1 : 0)
+    this.#facing.set(id, glide)
+    const [fx, fy, fz, fw] = this.#turnOf(glide.value)
+    face.quaternion.set(fx, fy, fz, fw)
     const body = tip ? [] : this.#body(width, palette)
     const front = new Container3D({
       position: { x: 0, y: 0, z: NODE.depth / 2 + NODE.above },
@@ -794,7 +852,11 @@ export class Scene {
     part?.wire.geometry.destroy(true)
   }
 
-  build(graph: Graph, pins: ReadonlyMap<string, Hex>) {
+  build(
+    graph: Graph,
+    pins: ReadonlyMap<string, Hex>,
+    floors: ReadonlyMap<string, number> = new Map(),
+  ) {
     this.#clear()
     if (this.#next) {
       this.#dropLooks()
@@ -805,10 +867,17 @@ export class Scene {
     this.#outdate(graph)
     this.#graph = graph
     this.#widths = new Map(graph.nodes.map((n) => [n.id, widthOf(n.type)]))
+    for (const [id, floor] of floors) this.#floors.set(id, floor)
     for (const [id, hex] of pinned(layoutGraph(graph), pins, this.#widths)) {
       this.cells.set(id, hex)
-      this.centers.set(id, { ...centerOf(hex, this.widthOf(id)), z: 0 })
+      this.centers.set(id, { ...centerOf(hex, this.widthOf(id)), z: this.zOf(this.floorOf(id)) })
     }
+    const known = new Set(graph.nodes.map((n) => n.id))
+    for (const id of [...this.#floors.keys(), ...this.#facing.keys()])
+      if (!known.has(id)) {
+        this.#floors.delete(id)
+        this.#facing.delete(id)
+      }
     for (const node of graph.nodes) this.#node(node.id, node.type)
     for (const edge of graph.edges) {
       const { id, from, to } = edge
@@ -912,6 +981,8 @@ export class Scene {
   forget() {
     this.#values.clear()
     this.#signals = {}
+    this.#floors.clear()
+    this.#facing.clear()
   }
 
   /** Drops what is known of nodes that are of another type now. */
@@ -1035,12 +1106,17 @@ export class Scene {
   }
 
   /** Puts several nodes in their cells and routes everything again. */
-  settleAll(cells: ReadonlyMap<string, Hex>) {
+  settleAll(cells: ReadonlyMap<string, Hex>, floors?: ReadonlyMap<string, number>) {
     for (const [id, cell] of cells) {
       if (!this.#nodes.has(id)) continue
       this.#moving.delete(id)
       this.cells.set(id, cell)
-      this.centers.set(id, { ...centerOf(cell, this.widthOf(id)), z: 0 })
+      const floor = floors?.get(id)
+      if (floor !== undefined) this.#floors.set(id, floor)
+      this.centers.set(id, {
+        ...centerOf(cell, this.widthOf(id)),
+        z: this.zOf(this.floorOf(id)),
+      })
     }
     this.#arrange()
   }
@@ -1097,10 +1173,12 @@ export class Scene {
    */
   #aim() {
     const { right, up } = basis(this.#turn)
-    const back = cross(right, up)
     const view = this.#facingPorts ? { right, up } : undefined
     this.#seen = portsOf(this.#graph!, this.centers, view, this.#offers)
     for (const [id, { ports }] of this.#nodes) {
+      // each node is turned as far as it is: to its floor, or to the camera
+      const mine = this.#basisOf(id)
+      const mineBack = cross(mine.right, mine.up)
       for (const port of this.#seen.get(id)!) {
         const x = placeOf(port.kind) * Math.cos(port.angle)
         const y = placeOf(port.kind) * Math.sin(port.angle)
@@ -1111,7 +1189,7 @@ export class Scene {
         // expressed in the camera's frame
         const [rx, ry, rz] = this.#facingPorts
           ? [x, y, 0]
-          : [right, up, back].map((axis) => along(x, y, axis))
+          : [mine.right, mine.up, mineBack].map((axis) => along(x, y, axis))
         mesh.position.set(cell + rx!, ry!, rz!)
         // a triangle points the way of the signal, into the node
         if (port.kind === 'param') {
@@ -1124,21 +1202,22 @@ export class Scene {
   }
 
   /** From where the cell of a port is in the plane to where the turned node has it. */
-  #swing(node: string, port: Port, { right }: Basis): Vec3 {
+  #swing(node: string, port: Port): Vec3 {
+    const { right } = this.#basisOf(node)
     const cell = port.center.x - this.centers.get(node)!.x
     return [cell * (right[0] - 1), cell * right[1], cell * right[2]]
   }
 
   /** The points of a link, which ends at its ports wherever the camera has them. */
-  #pointsOf(link: Link, view: Basis) {
-    const { right, up } = view
+  #pointsOf(link: Link) {
     const ids = endsOf(link.edge)
     const seen = (node: string, id: string) => {
       const port = this.#seen.get(node)!.find((p) => p.id === id)!
-      const swing = this.#swing(node, port, view)
+      const swing = this.#swing(node, port)
       const { x, y } = port.center
       const { z } = this.centers.get(node)!
       const [cos, sin] = [Math.cos(port.angle), Math.sin(port.angle)]
+      const { right, up } = this.#basisOf(node)
       const out: Vec3 = [
         cos * right[0] + sin * up[0],
         cos * right[1] + sin * up[1],
@@ -1166,7 +1245,7 @@ export class Scene {
 
   /** The ribbon of a link, turned to the camera. */
   #shape(link: Link, view: Basis) {
-    link.points = this.#pointsOf(link, view)
+    link.points = this.#pointsOf(link)
     const back = cross(view.right, view.up)
     const data = ribbonOf(linkPieces(link.points, link.edge.kind), LINK.width, back)
     const { part } = link
@@ -1199,8 +1278,56 @@ export class Scene {
     const last = this.#turn
     if (Math.hypot(x - last.x, y - last.y, z - last.z, w - last.w) < 1e-5) return
     this.#turn = { x, y, z, w }
-    for (const { face } of this.#nodes.values()) face.quaternion.set(x, y, z, w)
-    if (this.#graph) this.#aim()
+    this.#turnNodes(true)
+  }
+
+  /** A node faces the camera while it is the only one selected, and else lies on its floor. */
+  #faces(id: string) {
+    return this.#chosen.size === 1 && this.#chosen.has(id)
+  }
+
+  /** Between lying on its floor (0) and facing the camera (1). */
+  #turnOf(part: number): [number, number, number, number] {
+    const { x, y, z, w } = this.#turn
+    if (part >= 1) return [x, y, z, w]
+    if (part <= 0) return [0, 0, 0, 1]
+    // from the identity: the same axis, a part of the angle
+    const angle = 2 * Math.acos(Math.min(1, Math.max(-1, w)))
+    const axis = Math.hypot(x, y, z)
+    if (axis < 1e-9) return [0, 0, 0, 1]
+    const half = (angle * part) / 2
+    const k = Math.sin(half) / axis
+    return [x * k, y * k, z * k, Math.cos(half)]
+  }
+
+  /** The right and up of a node as it is turned now. */
+  #basisOf(id: string) {
+    const { x, y, z, w } = this.#nodes.get(id)?.face.quaternion ?? this.#turn
+    return basis({ x, y, z, w })
+  }
+
+  /** Turns each node by how far it has gone; with `always` they are all put right. */
+  #turnNodes(always = false) {
+    let moved = always
+    for (const [id, node] of this.#nodes) {
+      const glide = this.#facing.get(id)
+      if (!glide) continue
+      if (!glide.moving && !always) continue
+      const [x, y, z, w] = this.#turnOf(glide.value)
+      node.face.quaternion.set(x, y, z, w)
+      moved = true
+    }
+    if (moved && this.#graph) this.#aim()
+  }
+
+  /**
+   * Whether a node shows its disc to the camera, which is when what it shows can be taken
+   * hold of: it faces the camera, or the camera looks straight down at its floor.
+   */
+  upright(id: string) {
+    const turned = (this.#facing.get(id)?.value ?? 0) > 1 - 1e-3
+    const { x, y, z } = this.#turn
+    return turned || Math.hypot(x, y, z) < 1e-3
   }
 
   /** Ports that face their peer as seen, instead of staying in the plane. */
@@ -1307,6 +1434,8 @@ export class Scene {
 
   show(selected: readonly string[], wireframe: boolean, balls: boolean) {
     this.#chosen = new Set(selected)
+    // one selected node turns to the camera; with more, or none, all lie on their floor
+    for (const [id, glide] of this.#facing) glide.to(this.#faces(id) ? 1 : 0, MOTION.billboard)
     this.#wireframe = wireframe
     this.#balls = balls
     for (const id of this.#values.keys()) this.#draw(id)
@@ -1380,6 +1509,8 @@ export class Scene {
   /** Brings the glow of the links closer to their signals, `ms` after the last time. */
   tick(ms: number, playing: boolean) {
     if (playing !== this.#running) this.#run(playing)
+    for (const glide of this.#facing.values()) glide.tick(ms)
+    this.#turnNodes()
     this.#march = (this.#march + (ms / 1000) * RING.speed) % 1
     for (const [id, node] of this.#nodes)
       if (this.#chosen.has(id)) this.#turnRing(node, this.#march)
@@ -1438,7 +1569,7 @@ export class Scene {
     const mesh = node?.ports.get(port)?.mesh
     const center = this.centers.get(id)
     if (!mesh || !center) return
-    const { right, up } = basis(this.#turn)
+    const { right, up } = this.#basisOf(id)
     const back = cross(right, up)
     const { x, y, z } = mesh.position
     const at = (k: 0 | 1 | 2) => x * right[k] + y * up[k] + z * back[k]
@@ -1447,7 +1578,8 @@ export class Scene {
 
   /** The points along each link, as drawn. */
   *paths(): Iterable<[string, Vec3[]]> {
-    for (const [id, { points }] of this.#links) yield [id, points]
+    for (const [id, { points, edge }] of this.#links)
+      if (this.shown(edge.from) && this.shown(edge.to)) yield [id, points]
   }
 
   destroy() {

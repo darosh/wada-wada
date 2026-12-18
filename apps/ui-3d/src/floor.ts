@@ -5,15 +5,15 @@ import { cellKey, corner, ring, toWorld, type Hex } from './hex.ts'
 import { outline } from './group.ts'
 import type { Theme } from './theme.ts'
 
-/** The outlines of cells, as pairs of points. */
-function outlines(cells: Hex[], size: number) {
+/** The outlines of cells, as pairs of points, each with the height of its floor. */
+function outlines(cells: { cell: Hex; z: number }[], size: number) {
   const positions = new Float32Array(cells.length * 6 * 2 * 3)
   let at = 0
-  for (const cell of cells) {
+  for (const { cell, z } of cells) {
     const { x, y } = toWorld(cell)
     for (let i = 0; i < 6; i++)
       for (const [dx, dy] of [corner(i, size), corner(i + 1, size)]) {
-        positions.set([x + dx!, y + dy!, GRID.depth], at)
+        positions.set([x + dx!, y + dy!, z + GRID.depth], at)
         at += 3
       }
   }
@@ -48,7 +48,7 @@ export class Floor {
   #chosenMaterial = new FlatMaterial()
   #fillMaterial = new FlatMaterial({ alphaMode: 'blend', alpha: 0.12 })
   #fill = hexagon(GRID.marker * GRID.cell)
-  #edge = lines(outlines([{ q: 0, r: 0 }], GRID.marker * GRID.cell))
+  #edge = lines(outlines([{ cell: { q: 0, r: 0 }, z: 0 }], GRID.marker * GRID.cell))
   /** Of the cells there are now. */
   #grid?: Mesh3D
   #shown = false
@@ -71,16 +71,24 @@ export class Floor {
     this.#fillMaterial.baseColor = marker
   }
 
-  /** Draws the cells around these. */
-  cover(cells: Iterable<Hex>) {
+  /** The cells that are drawn around the cells of nodes. */
+  static around(cells: Iterable<Hex>) {
     const all = new Map<string, Hex>()
     for (const cell of cells)
       for (let k = 0; k <= GRID.around; k++)
         for (const near of ring(cell, k)) all.set(cellKey(near), near)
+    return all
+  }
+
+  /** Draws the cells around these, for each floor with the height of it. */
+  cover(floors: Iterable<{ cells: Iterable<Hex>; z: number }>) {
+    const all: { cell: Hex; z: number }[] = []
+    for (const { cells, z } of floors)
+      for (const cell of Floor.around(cells).values()) all.push({ cell, z })
     this.#drop()
-    if (!all.size) return
+    if (!all.length) return
     this.#grid = new Mesh3D({
-      geometry: lines(outlines([...all.values()], GRID.cell)),
+      geometry: lines(outlines(all, GRID.cell)),
       material: this.#lineMaterial,
     })
     this.#grid.visible = this.#shown
@@ -99,9 +107,12 @@ export class Floor {
    * Draws a dashed outline around the cells of each group, in the colour of the grid, or
    * in that of the selection when a member is selected.
    */
-  group(groups: { cells: Hex[]; chosen: boolean }[]) {
+  group(groups: { cells: Hex[]; chosen: boolean; z: number }[]) {
     const signature = groups
-      .map(({ cells, chosen }) => `${chosen ? '!' : ''}${cells.map(cellKey).toSorted().join(' ')}`)
+      .map(
+        ({ cells, chosen, z }) =>
+          `${chosen ? '!' : ''}${z}:${cells.map(cellKey).toSorted().join(' ')}`,
+      )
       .join('|')
     if (signature === this.#outlined) return
     this.#outlined = signature
@@ -112,7 +123,9 @@ export class Floor {
     this.#outlines = []
     for (const chosen of [false, true]) {
       const positions = new Float32Array(
-        groups.filter((g) => g.chosen === chosen).flatMap((g) => [...outline(g.cells, GRID.depth)]),
+        groups
+          .filter((g) => g.chosen === chosen)
+          .flatMap((g) => [...outline(g.cells, g.z + GRID.depth)]),
       )
       if (!positions.length) continue
       const mesh = new Mesh3D({
@@ -129,9 +142,10 @@ export class Floor {
     if (this.#grid) this.#grid.visible = grid
   }
 
-  /** Highlights cells, or none. */
-  mark(cells?: Hex[]) {
+  /** Highlights cells of a floor at this height, or none. */
+  mark(cells?: Hex[], z = 0) {
     this.#marker.visible = cells !== undefined
+    this.#marker.position.set(0, 0, z)
     for (const [i, cell] of (cells ?? []).entries()) {
       let one = this.#marker.children[i]
       if (!one) {

@@ -3,7 +3,7 @@
 // code, so it also pastes into an editor, and code from anywhere pastes as a snippet.
 import { applyChanges, type Change } from './changes.ts'
 import { isEventNode, type Graph, type GraphNode } from './model.ts'
-import { readMeta, stripMeta, writeMeta } from './meta.ts'
+import { readMeta, stripMeta, writeMeta, type NodeCell } from './meta.ts'
 import { declarationOf } from './params.ts'
 import { children, parseProgram, type AnyNode, type Program } from './program.ts'
 import { append, audioContext, refuse, remove } from './text.ts'
@@ -179,7 +179,7 @@ export function snippetOf(
   document: string,
   graph: Graph,
   ids: readonly string[],
-  cells: Readonly<Record<string, Cell>> = {},
+  cells: Readonly<Record<string, NodeCell>> = {},
 ): Snippet {
   const program = parseProgram(document)
   const skipped: Snippet['skipped'] = []
@@ -234,7 +234,7 @@ export function snippetOf(
     .toSorted((a, b) => a.start - b.start)
     .map((s) => document.slice(s.start, s.end))
     .join('\n')
-  const here: Record<string, Cell> = {}
+  const here: Record<string, NodeCell> = {}
   for (const name of taken.keys()) {
     const cell = cells[named.get(name)!]
     if (cell) here[name] = cell
@@ -382,7 +382,10 @@ export function pasteSnippet(document: string, text: string): Pasted {
     const declarator = variable.defs[0]?.node as unknown as AnyNode | undefined
     if (declarator?.type === 'VariableDeclarator' && isNodeMaker(declarator.init)) names.push(name)
   }
-  const given = Object.entries(meta?.cells ?? {}).filter(([name]) => names.includes(name))
+  // a pasted block takes the floor that it is pasted on: the cells are for the plane
+  const given = Object.entries(meta?.cells ?? {})
+    .filter(([name]) => names.includes(name))
+    .map(([name, [q, r]]): [string, Cell] => [name, [q, r]])
   const at = layoutOf(names, renamed, given)
   return {
     changes: [append(document, target, body)],

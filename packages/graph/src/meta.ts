@@ -123,9 +123,9 @@ export interface Meta {
   /** The places of a former 2D debug view, by node id. Kept, not used. */
   nodes?: Record<string, Position>
   /** In the 3D view, by node id: a cell as `[q, r]`. */
-  cells?: Record<string, [number, number]>
+  cells?: Record<string, NodeCell>
   /** As `cells`, for the 3D view while the nodes made of others are collapsed: by node id. */
-  collapsed?: Record<string, [number, number]>
+  collapsed?: Record<string, NodeCell>
   /** By name. */
   groups?: Record<string, MetaGroup>
   /** By name, the node is `keyboard:<name>`. */
@@ -168,14 +168,22 @@ function checkTips(tips: unknown) {
     throw new Error(`"tips" must give a text for each name`)
 }
 
+/** A cell of the honeycomb, `[q, r]`, and for a floor other than the first `[q, r, floor]`. */
+export type NodeCell = [number, number] | [number, number, number]
+
 function checkCells(name: string, cells: unknown) {
   if (
     !isRecord(cells) ||
     !Object.values(cells).every(
-      (c) => Array.isArray(c) && Number.isInteger(c[0]) && Number.isInteger(c[1]),
+      (c) =>
+        Array.isArray(c) &&
+        (c.length === 2 || c.length === 3) &&
+        c.every((n) => Number.isInteger(n)),
     )
   )
-    throw new Error(`"${name}" must give two whole numbers for each name`)
+    throw new Error(
+      `"${name}" must give two whole numbers for each name, and a third for a floor above or below the first`,
+    )
 }
 
 /** A list of nodes that have one number and the instruments they play. */

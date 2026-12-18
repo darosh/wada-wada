@@ -82,7 +82,7 @@ describe('overlay', () => {
     // the letter that opened it is not in the code
     expect(code()).toBe(before)
     // the rest of the page is still the 3D view
-    expect(document.elementFromPoint(innerWidth - 20, innerHeight / 2)?.tagName).toBe('CANVAS')
+    expect(document.elementFromPoint(innerWidth - 20, 60)?.tagName).toBe('CANVAS')
     await page.screenshot({ path: '__screenshots__/editor.png' })
     // while typing, e is a letter
     await userEvent.keyboard('e')

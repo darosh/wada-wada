@@ -26,6 +26,7 @@ test('a broken block is reported and not written over', () => {
     '/* @wada\n{"version":3}\n*/\n',
     '/* @wada\n{"version":2}\n*/\nmore();\n/* @wada debug\n{}\n*/\n',
     '/* @wada\n{"version":2,"cells":{"a":[1]}}\n*/\n',
+    '/* @wada\n{"version":2,"cells":{"a":[1,2,3,4]}}\n*/\n',
     '/* @wada\n{"version":1,"nodes":{"a":1}}\n*/\n',
     '/* @wada\n{"version":1}\n*/\nmore();\n',
   ]) {
@@ -62,4 +63,9 @@ test('a version 1 block moves its positions on the next write', () => {
   const next = write(old, readMeta(old).meta!)
   expect(next).toContain('/* @wada debug\n')
   expect(next.slice(0, next.indexOf('@wada debug'))).not.toContain('"nodes"')
+})
+
+test('a cell has a third number for a floor other than the first', () => {
+  const document = write(code, { version: 2, cells: { a: [1, 2], b: [0, 0, -1] } })
+  expect(readMeta(document).meta?.cells).toEqual({ a: [1, 2], b: [0, 0, -1] })
 })

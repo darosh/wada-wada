@@ -1,6 +1,6 @@
 <script lang="ts">
   // The 3D view of the graph, filling its place.
-  import type { NodeLive, Primitive } from '@wada-wada/graph'
+  import type { NodeCell, NodeLive, Primitive } from '@wada-wada/graph'
   import { createView, type View, type ViewState } from '@wada-wada/ui-3d'
   import { onMount } from 'svelte'
 
@@ -10,7 +10,7 @@
     live: Record<string, NodeLive>
     onselect: (id: string | undefined, add: boolean) => void
     /** The user dropped a node: the cell of every node. */
-    onmove: (cells: Record<string, [number, number]>) => void
+    onmove: (cells: Record<string, NodeCell>) => void
     /** A value of a node is being chosen. */
     onpreview: (node: string, param: string, value: number) => void
     /** A value of a node was chosen. */
@@ -105,11 +105,11 @@
 
   /** The cell for a new node of this type. */
   export function freeCell(type: string) {
-    return view?.freeCell(type) ?? ([0, 0] as [number, number])
+    return view?.freeCell(type) ?? ([0, 0] as NodeCell)
   }
 
   /** Cells for a block of new nodes, near the last click. */
-  export function freeCells(relative: Record<string, [number, number]>) {
+  export function freeCells(relative: Record<string, NodeCell>) {
     return view?.freeCells(relative) ?? relative
   }
 

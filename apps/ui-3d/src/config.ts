@@ -2,6 +2,7 @@
 //
 // Read each as `GROUP.key`, never destructured: `tests/config.test.ts` looks for that,
 // and so finds what is no longer used.
+import type { EaseName } from './ease.ts'
 
 /** The body of a node, in world units. */
 export const NODE = {
@@ -158,6 +159,49 @@ export const CAMERA = {
   /** The closest that a graph is framed from, and the world units around it. */
   minFrame: 8,
   margin: 1.5,
+}
+
+/** How long each movement of the camera and of the nodes takes, in ms, and its easing curve (`ease.ts`). */
+export const MOTION: Record<'tilt' | 'floor' | 'billboard', { ms: number; ease: EaseName }> = {
+  /** The camera turns to another tilt. */
+  tilt: { ms: 480, ease: 'outQuart' },
+  /** The camera goes to another floor. */
+  floor: { ms: 520, ease: 'outQuart' },
+  /** A selected node turns to the camera, and back to its floor. */
+  billboard: { ms: 340, ease: 'inOutCubic' },
+}
+
+/** Levels of the honeycomb, one above the other. */
+export const FLOORS = {
+  /** From one floor to the next, in world units. */
+  gap: 3,
+}
+
+/** How the camera tilts, in degrees: 0 looks straight down at the floor, 90 along it. */
+export const TILT = {
+  /** The tilts that can be chosen, from the lowest. */
+  steps: [0, 60, 70, 75, 80, 85, 90],
+  /** A camera that looked exactly along the floor would not know which way is up. */
+  limit: 89.5,
+}
+
+/** The panel at the side of the screen: tilt on its upper half, floors on its lower. */
+export const PANEL = {
+  /** Pixels. */
+  width: 36,
+  bottom: 96,
+  radius: 16,
+  /** A part of the height of the view. */
+  height: 0.4,
+  /** Margin above the highest and below the lowest mark of a half. */
+  margin: 22,
+  /** The height of the button of a floor, at the most. */
+  apart: 24,
+  /** The floor buttons and the ticks of the tilt: from the left edge to here, and the rounding of the right side of a button. */
+  to: 18,
+  round: 4,
+  /** The arrows at the right edge: how long and how high. */
+  arrow: [9, 10] as const,
 }
 
 /** Pixels and ms. */

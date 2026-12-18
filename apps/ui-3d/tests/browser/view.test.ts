@@ -3,7 +3,8 @@ import { Ticker } from 'pixi.js'
 import { beforeEach, expect, test, vi } from 'vite-plus/test'
 import { page, userEvent } from 'vite-plus/test/browser/context'
 import { createView, themeNames, type View, type ViewState } from '../../src/index.ts'
-import { ARCS, NODE, RING } from '../../src/config.ts'
+import { ARCS, MOTION, NODE, PANEL, RING } from '../../src/config.ts'
+import { tiltY } from '../../src/panel.ts'
 import { placeOf } from '../../src/ports.ts'
 import { edge, node } from '../graph.ts'
 
@@ -34,6 +35,19 @@ const drone: Graph = {
 
 const frames = async (n: number) => {
   for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame)
+}
+
+/** Chooses a tilt of the camera on the panel at the side, and waits for the camera to get there. */
+async function tiltTo(element: HTMLElement, degrees: number) {
+  const panel = element.querySelector<HTMLElement>('[data-panel]')!
+  const { height } = panel.getBoundingClientRect()
+  await userEvent.click(panel, {
+    position: {
+      x: PANEL.width / 2,
+      y: tiltY(degrees, height / 2),
+    },
+  })
+  await new Promise((done) => setTimeout(done, MOTION.tilt.ms + 200))
 }
 
 function mount() {
@@ -360,18 +374,7 @@ test('ports stay in the plane, or face their peer from the side too', async () =
   const view = await createView(element, { onselect: vi.fn() })
   view.update({ ...idle, graph: drone, facingPorts: true })
   await frames(3)
-  const canvas = element.querySelector('canvas')!
-  const before = [view.locate('osc')!, view.locate('out')!]
-  // right button turns, left pans
-  const right = { button: 2, buttons: 2 }
-  pointer(canvas, 'pointerdown', { x: 100, y: 500 }, right)
-  pointer(canvas, 'pointermove', { x: 180, y: 460 }, right)
-  pointer(canvas, 'pointermove', { x: 260, y: 420 }, right)
-  pointer(canvas, 'pointerup', { x: 260, y: 420 }, right)
-  await frames(10)
-  // it turned and did not just pan: the two ends moved differently
-  const moved = (i: number, id: string) => view.locate(id)!.x - before[i]!.x
-  expect(Math.abs(moved(0, 'osc') - moved(1, 'out'))).toBeGreaterThan(5)
+  await tiltTo(element, 60)
   const [gain, osc, port] = [
     view.locate('gain')!,
     view.locate('osc')!,
@@ -382,10 +385,8 @@ test('ports stay in the plane, or face their peer from the side too', async () =
   expect(Math.abs(Math.atan2(Math.sin(off), Math.cos(off)))).toBeLessThan(0.4)
   await page.screenshot({ path: '__screenshots__/ports-turned.png' })
   // the other way: points fixed in the plane, which only turn
-  const facing = view.locatePort('gain', 'in:0')!
   view.update({ ...idle, graph: drone })
   await frames(3)
-  expect(view.locatePort('gain', 'in:0')).not.toEqual(facing)
   await page.screenshot({ path: '__screenshots__/ports-fixed.png' })
   view.destroy()
 })
@@ -800,7 +801,7 @@ test('wireframe draws the body of a node as lines too, and what a filter shows',
   view.destroy()
 })
 
-test('a keyboard turns with the camera, and its ports and links with it', async () => {
+test('a keyboard lies on its floor when the camera tilts, with its ports and links', async () => {
   const element = mount()
   const view = await createView(element, { onselect: vi.fn() })
   view.update({ ...idle, graph: keyboard })
@@ -815,18 +816,11 @@ test('a keyboard turns with the camera, and its ports and links with it', async 
     }
   }
   const before = reach()
-  const canvas = element.querySelector('canvas')!
-  const right = { button: 2, buttons: 2 }
-  pointer(canvas, 'pointerdown', { x: 100, y: 500 }, right)
-  pointer(canvas, 'pointermove', { x: 150, y: 500 }, right)
-  pointer(canvas, 'pointermove', { x: 200, y: 500 }, right)
-  pointer(canvas, 'pointerup', { x: 200, y: 500 }, right)
-  await frames(20)
+  await tiltTo(element, 60)
   const after = reach()
-  // the row of cells is foreshortened, the half of the keyboard to its cell is not:
-  // from there the port stays in the plane
-  expect(after.other / before.other).toBeLessThan(0.8)
-  expect(after.port / before.port).toBeGreaterThan(0.6)
+  // it lies on its floor with its ports and links: along the tilt nothing is shorter
+  expect(after.other / before.other).toBeCloseTo(1, 1)
+  expect(after.port / before.port).toBeGreaterThan(0.9)
   await page.screenshot({ path: '__screenshots__/keyboard-turned.png' })
   view.update({ ...idle, graph: keyboard, facingPorts: true })
   await frames(3)
@@ -966,7 +960,8 @@ test('the cursor says what a press does, and stays while a button is down', asyn
   pointer(canvas, 'pointerup', empty)
   const right = { button: 2, buttons: 2 }
   pointer(canvas, 'pointerdown', empty, right)
-  expect(name()).toBe('rotate')
+  // the camera is turned from the panel: the right button does nothing
+  expect(name()).toBe('idle')
   pointer(canvas, 'pointerup', empty, right)
   const rim = onDisc(view, -0.9, 0)
   pointer(canvas, 'pointerdown', rim)

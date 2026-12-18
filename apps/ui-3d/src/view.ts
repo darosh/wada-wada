@@ -1,10 +1,12 @@
 // The 3D view: the canvas, the camera and the pointer.
-import type { NodeLive, Primitive } from '@wada-wada/graph'
+import type { NodeCell, NodeLive, Primitive } from '@wada-wada/graph'
 import { DirectionalLight, Plane, Vector3, View3D, type Pointer3DEvent } from '@pixi/3d'
 import { OrbitCamera } from '@pixi/3d/extras'
 import { Application, Point, RendererType } from 'pixi.js'
 import { annotate, annotateOffers } from './annotate.ts'
-import { BALL, CAMERA, GRID, NODE, POINTER, TAG } from './config.ts'
+import { BALL, CAMERA, FLOORS, GRID, MOTION, NODE, POINTER, TAG, TILT } from './config.ts'
+import { Glide } from './ease.ts'
+import { createPanel } from './panel.ts'
 import { labelOf, typeName } from './labels.ts'
 import { nearFor } from './depth.ts'
 import { cursorCss, type CursorName } from './cursor.ts'
@@ -49,11 +51,11 @@ export interface View {
   /** A note starts or ends on a MIDI monitor. */
   note(node: string, note: number, on: boolean): void
   /** The cell of every node now. */
-  cells(): Record<string, [number, number]>
+  cells(): Record<string, NodeCell>
   /** The cell for a new node of this type: the cell last clicked, else the first free one to its right. */
-  freeCell(type: string): [number, number]
+  freeCell(type: string): NodeCell
   /** Cells for new nodes that keep their places to each other: the block goes near the cell last clicked, on free cells. */
-  freeCells(relative: Record<string, [number, number]>): Record<string, [number, number]>
+  freeCells(relative: Record<string, NodeCell>): Record<string, NodeCell>
   /** How often the scene was rebuilt, for tests. */
   readonly builds: number
   destroy(): void
@@ -136,7 +138,7 @@ export async function createView(
   options: {
     onselect: (id: string | undefined, add: boolean) => void
     /** The user dropped a node: the cell of every node. */
-    onmove?: (cells: Record<string, [number, number]>) => void
+    onmove?: (cells: Record<string, NodeCell>) => void
     /** A value of a node is being chosen. */
     onpreview?: (node: string, param: string, value: number) => void
     /** A value of a node was chosen. */
@@ -195,8 +197,27 @@ export async function createView(
   view.camera.fov = CAMERA.fov
 
   let orbit: OrbitCamera | undefined
+  /** The tilt of the camera in degrees, and the height of what it looks at: the floor that it is on. */
+  const tilt = new Glide(0)
+  const floorZ = new Glide(0)
+  const arrowZ = () => floorZ.value
+  const currentFloor = () => Math.round(arrowZ() / FLOORS.gap)
+  /** The floors that are not seen. */
+  const hidden = new Set<number>()
+  let reach = CAMERA.minFrame
   /** Where the camera was put. It is still there until the user moves it. */
   const placed = new Vector3()
+
+  /** Puts the camera where the tilt and the floor say, looking at the point that the orbit has. */
+  function aimCamera(turn = true) {
+    if (!orbit) return
+    const { target } = orbit
+    target.z = floorZ.value
+    const angle = (Math.min(tilt.value, TILT.limit) * Math.PI) / 180
+    const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
+    view.camera.position.set(target.x, target.y - reach * sin, target.z + reach * cos)
+    if (turn) view.camera.lookAt(target, { x: 0, y: cos, z: sin })
+  }
   /** Looks straight at the xy plane, with all nodes in sight. */
   function frame() {
     const xs = [...scene.centers.values()].map((c) => c.x)
@@ -218,7 +239,8 @@ export async function createView(
     )
     // the orbit rewrites the camera from its own state: a new one starts from here
     orbit?.destroy()
-    placed.set(x, y, distance)
+    placed.set(x, y, 1)
+    reach = distance
     if (CAMERA.orthographic) {
       // the half-width of what is in sight, so the same graph fills the same part of the screen
       view.camera.mode = 'orthographic'
@@ -229,25 +251,70 @@ export async function createView(
         width / 2 + CAMERA.margin,
       )
     }
-    view.camera.position.set(x, y, distance)
-    view.camera.lookAt({ x, y, z: 0 })
     orbit = new OrbitCamera({
       view,
-      target: { x, y, z: 0 },
+      target: { x, y, z: floorZ.value },
+      // the floors lie in the xy plane: the camera turns about the x axis, from above to along it
+      up: { x: 0, y: 0, z: 1 },
       minDistance: CAMERA.minDistance,
       maxDistance: Math.max(CAMERA.maxDistance, distance * 2),
       // updated below, before the ports are turned to the camera
       autoUpdate: false,
-      screenSpacePanning: true,
+      screenSpacePanning: false,
       zoomToCursor: true,
-      mouseButtons: { left: 'pan', right: 'rotate' },
+      // the panel turns the camera, and a press on the background pans it: see `panBy`
+      enableRotate: false,
+      enablePan: false,
+      mouseButtons: { left: 'none', right: 'none' },
+      touches: { one: 'none', two: 'zoom-pan' },
     })
+    aimCamera()
   }
   frame()
-  const untouched = () => {
-    const { x, y, z } = view.camera.position
-    return Math.hypot(x - placed.x, y - placed.y, z - placed.z) < 1e-3
+
+  /**
+   * Pans the camera by pixels. Straight down on the floor it goes over it; tilted, up and
+   * down on the screen is up and down the floors, so that tilting back finds the camera
+   * where it was over the floor.
+   */
+  function panBy(dx: number, dy: number) {
+    if (!orbit) return
+    const camera = view.camera
+    const perPixel = (2 * camera.orthographicSize) / camera.zoom / view.width
+    orbit.target.x -= dx * perPixel
+    const tilted = Math.min(1, tilt.value / TILT.steps[1]!)
+    const up = dy * perPixel
+    orbit.target.y += (1 - tilted) * up
+    if (tilted > 0) {
+      const sin = Math.sin((Math.min(tilt.value, TILT.limit) * Math.PI) / 180)
+      const used = [...scene.cells.keys()].map((id) => scene.floorOf(id))
+      const [low, high] = [Math.min(0, ...used) - 1, Math.max(0, ...used) + 1]
+      const wanted = arrowZ() + (tilted * up) / Math.max(sin, 0.5)
+      const clamped = Math.min(high * FLOORS.gap, Math.max(low * FLOORS.gap, wanted))
+      floorZ.jump(clamped)
+    }
   }
+  let panning: { pointer: number; x: number; y: number } | undefined
+  view.on('pointerdown', (event) => {
+    if (event.button === 0)
+      panning = { pointer: event.pointerId, x: event.global.x, y: event.global.y }
+  })
+  view.on('globalpointermove', (event) => {
+    if (!panning || event.pointerId !== panning.pointer) return
+    panBy(event.global.x - panning.x, event.global.y - panning.y)
+    panning.x = event.global.x
+    panning.y = event.global.y
+  })
+  const unpan = (event: Pointer3DEvent) => {
+    if (event.pointerId === panning?.pointer) panning = undefined
+  }
+  view.on('pointerup', unpan)
+  view.on('pointerupoutside', unpan)
+  view.on('pointercancel', unpan)
+  const untouched = () =>
+    !!orbit &&
+    Math.hypot(orbit.target.x - placed.x, orbit.target.y - placed.y) < 1e-3 &&
+    Math.abs(view.camera.zoom - placed.z) < 1e-3
 
   /** Where the user put nodes. Kept until saved places or another document come. */
   const dropped = new Map<string, Hex>()
@@ -255,6 +322,20 @@ export async function createView(
   let saved = '{}'
   /** A node was dropped, and has yet to arrive. */
   let moved = false
+  /** The floors that go with `dropped`. */
+  const droppedFloors = new Map<string, number>()
+  /** The floor that is written down for a node, 0 when it has two numbers only. */
+  const floorPins = () =>
+    new Map<string, number>([
+      ...Object.entries(state?.cells ?? {}).map(([id, c]) => [id, c[2] ?? 0] as const),
+      ...droppedFloors,
+    ])
+  /** A cell as it is written: a third number only for a floor other than the first. */
+  const written = (
+    id: string,
+    { q, r }: Hex,
+    floor = scene.floorOf(id),
+  ): [number, number] | [number, number, number] => (floor ? [q, r, floor] : [q, r])
   const pins = () =>
     new Map<string, Hex>([
       ...Object.entries(state?.cells ?? {}).map(([id, [q, r]]) => [id, { q, r }] as const),
@@ -277,6 +358,8 @@ export async function createView(
       // not on the first one, which is also how it starts
       if (shown !== undefined) {
         dropped.clear()
+        droppedFloors.clear()
+        hidden.clear()
         scene.forget()
         built = ''
       }
@@ -286,6 +369,7 @@ export async function createView(
     if (places !== saved) {
       saved = places
       dropped.clear()
+      droppedFloors.clear()
     }
   }
 
@@ -296,6 +380,7 @@ export async function createView(
     const theme = themeOf(name)
     scene.setTheme(theme)
     floor.setTheme(theme)
+    panel.setTheme(theme)
     hud.setTheme(theme)
     app.renderer.background.color = theme.background
     view.environment = { skyColor: theme.sky, groundColor: theme.ground, intensity: 0.9 }
@@ -305,23 +390,37 @@ export async function createView(
   /** The outlines around the cells of nodes made in one function. */
   function outline() {
     if (!state) return
-    floor.group(litGroups(state).map(({ cells, chosen }) => ({ cells, chosen })))
+    floor.group(
+      litGroups(state)
+        .filter(({ floor: n }) => !hidden.has(n))
+        .map(({ cells, chosen, z }) => ({ cells, chosen, z })),
+    )
   }
   /** The groups with their cells, and whether one is lit: a member is selected or under the pointer, or the pointer is over a cell. */
   function litGroups(now: ViewState) {
     const chosen = new Set([...now.selected, scene.hoveredNode])
-    return namedGroupsOf(now.graph).map(({ name, ids }) => {
-      const cells = ids.flatMap((id) => {
-        const anchor = scene.cells.get(id)
-        return anchor ? cellsOf(anchor, scene.widthOf(id)) : []
+    return namedGroupsOf(now.graph).flatMap(({ name, ids }) => {
+      // the members on one floor are one outline
+      const levels = [...new Set(ids.map((id) => scene.floorOf(id)))]
+      return levels.map((n) => {
+        const cells = ids
+          .filter((id) => scene.floorOf(id) === n)
+          .flatMap((id) => {
+            const anchor = scene.cells.get(id)
+            return anchor ? cellsOf(anchor, scene.widthOf(id)) : []
+          })
+        return {
+          name,
+          cells,
+          z: scene.zOf(n),
+          floor: n,
+          chosen:
+            ids.some((id) => chosen.has(id)) ||
+            (overCell !== undefined &&
+              n === currentFloor() &&
+              cells.some((c) => cellKey(c) === cellKey(overCell!))),
+        }
       })
-      return {
-        name,
-        cells,
-        chosen:
-          ids.some((id) => chosen.has(id)) ||
-          (overCell !== undefined && cells.some((c) => cellKey(c) === cellKey(overCell!))),
-      }
     })
   }
   /** The cell under the pointer: a group lights up over any of its cells, not only its balls. */
@@ -358,8 +457,8 @@ export async function createView(
     // a rebuild would take the node out of the hand: it waits for the drop
     const changed = next !== built && !drag.busy
     if (changed) {
-      scene.build(state.graph, pins())
-      floor.cover(scene.covered())
+      scene.build(state.graph, pins(), floorPins())
+      cover()
       built = next
       builds++
     }
@@ -374,22 +473,73 @@ export async function createView(
     floor.show(state.grid ?? false)
     outline()
     hud.update(state)
+    panel.fade(state.faded ?? false)
     follow(state, changed)
   }
 
+  /** The cells around the nodes of each floor, at the height of it. */
+  const cover = () => {
+    floor.cover(
+      [...scene.floorCells()]
+        .filter(([n]) => !hidden.has(n))
+        .map(([n, cells]) => ({ cells, z: scene.zOf(n) })),
+    )
+    scene.setHidden(hidden)
+    refreshPanel()
+  }
+  /** The floors that the panel shows: those with nodes, one more each way, and all between. */
+  function levels() {
+    const used = [...scene.cells.keys()].map((id) => scene.floorOf(id))
+    const all = [...(used.length ? used : [0]), currentFloor()]
+    const [low, high] = [Math.min(...all) - 1, Math.max(...all) + 1]
+    return Array.from({ length: high - low + 1 }, (_, i) => low + i)
+  }
+  /** The floor that the panel was last given. */
+  let listed = 0
+  function refreshPanel() {
+    listed = currentFloor()
+    const used = new Set([...scene.cells.keys()].map((id) => scene.floorOf(id)))
+    panel.floors(levels().toReversed(), hidden, used)
+  }
+  const panel = createPanel(element, {
+    tilt: (degrees) => tilt.to(degrees, MOTION.tilt),
+    floor: (n) => floorZ.to(scene.zOf(n), MOTION.floor),
+    see: (n, seen) => {
+      if (seen) hidden.delete(n)
+      else {
+        hidden.add(n)
+        // what is out of sight is not selected: nothing of it is left around
+        for (const id of state?.selected ?? [])
+          if (scene.floorOf(id) === n) options.onselect(id, true)
+      }
+      outline()
+      cover()
+    },
+  })
+
+  panel.setTheme(first)
+
   const drag = createDrag(view, scene, floor, {
-    drop(cells) {
-      for (const [id, cell] of cells) dropped.set(id, cell)
+    levels: () => levels().filter((n) => !hidden.has(n)),
+    current: currentFloor,
+    tilted: () => tilt.value >= TILT.steps[1]! / 2,
+    drop(cells, floors) {
+      for (const [id, cell] of cells) {
+        dropped.set(id, cell)
+        droppedFloors.set(id, floors.get(id) ?? scene.floorOf(id))
+      }
       moved = true
       // the user is arranging: from now on the camera stays where it is
       placed.set(Infinity, Infinity, Infinity)
     },
     end() {
-      floor.cover(scene.covered())
+      cover()
       sync()
       if (!moved) return
       moved = false
-      options.onmove?.(Object.fromEntries([...scene.cells].map(([id, { q, r }]) => [id, [q, r]])))
+      options.onmove?.(
+        Object.fromEntries([...scene.cells].map(([id, cell]) => [id, written(id, cell)])),
+      )
     },
   })
   const knob = createKnob(view, scene, {
@@ -463,25 +613,25 @@ export async function createView(
   }
 
   /** The lower left, lower and lower right corners of a cell, on screen. */
-  const corners = (cell: Hex) => {
+  const corners = (cell: Hex, z: number) => {
     const { x, y } = toWorld(cell)
     return [
-      project([x - (Math.sqrt(3) / 2) * GRID.cell, y - GRID.cell / 2, 0]),
-      project([x, y - GRID.cell, 0]),
-      project([x + (Math.sqrt(3) / 2) * GRID.cell, y - GRID.cell / 2, 0]),
+      project([x - (Math.sqrt(3) / 2) * GRID.cell, y - GRID.cell / 2, z]),
+      project([x, y - GRID.cell, z]),
+      project([x + (Math.sqrt(3) / 2) * GRID.cell, y - GRID.cell / 2, z]),
     ] as const
   }
 
   /** The name of each lit group, inside the upper left edge of its highest cell. */
   function groupTags() {
     const list: Tag[] = []
-    for (const { name, cells, chosen } of state ? litGroups(state) : []) {
-      if (!chosen) continue
+    for (const { name, cells, chosen, z, floor: n } of state ? litGroups(state) : []) {
+      if (!chosen || hidden.has(n)) continue
       let best: { from: Corner; to: Corner } | undefined
       for (const cell of cells) {
         const { x, y } = toWorld(cell)
-        const from = project([x - (Math.sqrt(3) / 2) * GRID.cell, y + GRID.cell / 2, 0])
-        const to = project([x, y + GRID.cell, 0])
+        const from = project([x - (Math.sqrt(3) / 2) * GRID.cell, y + GRID.cell / 2, z])
+        const to = project([x, y + GRID.cell, z])
         if (from && to && (!best || to.y < best.to.y || (to.y === best.to.y && to.x < best.to.x)))
           best = { from, to }
       }
@@ -504,9 +654,10 @@ export async function createView(
       const anchor = scene.cells.get(node.id)
       const both = lit.has(node.id)
       const [name, type] = [both || state?.names, both || state?.types]
-      if (!anchor || (!name && !type)) continue
-      const [left, bottom] = corners(anchor)
-      const [, lowest, right] = corners({ ...anchor, q: anchor.q + scene.widthOf(node.id) - 1 })
+      if (!anchor || (!name && !type) || !scene.shown(node.id)) continue
+      const z = scene.centers.get(node.id)?.z ?? 0
+      const [left, bottom] = corners(anchor, z)
+      const [, lowest, right] = corners({ ...anchor, q: anchor.q + scene.widthOf(node.id) - 1 }, z)
       if (!left || !bottom || !lowest || !right) continue
       list.push(...edgeTags(node, name, type, { left, bottom }, { bottom: lowest, right }))
     }
@@ -527,7 +678,7 @@ export async function createView(
     let found: string | undefined
     let best = BALL.radius / NODE.radius
     for (const id of scene.centers.keys()) {
-      const disc = discOf(view, scene, id)
+      const disc = scene.shown(id) ? discOf(view, scene, id) : undefined
       if (!disc) continue
       const off = Math.hypot(place.x - disc.middle.x, place.y - disc.middle.y) / disc.radius
       if (off < best) [found, best] = [id, off]
@@ -543,7 +694,7 @@ export async function createView(
     let found: { node: string; port: string } | undefined
     let best = Infinity
     for (const { id } of state?.graph.nodes ?? []) {
-      if (state?.unwired?.[id]) continue
+      if (state?.unwired?.[id] || !scene.shown(id)) continue
       const disc = discOf(view, scene, id)
       if (!disc) continue
       const reach = Math.max(12, disc.radius * 0.3)
@@ -602,8 +753,15 @@ export async function createView(
       hud.fps(Math.round(app.ticker.FPS))
     }
     hud.layout(app.screen.height, state?.inset ?? 0)
+    tilt.tick(ticker.deltaMS)
+    floorZ.tick(ticker.deltaMS)
+    panel.tilt(tilt.value)
+    panel.height(arrowZ() / FLOORS.gap)
+    if (currentFloor() !== listed) refreshPanel()
+    aimCamera(false)
     // returns whether the camera moved
     orbit?.update(ticker)
+    aimCamera()
     drag.tick(ticker.deltaMS)
     scene.orient(view.camera.quaternion)
     let nearest = Infinity
@@ -639,7 +797,11 @@ export async function createView(
   let pointed: Hex | undefined
   /** The cell of the floor under a point of the screen. */
   function clickedCell(at: Point) {
-    const flat = view.screenToWorld(at, new Plane(new Vector3(0, 0, 1), 0))
+    const plane = new Plane().setFromNormalAndCoplanarPoint(
+      new Vector3(0, 0, 1),
+      new Vector3(0, 0, arrowZ()),
+    )
+    const flat = view.screenToWorld(at, plane)
     return flat ? fromWorld(flat.x, flat.y) : undefined
   }
   /** Ctrl + Shift: the whole group joins the selection, or all leave if all were in it. */
@@ -792,7 +954,8 @@ export async function createView(
   addEventListener('pointerup', wireEnd)
   addEventListener('pointercancel', () => (wiring = undefined))
   app.canvas.addEventListener('pointerdown', (event) => {
-    if (event.button === 2) return setCursor('rotate')
+    // only the left button does anything: the camera is turned from the panel
+    if (event.button !== 0) return
     const target = under(event)
     setCursor(target && !('link' in target) ? cursorFor(target) : 'pan')
   })
@@ -824,7 +987,7 @@ export async function createView(
     hit: (node, notes) => scene.hit(node, notes),
     heard: (node, notes) => scene.heard(node, notes),
     note: (node, note, on) => scene.note(node, note, on),
-    cells: () => Object.fromEntries([...scene.cells].map(([id, { q, r }]) => [id, [q, r]])),
+    cells: () => Object.fromEntries([...scene.cells].map(([id, cell]) => [id, written(id, cell)])),
     freeCells(relative) {
       const taken = new Set(scene.covered().map(cellKey))
       const start = pointed ?? { q: 0, r: 0 }
@@ -834,7 +997,7 @@ export async function createView(
       return Object.fromEntries(
         Object.entries(relative).map(([id, [q, r]]) => [
           id,
-          [q + by.q, r + by.r] as [number, number],
+          written('', { q: q + by.q, r: r + by.r }, currentFloor()),
         ]),
       )
     },
@@ -844,7 +1007,8 @@ export async function createView(
       const free = (at: Hex) => cellsOf(at, width).every((h) => !taken.has(cellKey(h)))
       // with nothing clicked yet: the first free cell to the right of all
       const start = pointed ?? { q: 0, r: 0 }
-      for (let q = start.q; ; q++) if (free({ q, r: start.r })) return [q, start.r]
+      for (let q = start.q; ; q++)
+        if (free({ q, r: start.r })) return written('', { q, r: start.r }, currentFloor())
     },
     annotations: () => named,
     locateEntry: (param) => hud.locate(param),
@@ -861,6 +1025,7 @@ export async function createView(
       element.style.cursor = ''
       delete element.dataset.cursor
       orbit?.destroy()
+      panel.destroy()
       view.root.removeChild(floor.root, scene.root)
       floor.destroy()
       scene.destroy()

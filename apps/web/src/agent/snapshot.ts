@@ -1,4 +1,10 @@
-import { lastWrittenValue, paramEditing, readMeta, type GraphNode } from '@wada-wada/graph'
+import {
+  lastWrittenValue,
+  paramEditing,
+  readMeta,
+  type GraphNode,
+  type NodeCell,
+} from '@wada-wada/graph'
 import type { Workspace } from '../workspace.svelte.ts'
 import type { Result } from './types.ts'
 
@@ -10,7 +16,7 @@ export interface NodeSnapshot {
   /** The properties, such as `type`, of what plays. */
   props: Record<string, string | number | boolean>
   /** The cell in the view that is on (folded or not), when the document says one. */
-  position?: [number, number]
+  position?: NodeCell
   /** The line of the code that makes it. */
   line?: number
   /** The library objects it is part of, outermost first. */

@@ -29,7 +29,7 @@ await window.wada.snapshot()
 // { ok: true, document: "const ctx = new AudioContext();\nconst master = …",
 //   view: { collapsed: false },
 //   nodes: [{ id: "master", type: "GainNode", params: { gain: 3 }, props: {…}, line: 2,
-//             muted: false, soloed: false, position?: [q, r], group?: "…" }, …],
+//             muted: false, soloed: false, position?: [q, r] or [q, r, floor], group?: "…" }, …],
 //   edges: [{ id: "osc>master", from: "osc", to: "master", kind: "audio" }, …],
 //   run: { playing: false, ready: true, pending: false }, errors: [], selected: [],
 //   more?: <nodes left out> }

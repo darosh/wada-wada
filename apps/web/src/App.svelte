@@ -1388,6 +1388,7 @@
     theme,
     title: name || filename,
     hud: showFps && (awake || menuOpen),
+    faded: !awake && !menuOpen,
     inset: editing ? panel : 0,
     names,
     types,

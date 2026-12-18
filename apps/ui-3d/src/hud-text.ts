@@ -12,7 +12,7 @@ export interface ViewState {
   /** Changes when another document is loaded. */
   document: number
   /** Where nodes were put, by id, as `[q, r]`. */
-  cells?: Record<string, readonly [number, number]>
+  cells?: Record<string, readonly [number, number] | readonly [number, number, number]>
   /** Muted nodes, which are crossed out, by id. */
   muted?: readonly string[]
   /** Nodes that a solo silences, which are dimmed. */
@@ -39,6 +39,8 @@ export interface ViewState {
   title?: string
   /** The frame rate is shown. */
   hud?: boolean
+  /** The user is not doing anything: what is over the view fades out. */
+  faded?: boolean
   /** Every node shows its name, not only the selected one and the one under the pointer. */
   names?: boolean
   /** The same, its type. */

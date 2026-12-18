@@ -44,17 +44,17 @@ export function nearestFree(
 
 /**
  * The shift, in cells, closest to `wanted` that puts every member of a group on free cells.
- * Members are given with their anchor and width, `taken` is what the others cover.
+ * Members are given with their anchor and width, `taken` is what the others cover, or each has its own.
  */
 export function nearestShift(
-  members: readonly { anchor: Hex; width: number }[],
+  members: readonly { anchor: Hex; width: number; taken?: ReadonlySet<string> }[],
   wanted: Hex,
   taken: ReadonlySet<string>,
 ): Hex {
   const fits = (by: Hex) =>
-    members.every(({ anchor, width }) =>
+    members.every(({ anchor, width, taken: own }) =>
       cellsOf({ q: anchor.q + by.q, r: anchor.r + by.r }, width).every(
-        (h) => !taken.has(cellKey(h)),
+        (h) => !(own ?? taken).has(cellKey(h)),
       ),
     )
   const far = (by: Hex) => {

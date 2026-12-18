@@ -15,7 +15,7 @@ export function createPiano(
 
   /** The key of a keyboard at a place of the screen. */
   function keyOf(id: string, at: { x: number; y: number }) {
-    const disc = discOf(view, scene, id)
+    const disc = scene.upright(id) ? discOf(view, scene, id) : undefined
     if (!disc) return
     const { middle, radius } = disc
     return scene.keyOf(id, { x: (at.x - middle.x) / radius, y: (at.y - middle.y) / radius })

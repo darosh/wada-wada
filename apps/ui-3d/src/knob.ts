@@ -77,7 +77,8 @@ export function createKnob(view: View3D, scene: Scene, on: KnobEvents) {
   function press(id: string, event: Pointer3DEvent) {
     dragged = false
     if (event.button !== 0 || held) return false
-    const face = scene.faceOf(id)
+    // only a node that shows its disc to the camera has a picture to take hold of
+    const face = scene.upright(id) ? scene.faceOf(id) : undefined
     const at = face && onDisc(id, event.global)
     const zone = at && face.kind.zoneAt(at, scene.isChosen(id))
     if (!face || !zone) return false

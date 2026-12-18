@@ -18,7 +18,7 @@ function nodeAt(view: View3D, scene: Scene, at: Point) {
   let found: Target
   let closest = Infinity
   for (const [id, center] of scene.centers) {
-    const disc = discOf(view, scene, id)
+    const disc = scene.shown(id) ? discOf(view, scene, id) : undefined
     if (!disc) continue
     const x = (at.x - disc.middle.x) / disc.radius
     const y = (at.y - disc.middle.y) / disc.radius
@@ -32,8 +32,10 @@ function nodeAt(view: View3D, scene: Scene, at: Point) {
     const far = Math.hypot(center.x - camera.x, center.y - camera.y, center.z - camera.z)
     if (far >= closest) continue
     closest = far
-    const zone =
-      scene.keyOf(id, { x, y }) !== undefined
+    const upright = scene.upright(id)
+    const zone = !upright
+      ? undefined
+      : scene.keyOf(id, { x, y }) !== undefined
         ? 'key'
         : scene.faceOf(id)?.kind.zoneAt({ x, y }, scene.isChosen(id))
     found = { node: id, zone }
