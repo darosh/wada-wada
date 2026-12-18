@@ -1,7 +1,7 @@
 // The M and S buttons of the bottom row, and their keys.
 import { beforeAll, expect, test, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser/context'
-import { loadExample } from './menu.ts'
+import { loadExample, reveal } from './menu.ts'
 
 const one = (selector: string) => {
   const element = document.querySelector<HTMLElement>(selector)
@@ -85,7 +85,7 @@ test('mute and solo are kept over play and stop, and forgotten with another file
   await clickNode('subGain')
   await userEvent.keyboard('s')
   expect([await soloOf('subGain'), await soloOf('filter')]).toEqual(['true', 'false'])
-  await userEvent.click(one('[data-action="menu"]'))
+  await reveal('Run')
   const item = () => one('[data-menu-item="Exclusive solo"]')
   expect(item().getAttribute('aria-checked')).toBe('true')
   await userEvent.click(item())
@@ -94,7 +94,7 @@ test('mute and solo are kept over play and stop, and forgotten with another file
   await userEvent.keyboard('s')
   expect([await soloOf('subGain'), await soloOf('filter')]).toEqual(['true', 'true'])
   // as it was: the other test files share the storage of the browser
-  await userEvent.click(one('[data-action="menu"]'))
+  await reveal('Run')
   await userEvent.click(item())
   await userEvent.click(one('[data-action="menu"]'))
 

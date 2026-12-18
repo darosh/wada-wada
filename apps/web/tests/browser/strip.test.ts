@@ -1,6 +1,7 @@
 // The info panel and the pictures of the signal, for the selected node. Needs no examples.
 import { beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 import { page, userEvent } from 'vite-plus/test/browser/context'
+import { reveal } from './menu.ts'
 
 const one = (selector: string) => {
   const element = document.querySelector<HTMLElement>(selector)
@@ -34,7 +35,7 @@ const pointer = (type: string, { x, y }: { x: number; y: number }, buttons = 0) 
   )
 }
 const menu = async (label: string) => {
-  await userEvent.click(one('[data-action="menu"]'))
+  await reveal('View', 'Panels')
   await userEvent.click(one(`[data-menu-item="${label}"]`))
   await userEvent.keyboard('{Escape}')
 }

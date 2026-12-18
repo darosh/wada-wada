@@ -15,7 +15,9 @@ const examples = new URL('../../../../examples/', import.meta.url)
 /** The examples are in the menu of the hexagon. */
 const pickExample = async (page: Page, name: string) => {
   await page.click('[data-action="menu"]')
-  await page.click('[data-menu-item="Load example"]')
+  await page.click('[data-menu-path="Examples"]')
+  const folder = name.split('/').slice(0, -1).join('/')
+  if (folder) await page.click(`[data-menu-path="Examples/${folder}"]`)
   await page.click(`[data-example="${name}"]`)
 }
 

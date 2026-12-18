@@ -4,17 +4,31 @@
 
   /** One line of the menu. */
   export type MenuItem =
-    | { kind: 'check'; label: string; hint?: string; checked: boolean; run: () => void }
-    | { kind: 'action'; label: string; hint?: string; run: () => void }
-    | { kind: 'rule' }
-    | { kind: 'heading'; label: string }
     | {
-        kind: 'list'
+        kind: 'check'
         label: string
         hint?: string
-        entries: { id: string; label: string; active: boolean }[]
-        run: (id: string) => void
+        checked: boolean
+        disabled?: boolean
+        run: () => void
       }
+    | { kind: 'action'; label: string; hint?: string; disabled?: boolean; run: () => void }
+    | { kind: 'rule' }
+    | { kind: 'heading'; label: string }
+    /** Says what a key or a gesture does, where there is nothing to click. */
+    | { kind: 'info'; label: string; hint: string }
+    /** One of several, with a mark on the one that is on. The menu closes, unless `keep`. */
+    | {
+        kind: 'choice'
+        label: string
+        /** Tells the tests and the address which one it is. */
+        id?: string
+        active: boolean
+        keep?: boolean
+        run: () => void
+      }
+    /** Opens in place, and its lines can be menus too. */
+    | { kind: 'menu'; label: string; hint?: string; items: MenuItem[] }
 
   interface Props {
     /** The buttons take their colours from it. */
@@ -65,14 +79,23 @@
   let which = $state<'main' | 'add'>()
   const open = $derived(which !== undefined)
   const lines = $derived((which === 'add' ? additions : items) ?? [])
-  let listed = $state<string>()
+  /** The menus that are open, by their labels from the top: `View/Nodes`. */
+  let opened = $state<string[]>([])
 
   function toggle(next = !open, menu: 'main' | 'add' = 'main') {
     // the other button, while one menu is open, opens its own
     which = next ? menu : undefined
-    if (!next) listed = undefined
+    if (!next) opened = []
     onmenu(next)
   }
+
+  /** The menus of the top level take turns, the ones in them do not. */
+  const flip = (path: string) =>
+    (opened = opened.includes(path)
+      ? opened.filter((p) => p !== path && !p.startsWith(`${path}/`))
+      : path.includes('/')
+        ? [...opened, path]
+        : [path])
 
   function pressed(event: KeyboardEvent) {
     if (open && event.key === 'Escape') {
@@ -83,6 +106,91 @@
 </script>
 
 <svelte:window onkeydowncapture={pressed} />
+
+<!-- the lines of a menu, and under the ones that are open, the lines of theirs -->
+{#snippet rows(items: MenuItem[], parent: string)}
+  {#each items as item, i (i)}
+    {#if item.kind === 'rule'}
+      <hr />
+    {:else if item.kind === 'heading'}
+      <div class="heading">{item.label}</div>
+    {:else if item.kind === 'info'}
+      <div class="row info">
+        <span class="mark"></span>
+        <span class="label">{item.label}</span>
+        <span class="hint">{item.hint}</span>
+      </div>
+    {:else if item.kind === 'menu'}
+      {@const path = parent + item.label}
+      <button
+        role="menuitem"
+        class="row"
+        aria-expanded={opened.includes(path)}
+        data-menu-item={item.label}
+        data-menu-path={path}
+        onclick={() => flip(path)}
+      >
+        <span class="mark">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"
+            ><path d={opened.includes(path) ? 'M6 9l6 6 6-6' : 'M9 18l6-6-6-6'} /></svg
+          >
+        </span>
+        <span class="label">{item.label}</span>
+        <span class="hint">{item.hint ?? ''}</span>
+      </button>
+      {#if opened.includes(path)}
+        <div class="entries" class:top={!parent}>{@render rows(item.items, `${path}/`)}</div>
+      {/if}
+    {:else if item.kind === 'choice'}
+      <button
+        role="menuitemradio"
+        aria-checked={item.active}
+        class="row"
+        class:active={item.active}
+        data-menu-item={item.label}
+        data-example={item.id}
+        onclick={() => {
+          item.run()
+          if (!item.keep) toggle(false)
+        }}
+      >
+        <span class="mark">
+          {#if item.active}
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"
+              ><path d="M20 6L9 17l-5-5" /></svg
+            >
+          {/if}
+        </span>
+        <span class="label">{item.label}</span>
+      </button>
+    {:else}
+      <button
+        role={item.kind === 'check' ? 'menuitemcheckbox' : 'menuitem'}
+        aria-checked={item.kind === 'check' ? item.checked : undefined}
+        class="row"
+        disabled={item.disabled}
+        data-menu-item={item.label}
+        onclick={() => {
+          item.run()
+          // a switch stays open, to be flipped again
+          if (item.kind === 'action') toggle(false)
+        }}
+      >
+        <span class="mark">
+          {#if item.kind === 'check'}
+            <!-- feather: square, and check -->
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              {#if item.checked}<path d="M17 8.5l-7 7-3-3" />{/if}
+            </svg>
+          {/if}
+        </span>
+        <span class="label">{item.label}</span>
+        <span class="hint">{item.hint ?? ''}</span>
+      </button>
+    {/if}
+  {/each}
+{/snippet}
 
 <!-- a big letter while off; a small one in a square when on, and in half of one when partly -->
 {#snippet mark(state: Props['mute'], big: string, small: string)}
@@ -112,77 +220,7 @@
     <button class="away" aria-label="Close the menu" tabindex="-1" onclick={() => toggle(false)}
     ></button>
     <div class="menu" role="menu" data-menu>
-      {#each lines as item, i (i)}
-        {#if item.kind === 'rule'}
-          <hr />
-        {:else if item.kind === 'heading'}
-          <div class="heading">{item.label}</div>
-        {:else if item.kind === 'list'}
-          <button
-            role="menuitem"
-            class="row"
-            data-menu-item={item.label}
-            onclick={() => (listed = listed === item.label ? undefined : item.label)}
-          >
-            <span class="mark">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"
-                ><path d={listed === item.label ? 'M6 9l6 6 6-6' : 'M9 18l6-6-6-6'} /></svg
-              >
-            </span>
-            <span class="label">{item.label}</span>
-            <span class="hint">{item.hint ?? ''}</span>
-          </button>
-          {#if listed === item.label}
-            <div class="entries">
-              {#each item.entries as entry (entry.id)}
-                <button
-                  role="menuitem"
-                  class="row"
-                  class:active={entry.active}
-                  data-example={entry.id}
-                  onclick={() => {
-                    item.run(entry.id)
-                    toggle(false)
-                  }}
-                >
-                  <span class="mark">
-                    {#if entry.active}
-                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"
-                        ><path d="M20 6L9 17l-5-5" /></svg
-                      >
-                    {/if}
-                  </span>
-                  <span class="label">{entry.label}</span>
-                </button>
-              {/each}
-            </div>
-          {/if}
-        {:else}
-          <button
-            role={item.kind === 'check' ? 'menuitemcheckbox' : 'menuitem'}
-            aria-checked={item.kind === 'check' ? item.checked : undefined}
-            class="row"
-            data-menu-item={item.label}
-            onclick={() => {
-              item.run()
-              // a switch stays open, to be flipped again
-              if (item.kind === 'action') toggle(false)
-            }}
-          >
-            <span class="mark">
-              {#if item.kind === 'check'}
-                <!-- feather: square, and check -->
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="3" y="3" width="18" height="18" rx="2" />
-                  {#if item.checked}<path d="M17 8.5l-7 7-3-3" />{/if}
-                </svg>
-              {/if}
-            </span>
-            <span class="label">{item.label}</span>
-            <span class="hint">{item.hint ?? ''}</span>
-          </button>
-        {/if}
-      {/each}
+      {@render rows(lines, '')}
     </div>
   {/if}
   <div class="buttons">
@@ -332,6 +370,7 @@
     font-size: 13px;
   }
   .row {
+    box-sizing: border-box;
     font: inherit;
     letter-spacing: inherit;
     width: 100%;
@@ -348,6 +387,19 @@
   }
   .row:hover {
     background: var(--row-hover);
+  }
+  .row:disabled,
+  .info {
+    cursor: default;
+  }
+  /* the hint keeps its colour: it is what the line is for when it can't be clicked */
+  .row:disabled > :not(.hint),
+  .info > :not(.hint) {
+    opacity: 0.45;
+  }
+  .row:disabled:hover,
+  .info:hover {
+    background: none;
   }
   .row.active {
     color: var(--row-active);
@@ -367,11 +419,13 @@
     flex: 1;
   }
   .hint {
+    white-space: nowrap;
     color: var(--text-dim);
     font-size: 11px;
   }
-  .entries {
-    margin-left: 14px;
+  /* the box of a checkbox starts where the text of the menu above it does: 8px of padding, the mark and the gap */
+  .entries.top {
+    padding-left: 24px;
   }
   .heading {
     padding: 6px 8px 2px;

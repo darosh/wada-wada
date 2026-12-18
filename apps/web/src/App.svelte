@@ -53,6 +53,7 @@
   import Editor from './Editor.svelte'
   import type { Editor as GraphEditor } from './edits.ts'
   import Hud, { type MenuItem } from './Hud.svelte'
+  import { hotkey } from './hotkeys.ts'
   import Info from './Info.svelte'
   import Scopes from './Scopes.svelte'
   import { files } from './examples.ts'
@@ -965,116 +966,253 @@
     if (to in examples && to !== name) pick(to)
   }
 
+  /** What a MIDI file may be told to keep of its notes: the menu goes through these. */
+  const FIDELITIES = [1, 0.95, 0.9, 0.8]
+
+  /** The examples as menus: a folder is a menu, and the files in it are its choices. */
+  function exampleItems(): MenuItem[] {
+    const root: MenuItem[] = []
+    const folders = new Map<string, Extract<MenuItem, { kind: 'menu' }>>()
+    for (const id of Object.keys(examples)) {
+      const parts = id.split('/')
+      let into = root
+      for (const [i, part] of parts.slice(0, -1).entries()) {
+        const path = parts.slice(0, i + 1).join('/')
+        let folder = folders.get(path)
+        if (!folder) {
+          folder = { kind: 'menu', label: part, items: [] }
+          folders.set(path, folder)
+          into.push(folder)
+        }
+        into = folder.items
+      }
+      into.push({
+        kind: 'choice',
+        label: parts.at(-1)!,
+        id,
+        active: id === name,
+        run: () => pick(id),
+      })
+    }
+    // the folders on top
+    const sort = (items: MenuItem[]) => {
+      items.sort((x, y) => Number(y.kind === 'menu') - Number(x.kind === 'menu'))
+      for (const item of items) if (item.kind === 'menu') sort(item.items)
+    }
+    sort(root)
+    return root
+  }
+
   /** The lines of the menu of the hexagon. */
   const menu = $derived<MenuItem[]>([
     {
-      kind: 'check',
-      label: 'Editor',
-      hint: 'Esc',
-      checked: editing,
-      run: () => ((editing = !editing), editing && void tick().then(() => editorView?.focus())),
+      kind: 'menu',
+      label: 'File',
+      items: [
+        { kind: 'action', label: 'New file', run: create },
+        { kind: 'action', label: 'Open file…', run: () => fileInput?.click() },
+        { kind: 'action', label: 'Save file', run: save },
+      ],
+    },
+    { kind: 'menu', label: 'Examples', hint: hotkey('[', ']'), items: exampleItems() },
+    {
+      kind: 'menu',
+      label: 'Run',
+      items: [
+        {
+          kind: 'action',
+          label: session.playing && !session.silent ? 'Stop' : 'Play',
+          hint: hotkey('Space', 'Shift+Enter'),
+          run: toggleRun,
+        },
+        { kind: 'rule' },
+        {
+          kind: 'check',
+          label: 'Mute',
+          hint: 'M',
+          checked: muteState === 'on',
+          disabled: !muteState,
+          run: mute,
+        },
+        {
+          kind: 'check',
+          label: 'Solo',
+          hint: 'S',
+          checked: soloState === 'on',
+          disabled: !soloState,
+          run: solo,
+        },
+        {
+          kind: 'check',
+          label: 'Exclusive solo',
+          checked: exclusiveSolo,
+          run: () => (exclusiveSolo = !exclusiveSolo),
+        },
+      ],
     },
     {
-      kind: 'check',
-      label: 'Exclusive solo',
-      checked: exclusiveSolo,
-      run: () => (exclusiveSolo = !exclusiveSolo),
-    },
-    { kind: 'rule' },
-    { kind: 'check', label: 'Show info', checked: info, run: () => (info = !info) },
-    {
-      kind: 'check',
-      label: 'Show stereo',
-      checked: showStereo,
-      run: () => (showStereo = !showStereo),
-    },
-    {
-      kind: 'check',
-      label: 'Show history',
-      checked: showHistory,
-      run: () => (showHistory = !showHistory),
-    },
-    { kind: 'check', label: 'Show wave', checked: showWave, run: () => (showWave = !showWave) },
-    {
-      kind: 'check',
-      label: 'Show spectrum',
-      checked: showSpectrum,
-      run: () => (showSpectrum = !showSpectrum),
+      kind: 'menu',
+      label: 'Edit',
+      items: [
+        // the clipboard events of the browser do these, and there is nothing to click for them
+        { kind: 'info', label: 'Copy', hint: hotkey('Mod+C') },
+        { kind: 'info', label: 'Paste', hint: hotkey('Mod+V') },
+        {
+          kind: 'action',
+          label: 'Delete',
+          hint: hotkey('Delete'),
+          disabled: !(removable && removal),
+          run: () => removal && apply(removal),
+        },
+        { kind: 'rule' },
+        {
+          kind: 'action',
+          label: 'Reset layout',
+          run: () => void apply({ type: 'place', cells: {} }),
+        },
+      ],
     },
     {
-      kind: 'check',
-      label: 'Show loudness',
-      checked: showLoudness,
-      run: () => (showLoudness = !showLoudness),
+      kind: 'menu',
+      label: 'View',
+      items: [
+        {
+          kind: 'check',
+          label: 'Editor',
+          hint: 'Esc',
+          checked: editing,
+          run: () => ((editing = !editing), editing && void tick().then(() => editorView?.focus())),
+        },
+        {
+          kind: 'check',
+          label: 'Fullscreen',
+          hint: 'F',
+          checked: fullscreen,
+          run: toggleFullscreen,
+        },
+        {
+          kind: 'menu',
+          label: 'Theme',
+          hint: 'T',
+          items: themeNames.map((id) => ({
+            kind: 'choice' as const,
+            label: id,
+            active: id === theme,
+            keep: true,
+            run: () => (theme = id),
+          })),
+        },
+        { kind: 'action', label: 'Reset view', run: () => view3d?.resetView() },
+        { kind: 'rule' },
+        {
+          kind: 'menu',
+          label: 'Nodes',
+          items: [
+            {
+              kind: 'check',
+              label: 'Collapsed',
+              hint: 'C',
+              checked: workspace.folded,
+              run: () => workspace.toggleFold(),
+            },
+            { kind: 'check', label: 'Names', checked: names, run: () => (names = !names) },
+            { kind: 'check', label: 'Types', checked: types, run: () => (types = !types) },
+            {
+              kind: 'check',
+              label: 'Labels',
+              hint: 'L',
+              checked: labels,
+              run: () => (labels = !labels),
+            },
+            { kind: 'check', label: 'Grid', hint: 'G', checked: grid, run: () => (grid = !grid) },
+            // keep for debug
+            // { kind: 'check', label: 'Balls', hint: 'B', checked: balls, run: () => (balls = !balls) },
+            {
+              kind: 'check',
+              label: 'Wireframe',
+              hint: 'W',
+              checked: wireframe,
+              run: () => (wireframe = !wireframe),
+            },
+            // keep for debug
+            // {
+            //   kind: 'check',
+            //   label: 'Facing ports',
+            //   hint: 'P',
+            //   checked: facingPorts,
+            //   run: () => (facingPorts = !facingPorts),
+            // },
+          ],
+        },
+        {
+          kind: 'menu',
+          label: 'Panels',
+          items: [
+            { kind: 'check', label: 'Show info', checked: info, run: () => (info = !info) },
+            {
+              kind: 'check',
+              label: 'Show stereo',
+              checked: showStereo,
+              run: () => (showStereo = !showStereo),
+            },
+            {
+              kind: 'check',
+              label: 'Show history',
+              checked: showHistory,
+              run: () => (showHistory = !showHistory),
+            },
+            {
+              kind: 'check',
+              label: 'Show wave',
+              checked: showWave,
+              run: () => (showWave = !showWave),
+            },
+            {
+              kind: 'check',
+              label: 'Show spectrum',
+              checked: showSpectrum,
+              run: () => (showSpectrum = !showSpectrum),
+            },
+            {
+              kind: 'check',
+              label: 'Show loudness',
+              checked: showLoudness,
+              run: () => (showLoudness = !showLoudness),
+            },
+            {
+              kind: 'check',
+              label: 'Show midi',
+              checked: showMidi,
+              run: () => (showMidi = !showMidi),
+            },
+            { kind: 'check', label: 'Show FPS', checked: showFps, run: () => (showFps = !showFps) },
+          ],
+        },
+      ],
     },
-    { kind: 'check', label: 'Show midi', checked: showMidi, run: () => (showMidi = !showMidi) },
-    { kind: 'check', label: 'Show FPS', checked: showFps, run: () => (showFps = !showFps) },
-    { kind: 'rule' },
     {
-      kind: 'check',
-      label: 'Collapsed',
-      hint: 'C',
-      checked: workspace.folded,
-      run: () => workspace.toggleFold(),
+      kind: 'menu',
+      label: 'Settings',
+      items: [
+        {
+          kind: 'menu',
+          label: 'MIDI import keeps',
+          items: FIDELITIES.map((value) => ({
+            kind: 'choice' as const,
+            label: `${Math.round(value * 100)}% of the notes`,
+            active: value === midiFidelity,
+            keep: true,
+            run: () => (midiFidelity = value),
+          })),
+        },
+        {
+          kind: 'check',
+          label: 'Silent agent',
+          checked: agentSilent,
+          run: () => (agentSilent = !agentSilent),
+        },
+      ],
     },
-    { kind: 'check', label: 'Names', checked: names, run: () => (names = !names) },
-    { kind: 'check', label: 'Types', checked: types, run: () => (types = !types) },
-    { kind: 'check', label: 'Labels', hint: 'L', checked: labels, run: () => (labels = !labels) },
-    { kind: 'check', label: 'Grid', hint: 'G', checked: grid, run: () => (grid = !grid) },
-    // keep for debug
-    // { kind: 'check', label: 'Balls', hint: 'B', checked: balls, run: () => (balls = !balls) },
-    {
-      kind: 'check',
-      label: 'Wireframe',
-      hint: 'W',
-      checked: wireframe,
-      run: () => (wireframe = !wireframe),
-    },
-    // keep for debug
-    // {
-    //   kind: 'check',
-    //   label: 'Facing ports',
-    //   hint: 'P',
-    //   checked: facingPorts,
-    //   run: () => (facingPorts = !facingPorts),
-    // },
-    { kind: 'check', label: 'Fullscreen', hint: 'F', checked: fullscreen, run: toggleFullscreen },
-    {
-      kind: 'action',
-      label: `Theme: ${theme}`,
-      hint: 'T',
-      run: cycleTheme,
-    },
-    { kind: 'rule' },
-    {
-      kind: 'action',
-      label: `MIDI import keeps ${Math.round(midiFidelity * 100)}% of the notes`,
-      run: () =>
-        (midiFidelity =
-          FIDELITIES[(FIDELITIES.indexOf(midiFidelity) + 1) % FIDELITIES.length] ?? 0.95),
-    },
-    { kind: 'rule' },
-    {
-      kind: 'check',
-      label: 'Silent agent',
-      checked: agentSilent,
-      run: () => (agentSilent = !agentSilent),
-    },
-    { kind: 'rule' },
-    { kind: 'action', label: 'Reset view', run: () => view3d?.resetView() },
-    { kind: 'action', label: 'Reset layout', run: () => void apply({ type: 'place', cells: {} }) },
-    { kind: 'rule' },
-    { kind: 'action', label: 'New file', run: create },
-    { kind: 'action', label: 'Open file…', run: () => fileInput?.click() },
-    { kind: 'action', label: 'Save file', run: save },
-    {
-      kind: 'list',
-      label: 'Load example',
-      hint: '[ / ]',
-      entries: Object.keys(examples).map((id) => ({ id, label: id, active: id === name })),
-      run: pick,
-    },
-    { kind: 'rule' },
     {
       kind: 'action',
       label: 'GitHub',
@@ -1117,8 +1255,6 @@
   )
   let fileInput = $state<HTMLInputElement>()
 
-  /** What a MIDI file may be told to keep of its notes: the menu goes through these. */
-  const FIDELITIES = [1, 0.95, 0.9, 0.8]
   /** The card of a MIDI file that was dropped, while there is one. */
   let importing = $state<ImportState>()
   let importRun: Running | undefined

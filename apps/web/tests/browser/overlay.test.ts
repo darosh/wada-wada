@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 import type * as Monaco from 'monaco-editor'
 import { page, userEvent } from 'vite-plus/test/browser/context'
-import { exampleNames, loadExample } from './menu.ts'
+import { exampleNames, loadExample, reveal } from './menu.ts'
 
 const one = (selector: string) => {
   const element = document.querySelector<HTMLElement>(selector)
@@ -141,7 +141,7 @@ registerProcessor('noise', Noise)
   })
 
   test('the hexagon opens a menu, of switches with their keys, and an example goes into the address', async () => {
-    await userEvent.click(one('[data-action="menu"]'))
+    await reveal('View', 'Nodes')
     const item = (label: string) => one(`[data-menu-item="${label}"]`)
     expect(item('Grid').getAttribute('aria-checked')).toBe('true')
     expect(item('Grid').textContent).toContain('G')
