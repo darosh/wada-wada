@@ -83,6 +83,8 @@ test('a value that a step set is what the next snapshot says, with no waiting by
   ] as const) {
     const done = await act(w, { steps: [{ action: 'setParam', node: id, param, value }] })
     expect(done.ok && done.steps[0]!.ok).toBe(true)
+    // the step says that it saw the value
+    expect(done.ok && done.steps[0]!.seen).toBe(true)
     expect(read(id, param)).toBe(value)
   }
 }, 60_000)

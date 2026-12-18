@@ -141,8 +141,14 @@ test('the document is read in lines, and a word finds the lines that have it', a
   ])
   const found = await wada().query!({ kind: 'line', text: 'OSC.' })
   expect(found.items.map((i: { id: string }) => i.id)).toEqual(['3', '4'])
+  // `from` is a line number: the one to start at, counted from 1 as the ids are
+  const first = await wada().query!({ kind: 'line', from: 1 })
+  expect(first.items.map((i: { id: string }) => i.id)).toEqual(['1', '2', '3', '4'])
   const later = await wada().query!({ kind: 'line', from: 3 })
-  expect(later.items.map((i: { id: string }) => i.id)).toEqual(['4'])
+  expect(later.items.map((i: { id: string }) => i.id)).toEqual(['3', '4'])
+  // with a text, the lines from there on that have it
+  const from = await wada().query!({ kind: 'line', text: 'osc', from: 3 })
+  expect(from.items.map((i: { id: string }) => i.id)).toEqual(['3', '4'])
 })
 
 test('a long document comes in pages of lines with the number of what is left', async () => {
@@ -151,6 +157,19 @@ test('a long document comes in pages of lines with the number of what is left', 
   const page = await wada().query!({ kind: 'line' })
   expect(page.items).toHaveLength(50)
   expect(page.more).toBe(70)
+  // what to ask for next, whatever the text: no counting by the agent
+  expect(page.next).toBe(51)
+  const rest = await wada().query!({ kind: 'line', from: page.next })
+  expect(rest.items[0].id).toBe('51')
+  expect(rest.items).toHaveLength(50)
+  expect(rest.next).toBe(101)
+  const last = await wada().query!({ kind: 'line', from: rest.next })
+  expect(last.items.map((i: { id: string }) => i.id)).toHaveLength(20)
+  expect(last.next).toBeUndefined()
+  // the others go on by their offset, counted from 0
+  const types = await wada().query!({ kind: 'nodeType' })
+  const later = await wada().query!({ kind: 'nodeType', from: 5 })
+  expect(later.items).toEqual(types.items.slice(5))
 })
 
 test('a snapshot can leave the document out', async () => {

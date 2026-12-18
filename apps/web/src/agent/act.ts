@@ -39,8 +39,8 @@ export interface StepResult {
   ok: boolean
   /** The ids of what the step touched. */
   changed?: string[]
-  /** A value that was set did not show in what plays within a few seconds: it may be automated. */
-  seen?: false
+  /** A value that was set while a run plays: true when it showed in what plays, false when it did not within a few seconds (it may be automated). */
+  seen?: boolean
   /** The id of the node that an `add` made. */
   created?: string
   /** What only the user can do before it goes on: the browser asks for a click. */
@@ -88,7 +88,7 @@ async function seen(
     const node = w.session.graph.nodes.find((n) => n.id === id)
     const now = node ? paramsOf(w, node)[param] : undefined
     if (now !== undefined && Math.abs(now - value) <= 1e-6 * Math.max(1, Math.abs(value)))
-      return result
+      return { ...result, seen: true }
     await sleep(30)
   }
   return { ...result, seen: false }

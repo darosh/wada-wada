@@ -19,7 +19,7 @@ export function query(
   w: Workspace,
   input: { text?: string; kind?: QueryKind; from?: number },
   examples: readonly string[],
-): Result<{ items: { id: string; label: string }[]; more?: number }> {
+): Result<{ items: { id: string; label: string }[]; more?: number; next?: number }> {
   const all: { id: string; label: string }[] = (() => {
     switch (input.kind ?? 'node') {
       case 'nodeType':
@@ -36,9 +36,16 @@ export function query(
     }
   })()
   const wanted = plain(input.text ?? '')
-  const found = all.filter((item) => plain(item.label).includes(wanted))
-  const from = Math.max(0, Math.floor(input.from ?? 0))
-  const items = found.slice(from, from + PAGE)
-  const more = found.length - from - items.length
-  return { ok: true, items, ...(more > 0 ? { more } : {}) }
+  const lines = input.kind === 'line'
+  // lines are told by their number, and `from` is one: the line to start at, counted from 1.
+  // Others go on by their offset, counted from 0
+  const from = Math.max(lines ? 1 : 0, Math.floor(input.from ?? (lines ? 1 : 0)))
+  const found = all
+    .filter((item) => !lines || Number(item.id) >= from)
+    .filter((item) => plain(item.label).includes(wanted))
+  const items = lines ? found.slice(0, PAGE) : found.slice(from, from + PAGE)
+  const more = found.length - items.length - (lines ? 0 : from)
+  // what `from` is for the next answer, so that nobody has to count
+  const next = lines ? Number(items.at(-1)?.id) + 1 : from + items.length
+  return { ok: true, items, ...(more > 0 ? { more, next } : {}) }
 }
