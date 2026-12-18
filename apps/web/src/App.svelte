@@ -62,6 +62,14 @@
   import { createMidiOutput, deviceNames, hasMidi } from './midi.ts'
   import { createNoteLog } from './notelog.ts'
   import Loader from './Loader.svelte'
+  import ImportCard from './midi-import/ImportCard.svelte'
+  import {
+    importFile,
+    isMidiName,
+    mayBeMidi,
+    type ImportState,
+    type Running,
+  } from './midi-import/client.ts'
   import { isRunKey, keyAction, typed } from './keys.ts'
   import { installAgent } from './agent/index.ts'
   import { isInMeta } from './apply.ts'
@@ -137,6 +145,8 @@
   let showFps = $state(kept.fps ?? false)
   let exclusiveSolo = $state(kept.exclusiveSolo ?? true)
   let agentSilent = $state(kept.silentAgent ?? true)
+  /** How much of the notes of a dropped MIDI file must stay. */
+  let midiFidelity = $state(kept.midiFidelity ?? 0.95)
   let agentBusy = $state(0)
   $effect(() => {
     // typing, or a change made in 3D: kept for the next visit, and no longer the example of the address
@@ -166,6 +176,7 @@
       fps: showFps,
       exclusiveSolo,
       silentAgent: agentSilent,
+      midiFidelity,
     }),
   )
   /** Why there is no 3D view. */
@@ -1032,6 +1043,14 @@
     },
     { kind: 'rule' },
     {
+      kind: 'action',
+      label: `MIDI import keeps ${Math.round(midiFidelity * 100)}% of the notes`,
+      run: () =>
+        (midiFidelity =
+          FIDELITIES[(FIDELITIES.indexOf(midiFidelity) + 1) % FIDELITIES.length] ?? 0.95),
+    },
+    { kind: 'rule' },
+    {
       kind: 'check',
       label: 'Silent agent',
       checked: agentSilent,
@@ -1094,6 +1113,60 @@
   )
   let fileInput = $state<HTMLInputElement>()
 
+  /** What a MIDI file may be told to keep of its notes: the menu goes through these. */
+  const FIDELITIES = [1, 0.95, 0.9, 0.8]
+  /** The card of a MIDI file that was dropped, while there is one. */
+  let importing = $state<ImportState>()
+  let importRun: Running | undefined
+  /** How many clips the import wrote to the code, and why it could not. */
+  let importWritten = $state<number>()
+  let importRefused = $state('')
+  /** A MIDI file is over the window. */
+  let dropHint = $state(false)
+
+  function ondragover(event: DragEvent) {
+    if (!mayBeMidi(event.dataTransfer)) return
+    event.preventDefault()
+    dropHint = true
+  }
+
+  function ondragleave(event: DragEvent) {
+    // out of the window, not over one of its parts
+    if (!event.relatedTarget) dropHint = false
+  }
+
+  function ondrop(event: DragEvent) {
+    dropHint = false
+    const file = [...(event.dataTransfer?.files ?? [])].find((f) => isMidiName(f.name))
+    if (!file) return
+    event.preventDefault()
+    void importMidi(file)
+  }
+
+  /** Reads a MIDI file in the background, and writes its clips to the code when they are ready. */
+  async function importMidi(file: File) {
+    importRun?.cancel()
+    importWritten = undefined
+    importRefused = ''
+    const running = (importRun = importFile(file, midiFidelity, (state) => (importing = state)))
+    const result = await running.done
+    if (!result || importRun !== running) return
+    // an edit needs the graph of the code as it is now
+    if (!session.ready || workspace.edited || session.source === undefined)
+      await session.warmup(workspace.code, true)
+    if (importRun !== running) return
+    const clips = result.clips.map(({ name, pattern }) => ({ name, pattern }))
+    if (workspace.apply({ type: 'importClips', cps: result.cps, clips }))
+      importWritten = clips.length
+    else importRefused = workspace.refused || 'the code has to run without errors first'
+  }
+
+  function closeImport() {
+    importRun?.cancel()
+    importRun = importing = importWritten = undefined
+    importRefused = ''
+  }
+
   async function open(input: HTMLInputElement) {
     const file = input.files?.[0]
     if (!file) return
@@ -1105,6 +1178,9 @@
 </script>
 
 <svelte:window
+  {ondragover}
+  {ondragleave}
+  {ondrop}
   {oncopy}
   {onpaste}
   {onkeydown}
@@ -1397,6 +1473,32 @@
   {:else if session.pending}<span class="note">Run again to hear all changes.</span>{/if}
 </div>
 
+{#if importing}
+  <ImportCard
+    state={importing}
+    written={importWritten}
+    refused={importRefused}
+    back={themeOf(theme).background}
+    text={themeOf(theme).text}
+    line={themeOf(theme).grid}
+    accent={themeOf(theme).categories.misc.ring}
+    oncancel={() => importRun?.cancel()}
+    onclose={closeImport}
+  />
+{/if}
+
+{#if dropHint}
+  <div
+    class="drop-hint"
+    data-drop-hint
+    style:--back={themeOf(theme).background}
+    style:--text={themeOf(theme).text}
+    style:--line={themeOf(theme).grid}
+  >
+    Drop a MIDI file to import it as clips
+  </div>
+{/if}
+
 {#if session.loading}
   {@const { found, expected } = session.loading}
   <div class="loading" data-note="loading" style:--dim={themeOf(theme).background}>
@@ -1407,6 +1509,19 @@
 {/if}
 
 <style>
+  .drop-hint {
+    position: absolute;
+    inset: 12px;
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    border: 2px dashed var(--line);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--back) 80%, transparent);
+    color: var(--text);
+    font-size: 18px;
+    pointer-events: none;
+  }
   .outputs {
     position: absolute;
     top: 50%;

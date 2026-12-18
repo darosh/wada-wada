@@ -23,6 +23,8 @@ export interface Preferences {
   exclusiveSolo: boolean
   /** What an agent runs sends nothing to the output. */
   silentAgent: boolean
+  /** How much of the notes of a dropped MIDI file must stay, 0.5 to 1. */
+  midiFidelity: number
   theme: string
 }
 
@@ -54,6 +56,9 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
       const value = (found as Record<string, unknown>)[key]
       if (typeof value === 'boolean') kept[key] = value
     }
+    const { midiFidelity } = found as Record<string, unknown>
+    if (typeof midiFidelity === 'number' && midiFidelity >= 0.5 && midiFidelity <= 1)
+      kept.midiFidelity = midiFidelity
     const { theme } = found as Record<string, unknown>
     if (typeof theme === 'string' && themes.includes(theme)) kept.theme = theme
     return kept

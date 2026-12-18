@@ -294,6 +294,9 @@ importers:
       '@wada-wada/graph':
         specifier: workspace:*
         version: link:../../packages/graph
+      '@wada-wada/mini-midi':
+        specifier: workspace:*
+        version: link:../../packages/mini-midi
       '@wada-wada/sandbox':
         specifier: workspace:*
         version: link:../../packages/sandbox
