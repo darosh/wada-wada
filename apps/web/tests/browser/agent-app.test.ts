@@ -18,17 +18,8 @@ beforeAll(async () => {
   await vi.waitFor(() => one('canvas, .note'), 10_000)
 }, 40_000)
 
-const toggle = async (label: string) => {
-  if (!document.querySelector('[data-menu]')) await userEvent.click(one('[data-action="menu"]'))
-  await userEvent.click(one(`[data-menu-item="${label}"]`))
-}
-
-test('in development the page is on, and the menu switches it off and on', async () => {
+test('the page has the API on', async () => {
   expect(wada()).toBeDefined()
-  expect((await wada()!.describe!()).ok).toBe(true)
-  await toggle('Allow an AI agent to control this page')
-  expect((await wada()!.describe!()).error?.code).toBe('disabled')
-  await toggle('Allow an AI agent to control this page')
   expect((await wada()!.describe!()).ok).toBe(true)
 })
 

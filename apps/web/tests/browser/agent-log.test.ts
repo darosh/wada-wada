@@ -28,11 +28,10 @@ afterEach(() => {
   localStorage.removeItem(DEBUG_KEY)
 })
 
-function setup(enabled = true) {
+function setup() {
   session = new Session()
   const w = new Workspace(session, code)
   uninstall = installAgent(w, {
-    enabled: () => enabled,
     silent: () => true,
     examples: () => [],
     busy: () => {},
@@ -69,12 +68,6 @@ test('a read is kept with what it asked, and not with the answer', async () => {
   expect(log.map((e) => e.tool)).toEqual(['snapshot', 'query'])
   expect(log[1]!.input).toEqual({ kind: 'line', text: 'osc' })
   expect(JSON.stringify(log)).not.toContain('"nodes"')
-})
-
-test('a call that was refused because the page is off is kept too', async () => {
-  setup(false)
-  await wada().act!({ steps: [{ action: 'run' }] })
-  expect(readLog()).toMatchObject([{ tool: 'act', ok: false, error: 'disabled' }])
 })
 
 test('a long text is cut, and says how much was left out', async () => {

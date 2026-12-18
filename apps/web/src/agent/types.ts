@@ -1,7 +1,7 @@
 // What every call of the agent API answers.
 
 export interface AgentError {
-  /** For a program to tell: `disabled`, `busy`, `syntax`, `ambiguous`, `refused`, … */
+  /** For a program to tell: `busy`, `syntax`, `ambiguous`, `refused`, … */
   code: string
   message: string
   /** What to try next. */

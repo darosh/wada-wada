@@ -2,7 +2,7 @@
 
 An AI agent that can run JavaScript in the page (Claude in Chrome, Playwright, a script of your own) can build, run and check patches through `window.wada`, without screenshots. Browsers that have WebMCP offer the same six tools to their own agent as `wada_describe`, `wada_snapshot`, `wada_act`, `wada_query`, `wada_observe` and `wada_check`.
 
-**It is off unless the user allows it.** Menu → "Allow an AI agent to control this page". It is on in development and not remembered between visits. While it is off, every call answers `{ ok: false, error: { code: 'disabled', … } }`. While a call lasts the page shows "An AI agent is working…".
+While a call lasts the page shows "An AI agent is working…".
 
 **It is silent by default.** Menu → "Silent agent". A run that the agent starts has no output, so nobody hears it, and everything is measured as if it were heard. The runs of the user are never silent. A silent run does not count as playing for the user: the Run button and Space start a run that is heard, in its place. It is stopped by itself 30 seconds after the last call, so `observe` may answer `not-running` after a pause: take the step `run` again. A browser that cannot make a context without an output reports `silentRuns: false` in `describe()` and the run says so in `errors`.
 

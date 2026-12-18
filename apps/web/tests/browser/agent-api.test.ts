@@ -21,16 +21,14 @@ afterEach(() => {
   session?.stop()
 })
 
-function setup(options: { enabled?: boolean; silent?: boolean; idle?: number } = {}) {
+function setup(options: { silent?: boolean; idle?: number } = {}) {
   session = new Session()
   const w = new Workspace(session, code)
   const state = {
-    enabled: options.enabled ?? true,
     silent: options.silent ?? true,
     busy: [] as number[],
   }
   uninstall = installAgent(w, {
-    enabled: () => state.enabled,
     silent: () => state.silent,
     examples: () => ['bach', 'drone', 'play-kick'],
     idleMs: options.idle,
@@ -39,18 +37,7 @@ function setup(options: { enabled?: boolean; silent?: boolean; idle?: number } =
   return { w, state, session }
 }
 
-test('while the user has not allowed it, every call is refused and nothing is touched', async () => {
-  const { w } = setup({ enabled: false })
-  for (const name of ['describe', 'snapshot', 'query', 'observe', 'check']) {
-    expect(await wada()[name]!({})).toMatchObject({ ok: false, error: { code: 'disabled' } })
-  }
-  const result = await wada().act!({ steps: [{ action: 'add', nodeType: 'GainNode' }] })
-  expect(result).toMatchObject({ ok: false, error: { code: 'disabled' } })
-  expect(result.error.message).toContain('menu')
-  expect(w.code).toBe(code)
-})
-
-test('when it is allowed, a call changes the document and the next call sees it', async () => {
+test('a call changes the document and the next call sees it', async () => {
   const { w, session } = setup()
   await session.warmup(code)
   const made = await wada().act!({ steps: [{ action: 'add', nodeType: 'GainNode' }] })

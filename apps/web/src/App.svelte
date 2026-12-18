@@ -136,11 +136,6 @@
   /** The frame rate is shown in the corner. */
   let showFps = $state(kept.fps ?? false)
   let exclusiveSolo = $state(kept.exclusiveSolo ?? true)
-  /**
-   * An AI agent may drive the page through `window.wada`. On in development, and in a build the
-   * user has to allow it, every visit.
-   */
-  let agentAllowed = $state(import.meta.env.DEV)
   let agentSilent = $state(kept.silentAgent ?? true)
   let agentBusy = $state(0)
   $effect(() => {
@@ -407,7 +402,6 @@
   $effect(() => workspace.place())
   $effect(() =>
     installAgent(workspace, {
-      enabled: () => agentAllowed,
       silent: () => agentSilent,
       examples: () => Object.keys(examples),
       busy: (delta) => (agentBusy += delta),
@@ -1037,12 +1031,6 @@
       run: cycleTheme,
     },
     { kind: 'rule' },
-    {
-      kind: 'check',
-      label: 'Allow an AI agent to control this page',
-      checked: agentAllowed,
-      run: () => (agentAllowed = !agentAllowed),
-    },
     {
       kind: 'check',
       label: 'Silent agent',

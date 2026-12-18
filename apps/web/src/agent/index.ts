@@ -1,4 +1,4 @@
-// What an agent finds on the page: `window.wada`, which does nothing unless the user allowed it.
+// What an agent finds on the page: `window.wada`, for an agent to drive the page.
 import type { Workspace } from '../workspace.svelte.ts'
 import { act, type Step } from './act.ts'
 import { describe } from './describe.ts'
@@ -10,8 +10,6 @@ import { fail } from './types.ts'
 import { registerWebMcp } from './webmcp.ts'
 
 export interface AgentOptions {
-  /** The user has allowed an agent to control the page. */
-  enabled(): boolean
   /** Runs of the agent send nothing to the output. */
   silent(): boolean
   /** The names of the examples that can be loaded. */
@@ -43,14 +41,6 @@ function makeApi(
   const guard =
     <I, O>(tool: string, call: (input: I) => O | Promise<O>) =>
     async (input?: I) => {
-      if (!options.enabled()) {
-        const refused = fail(
-          'disabled',
-          'The agent API is off. The user can turn it on in the menu: "Allow an AI agent to control this page".',
-        )
-        logCall(tool, input, refused)
-        return refused
-      }
       w.silentAgent = options.silent()
       clearTimeout(idle.timer)
       options.busy(1)
