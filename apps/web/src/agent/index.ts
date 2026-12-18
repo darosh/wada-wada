@@ -3,6 +3,7 @@ import type { Workspace } from '../workspace.svelte.ts'
 import { act, type Step } from './act.ts'
 import { describe } from './describe.ts'
 import { logCall } from './log.ts'
+import { optimize, type OptimizeInput } from './music.ts'
 import { check, observe } from './observe.ts'
 import { query, type QueryKind } from './query.ts'
 import { snapshot } from './snapshot.ts'
@@ -64,6 +65,7 @@ function makeApi(
     query: guard('query', (input: { text?: string; kind?: QueryKind; from?: number }) =>
       query(w, input, options.examples()),
     ),
+    optimize: guard('optimize', (input: OptimizeInput) => optimize(input)),
     observe: guard('observe', (input: { seconds?: number; nodes?: string[] }) => observe(w, input)),
     check: guard('check', () => check(w)),
   }

@@ -1,6 +1,6 @@
 # Agent API: `window.wada`
 
-An AI agent that can run JavaScript in the page (Claude in Chrome, Playwright, a script of your own) can build, run and check patches through `window.wada`, without screenshots. Browsers that have WebMCP offer the same six tools to their own agent as `wada_describe`, `wada_snapshot`, `wada_act`, `wada_query`, `wada_observe` and `wada_check`.
+An AI agent that can run JavaScript in the page (Claude in Chrome, Playwright, a script of your own) can build, run and check patches through `window.wada`, without screenshots. Browsers that have WebMCP offer the same seven tools to their own agent as `wada_describe`, `wada_snapshot`, `wada_act`, `wada_query`, `wada_optimize`, `wada_observe` and `wada_check`.
 
 While a call lasts the page shows "An AI agent is working…".
 
@@ -12,8 +12,8 @@ Every call returns a promise of JSON with `ok`. A failure is `{ ok: false, error
 
 ```js
 await window.wada.describe()
-// { ok: true, version: 1, formatUrl: "https://raw.githubusercontent.com/darosh/wada-wada/main/FILE_FORMAT.md",
-//   actions: [{ name, description, input: <JSON Schema> }, …],   // the six tools
+// { ok: true, version: 2, formatUrl: "https://raw.githubusercontent.com/darosh/wada-wada/main/FILE_FORMAT.md",
+//   actions: [{ name, description, input: <JSON Schema> }, …],   // the seven tools
 //   steps: [{ properties: { action: { const: 'setParam' }, … }, required }, …],   // the steps of act
 //   capabilities: { playing: false, midi: true, silentRuns: true } }
 ```
@@ -74,6 +74,7 @@ A node is its id or its name (the part after the last `/`, ignoring case and acc
 | `group` / `ungroup`      | `name`, `members` / `name`                     | groups, kept in the layout block                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `setSource`              | `code`                                         | replaces the code, the layout blocks staying unless the text has its own; refused with the parser's message (`syntax`) when it does not parse                                                                                                                                                                                                                                                                                                                                                                           |
 | `setLines`               | `from`, `to`, `code`                           | replaces the lines `from` to `to` (counted from 1, both included) with `code`; `to` = `from` - 1 inserts before `from`, an empty `code` deletes them. Refused when out of range or when the result does not parse                                                                                                                                                                                                                                                                                                       |
+| `importMidi`             | `base64`, `fidelity?`                          | reads a MIDI file (up to 2 MB, any format, every track and channel) and writes a clip for each, stopped, with their own clock, in mini-notation with the repeats found. See [MIDI and patterns](#midi-and-patterns)                                                                                                                                                                                                                                                                                                     |
 | `undo`                   |                                                | back to the text before the last change (100 are kept)                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `run` / `stop`           |                                                | starts a run, silent if the setting says so, or stops it. A browser that needs a click first answers `needsUserAction: 'audio-start'`                                                                                                                                                                                                                                                                                                                                                                                   |
 | `play`                   | `instrument`, `note?`, `velocity?`, `seconds?` | plays an `@instrument` of the document                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -94,6 +95,28 @@ Each item is `{ id, label }`. For `line` the `id` is the line number (as a strin
 await window.wada.query({ kind: 'nodeType', text: 'filter' })
 // { ok: true, items: [{ id: "BiquadFilterNode", label: "BiquadFilterNode" }, { id: "IIRFilterNode", … }] }
 ```
+
+## MIDI and patterns
+
+A clip is `play("pattern", instrument, { clock })` of `@wada-wada/runtime`. The notation of the pattern is told in [its README](./packages/runtime/README.md#mini-notation) (`describe()` gives its address as `patternsUrl`): `a b`, `~`, `[a b]`, `<a b>`, `a,b`, `a*2`, `a/2`, `a!3`, `a@3`, `a(3,8)`. The first argument may be an array of strings, which are voices that play at once, one on each line in the code.
+
+**`optimize({ notes, quartersPerBar?, bars?, fidelity? })`** turns notes into the shortest pattern that plays them. It changes nothing. `notes` are `{ at, length, note }`, with `at` and `length` in quarter notes from the start of the first bar, and `note` a MIDI number or a name (`"c4"`, `"f#3"`, `"bb2"`). A cycle is one bar. It finds the grid (16ths, triplets, 8ths), makes bars that nearly repeat exactly repeat as long as `fidelity` (default 0.95) of the notes stay, and writes the repeats with `!`, `*`, `<>` and `[…]/n`. Lengths are snapped, velocity is not kept.
+
+```js
+await window.wada.optimize({
+  notes: [
+    { at: 0, length: 1, note: 'c4' },
+    { at: 2, length: 1, note: 'e4' },
+    // …the same in the next bars
+  ],
+})
+// { ok: true, pattern: "[[c4 ~ e4 ~]!16]/16", source: "[[c4 ~ e4 ~]!16]/16", bars: 16, quartersPerBar: 4,
+//   fidelity: 1, chars: { before: 480, after: 19 } }
+```
+
+`source` is a string, or an array of strings when voices overlap: put it in `play(source, …)`. A clock with `cps = bpm / 60 / quartersPerBar` plays a bar in the time of a bar.
+
+**`act` step `importMidi`** takes the bytes of a file as `base64` (the page of the agent has `fetch`, `FileReader` and `btoa`) and writes the clips in one edit, which `undo` takes back. The step answers with `imported`: `bpm`, `meter`, `cps`, the clips (`name`, `notes`, `bars`, `chars: { before, after }`, `fidelity`), `warnings` and what was `dropped` (velocity, controllers, pitch bend, program changes, tempo changes after the first). The clips start stopped: start them with the step `clip`. They share one new `Clock` and one placeholder instrument that the agent should replace with its own. A file that is not MIDI, damaged or too large is `ok: false`, with the reason, and nothing is changed.
 
 ## `observe({ seconds?, nodes? })` and `check()`: hearing without ears
 

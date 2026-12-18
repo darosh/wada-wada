@@ -40,6 +40,9 @@ export const stepSchemas = [
     { from: { type: 'integer', minimum: 1 }, to: { type: 'integer', minimum: 0 }, code: text },
     ['from', 'to', 'code'],
   ),
+  step('importMidi', { base64: text, fidelity: { type: 'number', minimum: 0.5, maximum: 1 } }, [
+    'base64',
+  ]),
   step('undo', {}, []),
   step('run', {}, []),
   step('stop', {}, []),
@@ -103,6 +106,45 @@ export const tools: ActionSchema[] = [
         kind: { enum: ['node', 'nodeType', 'instrument', 'example', 'line'] },
         from: { type: 'integer', minimum: 0 },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'optimize',
+    description:
+      'Turns a list of notes into the shortest mini-notation that plays them: the grid is found, near repeats are made exact, and repeats become *, !, <> and []*. Gives the text of play() and pattern(), an array when voices overlap. Changes nothing.',
+    input: {
+      type: 'object',
+      properties: {
+        notes: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              at: {
+                type: 'number',
+                minimum: 0,
+                description: 'Quarter notes from the start of the first bar.',
+              },
+              length: { type: 'number', exclusiveMinimum: 0, description: 'In quarter notes.' },
+              note: {
+                description: 'A MIDI number 0 to 127, or a name such as "c4", "f#3", "bb2".',
+              },
+            },
+            required: ['at', 'length', 'note'],
+            additionalProperties: false,
+          },
+        },
+        quartersPerBar: { type: 'integer', minimum: 1, maximum: 12, description: 'Default 4.' },
+        bars: { type: 'integer', minimum: 1, maximum: 1000 },
+        fidelity: {
+          type: 'number',
+          minimum: 0.5,
+          maximum: 1,
+          description: 'Share of the notes that must stay. Default 0.95.',
+        },
+      },
+      required: ['notes'],
       additionalProperties: false,
     },
   },

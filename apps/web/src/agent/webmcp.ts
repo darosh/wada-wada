@@ -44,7 +44,7 @@ function descriptorOf(tool: ActionSchema, call: ToolFunctions[ActionSchema['name
 }
 
 /**
- * Offers the six tools to the browser. Gives the function that takes them away, or nothing when
+ * Offers the seven tools to the browser. Gives the function that takes them away, or nothing when
  * the browser has no WebMCP.
  */
 export function registerWebMcp(api: ToolFunctions): (() => void) | undefined {

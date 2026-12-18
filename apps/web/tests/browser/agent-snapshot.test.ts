@@ -114,6 +114,7 @@ test('the description has the file format and a schema for each tool', () => {
     'snapshot',
     'act',
     'query',
+    'optimize',
     'observe',
     'check',
   ])

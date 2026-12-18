@@ -12,6 +12,7 @@ import {
 import type { Workspace } from '../workspace.svelte.ts'
 import { stepSchemas } from './schemas.ts'
 import { blocksOf, codeOf, withBlocks } from './layout.ts'
+import { readFile, told, type Imported } from './music.ts'
 import { linesOf, paramsOf } from './snapshot.ts'
 import { fail, type AgentError, type Result } from './types.ts'
 
@@ -27,6 +28,7 @@ export type Step =
   | { action: 'ungroup'; name: string }
   | { action: 'setSource'; code: string }
   | { action: 'setLines'; from: number; to: number; code: string }
+  | { action: 'importMidi'; base64: string; fidelity?: number }
   | { action: 'undo' }
   | { action: 'run' }
   | { action: 'stop' }
@@ -41,6 +43,8 @@ export interface StepResult {
   changed?: string[]
   /** A value that was set while a run plays: true when it showed in what plays, false when it did not within a few seconds (it may be automated). */
   seen?: boolean
+  /** What an `importMidi` made. */
+  imported?: Imported
   /** The id of the node that an `add` made. */
   created?: string
   /** What only the user can do before it goes on: the browser asks for a click. */
@@ -296,6 +300,28 @@ const stepFail = (code: string, message: string, hint?: string): StepResult => (
   error: { code, message, ...(hint === undefined ? {} : { hint }) },
 })
 
+/** A MIDI file as clips: read and compacted in the page, then written as one edit. */
+async function importStep(
+  w: Workspace,
+  step: { base64: string; fidelity?: number },
+): Promise<StepResult> {
+  const read = await readFile(step.base64, step.fidelity)
+  if (!read.ok) return { ok: false, error: read.error }
+  // an edit needs the graph of the code as it is now
+  if (!(await settled(w))) return stepFail('timeout', 'the graph did not catch up')
+  const { result } = read
+  const done = edit(
+    w,
+    {
+      type: 'importClips',
+      cps: result.cps,
+      clips: result.clips.map(({ name, pattern }) => ({ name, pattern })),
+    },
+    ['document'],
+  )
+  return done.ok ? { ...done, imported: told(result) } : done
+}
+
 async function takeStep(w: Workspace, step: Step): Promise<StepResult> {
   const prepared = prepare(w, step)
   if ('error' in prepared) return { ok: false, error: prepared.error }
@@ -341,6 +367,8 @@ async function takeStep(w: Workspace, step: Step): Promise<StepResult> {
     }
     case 'setLines':
       return linesStep(w, step)
+    case 'importMidi':
+      return importStep(w, step)
     case 'undo':
       return w.undo() ? { ok: true, changed: ['document'] } : refused(w, 'there is nothing to undo')
   }

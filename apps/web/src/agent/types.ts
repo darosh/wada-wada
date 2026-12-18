@@ -30,7 +30,7 @@ export interface ObjectSchema {
 
 /** A tool of the API as an agent is told of it, and as WebMCP registers it. */
 export interface ActionSchema {
-  name: 'describe' | 'snapshot' | 'act' | 'query' | 'observe' | 'check'
+  name: 'describe' | 'snapshot' | 'act' | 'query' | 'optimize' | 'observe' | 'check'
   description: string
   input: ObjectSchema
 }

@@ -15,6 +15,7 @@ const api = {
   snapshot: async () => ({ ok: true }),
   act: async (input: unknown) => ({ ok: true, got: input }),
   query: async () => ({ ok: true }),
+  optimize: async () => ({ ok: true }),
   observe: async () => ({ ok: true }),
   check: async () => ({ ok: true }),
 }
@@ -25,7 +26,7 @@ afterEach(() => {
   delete (navigator as unknown as { modelContext?: unknown }).modelContext
 })
 
-test('with a tool manager, six tools are registered and taken away by the signal', async () => {
+test('with a tool manager, seven tools are registered and taken away by the signal', async () => {
   const tools: { tool: Tool; signal?: AbortSignal }[] = []
   globals.toolManager = {
     registerTool: async (tool: Tool, options?: { signal?: AbortSignal }) => {
@@ -38,6 +39,7 @@ test('with a tool manager, six tools are registered and taken away by the signal
     'wada_snapshot',
     'wada_act',
     'wada_query',
+    'wada_optimize',
     'wada_observe',
     'wada_check',
   ])
@@ -59,7 +61,7 @@ test('with only a model context, the tools are registered on it and unregistered
     unregisterTool: (name: string) => void gone.push(name),
   }
   const unregister = registerWebMcp(api)!
-  expect(names).toHaveLength(6)
+  expect(names).toHaveLength(7)
   unregister()
   expect(gone).toEqual(names)
 })
