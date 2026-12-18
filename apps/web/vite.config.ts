@@ -61,6 +61,28 @@ function copyExamples(): Plugin {
   }
 }
 
+const formatFile = fileURLToPath(new URL('../../FILE_FORMAT.md', import.meta.url))
+
+/**
+ * The file format is a document of the repository. It is served at `FILE_FORMAT.md` next to the
+ * page, for an agent to read at an address, in development and in the build.
+ */
+function serveFileFormat(): Plugin {
+  return {
+    name: 'wada-file-format',
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (request.url?.split('?')[0] !== '/FILE_FORMAT.md') return next()
+        response.setHeader('Content-Type', 'text/markdown; charset=utf-8')
+        response.end(readFileSync(formatFile))
+      })
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'FILE_FORMAT.md', source: readFileSync(formatFile) })
+    },
+  }
+}
+
 const cert = (name: string) => readFileSync(new URL(`../../.cert/${name}`, import.meta.url))
 
 /**
@@ -74,7 +96,7 @@ function lan() {
 
 export default defineConfig({
   server: lan(),
-  plugins: lazyPlugins(() => [svelte(), runtimeBundle(), copyExamples()]),
+  plugins: lazyPlugins(() => [svelte(), runtimeBundle(), copyExamples(), serveFileFormat()]),
   // The examples import it, and only the sandbox resolves that. Without this the scan
   // for dependencies fails, and a first test run is reloaded halfway.
   optimizeDeps: {

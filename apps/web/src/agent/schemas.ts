@@ -62,18 +62,8 @@ export const tools: ActionSchema[] = [
   {
     name: 'describe',
     description:
-      'What this app is: the intro of the file format and the index of its other sections, the tools with their input, and what is on or off now. Call it first. The text of a section comes under its name when asked for in `sections`.',
-    input: {
-      type: 'object',
-      properties: {
-        sections: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'Names from the index, such as formatComposites.',
-        },
-      },
-      additionalProperties: false,
-    },
+      'What this app is: the address of the file format to read, the tools with their input, and what is on or off now. Call it first.',
+    input: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
     name: 'snapshot',

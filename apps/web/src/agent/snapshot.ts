@@ -31,6 +31,24 @@ export interface EdgeSnapshot {
   to: string
   kind: string
   param?: string
+  /** The composite that the cable leaves, when it starts at a node inside it: `from` is that node. */
+  leaves?: string
+}
+
+/**
+ * A composite sends what it makes from its last node, so its cables start inside it. The outermost
+ * composite that the cable goes out of, when there is one.
+ */
+function compositeLeft(nodes: GraphNode[], from: string, to: string) {
+  let left: string | undefined
+  let at = nodes.find((n) => n.id === from)
+  while (at?.within) {
+    const parent = nodes.find((n) => n.id === at!.within)
+    if (!parent || parent.id === to || parent.members?.includes(to)) break
+    left = parent.id
+    at = parent
+  }
+  return left
 }
 
 /** The most nodes that a snapshot lists, unless it is asked for more. */
@@ -126,13 +144,17 @@ export function snapshot(
   const shown = new Set(nodes.map((n) => n.id))
   const edges = session.graph.edges
     .filter((e) => shown.has(e.from) && shown.has(e.to))
-    .map((e): EdgeSnapshot => ({
-      id: e.id,
-      from: e.from,
-      to: e.to,
-      kind: e.kind,
-      ...(e.param ? { param: e.param } : {}),
-    }))
+    .map((e): EdgeSnapshot => {
+      const leaves = compositeLeft(session.graph.nodes, e.from, e.to)
+      return {
+        id: e.id,
+        from: e.from,
+        to: e.to,
+        kind: e.kind,
+        ...(e.param ? { param: e.param } : {}),
+        ...(leaves ? { leaves } : {}),
+      }
+    })
   return {
     ok: true,
     ...(withDocument ? { document: w.code } : {}),

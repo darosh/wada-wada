@@ -102,8 +102,8 @@ test('a long graph is cut, and the snapshot says how much is left', () => {
 test('the description has the file format and a schema for each tool', () => {
   const result = describeApp(make())
   if (!result.ok) throw new Error(result.error.message)
-  // the format is told in sections, and only the intro is sent unasked
-  expect(result.formatIntro).toContain('# File format')
+  // the format is a file to read at an address, not a text of the answer
+  expect(result.formatUrl).toMatch(/\/FILE_FORMAT\.md$/)
   expect(result).not.toHaveProperty('format')
   expect(result.actions.map((a) => a.name)).toEqual([
     'describe',
@@ -197,54 +197,28 @@ test('a snapshot without the document says how many lines it has', () => {
   expect(full.ok && full.document).toBe(code)
 })
 
-test('the format is in sections: an index of them, and the text of those that are asked for', () => {
-  const w = make()
-  const all = describeApp(w)
-  if (!all.ok) throw new Error('describe failed')
-  const names = all.sections.map((s) => s.name)
-  expect(names).toEqual(
-    expect.arrayContaining(['formatIntro', 'formatMultiple', 'formatComposites', 'formatLayout']),
-  )
-  // a section is not sent unless it is asked for
-  expect(all).not.toHaveProperty('formatComposites')
-  expect(all.sections.every((s) => s.chars > 0 && s.title)).toBe(true)
-
-  const some = describeApp(w, ['formatComposites', 'formatLayout'])
-  if (!some.ok) throw new Error('describe failed')
-  expect(some.formatComposites).toContain('CompositeSource')
-  expect(some.formatLayout).toContain('/* @wada')
-  expect(some).not.toHaveProperty('formatMultiple')
+test('the address of the file format is one that serves it', async () => {
+  const described = describeApp(make())
+  if (!described.ok) throw new Error('describe failed')
+  const text = await (await fetch(described.formatUrl)).text()
+  expect(text).toContain('# File format')
+  expect(text).toContain('## Composites')
 })
 
-test('a section that does not exist is refused, with the names that do', () => {
-  const missing = describeApp(make(), ['formatNothing'])
-  expect(!missing.ok && missing.error.code).toBe('unknown')
-  expect(!missing.ok && missing.error.hint).toContain('formatComposites')
-})
-
-test('the sections together are the whole of the file format', () => {
-  const w = make()
-  const index = describeApp(w)
-  if (!index.ok) throw new Error('describe failed')
-  const every = describeApp(
-    w,
-    index.sections.map((s) => s.name),
-  ) as unknown as Record<string, string>
-  const joined = index.sections.map((s) => every[s.name]).join('\n')
-  // nothing of it is lost, whatever the way it is cut
-  for (const heading of ['## Code', '## Imports', '## Several files in one', '### Rules'])
-    expect(joined).toContain(heading)
-})
-
-test('the format is cut into many sections, the table of keys whole being the longest', () => {
-  const index = describeApp(make())
-  if (!index.ok) throw new Error('describe failed')
-  expect(index.sections.length).toBeGreaterThanOrEqual(10)
-  const longest = index.sections.toSorted((a, b) => b.chars - a.chars)[0]!
-  expect(longest.name).toBe('formatKeys')
-  // the others are short enough for a few reads
-  expect(index.sections.filter((s) => s.chars > 3500).map((s) => s.name)).toEqual(['formatKeys'])
-  expect(index.sections.map((s) => s.name)).toEqual(
-    expect.arrayContaining(['formatKeys', 'formatRouting', 'formatRules']),
-  )
+test('a cable that leaves a composite from a node inside it says which composite', () => {
+  const w = make([
+    { ...node('output', 'GainNode'), within: 'comp' },
+    { ...node('osc2', 'OscillatorNode'), within: 'comp' },
+    { ...node('comp', 'ConstantSourceNode'), members: ['output', 'osc2'] },
+  ])
+  w.session.graph = {
+    ...w.session.graph,
+    edges: [edge('output', 'destination'), edge('osc2', 'output')],
+  }
+  const result = snapshot(w)
+  const out = result.ok && result.edges.find((e) => e.id === 'output>destination')
+  const inside = result.ok && result.edges.find((e) => e.id === 'osc2>output')
+  expect(out && out.leaves).toBe('comp')
+  // a cable between members stays inside
+  expect(inside && inside.leaves).toBeUndefined()
 })

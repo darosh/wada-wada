@@ -135,12 +135,14 @@ function nestComposites(nodes: GraphNode[], nests: Map<string, SourceSite[]>) {
   for (const node of nodes) {
     const chain = node.via?.length ? node.via : nests.get(node.key)
     if (!chain?.length) continue
-    const parent = nodes.find((n) => n !== node && n.source && sameSite(n.source, chain.at(-1)!))
+    // the calls in between, such as a `forEach` of the constructor, are not nodes: the one it is
+    // within is the innermost of the chain that is
+    const owners = chain.map((site) =>
+      nodes.find((n) => n !== node && n.source && sameSite(n.source, site)),
+    )
+    const parent = owners.findLast((owner) => owner)
     if (parent) node.within = parent.id
-    for (const site of chain) {
-      const owner = nodes.find((n) => n !== node && n.source && sameSite(n.source, site))
-      if (owner) (owner.members ??= []).push(node.id)
-    }
+    for (const owner of owners) if (owner) (owner.members ??= []).push(node.id)
   }
 }
 

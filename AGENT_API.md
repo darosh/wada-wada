@@ -12,22 +12,13 @@ Every call returns a promise of JSON with `ok`. A failure is `{ ok: false, error
 
 ```js
 await window.wada.describe()
-// { ok: true, version: 1, formatIntro: "# File format …",
-//   sections: [{ name: "formatIntro", title: "Intro", chars: 1467 }, { name: "formatCode", … },
-//              { name: "formatMultiple", … }, { name: "formatComposites", … }, { name: "formatLayout", … }, …],
+// { ok: true, version: 1, formatUrl: "http://localhost:5173/FILE_FORMAT.md",
 //   actions: [{ name, description, input: <JSON Schema> }, …],   // the six tools
 //   steps: [{ properties: { action: { const: 'setParam' }, … }, required }, …],   // the steps of act
 //   capabilities: { playing: false, midi: true, silentRuns: true } }
 ```
 
-A document is plain JavaScript that builds Web Audio nodes. The file format is long, so it is in sections: only `formatIntro` comes unasked, with the index `sections`. The text of the others comes under their names, when asked for:
-
-```js
-await window.wada.describe({ sections: ['formatComposites', 'formatLayout'] })
-// { …, formatIntro: "…", formatComposites: "## Composites …", formatLayout: "## Layout blocks …" }
-```
-
-A name that is not in the index answers `unknown`, with the names that are. A section is at most a few thousand characters, except `formatKeys`, a table.
+A document is plain JavaScript that builds Web Audio nodes. The file format is a document of its own, `formatUrl`, in Markdown: read it first, with `fetch(formatUrl)` or by opening the address. It says what else is allowed, how composites are written and how the layout block works.
 
 The layout block at the end holds the places of the nodes. `setSource` replaces the whole text, so a block that is not in the new text is gone, and the nodes are laid out again: keep it when the places matter, or change lines with `setLines`.
 
@@ -47,6 +38,8 @@ await window.wada.snapshot()
 `view.collapsed` says whether the nodes made of others are shown folded. Then `position` is the cell of the folded view, which has places of its own, and the members of a composite (`within` names it) are `hidden`: they are not on screen, whatever cell they have in the open view. A new node goes on the first free cell of the view that is on.
 
 The node of a composite is the one its `super()` makes. A `CompositeSource` is a `ConstantSourceNode`: its own `offset` does nothing. The class of the menu hides it, one made otherwise lists it, as `offset: 1`; the params that count are those the class defines and `gain`. In a `CompositeFX` (a `GainNode`) the node is the input, and its `gain` is the level of the output. `members` lists the nodes inside.
+
+A cable that starts at a node inside a composite has `leaves`: the composite that it leaves. The composite is what a `connect` step names, while `from` of the cable is the last node inside it.
 
 Values are those of what plays, or else those that the code sets. At most 100 nodes come; `more` says how many are left.
 
@@ -134,7 +127,7 @@ Codes: `clipping`, `silent`, `error` (what the code threw), `dc-offset`, `mono`.
 
 1. `describe()` once. `snapshot()` to see the document.
 2. `act` with `setSource`, or with small steps. Then the step `run`.
-3. `check()`. Fix what it names with `act` (`setParam` for a level), and `check()` again. A change of a number is heard at once; wait a moment (a tenth of a second) after it before measuring.
+3. `check()`. Fix what it names with `act` (`setParam` for a level), and `check()` again. A change of a number is heard at once; wait a moment before measuring. A tenth of a second is enough for the levels, but the frequency bands average over longer: after a `solo`, a `mute` or a change that moves the spectrum a lot, wait about a second, or the first reading may still hold part of the old sound.
 4. When something needs the user (`needsUserAction`), say so in plain words and wait.
 
 What it cannot do: choose the output device, grant the permission for MIDI, or start audio in a browser that wants a click. Those are the user's.

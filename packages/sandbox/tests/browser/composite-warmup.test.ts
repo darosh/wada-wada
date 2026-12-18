@@ -64,3 +64,27 @@ test('an added composite source is a node of its own, with the params it shows',
   expect(Object.keys(live.nodes[node!.id]?.params ?? {})).not.toContain('offset')
   added.dispose()
 })
+
+test('every member of a composite says which it is within, and no member is left out of the graph', async () => {
+  const sandbox = createSandbox(piano, { warmup: true })
+  const before = await sandbox.warm()
+  const next = applyChanges(
+    piano,
+    editChanges(piano, before.graph, { type: 'add', nodeType: 'CompositeSource' }),
+  )
+  sandbox.dispose()
+  const added = createSandbox(next, { warmup: true })
+  const { graph } = await added.warm()
+  const node = graph.nodes.find((n) => n.type === 'CompositeSource')!
+  const ids = new Set(graph.nodes.map((n) => n.id))
+  const missing = node.members!.filter((id) => !ids.has(id))
+  const unmarked = node.members!.filter(
+    (id) => graph.nodes.find((n) => n.id === id)?.within !== node.id,
+  )
+  added.dispose()
+  expect({ members: node.members!.length, missing, unmarked }).toEqual({
+    members: node.members!.length,
+    missing: [],
+    unmarked: [],
+  })
+})

@@ -50,6 +50,13 @@ describe.skipIf(!existsSync(examples))('production build', () => {
     expect(existsSync(path.join(outDir, 'examples/dev'))).toBe(false)
   })
 
+  test('carries the file format, for agents to read at an address', () => {
+    const served = readFileSync(path.join(outDir, 'FILE_FORMAT.md'), 'utf8')
+    expect(served).toBe(
+      readFileSync(new URL('../../../../FILE_FORMAT.md', import.meta.url), 'utf8'),
+    )
+  })
+
   test('runs the examples', async () => {
     const page = await browser.newPage({ viewport: { width: 1600, height: 950 } })
     await page.goto(server.resolvedUrls!.local[0]!)
