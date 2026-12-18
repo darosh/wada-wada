@@ -61,6 +61,39 @@ function copyExamples(): Plugin {
   }
 }
 
+/**
+ * The chunks the first screen does not need (the editor, the renderers, the workers, the
+ * fonts) are fetched by the browser when idle, so they are in the cache when first used.
+ * Those that the entry already preloads are left out.
+ */
+function prefetchAssets(): Plugin {
+  let base = '/'
+  return {
+    name: 'wada-prefetch-assets',
+    apply: 'build',
+    configResolved(config) {
+      base = config.base
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        const files = Object.keys(ctx.bundle ?? {}).filter(
+          (name) => name.startsWith('assets/') && !html.includes(`${base}${name}`),
+        )
+
+        return {
+          html,
+          tags: files.toSorted().map((name) => ({
+            tag: 'link',
+            attrs: { rel: 'prefetch', crossorigin: '', href: `${base}${name}` },
+            injectTo: 'head' as const,
+          })),
+        }
+      },
+    },
+  }
+}
+
 const cert = (name: string) => readFileSync(new URL(`../../.cert/${name}`, import.meta.url))
 
 /**
@@ -74,7 +107,7 @@ function lan() {
 
 export default defineConfig({
   server: lan(),
-  plugins: lazyPlugins(() => [svelte(), runtimeBundle(), copyExamples()]),
+  plugins: lazyPlugins(() => [svelte(), runtimeBundle(), copyExamples(), prefetchAssets()]),
   // The examples import it, and only the sandbox resolves that. Without this the scan
   // for dependencies fails, and a first test run is reloaded halfway.
   optimizeDeps: {

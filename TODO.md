@@ -40,6 +40,7 @@
 - [x] monaco safe run/stop hotkey
 - [ ] add proper tooltip
 - [x] split menu into sections
+- [x] prefetch assets
 - [ ] context radial/flick menu
 - [ ] touch/pen check/support
 - [ ] bg mask for text
