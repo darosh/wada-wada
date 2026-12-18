@@ -20,7 +20,7 @@ await window.wada.describe()
 
 A document is plain JavaScript that builds Web Audio nodes. The file format is a document of its own, `formatUrl`, in Markdown: read it first, with `fetch(formatUrl)` or by opening the address. It says what else is allowed, how composites are written and how the layout block works.
 
-The layout block at the end holds the places of the nodes. `setSource` replaces the whole text, so a block that is not in the new text is gone, and the nodes are laid out again: keep it when the places matter, or change lines with `setLines`.
+The layout blocks at the end of the file hold the places of the nodes, the groups, the keyboards and so on. They are not part of `document`: the text and its lines are those of the code, and the blocks are told apart as `layout`. `setSource` and `setLines` keep them. A `setSource` whose text ends with a block of its own replaces them, which is how to change what no step does (keyboards, pads, MIDI).
 
 ## `snapshot({ limit?, document? })`: what is there
 
@@ -45,7 +45,7 @@ Values are those of what plays, or else those that the code sets. At most 100 no
 
 ## `act({ steps })`: change things
 
-Steps are taken in order. A step that fails ends the call; the steps before it stay. A step may name what the one before it made: the call waits for the graph.
+Steps are taken in order. A step that fails ends the call; the steps before it stay. A step may name what the one before it made: the call waits for the graph. A `setParam` on a run that plays also waits until the value shows in what plays, so the next `snapshot` has it, and there is no need to ask again. If it does not show within three seconds (the param may be automated), the step is `ok` with `seen: false`.
 
 ```js
 await window.wada.act({
@@ -72,7 +72,7 @@ A node is its id or its name (the part after the last `/`, ignoring case and acc
 | `setParam` / `setProp`   | `node`, `param`/`prop`, `value`                | rewrites the value in the code, and applies it to what plays                                                                                                                                                                                                |
 | `move`                   | `node`, `cell: [q, r]`                         | places a node in the 3D view                                                                                                                                                                                                                                |
 | `group` / `ungroup`      | `name`, `members` / `name`                     | groups, kept in the layout block                                                                                                                                                                                                                            |
-| `setSource`              | `code`                                         | replaces the whole document; refused with the parser's message (`syntax`) when it does not parse                                                                                                                                                            |
+| `setSource`              | `code`                                         | replaces the code, the layout blocks staying unless the text has its own; refused with the parser's message (`syntax`) when it does not parse                                                                                                               |
 | `setLines`               | `from`, `to`, `code`                           | replaces the lines `from` to `to` (counted from 1, both included) with `code`; `to` = `from` - 1 inserts before `from`, an empty `code` deletes them. Refused when out of range or when the result does not parse                                           |
 | `undo`                   |                                                | back to the text before the last change (100 are kept)                                                                                                                                                                                                      |
 | `run` / `stop`           |                                                | starts a run, silent if the setting says so, or stops it. A browser that needs a click first answers `needsUserAction: 'audio-start'`                                                                                                                       |

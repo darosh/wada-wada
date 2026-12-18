@@ -70,7 +70,7 @@ function writtenValue(w: Workspace, node: GraphNode, name: string) {
  * The values of the params: of what plays while it plays. When it does not, those of the code, as
  * what played last is not what is written; and where the code does not say, what the warm-up found.
  */
-function paramsOf(w: Workspace, node: GraphNode) {
+export function paramsOf(w: Workspace, node: GraphNode) {
   const params: Record<string, number> = {}
   const live = w.session.live[node.id]?.params
   for (const name of Object.keys(live ?? node.params)) {
@@ -78,7 +78,8 @@ function paramsOf(w: Workspace, node: GraphNode) {
       (w.session.playing ? live?.[name]?.value : undefined) ??
       writtenValue(w, node, name) ??
       live?.[name]?.value
-    if (typeof value === 'number') params[name] = value
+    // the audio engine keeps floats of 32 bits: 0.2 comes back as 0.20000000298
+    if (typeof value === 'number') params[name] = Number(value.toPrecision(7))
   }
   return params
 }
@@ -89,6 +90,8 @@ function propsOf(w: Workspace, id: string) {
     if (setting.value !== undefined) props[name] = setting.value
   return props
 }
+
+import { blocksOf, codeOf } from './layout.ts'
 
 /** The lines of a text: one that ends with a line break has no empty line after it. */
 export const linesOf = (text: string) => {
@@ -109,6 +112,8 @@ export function snapshot(
   document?: string
   /** How many lines the text has. */
   lines: number
+  /** The layout blocks at the end of the file, apart from the text: kept when `setSource` brings none. */
+  layout?: string
   /** `collapsed`: the nodes made of others are shown folded, and places are those of that view. */
   view: { collapsed: boolean }
   nodes: NodeSnapshot[]
@@ -157,8 +162,9 @@ export function snapshot(
     })
   return {
     ok: true,
-    ...(withDocument ? { document: w.code } : {}),
-    lines: lineCount(w.code),
+    ...(withDocument ? { document: codeOf(w.code) } : {}),
+    lines: lineCount(codeOf(w.code)),
+    ...(blocksOf(w.code) ? { layout: blocksOf(w.code) } : {}),
     view: { collapsed: w.folded },
     nodes,
     edges,

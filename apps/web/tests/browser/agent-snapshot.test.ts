@@ -222,3 +222,16 @@ test('a cable that leaves a composite from a node inside it says which composite
   // a cable between members stays inside
   expect(inside && inside.leaves).toBeUndefined()
 })
+
+test('the document of a snapshot is the code, and the layout block is told apart', () => {
+  const w = make()
+  const block = '/* @wada\n{\n  "version": 2,\n  "cells": { "osc": [2, 3] }\n}\n*/\n'
+  w.setSource(`${code}\n${block}`, 'user')
+  const result = snapshot(w)
+  expect(result.ok && result.document).toBe(`${code}\n`)
+  // the empty line before the block is the last of the code
+  expect(result.ok && result.lines).toBe(5)
+  expect(result.ok && result.layout).toBe(block)
+  const none = snapshot(make())
+  expect(none.ok && none.layout).toBeUndefined()
+})

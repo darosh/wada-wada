@@ -165,3 +165,40 @@ test('lines out of range, or text that does not parse, change nothing', async ()
   expect(!broken.ok || broken.steps[0]!.ok).toBe(false)
   expect(w.code).toBe(code)
 })
+
+const block = '/* @wada\n{\n  "version": 2,\n  "cells": { "osc": [2, 3] }\n}\n*/\n'
+
+/** A workspace whose document has a layout block at its end. */
+function placed() {
+  const w = bare()
+  w.setSource(`${code}\n${block}`, 'user')
+  return w
+}
+
+test('a new text without a layout block keeps the one the document has', async () => {
+  const w = placed()
+  const done = await act(w, {
+    steps: [{ action: 'setSource', code: 'const ctx = new AudioContext();\n' }],
+  })
+  expect(done.ok && done.steps[0]!.ok).toBe(true)
+  expect(w.code).toBe(`const ctx = new AudioContext();\n\n${block}`)
+})
+
+test('a new text with a layout block of its own replaces it', async () => {
+  const w = placed()
+  const mine = block.replace('[2, 3]', '[9, 9]')
+  await act(w, {
+    steps: [{ action: 'setSource', code: `const ctx = new AudioContext();\n\n${mine}` }],
+  })
+  expect(w.code).toBe(`const ctx = new AudioContext();\n\n${mine}`)
+})
+
+test('lines are those of the code, and the block stays after a change of them', async () => {
+  const w = placed()
+  await act(w, { steps: [{ action: 'setLines', from: 4, to: 4, code: 'osc.start(1);' }] })
+  expect(w.code).toBe(`${code.replace('osc.start();', 'osc.start(1);')}\n${block}`)
+  // the block has no line to be reached
+  const past = await act(w, { steps: [{ action: 'setLines', from: 7, to: 7, code: 'x' }] })
+  expect(!past.ok || past.steps[0]!.ok).toBe(false)
+  expect(w.code).toContain(block)
+})

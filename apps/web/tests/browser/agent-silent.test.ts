@@ -50,3 +50,39 @@ test('an edit of the agent in a silent run runs it again, and still silently', a
   expect(session.silent).toBe(true)
   expect(destination.output!.silent).toBe(true)
 }, 40_000)
+
+const patch = `const ctx = new AudioContext();
+const source = new ConstantSourceNode(ctx, { offset: 0.5 });
+const level = new GainNode(ctx, { gain: 0.5 });
+const tone = new OscillatorNode(ctx, { type: 'sawtooth' });
+source.connect(level);
+tone.connect(level);
+level.connect(ctx.destination);
+source.start();
+tone.start();
+`
+
+test('a value that a step set is what the next snapshot says, with no waiting by the agent', async () => {
+  const { act } = await import('../../src/agent/act.ts')
+  const { snapshot } = await import('../../src/agent/snapshot.ts')
+  session = new Session()
+  const w = new Workspace(session, patch)
+  await fromClick(() => void session!.run(patch, false, true))
+  await output(session)
+  await vi.waitFor(() => expect(session!.ready).toBe(true), 10_000)
+  const read = (id: string, param: string) => {
+    const result = snapshot(w)
+    return result.ok ? result.nodes.find((n) => n.id === id)?.params[param] : undefined
+  }
+  // one that the code has a number for, and one that it does not: that one is a line that is added
+  for (const [id, param, value] of [
+    ['level', 'gain', 0.2],
+    ['tone', 'detune', 37],
+    ['level', 'gain', 0.9],
+    ['tone', 'detune', 12],
+  ] as const) {
+    const done = await act(w, { steps: [{ action: 'setParam', node: id, param, value }] })
+    expect(done.ok && done.steps[0]!.ok).toBe(true)
+    expect(read(id, param)).toBe(value)
+  }
+}, 60_000)

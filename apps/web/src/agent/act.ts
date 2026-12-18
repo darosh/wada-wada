@@ -11,7 +11,8 @@ import {
 } from '@wada-wada/graph'
 import type { Workspace } from '../workspace.svelte.ts'
 import { stepSchemas } from './schemas.ts'
-import { linesOf } from './snapshot.ts'
+import { blocksOf, codeOf, withBlocks } from './layout.ts'
+import { linesOf, paramsOf } from './snapshot.ts'
 import { fail, type AgentError, type Result } from './types.ts'
 
 export type Step =
@@ -38,6 +39,8 @@ export interface StepResult {
   ok: boolean
   /** The ids of what the step touched. */
   changed?: string[]
+  /** A value that was set did not show in what plays within a few seconds: it may be automated. */
+  seen?: false
   /** The id of the node that an `add` made. */
   created?: string
   /** What only the user can do before it goes on: the browser asks for a click. */
@@ -61,6 +64,34 @@ async function settled(w: Workspace, timeout = SETTLE) {
     await sleep(20)
   }
   return false
+}
+
+/** How long to wait for a value that was set to show in what a snapshot says. */
+const SEEN = 3000
+
+/**
+ * A value that a step set shows once the run has been made again and has been read: the step waits
+ * for it, so that the next call finds it, and the agent does not have to ask again. A value that
+ * does not show, as when it is automated, ends the wait with `seen: false`, and is not an error.
+ */
+async function seen(
+  w: Workspace,
+  id: string,
+  param: string,
+  value: number,
+  result: StepResult,
+): Promise<StepResult> {
+  if (!w.session.playing) return result
+  await settled(w)
+  const end = performance.now() + SEEN
+  while (performance.now() < end) {
+    const node = w.session.graph.nodes.find((n) => n.id === id)
+    const now = node ? paramsOf(w, node)[param] : undefined
+    if (now !== undefined && Math.abs(now - value) <= 1e-6 * Math.max(1, Math.abs(value)))
+      return result
+    await sleep(30)
+  }
+  return { ...result, seen: false }
 }
 
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -282,10 +313,14 @@ async function takeStep(w: Workspace, step: Step): Promise<StepResult> {
       return disconnectStep(w, step.edge)
     case 'delete':
       return edit(w, { type: 'delete', node: ids.node! }, [ids.node!])
-    case 'setParam':
-      return edit(w, { type: 'setParam', node: ids.node!, param: step.param, value: step.value }, [
-        ids.node!,
-      ])
+    case 'setParam': {
+      const done = edit(
+        w,
+        { type: 'setParam', node: ids.node!, param: step.param, value: step.value },
+        [ids.node!],
+      )
+      return done.ok ? await seen(w, ids.node!, step.param, step.value, done) : done
+    }
     case 'setProp':
       return edit(w, { type: 'setProp', node: ids.node!, prop: step.prop, value: step.value }, [
         ids.node!,
@@ -299,7 +334,7 @@ async function takeStep(w: Workspace, step: Step): Promise<StepResult> {
     case 'ungroup':
       return edit(w, { type: 'ungroup', name: step.name }, [step.name])
     case 'setSource': {
-      const done = w.setSource(step.code, 'agent')
+      const done = w.setSource(withBlocks(step.code, blocksOf(w.code)), 'agent')
       return done.ok
         ? { ok: true, changed: ['document'] }
         : { ok: false, error: { code: 'syntax', message: done.reason } }
@@ -313,14 +348,17 @@ async function takeStep(w: Workspace, step: Step): Promise<StepResult> {
 
 /** Replaces lines `from` to `to` (counted from 1) of the document; `to` below `from` inserts before `from`. */
 function linesStep(w: Workspace, step: { from: number; to: number; code: string }): StepResult {
-  const lines = linesOf(w.code)
+  const lines = linesOf(codeOf(w.code))
   const { from, to } = step
   const whole = Number.isInteger(from) && Number.isInteger(to)
   if (!whole || from < 1 || from > lines.length + 1 || to < from - 1 || to > lines.length)
     return refused(w, `lines ${from} to ${to} are not in a document of ${lines.length} lines`)
   const text = step.code.replace(/\n$/, '')
   const next = [...lines.slice(0, from - 1), ...(text === '' ? [] : [text]), ...lines.slice(to)]
-  const done = w.setSource(next.join('\n') + (w.code.endsWith('\n') ? '\n' : ''), 'agent')
+  const done = w.setSource(
+    withBlocks(next.join('\n') + (codeOf(w.code).endsWith('\n') ? '\n' : ''), blocksOf(w.code)),
+    'agent',
+  )
   return done.ok
     ? { ok: true, changed: ['document'] }
     : { ok: false, error: { code: 'syntax', message: done.reason } }

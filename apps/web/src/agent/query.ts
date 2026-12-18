@@ -1,5 +1,6 @@
 import { compositeTypes, eventTypes, nodeTypes } from '@wada-wada/graph'
 import type { Workspace } from '../workspace.svelte.ts'
+import { codeOf } from './layout.ts'
 import { linesOf } from './snapshot.ts'
 import type { Result } from './types.ts'
 
@@ -27,7 +28,7 @@ export function query(
         return w.session.instruments.map((i) => ({ id: i.name, label: i.name }))
       case 'line':
         // the id is the number of the line, as `setLines` takes it
-        return linesOf(w.code).map((text, i) => ({ id: String(i + 1), label: text }))
+        return linesOf(codeOf(w.code)).map((text, i) => ({ id: String(i + 1), label: text }))
       case 'example':
         return examples.map((id) => ({ id, label: id }))
       default:
