@@ -2,6 +2,7 @@
 import type { Workspace } from '../workspace.svelte.ts'
 import { act, type Step } from './act.ts'
 import { describe } from './describe.ts'
+import { logCall } from './log.ts'
 import { check, observe } from './observe.ts'
 import { query, type QueryKind } from './query.ts'
 import { snapshot } from './snapshot.ts'
@@ -40,34 +41,41 @@ function makeApi(
     }, options.idleMs ?? IDLE)
   }
   const guard =
-    <I, O>(call: (input: I) => O | Promise<O>) =>
+    <I, O>(tool: string, call: (input: I) => O | Promise<O>) =>
     async (input?: I) => {
-      if (!options.enabled())
-        return fail(
+      if (!options.enabled()) {
+        const refused = fail(
           'disabled',
           'The agent API is off. The user can turn it on in the menu: "Allow an AI agent to control this page".',
         )
+        logCall(tool, input, refused)
+        return refused
+      }
       w.silentAgent = options.silent()
       clearTimeout(idle.timer)
       options.busy(1)
+      let result: unknown
       try {
-        return await call((input ?? {}) as I)
+        result = await call((input ?? {}) as I)
+        return result as O
       } finally {
         options.busy(-1)
         rest()
+        // a call that threw is kept as one that failed
+        logCall(tool, input, result ?? fail('exception', 'the call threw'))
       }
     }
   return {
-    describe: guard((input: { sections?: string[] }) => describe(w, input.sections)),
-    snapshot: guard((input: { limit?: number; document?: boolean }) =>
+    describe: guard('describe', (input: { sections?: string[] }) => describe(w, input.sections)),
+    snapshot: guard('snapshot', (input: { limit?: number; document?: boolean }) =>
       snapshot(w, input.limit, input.document !== false),
     ),
-    act: guard((input: { steps: Step[] }) => act(w, input)),
-    query: guard((input: { text?: string; kind?: QueryKind; from?: number }) =>
+    act: guard('act', (input: { steps: Step[] }) => act(w, input)),
+    query: guard('query', (input: { text?: string; kind?: QueryKind; from?: number }) =>
       query(w, input, options.examples()),
     ),
-    observe: guard((input: { seconds?: number; nodes?: string[] }) => observe(w, input)),
-    check: guard(() => check(w)),
+    observe: guard('observe', (input: { seconds?: number; nodes?: string[] }) => observe(w, input)),
+    check: guard('check', () => check(w)),
   }
 }
 

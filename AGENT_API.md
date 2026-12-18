@@ -138,3 +138,7 @@ Codes: `clipping`, `silent`, `error` (what the code threw), `dc-offset`, `mono`.
 4. When something needs the user (`needsUserAction`), say so in plain words and wait.
 
 What it cannot do: choose the output device, grant the permission for MIDI, or start audio in a browser that wants a click. Those are the user's.
+
+## What the user can read afterwards
+
+Every call is kept in the browser, in `localStorage` under `wada-wada:agent-log`: the time, the tool, what was asked, whether it worked, the code of an error, and for `act` what became of each step. Texts over 2000 characters are cut, with how many were left out. A read (`snapshot`, `query`, `observe`…) keeps what it asked and not its answer. At most the latest 200 calls are kept, within about 500 KB. The user reads it in the console with `JSON.parse(localStorage.getItem('wada-wada:agent-log'))`. It stays in the browser of the user, and nothing sends it anywhere.
