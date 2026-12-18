@@ -104,6 +104,8 @@ test('the description has the file format and a schema for each tool', () => {
   if (!result.ok) throw new Error(result.error.message)
   // the format is a file to read at an address, not a text of the answer
   expect(result.formatUrl).toMatch(/\/FILE_FORMAT\.md$/)
+  // where to read it: a tool that does not pass through the page, if the agent has one
+  expect(result.formatHint).toMatch(/curl|fetch tool|shell/i)
   expect(result).not.toHaveProperty('format')
   expect(result.actions.map((a) => a.name)).toEqual([
     'describe',

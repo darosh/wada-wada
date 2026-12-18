@@ -14,6 +14,8 @@ export function describe(w: Workspace): Result<{
   version: number
   /** The address of the file format, a text of Markdown: read it first. */
   formatUrl: string
+  /** How to read it. */
+  formatHint: string
   /** The tools: what can be called. */
   actions: ActionSchema[]
   /** The steps that `act` takes, each with its fields. */
@@ -24,6 +26,8 @@ export function describe(w: Workspace): Result<{
     ok: true,
     version: API_VERSION,
     formatUrl: formatUrl(),
+    formatHint:
+      'Read it with a tool of yours that fetches an address by itself, such as a shell (curl) or a fetch tool, if you have one that can reach it: a browser tool that returns page text may block text with = or ? in it. Else use fetch() in the page.',
     actions: tools,
     steps: stepSchemas,
     capabilities: {
