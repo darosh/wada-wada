@@ -34,13 +34,19 @@ const two = importing([
   { name: 'Bass', pattern: '[c2]' },
 ])
 
-test('writes a clock, one instrument and a stopped clip for each, all connected', () => {
+test('writes a clock, a gain, one instrument and a clip for each, all connected', () => {
   const next = run(base, two)
   expect(next).toContain('const midiClock = new Clock(ctx, { cps: 0.5 });')
   expect(next).toContain(
-    'const lead = play("[c4 e4]/2", playVoice, { clock: midiClock, name: "Lead", autostart: false });',
+    'const lead = play("[c4 e4]/2", playVoice, { clock: midiClock, name: "Lead" });',
   )
   expect(next.match(/@instrument/g)).toHaveLength(1)
+  // the instrument sounds through a gain that is turned down, and not straight to the output
+  expect(next).toContain(
+    'const voiceGain = new GainNode(ctx, { gain: 0.5 });\nvoiceGain.connect(ctx.destination);',
+  )
+  expect(next).toContain('.connect(voiceGain);')
+  expect(next).not.toContain('.connect(ctx.destination);\n  osc.start')
   const { nodes, edges } = eventsOf(next)
   expect(nodes.filter((n) => n.type === 'Clip').map((n) => n.id)).toEqual([
     'clip:lead',
@@ -75,7 +81,7 @@ test('voices that play at once are an array, one on each line, and a lone voice 
     "[g2]/2",
   ],
   playVoice,
-  { clock: midiClock, name: "Lead", autostart: false },
+  { clock: midiClock, name: "Lead" },
 );
 
 const bass = play("[c2]/2", playVoice,`)

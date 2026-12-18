@@ -140,7 +140,7 @@ function runtimeNames(
 }
 
 /** The code of an instrument that plays a note as a short tone: the one that Add makes. */
-const instrumentSource = (name: string, ctx: string) =>
+const instrumentSource = (name: string, ctx: string, out = `${ctx}.destination`) =>
   `/**
  * @instrument
  * @param {number} time       @time
@@ -152,7 +152,7 @@ const ${name} = (time, frequency, duration) => {
   const env = new GainNode(${ctx}, { gain: 0 });
   env.gain.setValueAtTime(0.2, time);
   env.gain.linearRampToValueAtTime(0, time + duration);
-  osc.connect(env).connect(${ctx}.destination);
+  osc.connect(env).connect(${out});
   osc.start(time);
   osc.stop(time + duration);
 };`
@@ -224,7 +224,7 @@ function clipSource(
   const { pattern } = clip
   const voices = typeof pattern === 'string' ? [pattern] : pattern
   if (!voices.length) refuse(`the clip ${clip.name} has no voices`)
-  const options = `{ clock: ${clock}, name: ${JSON.stringify(clip.name)}, autostart: false }`
+  const options = `{ clock: ${clock}, name: ${JSON.stringify(clip.name)} }`
   if (voices.length === 1)
     return `const ${variable} = ${play}(${JSON.stringify(voices[0])}, ${voice}, ${options});`
   return [
@@ -259,9 +259,12 @@ function importClips(
   }
   const clock = take('midiClock')
   const voice = take('playVoice')
+  // many notes sound at once, so the instrument has a level of its own to turn down
+  const level = take('voiceGain')
   const blocks = [
     `const ${clock} = new ${runtime.Clock}(${context!.name}, { cps: ${Number(edit.cps.toPrecision(6))} });`,
-    instrumentSource(voice, context!.name),
+    `const ${level} = new GainNode(${context!.name}, { gain: 0.5 });\n${level}.connect(${context!.name}.destination);`,
+    instrumentSource(voice, context!.name, level),
     ...edit.clips.map((clip) =>
       clipSource(take(identifierOf(clip.name)), runtime.play!, clip, voice, clock),
     ),

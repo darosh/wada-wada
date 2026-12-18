@@ -1535,7 +1535,7 @@
     place-items: center;
     border: 2px dashed var(--line);
     border-radius: 16px;
-    background: color-mix(in srgb, var(--back) 80%, transparent);
+    background: color-mix(in srgb, var(--back) 85%, transparent);
     color: var(--text);
     font-size: 18px;
     pointer-events: none;

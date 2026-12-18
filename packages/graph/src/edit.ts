@@ -31,7 +31,7 @@ export type Edit =
   | { type: 'add'; nodeType: NodeType | EventType | CompositeType }
   /**
    * Writes clips whose patterns come from elsewhere, such as a MIDI file: one clock at `cps`
-   * cycles per second, one instrument for all of them, and a clip each that starts stopped.
+   * cycles per second, one instrument for all of them with a gain after it, and a clip each (they start with the next cycle).
    * A pattern is a string, or an array of strings for voices that play at once.
    */
   | { type: 'importClips'; cps: number; clips: { name: string; pattern: string | string[] }[] }

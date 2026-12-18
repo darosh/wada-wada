@@ -107,7 +107,7 @@ describe('dropping a MIDI file', () => {
     none('[data-import]')
   })
 
-  test('the stages are shown and the clips are written, stopped, to the code', async () => {
+  test('the stages are shown and the clips are written to the code', async () => {
     const before = kept()
     expect(drop('Song.mid', smf(phrase(16)))).toBe(true)
     await vi.waitFor(() => one('[data-import]'))
@@ -118,7 +118,8 @@ describe('dropping a MIDI file', () => {
     await vi.waitFor(() => expect(kept()).not.toBe(before), 5000)
     const code = kept()
     expect(code).toContain('new Clock(')
-    expect(code).toContain('autostart: false')
+    expect(code).toContain('voiceGain')
+    expect(code).not.toContain('autostart')
     expect(code).toContain('name: "track 1 ch 1"')
     await vi.waitFor(() => expect(cells()).toContain('clip:track_1_ch_1'), 20_000)
     await userEvent.click(one('[data-action="import-close"]'))

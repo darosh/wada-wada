@@ -139,7 +139,13 @@ function entriesOf(voices: AnyNode | undefined): Voice[] | undefined {
   const entries: Voice[] = []
   for (const property of voices.properties as AnyNode[]) {
     const word = property.type === 'Property' ? keyOf(property) : undefined
-    if (word === undefined || property.value.type !== 'Identifier') return
+    if (word === undefined) return
+    // a word with no instrument yet is a rest: there is nothing to connect
+    const empty =
+      (property.value.type === 'Literal' && property.value.value === null) ||
+      (property.value.type === 'Identifier' && property.value.name === 'undefined')
+    if (empty) continue
+    if (property.value.type !== 'Identifier') return
     entries.push({ word, name: property.value.name, property })
   }
   return entries

@@ -35,6 +35,7 @@
 - [x] chord detect
 - [x] roll vis, ~~(pitch bend?, scale aware)~~
 - [x] midi scope
+- [ ] clip autoplay as ui param
 - [ ] context radial/flick menu
 - [ ] touch/pen check/support
 - [ ] bg mask for text

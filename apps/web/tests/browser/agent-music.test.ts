@@ -98,7 +98,7 @@ test('optimize gives an array for notes that overlap, and refuses what it can no
   }
 })
 
-test('importMidi writes the clips, stopped, and tells what it did; undo takes them back', async () => {
+test('importMidi writes the clips and tells what it did; undo takes them back', async () => {
   const session = new Session()
   const w = new Workspace(session, code)
   await session.warmup(code, true)
@@ -111,7 +111,8 @@ test('importMidi writes the clips, stopped, and tells what it did; undo takes th
     bpm: 120,
     clips: [{ name: 'track 1 ch 1', bars: 8 }],
   })
-  expect(w.code).toContain('autostart: false')
+  expect(w.code).toContain('new GainNode(ctx, { gain: 0.5 })')
+  expect(w.code).not.toContain('autostart')
   expect(w.code).toContain('name: "track 1 ch 1"')
   expect(w.undo()).toBe(true)
   expect(w.code).toBe(code)

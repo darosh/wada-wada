@@ -110,7 +110,8 @@
     <p class="dim">Not imported: {result.dropped.join(', ')}.</p>
     {#if written !== undefined}
       <p data-written>
-        Added {written} clip{written === 1 ? '' : 's'} to the code, stopped. Start them in the 3D view.
+        Added {written} clip{written === 1 ? '' : 's'} to the code. They start with the next cycle; stop
+        them in the 3D view, and turn voiceGain down if it is too loud.
       </p>
     {/if}
     {#if refused}<p class="problem" data-problem>Not added: {refused}</p>{/if}

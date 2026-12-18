@@ -46,10 +46,12 @@ export function sourceText(source: Source): string {
  * Parses mini-notation. With a map of names, each word is the name of an instrument:
  * `"[kick <hats snare>]*2"`. With one instrument, each word is a note: `"c3 e3 [g3 b3]"`.
  * With `null`, nothing is connected, and the pattern keeps its time and plays nothing.
+ * A word of a map that has no instrument, or `null` or `undefined` for one, is a rest that
+ * keeps the word: a map may be filled in as it goes.
  */
 export function pattern(
   source: Source,
-  voices: Instrument | Record<string, Instrument> | null | undefined,
+  voices: Instrument | Record<string, Instrument | null | undefined> | null | undefined,
 ): Pattern<Event> {
   source = sourceText(source)
   if (voices == null) return mini(source, (word): Event => ({ word }))
@@ -62,8 +64,10 @@ export function pattern(
   const words = Object.keys(voices)
   return mini(source, (word): Event => {
     const instrument = Object.hasOwn(voices, word) ? voices[word] : undefined
-    if (!instrument) throw new Error(`no instrument named "${word}"`)
-    return { instrument, word, sent: SENT_FROM + words.indexOf(word) }
+    const at = words.indexOf(word)
+    return instrument
+      ? { instrument, word, sent: SENT_FROM + at }
+      : { word, ...(at < 0 ? {} : { sent: SENT_FROM + at }) }
   })
 }
 
@@ -140,7 +144,7 @@ export function clip(events: Pattern<Event>, options: PlayOptions = {}): Clip<Ev
 /** Parses a pattern and starts it as a clip: `play("kick ~ snare ~", { kick, snare }, { clock })`. */
 export function play(
   source: Source,
-  voices: Instrument | Record<string, Instrument> | null | undefined,
+  voices: Instrument | Record<string, Instrument | null | undefined> | null | undefined,
   options?: PlayOptions,
 ): Clip<Event> {
   return clip(pattern(source, voices), { name: sourceText(source), ...options })

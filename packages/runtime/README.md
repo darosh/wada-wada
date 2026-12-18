@@ -71,6 +71,8 @@ play(['[c4 e4 g4 e4]!4', '[c2 ~ g2 ~]!4'], playSynth, { clock })
 
 `name` is the voices joined with `, ` unless given. In wada-wada the sequence is a node as before, and an import of a MIDI file writes clips this way.
 
+A map of instruments does not have to be complete while it is written: a word that is not in it, or has `null` or `undefined` for its instrument, is a rest with its time, so `play("kick snare hat", { kick: playKick, snare: null })` plays only the kick.
+
 ### `pattern(source, voices): Pattern`, `clip(pattern, options?): Clip`
 
 The two halves of `play`, to change the pattern in between with undertone's `.fast()`, `.slow()`, `.every()`, `.rev()` and `.euclid()`.

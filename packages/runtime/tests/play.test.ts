@@ -152,7 +152,6 @@ test('a late timer does not make a burst of old notes, and a failing note does n
 })
 
 test('unknown names and notes are refused when parsing', () => {
-  expect(() => pattern('kick nothing', voices([], ['kick']))).toThrow('"nothing"')
   expect(() => pattern('c9x', () => {})).toThrow()
   expect(() => clip(pattern('a', voices([], ['a'])))).toThrow('clock')
   expect(() => (new Clock({ currentTime: 0 }).cps = 0)).toThrow()
@@ -221,4 +220,25 @@ test('an array of one string is that string, and other arrays are refused', () =
   expect(words(['a b'])).toEqual(words('a b'))
   expect(() => pattern([], null)).toThrow('at least one voice')
   expect(() => pattern(['a', 3 as unknown as string], null)).toThrow('strings')
+})
+
+test('a word with no instrument, or null for one, is a rest that keeps its time', () => {
+  const { clock, advance } = setup()
+  const log: [string, number][] = []
+  const v = voices(log, ['kick'])
+  // `snare` is not in the map, `hat` is there with nothing, and neither throws
+  play('kick snare kick hat', { ...v, hat: null, tom: undefined }, { clock })
+  advance(11.2)
+  expect(round(log)).toEqual([
+    ['kick', 10.05],
+    ['kick', 11.05],
+  ])
+  const words = pattern('kick snare hat', { ...v, hat: null })
+    .query({ begin: new Fraction(0), end: new Fraction(1) })
+    .map((h) => [h.value.word, h.value.instrument !== undefined])
+  expect(words).toEqual([
+    ['kick', true],
+    ['snare', false],
+    ['hat', false],
+  ])
 })
