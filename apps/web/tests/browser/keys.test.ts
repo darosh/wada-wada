@@ -73,3 +73,13 @@ test('Escape is for the editor, and Delete for the selection, also when a keyboa
   expect(press('Delete', 'Delete')).toBe('remove')
   expect(keyAction(new KeyboardEvent('keydown', { key: 'Delete' }), true)).toBe('remove')
 })
+
+test('Shift+Enter runs and stops, but not in the code or with other modifiers', () => {
+  const key = (init: KeyboardEventInit, selected = false) =>
+    keyAction(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', ...init }), selected)
+  expect(key({ shiftKey: true })).toBe('run')
+  expect(key({ shiftKey: true }, true)).toBe('run')
+  expect(key({})).toBeUndefined()
+  expect(key({ shiftKey: true, ctrlKey: true })).toBeUndefined()
+  expect(key({ shiftKey: true, altKey: true })).toBeUndefined()
+})

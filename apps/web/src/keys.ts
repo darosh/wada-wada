@@ -5,14 +5,16 @@ export const typed = ({ target }: Event) =>
   target instanceof Element &&
   !!target.closest('input, select, textarea, [contenteditable], .monaco-editor')
 
-/** Space alone, outside a field. It is not a note, and it must not click a focused button too. */
+/**
+ * Space alone, or Shift+Enter, outside a field (the code has its own Shift+Enter). It is not a
+ * note, and it must not click a focused button too.
+ */
 export const isRunKey = (event: KeyboardEvent) =>
-  event.code === 'Space' &&
   !event.ctrlKey &&
   !event.metaKey &&
   !event.altKey &&
-  !event.shiftKey &&
-  !typed(event)
+  !typed(event) &&
+  (event.code === 'Space' ? !event.shiftKey : event.key === 'Enter' && event.shiftKey)
 
 /** The letters of the app. */
 const letters = {
@@ -37,7 +39,7 @@ export type KeyAction =
   | (typeof letters)[keyof typeof letters]
 
 /**
- * Space runs and stops. Escape shows or hides the editor over the 3D view. Delete removes the selected node or cable. `b` the balls, `w` the wireframe and `g` the
+ * Space and Shift+Enter run and stop. Escape shows or hides the editor over the 3D view. Delete removes the selected node or cable. `b` the balls, `w` the wireframe and `g` the
  * grid, `l` the labels of classes, `t` the theme, `[` and `]` load the example before and after, `m` mutes and `s` solos, and `p` compares the
  * places of ports, for now, and `f` goes full screen, and `c` collapses the nodes that are made of others. With a keyboard of the graph selected the letters are notes.
  */

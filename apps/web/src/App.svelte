@@ -878,6 +878,12 @@
     solo,
   }
 
+  function toggleRun() {
+    // a silent run of an agent is not the user's to stop: running plays over it
+    if (session.playing && !session.silent) session.stop()
+    else void session.run(workspace.code)
+  }
+
   function onkeydown(event: KeyboardEvent) {
     // Shift holds the notes of the keyboards and pads of the 3D view
     voices.sustain(holds(event))
@@ -886,11 +892,8 @@
     const action = keyAction(event, keyboards.length > 0)
     // meant for the editor that is on its way: none of them is to change anything
     if (editing && !editorView?.ready() && action !== 'escape') return
-    if (action === 'run') {
-      // a silent run of an agent is not the user's to stop: running plays over it
-      if (session.playing && !session.silent) session.stop()
-      else void session.run(workspace.code)
-    } else if (action && action in switches) switches[action as keyof typeof switches]()
+    if (action === 'run') toggleRun()
+    else if (action && action in switches) switches[action as keyof typeof switches]()
     else if (action === 'previous') step(-1)
     else if (action === 'next') step(1)
     else if (action === 'escape') toggleEditor(event)
@@ -1317,6 +1320,7 @@
         {marks}
         onchange={(next) => (workspace.code = next)}
         onescape={() => (editing = false)}
+        onrun={toggleRun}
         oncursor={(position) => {
           if (linked) workspace.selected = findAt(session.graph, position)
         }}

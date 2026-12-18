@@ -9,7 +9,7 @@ Live demo: https://darosh.github.io/wada-wada
 
 ## Usage
 
-- Press <kbd>Space</kbd> for Play/Stop
+- Press <kbd>Space</kbd> or <kbd>Shift + Enter</kbd> for Play/Stop. See [Hotkeys](#hotkeys)
 - <kbd>M</kbd> mutes and <kbd>S</kbd> solos the selected nodes, or all when none is selected. Not written to the code.
   A solo takes the place of the others, unless "Exclusive solo" is off in the menu
 - Press <kbd>Esc</kbd> for code view
@@ -20,6 +20,38 @@ Live demo: https://darosh.github.io/wada-wada
 - <kbd>Ctrl + C/V</kbd> copy/paste selected nodes to/from clipboard
 - Drop a `.js` file on the 3D view to replace the code with it. Drop a text file (`.js`, `.json`, `.txt`) on the code to put it in at the line under the pointer
 - Drop a `.mid` file on the page: every track and channel becomes a clip, written as short mini-notation (repeats found, small human noise smoothed away), played by one placeholder instrument through a gain (`voiceGain`, 0.5) that you can turn down. How much of the notes must stay is in the hex menu. See [`@wada-wada/mini-midi`](./packages/mini-midi/)
+
+## Hotkeys
+
+Keys of the page work when no field has the focus. The code editor keeps its own keys, except for the ones marked.
+
+| Key                                       | Does                                                                                                                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| <kbd>Space</kbd>                          | Play/Stop (not in the code, where it is a space)                                                                    |
+| <kbd>Shift + Enter</kbd>                  | Play/Stop, everywhere, **also in the code**                                                                         |
+| <kbd>Esc</kbd>                            | Show/hide the code over the 3D view. In the code, it first closes what is open there (suggestions, find, selection) |
+| <kbd>[</kbd> / <kbd>]</kbd>               | Load the example before / after (also with <kbd>Alt</kbd>)                                                          |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd>  | Remove the selected node or cable                                                                                   |
+| <kbd>M</kbd> / <kbd>S</kbd>               | Mute / solo the selected nodes, or all                                                                              |
+| <kbd>B</kbd>                              | Balls                                                                                                               |
+| <kbd>W</kbd>                              | Wireframe                                                                                                           |
+| <kbd>G</kbd>                              | Grid                                                                                                                |
+| <kbd>L</kbd>                              | Labels of classes                                                                                                   |
+| <kbd>T</kbd>                              | Theme                                                                                                               |
+| <kbd>P</kbd>                              | Compare the places of ports                                                                                         |
+| <kbd>F</kbd>                              | Full screen                                                                                                         |
+| <kbd>C</kbd>                              | Collapse the nodes that are made of others                                                                          |
+| <kbd>Shift + click</kbd>                  | Select an additional node                                                                                           |
+| <kbd>Ctrl + Shift + click</kbd>           | Group nodes                                                                                                         |
+| <kbd>Ctrl + C</kbd> / <kbd>Ctrl + V</kbd> | Copy/paste the selected nodes to/from the clipboard                                                                 |
+
+With a keyboard node selected, the letters play notes instead (`B W G L T P F C M S` and `[` `]` do nothing then, <kbd>Space</kbd>, <kbd>Shift + Enter</kbd>, <kbd>Esc</kbd> and <kbd>Delete</kbd> still work):
+
+| Key                                      | Does                                                        |
+| ---------------------------------------- | ----------------------------------------------------------- |
+| <kbd>A W S E D F T G Y H U J K O L</kbd> | Notes from C4: white keys on the home row, black ones above |
+| <kbd>Z</kbd> / <kbd>X</kbd>              | Octave down / up                                            |
+| <kbd>Shift</kbd> (held)                  | Sustains the notes                                          |
 
 ## File format
 

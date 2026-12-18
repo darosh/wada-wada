@@ -36,6 +36,10 @@
 - [x] roll vis, ~~(pitch bend?, scale aware)~~
 - [x] midi scope
 - [ ] clip autoplay as ui param
+- [ ] clip play blinking in half-beat, autoplay symbol with line in the front, stop symbol when stopped (while patch not running)
+- [x] monaco safe run/stop hotkey
+- [ ] add proper tooltip
+- [ ] split menu into propper sub menus, including folders of examples, should also work as hint for hotkeys we do not have in menu (delete, start/stop, solo, mute)
 - [ ] context radial/flick menu
 - [ ] touch/pen check/support
 - [ ] bg mask for text
