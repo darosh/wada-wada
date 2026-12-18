@@ -106,16 +106,42 @@ const wordsOf = (pattern: string) => pattern.match(/[^\s[\]<>{}(),*/!@~?:|]+/g) 
 const startOf = (document: string) =>
   splitFiles(stripMeta(document)).find((s) => s.file === 'index.js')?.offset ?? 0
 
-function addInstrument(document: string, program: Program): Change[] {
-  const context = audioContext(program)
-  if (!context) refuse('there is no `const … = new AudioContext()` at the top level')
-  const name = fresh(program, 'playVoice')
-  const ctx = context!.name
-  return [
-    append(
-      document,
-      program,
-      `/**
+/** How the code names things of the runtime, with an import line for those it does not have. */
+function runtimeNames(
+  document: string,
+  program: Program,
+  wanted: ('play' | 'Clock')[],
+  changes: Change[],
+): Partial<Record<'play' | 'Clock', string>> {
+  const found: Partial<Record<'play' | 'Clock', string>> = {}
+  for (const statement of program.body) {
+    if (statement.type !== 'ImportDeclaration' || statement.source.value !== RUNTIME) continue
+    for (const specifier of statement.specifiers as AnyNode[])
+      for (const name of wanted) {
+        if (specifier.type === 'ImportNamespaceSpecifier')
+          found[name] ??= `${specifier.local.name}.${name}`
+        else if (specifier.imported?.name === name) found[name] = specifier.local.name
+      }
+  }
+  const missing = wanted.filter((name) => !found[name])
+  for (const name of missing) {
+    if (program.names.has(name)) refuse(`\`${name}\` is already used for something else`)
+    found[name] = name
+  }
+  if (missing.length) {
+    const at = startOf(document)
+    changes.push({
+      from: at,
+      to: at,
+      insert: `import { ${missing.join(', ')} } from "${RUNTIME}";\n`,
+    })
+  }
+  return found
+}
+
+/** The code of an instrument that plays a note as a short tone: the one that Add makes. */
+const instrumentSource = (name: string, ctx: string) =>
+  `/**
  * @instrument
  * @param {number} time       @time
  * @param {number} frequency  @hz
@@ -129,9 +155,13 @@ const ${name} = (time, frequency, duration) => {
   osc.connect(env).connect(${ctx}.destination);
   osc.start(time);
   osc.stop(time + duration);
-};`,
-    ),
-  ]
+};`
+
+function addInstrument(document: string, program: Program): Change[] {
+  const context = audioContext(program)
+  if (!context) refuse('there is no `const … = new AudioContext()` at the top level')
+  const name = fresh(program, 'playVoice')
+  return [append(document, program, instrumentSource(name, context!.name))]
 }
 
 /** `clock` of `{ clock }`, or `ctx: audio` of a different name. */
@@ -142,21 +172,7 @@ function addClip(document: string, program: Program): Change[] {
   if (!context) refuse('there is no `const … = new AudioContext()` at the top level')
   const changes: Change[] = []
 
-  // how the code names `play`
-  let play: string | undefined
-  for (const statement of program.body) {
-    if (statement.type !== 'ImportDeclaration' || statement.source.value !== RUNTIME) continue
-    for (const specifier of statement.specifiers as AnyNode[]) {
-      if (specifier.type === 'ImportNamespaceSpecifier') play ??= `${specifier.local.name}.play`
-      else if (specifier.imported?.name === 'play') play = specifier.local.name
-    }
-  }
-  if (!play) {
-    play = 'play'
-    if (program.names.has('play')) refuse('`play` is already used for something else')
-    const at = startOf(document)
-    changes.push({ from: at, to: at, insert: `import { play } from "${RUNTIME}";\n` })
-  }
+  const play = runtimeNames(document, program, ['play'], changes).play!
 
   const clock = [...program.top.values()].find((variable) => {
     const init = (variable.defs[0]?.node as unknown as AnyNode | undefined)?.init as AnyNode
@@ -169,6 +185,62 @@ function addClip(document: string, program: Program): Change[] {
   // not connected to anything: that is for the graph to do, and an instrument may not be the one
   const call = `${play}("~", null, ${options})`
   changes.push(append(document, program, `const ${fresh(program, 'sequence')} = ${call};`))
+  return changes
+}
+
+const RESERVED = new Set(
+  (
+    'await break case catch class const continue debugger default delete do else enum export extends ' +
+    'false finally for function if implements import in instanceof interface let new null package ' +
+    'private protected public return static super switch this throw true try typeof var void while ' +
+    'with yield async of arguments eval undefined NaN Infinity'
+  ).split(' '),
+)
+
+/** A name for a variable from any text: letters and digits, never a keyword. */
+function identifierOf(name: string) {
+  let id = name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+  if (!id) id = 'clip'
+  if (/^\d/.test(id)) id = `_${id}`
+  return RESERVED.has(id) ? `${id}_` : id
+}
+
+function importClips(
+  document: string,
+  program: Program,
+  edit: Extract<Edit, { type: 'importClips' }>,
+): Change[] {
+  const context = audioContext(program)
+  if (!context) refuse('there is no `const … = new AudioContext()` at the top level')
+  if (!edit.clips.length) refuse('there are no clips to import')
+  if (!Number.isFinite(edit.cps) || edit.cps <= 0)
+    refuse(`the tempo of ${edit.cps} cycles per second can not be used`)
+  const changes: Change[] = []
+  const runtime = runtimeNames(document, program, ['Clock', 'play'], changes)
+  const used = new Set(program.names)
+  const take = (base: string) => {
+    let name = base
+    for (let i = 2; used.has(name); i++) name = `${base}${i}`
+    used.add(name)
+    return name
+  }
+  const clock = take('midiClock')
+  const voice = take('playVoice')
+  const lines = [
+    `const ${clock} = new ${runtime.Clock}(${context!.name}, { cps: ${Number(edit.cps.toPrecision(6))} });`,
+    instrumentSource(voice, context!.name),
+    ...edit.clips.map(
+      (clip) =>
+        `const ${take(identifierOf(clip.name))} = ${runtime.play}(${JSON.stringify(clip.pattern)}, ${voice}, ` +
+        `{ clock: ${clock}, name: ${JSON.stringify(clip.name)}, autostart: false });`,
+    ),
+  ]
+  changes.push(append(document, program, lines.join('\n')))
   return changes
 }
 
@@ -718,6 +790,8 @@ function isEventEdit(graph: Graph, edit: Edit): boolean {
   switch (edit.type) {
     case 'add':
       return (eventTypes as readonly string[]).includes(edit.nodeType)
+    case 'importClips':
+      return true
     case 'connect':
       return isEvent(edit.from) || isEvent(edit.to)
     case 'disconnect':
@@ -742,6 +816,8 @@ export function eventChanges(document: string, graph: Graph, edit: Edit): Change
   const instruments = instrumentsOf(document)
   const program = () => parseProgram(document)
   switch (edit.type) {
+    case 'importClips':
+      return importClips(document, program(), edit)
     case 'add':
       if (edit.nodeType === 'Keyboard') return addKeyboard(document)
       if (edit.nodeType === 'Pad') return addPad(document)

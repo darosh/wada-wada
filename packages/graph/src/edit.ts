@@ -29,6 +29,11 @@ export type Edit =
   /** Sets a property such as `type`, whether or not a line sets it. */
   | { type: 'setProp'; node: string; prop: string; value: Primitive }
   | { type: 'add'; nodeType: NodeType | EventType | CompositeType }
+  /**
+   * Writes clips whose patterns come from elsewhere, such as a MIDI file: one clock at `cps`
+   * cycles per second, one instrument for all of them, and a clip each that starts stopped.
+   */
+  | { type: 'importClips'; cps: number; clips: { name: string; pattern: string }[] }
   | { type: 'connect'; from: string; to: string; param?: string }
   | { type: 'disconnect'; edge: string }
   | { type: 'delete'; node: string }
@@ -691,6 +696,9 @@ function changes(document: string, graph: Graph, edit: Edit): Change[] {
   }
   const program = parseProgram(document)
   switch (edit.type) {
+    case 'importClips':
+      // always an edit of events, which were made above
+      return events ?? []
     case 'add':
       return add(document, program, edit.nodeType as NodeType | CompositeType)
     case 'connect':
