@@ -29,8 +29,13 @@ export interface Optimized {
   fidelity: number
   /** The search for repeats of bars: `greedy` for very long clips. */
   search: Search
-  /** Length of the naive pattern: a 16th grid, lengths as played, no search for repeats. */
-  before: number
+}
+
+/** The clip written without any thought: a 16th grid, lengths as played, no search for repeats. */
+export function naivePattern(clip: BarClip, quarters: number): string {
+  const g = 4 * quarters
+  const bars = quantize(clip.notes, clip.bars, TICKS_PER_QUARTER * quarters, g)
+  return barsToMini(bars, g, { inner: 'none', top: 'none' })
 }
 
 export async function optimizeClip(
@@ -44,11 +49,6 @@ export async function optimizeClip(
   const search: Search = clip.bars > EXACT_BARS ? 'greedy' : 'exact'
   let best: Optimized | undefined
   let fallback: Optimized | undefined
-  const naiveG = 4 * quarters
-  const before = barsToMini(quantize(clip.notes, clip.bars, ticksPerBar, naiveG), naiveG, {
-    inner: 'none',
-    top: 'none',
-  }).length
   for (const perQuarter of SLOTS_PER_QUARTER) {
     const g = perQuarter * quarters
     const quantized = quantize(clip.notes, clip.bars, ticksPerBar, g, true)
@@ -57,7 +57,7 @@ export async function optimizeClip(
       const bars = tau === 0 ? quantized : voteBars(quantized, g, tau)
       const pattern = barsToMini(bars, g, { top: search })
       const f1 = score(barsToNotes(bars, g, ticksPerBar), reference, TOLERANCE).f1
-      const found: Optimized = { pattern, g, tau, fidelity: f1, search, before }
+      const found: Optimized = { pattern, g, tau, fidelity: f1, search }
       if (f1 >= fidelity && (!best || pattern.length < best.pattern.length)) best = found
       if (
         !fallback ||
@@ -68,5 +68,5 @@ export async function optimizeClip(
     }
   }
   const result = best ?? fallback!
-  return { ...result, before }
+  return result
 }

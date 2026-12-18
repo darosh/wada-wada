@@ -18,6 +18,7 @@ test('note names', () => {
 test('4/4 at 120 bpm is half a cycle per second', () => {
   const m = meterOf(load([{ tick: 0, type: 'tempo', value: 500000 }, ...note(0, 24, 60)]))
   expect(m.quarters).toBe(4)
+  expect(m.signature).toBe('4/4')
   expect(m.bpm).toBe(120)
   expect(m.cps).toBe(0.5)
   expect(m.shift).toBe(0)

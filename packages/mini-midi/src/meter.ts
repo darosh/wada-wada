@@ -5,6 +5,8 @@ import type { MidiData } from './read.ts'
 export const TICKS_PER_QUARTER = 24
 
 export interface Meter {
+  /** As written on a score: `4/4`. */
+  signature: string
   /** Quarter notes in a bar: 4 for 4/4, 3 for 3/4 and 6/8. */
   quarters: number
   /** File ticks to add so that the first full bar begins at a multiple of the bar. */
@@ -64,6 +66,7 @@ export function meterOf(data: MidiData): Meter {
     [...data.tempos].sort((a, b) => a.tick - b.tick)[0]?.microsecondsPerBeat ?? 500000
   const bpm = 60e6 / microseconds
   return {
+    signature: `${best.numerator}/${best.denominator}`,
     quarters,
     shift,
     bpm,
