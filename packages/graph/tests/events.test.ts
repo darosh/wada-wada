@@ -702,3 +702,21 @@ test('a sequence sends its notes to monitors, MIDI outputs, keyboards and pads, 
   const without = run(document, { type: 'delete', node: 'clip:beat' })
   expect(readMeta(without).meta?.clips).toBeUndefined()
 })
+
+test('a pattern written as an array of voices is read as one pattern with commas', () => {
+  const code = `import { Clock, play } from "@wada-wada/runtime";
+const ctx = new AudioContext();
+const clock = new Clock(ctx);
+/** @instrument */
+const playBass = (time) => {};
+const two = play(["c4 e4", "g2", \`a2 ~\`], playBass, { clock });
+const bad = play(["c4", name], playBass, { clock });
+`
+  const clips = eventsOf(code).nodes.filter((n) => n.type === 'Clip')
+  expect(clips.map((n) => n.event)).toEqual([
+    { kind: 'clip', name: 'c4 e4, g2, a2 ~', pattern: 'c4 e4, g2, a2 ~' },
+    { kind: 'clip', name: '', pattern: undefined },
+  ])
+  // the edits that need the words see them
+  expect(eventsOf(code).edges.map((e) => e.id)).toContain('clip:two>instrument:playBass')
+})

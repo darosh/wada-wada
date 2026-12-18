@@ -61,23 +61,27 @@ function barToken(events: Event[], g: number, search: Search): Token {
 }
 
 /**
- * The bars of a clip as a pattern. `inner` finds repeats inside a bar, `top` repeats of bars
- * and of blocks of bars.
+ * The bars of a clip as voices that play at once: one string for each layer, every one over
+ * all the bars (`[...]/N`). `inner` finds repeats inside a bar, `top` repeats of bars and of
+ * blocks of bars.
  */
-export function barsToMini(
+export function barsToLayers(
   bars: Bar[],
   g: number,
   { inner = 'exact', top = 'exact' }: { inner?: Search; top?: Search } = {},
-): string {
-  if (bars.length === 0) return '~'
+): string[] {
+  if (bars.length === 0) return ['~']
   const perBar = bars.map(layersOf)
   const count = Math.max(1, ...perBar.map((layers) => layers.length))
-  const layers = Array.from({ length: count }, (_, l) => {
+  return Array.from({ length: count }, (_, l) => {
     const tokens = bars.map((_, b) => barToken(perBar[b]![l] ?? [], g, inner))
-    return searches[top](tokens).str
+    return `[${searches[top](tokens).str}]${bars.length > 1 ? `/${bars.length}` : ''}`
   })
-  return `[${layers.join(',')}]${bars.length > 1 ? `/${bars.length}` : ''}`
 }
+
+/** The same as one string, which is what the runtime makes of an array of voices. */
+export const barsToMini = (bars: Bar[], g: number, search?: { inner?: Search; top?: Search }) =>
+  barsToLayers(bars, g, search).join(', ')
 
 /** The notes of bars, onsets in ticks, to score a result against what was played. */
 export function barsToNotes(bars: Bar[], g: number, ticksPerBar: number) {

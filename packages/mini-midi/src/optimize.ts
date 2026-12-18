@@ -1,6 +1,6 @@
 // The shortest pattern for a clip that still has the notes: of the grids and the thresholds of
 // the vote, the shortest result whose F1 against what was played is at least the fidelity.
-import { barsToMini, barsToNotes, type Search } from './emit.ts'
+import { barsToLayers, barsToNotes, type Search } from './emit.ts'
 import { TICKS_PER_QUARTER, type BarClip } from './meter.ts'
 import { quantize } from './quantize.ts'
 import { score, voteBars } from './vote.ts'
@@ -20,6 +20,9 @@ const GHOST = 3
 const TOLERANCE = 6
 
 export interface Optimized {
+  /** The voices, one string each, that play at once. */
+  layers: string[]
+  /** The same as one string, with commas. */
   pattern: string
   /** Slots per bar of the grid that won. */
   g: number
@@ -35,7 +38,7 @@ export interface Optimized {
 export function naivePattern(clip: BarClip, quarters: number): string {
   const g = 4 * quarters
   const bars = quantize(clip.notes, clip.bars, TICKS_PER_QUARTER * quarters, g)
-  return barsToMini(bars, g, { inner: 'none', top: 'none' })
+  return barsToLayers(bars, g, { inner: 'none', top: 'none' }).join(', ')
 }
 
 export async function optimizeClip(
@@ -55,9 +58,10 @@ export async function optimizeClip(
     for (const tau of THRESHOLDS) {
       await step?.()
       const bars = tau === 0 ? quantized : voteBars(quantized, g, tau)
-      const pattern = barsToMini(bars, g, { top: search })
+      const layers = barsToLayers(bars, g, { top: search })
+      const pattern = layers.join(', ')
       const f1 = score(barsToNotes(bars, g, ticksPerBar), reference, TOLERANCE).f1
-      const found: Optimized = { pattern, g, tau, fidelity: f1, search }
+      const found: Optimized = { layers, pattern, g, tau, fidelity: f1, search }
       if (f1 >= fidelity && (!best || pattern.length < best.pattern.length)) best = found
       if (
         !fallback ||

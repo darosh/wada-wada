@@ -14,7 +14,7 @@ const ctx = new AudioContext();
 `
 
 const graphOf = (document: string) => withEvents(emptyGraph(), document)
-const importing = (clips: { name: string; pattern: string }[], cps = 0.5): Edit => ({
+const importing = (clips: { name: string; pattern: string | string[] }[], cps = 0.5): Edit => ({
   type: 'importClips',
   cps,
   clips,
@@ -51,6 +51,44 @@ test('writes a clock, one instrument and a stopped clip for each, all connected'
     'clip:bass>instrument:playVoice',
   ])
   expect(nodes.find((n) => n.id === 'clip:lead')!.event).toMatchObject({ name: 'Lead' })
+})
+
+test('blocks are apart: clock, instrument and every clip have a blank line between', () => {
+  const next = run(base, two)
+  expect(next).toContain(';\n\nconst midiClock = new Clock')
+  expect(next).toContain(';\n\n/**\n * @instrument')
+  expect(next).toContain('};\n\nconst lead = play(')
+  expect(next).toContain(');\n\nconst bass = play(')
+})
+
+test('voices that play at once are an array, one on each line, and a lone voice is a string', () => {
+  const next = run(
+    base,
+    importing([
+      { name: 'Lead', pattern: ['[c4 e4]/2', '[g2]/2'] },
+      { name: 'Bass', pattern: ['[c2]/2'] },
+    ]),
+  )
+  expect(next).toContain(`const lead = play(
+  [
+    "[c4 e4]/2",
+    "[g2]/2",
+  ],
+  playVoice,
+  { clock: midiClock, name: "Lead", autostart: false },
+);
+
+const bass = play("[c2]/2", playVoice,`)
+  const clips = eventsOf(next).nodes.filter((n) => n.type === 'Clip')
+  expect(clips.map((n) => n.event)).toMatchObject([
+    { name: 'Lead', pattern: '[c4 e4]/2, [g2]/2' },
+    { name: 'Bass', pattern: '[c2]/2' },
+  ])
+  expect(eventsOf(next).edges).toHaveLength(2)
+})
+
+test('a clip with no voices is refused', () => {
+  expect(refused(base, importing([{ name: 'Lead', pattern: [] }]))).toContain('no voices')
 })
 
 test('it is an edit of the code, not of the metadata block', () => {

@@ -19,7 +19,8 @@ export interface ImportedClip {
   name: string
   /** 0 to 15. */
   channel: number
-  pattern: string
+  /** A string, or an array of strings for a clip that has voices that play at once. */
+  pattern: string | string[]
   notes: number
   bars: number
   /** The length of the pattern, written naively and as it is now. */
@@ -123,7 +124,7 @@ export async function importMidi(
     imported.push({
       name: clip.name,
       channel: clip.channel,
-      pattern: optimized.pattern,
+      pattern: optimized.layers.length === 1 ? optimized.layers[0]! : optimized.layers,
       notes: clip.notes.length,
       bars: clip.bars,
       chars: { before: before[i]!, after: optimized.pattern.length },

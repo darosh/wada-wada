@@ -32,8 +32,9 @@ export type Edit =
   /**
    * Writes clips whose patterns come from elsewhere, such as a MIDI file: one clock at `cps`
    * cycles per second, one instrument for all of them, and a clip each that starts stopped.
+   * A pattern is a string, or an array of strings for voices that play at once.
    */
-  | { type: 'importClips'; cps: number; clips: { name: string; pattern: string }[] }
+  | { type: 'importClips'; cps: number; clips: { name: string; pattern: string | string[] }[] }
   | { type: 'connect'; from: string; to: string; param?: string }
   | { type: 'disconnect'; edge: string }
   | { type: 'delete'; node: string }

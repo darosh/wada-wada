@@ -67,6 +67,17 @@ const stringOf = (node: AnyNode | undefined): string | undefined => {
     return node.quasis[0].value.cooked
 }
 
+/**
+ * The pattern of a `play`: a string, or an array of strings, which are voices that play at
+ * once and so are a pattern with commas. Anything computed is not read.
+ */
+const sourceOf = (node: AnyNode | undefined): string | undefined => {
+  if (node?.type !== 'ArrayExpression') return stringOf(node)
+  const voices = (node.elements as (AnyNode | null)[]).map((e) => (e ? stringOf(e) : undefined))
+  if (!voices.length || voices.some((v) => v === undefined)) return undefined
+  return voices.join(', ')
+}
+
 /** Names that stand for `play` in this program: local names, and namespaces to look in. */
 function playNames(program: Program) {
   const named = new Set<string>()
@@ -145,7 +156,7 @@ export function clipSites(program: Program): ClipSite[] {
     if (parts?.call?.type !== 'CallExpression' || !isPlay(parts.call, names)) continue
     const { call, variable } = parts
     const [source, voices, options] = call.arguments as (AnyNode | undefined)[]
-    const pattern = stringOf(source)
+    const pattern = sourceOf(source)
     found.push({
       id: variable ? `clip:${variable}` : `clip:#${++unnamed}`,
       variable,

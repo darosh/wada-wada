@@ -210,6 +210,34 @@ function identifierOf(name: string) {
   return RESERVED.has(id) ? `${id}_` : id
 }
 
+/**
+ * A clip as code. A pattern with voices that play at once is an array, a voice on every line;
+ * one voice is a string, though it was given as an array of one.
+ */
+function clipSource(
+  variable: string,
+  play: string,
+  clip: { name: string; pattern: string | string[] },
+  voice: string,
+  clock: string,
+) {
+  const { pattern } = clip
+  const voices = typeof pattern === 'string' ? [pattern] : pattern
+  if (!voices.length) refuse(`the clip ${clip.name} has no voices`)
+  const options = `{ clock: ${clock}, name: ${JSON.stringify(clip.name)}, autostart: false }`
+  if (voices.length === 1)
+    return `const ${variable} = ${play}(${JSON.stringify(voices[0])}, ${voice}, ${options});`
+  return [
+    `const ${variable} = ${play}(`,
+    '  [',
+    ...voices.map((text) => `    ${JSON.stringify(text)},`),
+    '  ],',
+    `  ${voice},`,
+    `  ${options},`,
+    ');',
+  ].join('\n')
+}
+
 function importClips(
   document: string,
   program: Program,
@@ -231,16 +259,14 @@ function importClips(
   }
   const clock = take('midiClock')
   const voice = take('playVoice')
-  const lines = [
+  const blocks = [
     `const ${clock} = new ${runtime.Clock}(${context!.name}, { cps: ${Number(edit.cps.toPrecision(6))} });`,
     instrumentSource(voice, context!.name),
-    ...edit.clips.map(
-      (clip) =>
-        `const ${take(identifierOf(clip.name))} = ${runtime.play}(${JSON.stringify(clip.pattern)}, ${voice}, ` +
-        `{ clock: ${clock}, name: ${JSON.stringify(clip.name)}, autostart: false });`,
+    ...edit.clips.map((clip) =>
+      clipSource(take(identifierOf(clip.name)), runtime.play!, clip, voice, clock),
     ),
   ]
-  changes.push(append(document, program, lines.join('\n')))
+  changes.push(append(document, program, blocks.join('\n\n')))
   return changes
 }
 

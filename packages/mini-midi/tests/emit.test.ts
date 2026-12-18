@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test'
-import { barsToMini, barsToNotes, type Bar } from '../src/index.ts'
+import { barsToLayers, barsToMini, barsToNotes, type Bar } from '../src/index.ts'
 import { expandMini, signature, type Onset } from './support/oracle.ts'
 import { rng } from './support/rng.ts'
 
@@ -26,6 +26,23 @@ test('bars with nothing in them are rests', () => {
 
 test('one bar needs no division', () => {
   expect(barsToMini([[{ on: 0, dur: 16, ps: ['c4'] }]], G)).toBe('[c4]')
+})
+
+test('voices that overlap are strings of their own, each over all the bars', () => {
+  const bars: Bar[] = [
+    [
+      { on: 0, dur: 8, ps: ['c3'] },
+      { on: 4, dur: 8, ps: ['e4'] },
+    ],
+    [{ on: 0, dur: 4, ps: ['g4'] }],
+  ]
+  const layers = barsToLayers(bars, G)
+  expect(layers).toHaveLength(2)
+  for (const layer of layers) expect(layer).toMatch(/^\[.*\]\/2$/)
+  // an array of them is the pattern with commas, which is what the runtime makes of it
+  expect(barsToMini(bars, G)).toBe(layers.join(', '))
+  expect(barsToLayers([[{ on: 0, dur: 4, ps: ['c4'] }]], G)).toHaveLength(1)
+  expect(barsToLayers([[], []], G)).toHaveLength(1)
 })
 
 test('a chord is one step with commas', () => {

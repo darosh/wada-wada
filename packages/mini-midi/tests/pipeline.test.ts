@@ -39,7 +39,7 @@ test('three clips come back in order, shorter than they were, with the progress 
     expect(clip.fidelity).toBe(1)
     expect(clip.notes).toBe(32)
     expect(clip.bars).toBe(16)
-    expect(expandMini(clip.pattern, clip.bars)).toHaveLength(32)
+    expect(expandMini(clip.pattern as string, clip.bars)).toHaveLength(32)
   }
   const order: Stage[] = []
   for (const p of seen) if (order.at(-1) !== p.stage) order.push(p.stage)
@@ -49,6 +49,29 @@ test('three clips come back in order, shorter than they were, with the progress 
   expect(new Set(optimize.map((p) => p.total)).size).toBe(1)
   expect(optimize.map((p) => p.done)).toEqual(optimize.map((p) => p.done).toSorted((a, b) => a - b))
   expect(seen.every((p, i) => i === 0 || p.elapsedMs >= seen[i - 1]!.elapsedMs)).toBe(true)
+})
+
+test('voices that sound together are an array, and a clip with one voice is a string', async () => {
+  const bytes = midiFile({
+    tracks: [
+      {
+        name: 'Chords',
+        events: [
+          ...note(0, 384, 60),
+          ...note(96, 384, 64),
+          ...note(384, 384, 60),
+          ...note(480, 384, 64),
+        ],
+      },
+      { name: 'Single', events: phrase(2, 60) },
+    ],
+  })
+  const [chords, single] = (await importMidi(bytes)).clips
+  expect(Array.isArray(chords!.pattern)).toBe(true)
+  expect((chords!.pattern as string[]).length).toBe(2)
+  for (const voice of chords!.pattern as string[]) expect(voice).toMatch(/^\[.*\]\/3$/)
+  expect(typeof single!.pattern).toBe('string')
+  expect(expandMini((chords!.pattern as string[]).join(', '), 3)).toHaveLength(4)
 })
 
 test('a file with no notes is refused with a reason', async () => {
