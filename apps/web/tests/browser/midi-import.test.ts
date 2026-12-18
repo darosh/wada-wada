@@ -94,7 +94,7 @@ describe('dropping a MIDI file', () => {
   })
 
   test('a file that is not MIDI is left to the browser', () => {
-    expect(drop('notes.txt', 'hello')).toBe(false)
+    expect(drop('photo.png', 'hello')).toBe(false)
     none('[data-import]')
   })
 

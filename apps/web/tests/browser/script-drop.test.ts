@@ -76,22 +76,52 @@ describe('dropping a script', () => {
   })
 
   test('a file of another kind is left to the browser', () => {
-    for (const name of ['data.json', 'notes.txt'])
+    for (const name of ['data.json', 'photo.png'])
       expect(fire('drop', name, '{}', window, innerWidth - 40).defaultPrevented).toBe(false)
   })
 
-  test('over the code the page keeps out of it, for the editor to take', async () => {
+  test('over the code a file is put in as text, at the line under the pointer', async () => {
     await userEvent.keyboard('{Escape}')
     const code = await vi.waitFor(() => one('.code'))
     await vi.waitFor(() => expect(text()).toBe(script))
-    const reached: string[] = []
-    code.addEventListener('drop', () => reached.push('editor'))
-    fire('drop', 'other.js', 'const other = 1;\n', code, 100)
-    // the file went to the editor, and the page did not replace the code
-    expect(reached).toEqual(['editor'])
+    // the middle of the second line, as the user would let go of it
+    const second = () => {
+      const lines = [...code.querySelectorAll<HTMLElement>('.view-line')].toSorted(
+        (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top,
+      )
+      const box = lines[1]!.getBoundingClientRect()
+      return { x: box.left + 1, y: box.top + box.height / 2 }
+    }
+    const { x, y } = second()
+    const drop = (name: string, body: string) => {
+      const event = new DragEvent('drop', {
+        dataTransfer: transfer(name, body),
+        clientX: x,
+        clientY: y,
+        bubbles: true,
+        cancelable: true,
+      })
+      code.querySelector('.view-lines')!.dispatchEvent(event)
+      return event
+    }
+    // a script with the extension people give it when sent by mail
+    const event = drop('mixer.js.txt', 'const mixer = 1;')
+    expect(event.defaultPrevented).toBe(true)
+    await vi.waitFor(() => expect(text()).toContain('const mixer = 1;'))
+    // in front of the second line, which goes on after it, and no path is in the text
+    expect(text().split('\n').slice(0, 3)).toEqual([
+      'const ctx = new AudioContext();',
+      'const mixer = 1;',
+      'const osc = new OscillatorNode(ctx, { frequency: 330 });',
+    ])
+    expect(text()).not.toContain('about:blank')
+    // JSON goes in too, and bytes that are not text do not
+    drop('data.json', '{ "a": 1 }')
+    await vi.waitFor(() => expect(text()).toContain('{ "a": 1 }'))
+    const before = text()
+    drop('image.png', 'PNG\0\0\0')
     await new Promise((r) => setTimeout(r, 300))
-    // not replaced by the page: what the editor does with it is its own
-    expect(text()).toContain('frequency: 330')
+    expect(text()).toBe(before)
     await userEvent.keyboard('{Escape}')
   })
 })

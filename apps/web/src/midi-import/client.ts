@@ -41,12 +41,13 @@ export function droppedKind(transfer: DataTransfer | null): Dropped | undefined 
   }
   const types = [...transfer.items].map((item) => item.type)
   if (types.some((type) => /midi/.test(type))) return 'midi'
-  if (types.some((type) => /javascript/.test(type))) return 'js'
+  // text is taken as a script too: people send them as `.js.txt`
+  if (types.some((type) => /javascript|^text\/plain$/.test(type))) return 'js'
   // a type that is known and is not one of these: a picture, JSON, text
   return types.length && types.every(Boolean) ? undefined : 'either'
 }
 
-export const isScriptName = (name: string) => /\.m?js$/i.test(name)
+export const isScriptName = (name: string) => /\.(m?js|txt)$/i.test(name)
 export const isMidiName = (name: string) => /\.midi?$/i.test(name)
 
 export interface Running {

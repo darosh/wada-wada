@@ -18,7 +18,7 @@ Live demo: https://darosh.github.io/wada-wada
 - To make a connection: start from source and drop at target
 - <kbd>Shift + click</kbd> selects additional node, <kbd>Ctrl + Shift + click</kbd> group nodes
 - <kbd>Ctrl + C/V</kbd> copy/paste selected nodes to/from clipboard
-- Drop a `.js` file on the 3D view to replace the code with it. Over the code, the editor takes what is dropped (a file or text) at that place
+- Drop a `.js` file on the 3D view to replace the code with it. Drop a text file (`.js`, `.json`, `.txt`) on the code to put it in at the line under the pointer
 - Drop a `.mid` file on the page: every track and channel becomes a clip, written as short mini-notation (repeats found, small human noise smoothed away), played by one placeholder instrument through a gain (`voiceGain`, 0.5) that you can turn down. How much of the notes must stay is in the hex menu. See [`@wada-wada/mini-midi`](./packages/mini-midi/)
 
 ## File format

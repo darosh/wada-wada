@@ -56,6 +56,9 @@
     'inSnippetMode',
   ]
 
+  /** The most of a file that is put in the code, in bytes. */
+  const MAX_DROPPED = 1024 * 1024
+
   async function load() {
     loading = true
     const library = await import('./monaco.ts')
@@ -91,6 +94,44 @@
         onescape()
       },
       busy.map((context) => `!${context}`).join(' && '),
+    )
+    // Files let go over the code are put in as text, at the line under the pointer. Monaco's
+    // own way is the path of the file, or a blocked address: so the page takes files, and text
+    // that is dragged is left to Monaco. Taken before Monaco sees it.
+    host.addEventListener(
+      'drop',
+      (event) => {
+        const files = [...(event.dataTransfer?.files ?? [])]
+        if (!files.length) return
+        event.preventDefault()
+        event.stopPropagation()
+        void (async () => {
+          const texts: string[] = []
+          for (const file of files) {
+            // a file of bytes is not text, and a huge one is not a script
+            if (file.size > MAX_DROPPED) continue
+            const text = await file.text()
+            if (!text.includes('\0')) texts.push(text)
+          }
+          let text = texts.join('\n')
+          if (!text || gone) return
+          const at =
+            editor.getTargetAtClientPoint(event.clientX, event.clientY)?.position ??
+            editor.getPosition()
+          if (!at) return
+          // at the start of a line, the line that was there goes on after the file
+          if (at.column === 1 && !text.endsWith('\n')) text += '\n'
+          editor.executeEdits('file-drop', [
+            {
+              range: new monaco.Range(at.lineNumber, at.column, at.lineNumber, at.column),
+              text,
+              forceMoveMarkers: true,
+            },
+          ])
+          editor.focus()
+        })()
+      },
+      true,
     )
     loaded = { library, editor, marked: editor.createDecorationsCollection() }
     // tests read and write the code with it, and see what is marked as wrong
