@@ -1,4 +1,5 @@
-// What the agent did, kept in the browser for the user to read: one entry for each call.
+// What the agent did, kept in the browser for the user to read: one entry for each call. Only for
+// someone who asked for it, by setting `wada-wada-agent-debug` in the localStorage.
 
 export interface LogEntry {
   /** When the call came, as an ISO time. */
@@ -14,6 +15,8 @@ export interface LogEntry {
 }
 
 export const LOG_KEY = 'wada-wada:agent-log'
+/** The log is kept only while this key is set in the storage, to whatever value. */
+export const DEBUG_KEY = 'wada-wada-agent-debug'
 const MAX_ENTRIES = 200
 const MAX_BYTES = 500_000
 const MAX_TEXT = 2000
@@ -51,6 +54,7 @@ export function clearLog() {
 /** Adds a call to the log, the oldest going when it is too long. Never throws. */
 export function logCall(tool: string, input: unknown, result: unknown) {
   try {
+    if (localStorage.getItem(DEBUG_KEY) === null) return
     const answer = (result ?? {}) as {
       ok?: boolean
       error?: { code?: string }

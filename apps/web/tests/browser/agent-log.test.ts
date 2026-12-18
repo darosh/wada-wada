@@ -1,7 +1,7 @@
 // What the agent did, kept in the browser for the user to read.
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test'
 import { installAgent } from '../../src/agent/index.ts'
-import { clearLog, readLog } from '../../src/agent/log.ts'
+import { clearLog, DEBUG_KEY, readLog } from '../../src/agent/log.ts'
 import { Session } from '../../src/session.svelte.ts'
 import { Workspace } from '../../src/workspace.svelte.ts'
 
@@ -16,11 +16,16 @@ osc.start();
 
 let uninstall: (() => void) | undefined
 let session: Session | undefined
-beforeEach(() => clearLog())
+beforeEach(() => {
+  clearLog()
+  // the log is kept only for someone who asked for it
+  localStorage.setItem(DEBUG_KEY, '1')
+})
 afterEach(() => {
   uninstall?.()
   session?.stop()
   clearLog()
+  localStorage.removeItem(DEBUG_KEY)
 })
 
 function setup(enabled = true) {
@@ -105,4 +110,17 @@ test('a storage that fails does not fail the call', async () => {
   } finally {
     Object.defineProperty(Storage.prototype, 'setItem', real)
   }
+})
+
+test('nothing is kept unless the debug key is set in the storage', async () => {
+  setup()
+  localStorage.removeItem(DEBUG_KEY)
+  await wada().snapshot!({})
+  await wada().act!({ steps: [{ action: 'setLines', from: 4, to: 4, code: 'osc.start(2);' }] })
+  expect(readLog()).toEqual([])
+  expect(localStorage.getItem('wada-wada:agent-log')).toBeNull()
+  // and it is kept from the moment that the key is there
+  localStorage.setItem(DEBUG_KEY, '1')
+  await wada().snapshot!({})
+  expect(readLog()).toHaveLength(1)
 })
