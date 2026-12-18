@@ -65,8 +65,9 @@
   import ImportCard from './midi-import/ImportCard.svelte'
   import {
     importFile,
+    droppedKind,
     isMidiName,
-    mayBeMidi,
+    isScriptName,
     type ImportState,
     type Running,
   } from './midi-import/client.ts'
@@ -1121,41 +1122,64 @@
   /** How many clips the import wrote to the code, and why it could not. */
   let importWritten = $state<number>()
   let importRefused = $state('')
-  /** A MIDI file is over the window. */
-  let dropHint = $state(false)
+  /** What is said over the window while a file is dragged over what takes it; empty when none. */
+  let dropHint = $state('')
 
   /** Where the 3D view can be seen from: the code, when it is shown, covers the left of it. */
   const sceneLeft = $derived(editing ? panel : 0)
 
   /**
-   * A MIDI file over the page. It is for the 3D view and only for what the code leaves free of
-   * it: the editor would put the name of the file into the text, so the editor is not given the
-   * event, and the drop does nothing there.
+   * A file over the page. A MIDI file is for the 3D view and only for what the code leaves free
+   * of it, and a script replaces the code there. Over the code the editor takes what it wants
+   * (`dropIntoEditor` of Monaco), except a MIDI file, whose bytes are of no use in a text.
+   * Gives what the page takes from this drag.
    */
-  function overMidi(event: DragEvent) {
-    if (!mayBeMidi(event.dataTransfer)) return false
+  function overFile(event: DragEvent) {
+    const kind = droppedKind(event.dataTransfer)
+    if (!kind) return
+    if (event.clientX >= sceneLeft) {
+      event.preventDefault()
+      return kind
+    }
+    if (kind !== 'midi') return
     event.preventDefault()
-    if (event.clientX >= sceneLeft) return true
     event.stopPropagation()
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'
-    dropHint = false
-    return false
   }
 
   function ondragover(event: DragEvent) {
-    if (overMidi(event)) dropHint = true
+    const kind = overFile(event)
+    dropHint =
+      kind === 'midi'
+        ? 'Drop a MIDI file to import it as clips'
+        : kind === 'js'
+          ? 'Drop a JS file to replace the code'
+          : kind
+            ? 'Drop a MIDI file to import it as clips, or a JS file to replace the code'
+            : ''
   }
 
   function ondragleave(event: DragEvent) {
     // out of the window, not over one of its parts
-    if (!event.relatedTarget) dropHint = false
+    if (!event.relatedTarget) dropHint = ''
   }
 
   function ondrop(event: DragEvent) {
-    dropHint = false
-    if (!overMidi(event)) return
-    const file = [...(event.dataTransfer?.files ?? [])].find((f) => isMidiName(f.name))
-    if (file) void importMidi(file)
+    dropHint = ''
+    const kind = overFile(event)
+    if (!kind) return
+    const files = [...(event.dataTransfer?.files ?? [])]
+    const midi = files.find((f) => isMidiName(f.name))
+    const script = files.find((f) => isScriptName(f.name))
+    if (midi) void importMidi(midi)
+    else if (script) void replaceCode(script)
+  }
+
+  /** A script file in place of the code, as when it is opened with the menu. */
+  async function replaceCode(file: File) {
+    name = ''
+    address()
+    load(await file.text(), file.name)
   }
 
   /** Reads a MIDI file in the background, and writes its clips to the code when they are ready. */
@@ -1506,12 +1530,12 @@
   <div
     class="drop-hint"
     data-drop-hint
-    style:left="{sceneLeft + 12}px"
+    style:left="{sceneLeft ? sceneLeft + 1 : 0}px"
     style:--back={themeOf(theme).background}
     style:--text={themeOf(theme).text}
     style:--line={themeOf(theme).grid}
   >
-    Drop a MIDI file to import it as clips
+    {dropHint}
   </div>
 {/if}
 
@@ -1527,15 +1551,13 @@
 <style>
   .drop-hint {
     position: absolute;
-    top: 12px;
-    right: 12px;
-    bottom: 12px;
+    top: 0;
+    right: 0;
+    bottom: 0;
     z-index: 30;
     display: grid;
     place-items: center;
-    border: 2px dashed var(--line);
-    border-radius: 16px;
-    background: color-mix(in srgb, var(--back) 85%, transparent);
+    background: color-mix(in srgb, var(--back) 94%, transparent);
     color: var(--text);
     font-size: 18px;
     pointer-events: none;

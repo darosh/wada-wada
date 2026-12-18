@@ -75,6 +75,8 @@
       bracketPairColorization: { enabled: false },
       // menus and hints are not cut off at the edge of the panel
       fixedOverflowWidgets: true,
+      // a file or text let go over the code is put in at that place
+      dropIntoEditor: { enabled: true },
     })
     editor.onDidChangeModelContent(() => onchange(editor.getValue()))
     // only the user moving the cursor, not typing or loading a document

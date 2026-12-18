@@ -25,13 +25,28 @@ export interface ImportState {
   cancelled?: boolean
 }
 
-/** Whether the files of a drag may be MIDI: by name when the browser tells it, else maybe. */
-export function mayBeMidi(transfer: DataTransfer | null): boolean {
-  if (!transfer || ![...transfer.types].includes('Files')) return false
-  const files = [...transfer.files]
-  return files.length === 0 || files.some((file) => isMidiName(file.name))
+/** What a file dragged over the page may be for. `either` when the browser tells nothing yet. */
+export type Dropped = 'midi' | 'js' | 'either'
+
+/**
+ * What the files of a drag are, by name when the browser tells it (when they are let go), else
+ * by the type of the item (while they are dragged), else `either`. Other files are `undefined`.
+ */
+export function droppedKind(transfer: DataTransfer | null): Dropped | undefined {
+  if (!transfer || ![...transfer.types].includes('Files')) return
+  const names = [...transfer.files].map((file) => file.name)
+  if (names.length) {
+    if (names.some(isMidiName)) return 'midi'
+    return names.some(isScriptName) ? 'js' : undefined
+  }
+  const types = [...transfer.items].map((item) => item.type)
+  if (types.some((type) => /midi/.test(type))) return 'midi'
+  if (types.some((type) => /javascript/.test(type))) return 'js'
+  // a type that is known and is not one of these: a picture, JSON, text
+  return types.length && types.every(Boolean) ? undefined : 'either'
 }
 
+export const isScriptName = (name: string) => /\.m?js$/i.test(name)
 export const isMidiName = (name: string) => /\.midi?$/i.test(name)
 
 export interface Running {
