@@ -826,6 +826,7 @@ export class Scene {
 
   /** The channel, device and mode of MIDI nodes follow the graph, except on one that is held. */
   refreshMidi({ nodes }: Graph) {
+    this.#refreshClips(nodes)
     for (const { id, event } of nodes) {
       if (this.#holding === id) continue
       const was = this.#values.get(id) as Record<string, unknown> | undefined
@@ -837,6 +838,20 @@ export class Scene {
       } else if ((event?.kind === 'keyboard' || event?.kind === 'pad') && was) {
         if (was.thru !== event.thru) this.setValues(id, { ...was, thru: event.thru })
       }
+    }
+  }
+
+  /** Whether a clip starts by itself follows the graph, except on one that is held. */
+  #refreshClips(nodes: Graph['nodes']) {
+    for (const { id, event } of nodes) {
+      const was = this.#values.get(id) as Record<string, unknown> | undefined
+      if (
+        event?.kind === 'clip' &&
+        was &&
+        id !== this.#holding &&
+        was.autostart !== event.autostart
+      )
+        this.setValues(id, { ...was, autostart: event.autostart })
     }
   }
 
@@ -859,6 +874,12 @@ export class Scene {
   #eventValues(id: string, type: string, event: GraphNode['event']): object | undefined {
     const down = this.#keys.get(id)
     switch (event?.kind) {
+      case 'clip':
+        // what it does is live, and the look while the code does not run is its own
+        return {
+          ...(this.#running ? this.#values.get(id) : this.#kindOf(id)?.idle),
+          autostart: event.autostart,
+        }
       case 'tip':
         return { text: event.text }
       case 'midi':
@@ -1330,8 +1351,14 @@ export class Scene {
     for (const id of this.#nodes.keys()) {
       const idle = this.#kindOf(id)?.idle
       if (!idle) continue
-      if (!playing) this.#values.set(id, idle)
-      else this.#values.delete(id)
+      const was = this.#values.get(id) ?? {}
+      if (!playing) this.#values.set(id, { ...was, ...idle })
+      else
+        // only what the idle look set: the rest is of the document, and not known live
+        this.#values.set(
+          id,
+          Object.fromEntries(Object.entries(was).filter(([key]) => !(key in idle))),
+        )
       this.#draw(id)
     }
   }

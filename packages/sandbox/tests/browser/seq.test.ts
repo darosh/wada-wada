@@ -58,7 +58,9 @@ play("beep boop beep beep", { beep, boop }, { clock });
   expect(count['beep/osc']! / count['boop/osc']!).toBeGreaterThan(1.7)
   expect(count['boop/osc']).toBeGreaterThanOrEqual(3)
   const { clips } = await sandbox!.live()
-  expect(clips).toEqual([{ id: 1, name: 'beep boop beep beep', state: 'playing' }])
+  expect(clips).toEqual([
+    { id: 1, name: 'beep boop beep beep', state: 'playing', cycle: expect.any(Number) },
+  ])
 })
 
 test('a clip that does not start by itself is launched on the next cycle, and stopped', async () => {

@@ -152,7 +152,8 @@ const delayUp = (delayTime: number, y: number) =>
   delay.drag('delayTime', { delayTime }, { x: 0, y }, new Set()).delayTime
 const delayParts = (delayTime: number) =>
   delay.shapes({ delayTime }, look).map((shape) => [shape.key, shape.positions.length])
-const clipLook = (state: 'off' | 'stopped' | 'playing') => clip.shapes({ state }, look)[0]!
+const clipLook = (state: 'off' | 'stopped' | 'playing', extra = {}) =>
+  clip.shapes({ state, ...extra }, look)
 
 test('a delay is dragged up for more, on a scale that fits it', () => {
   expect([0.2, 1, 3].map(delayScale)).toEqual([1, 2, 5])
@@ -163,12 +164,43 @@ test('a delay is dragged up for more, on a scale that fits it', () => {
   expect(delayParts(2)).toEqual(delayParts(0.5))
 })
 
-test('a clip looks pressed while it plays, and dim while the code does not run', () => {
-  expect(clipLook('off').color).toBe(look.palette.offText)
-  expect(clipLook('stopped').color).toBe(look.palette.text)
-  // a square, in place of a triangle
-  expect(clipLook('playing').positions.length).toBe(12)
-  expect(clipLook('stopped').positions.length).toBe(9)
+const button = (state: 'off' | 'stopped' | 'playing', extra = {}) =>
+  clipLook(state, extra).find((s) => s.key === 'button')!
+const keys = (state: 'off' | 'stopped' | 'playing', autostart?: boolean) =>
+  clipLook(state, { autostart }).map((s) => s.key)
+const blink = (cycle: number) =>
+  clip.read({ clip: { id: 1, state: 'playing', cycle } } as never, { autostart: false })
+
+test('a clip is a stop sign while stopped, and a play sign that blinks while it plays', () => {
+  expect(button('off').color).toBe(look.palette.offText)
+  expect(button('stopped').color).toBe(look.palette.text)
+  // a square when stopped while the code runs, a triangle otherwise
+  expect(button('stopped').positions.length).toBe(12)
+  expect(button('playing').positions.length).toBe(9)
+  expect(button('off').positions.length).toBe(9)
+  // lit in the first half of a beat, dim in the second
+  expect(button('playing', { lit: true }).color).toBe(look.palette.text)
+  expect(button('playing', { lit: false }).color).toBe(look.palette.offText)
+})
+
+test('a clip that starts by itself has a line before its triangle', () => {
+  expect(keys('playing')).toEqual(['button', 'bar'])
+  expect(keys('off', true)).toEqual(['button', 'bar'])
+  expect(keys('playing', false)).toEqual(['button'])
+  // the stop sign is only that
+  expect(keys('stopped', true)).toEqual(['button'])
+})
+
+test('a clip reads its blink from the position of its clock, four beats to a cycle', () => {
+  expect(blink(0)).toMatchObject({ lit: true, autostart: false })
+  expect(blink(0.1)!.lit).toBe(true)
+  expect(blink(0.15)!.lit).toBe(false)
+  expect(blink(0.25)!.lit).toBe(true)
+})
+
+test('a click on the autoplay of a clip turns it', () => {
+  expect(clip.click!('autostart', {}, new Set())).toEqual({ autostart: false })
+  expect(clip.click!('autostart', { autostart: false }, new Set())).toEqual({ autostart: true })
 })
 
 test('a wave shaper without a curve shows a straight one, and names its oversampling', () => {

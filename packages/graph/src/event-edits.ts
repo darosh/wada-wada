@@ -370,6 +370,35 @@ function setPitch(document: string, id: string, param: string, value: number): C
   })
 }
 
+/**
+ * Whether a sequence starts by itself, as the `autostart` of the options of its `play`.
+ * It is on without it, so only off is written, and on is written only where it was off.
+ */
+function setAutostart(program: Program, id: string, prop: string, value: unknown): Change[] {
+  if (prop !== 'autostart') refuse(`${id} has no ${prop}`)
+  if (typeof value !== 'boolean') refuse('autostart is on or off')
+  const clip = clipSites(program).find((c) => c.id === id) ?? refuse(`there is no node ${id}`)
+  const args = clip!.call.arguments as AnyNode[]
+  const options = args[2]
+  if (!options) {
+    if (value) return []
+    // the pattern and the voices come first
+    const last = args.at(-1)!
+    const rest = args.length < 2 ? ', null' : ''
+    return [{ from: last.end, to: last.end, insert: `${rest}, { autostart: false }` }]
+  }
+  if (options.type !== 'ObjectExpression') refuse("the options can't be followed")
+  const found = (options.properties as AnyNode[]).find(
+    (p) => p.type === 'Property' && !p.computed && (p.key.name ?? p.key.value) === 'autostart',
+  )
+  if (found) return [{ from: found.value.start, to: found.value.end, insert: String(value) }]
+  if (value) return []
+  const first = options.properties[0]
+  return first
+    ? [{ from: first.start, to: first.start, insert: 'autostart: false, ' }]
+    : [{ from: options.start, to: options.end, insert: '{ autostart: false }' }]
+}
+
 /** The device that a MIDI input listens to: its name, or nothing for all of them. */
 function setDevice(document: string, id: string, prop: string, value: unknown): Change[] {
   if (id.startsWith(KEYBOARD_PREFIX) || id.startsWith(PAD_PREFIX)) {
@@ -828,9 +857,10 @@ function isEventEdit(graph: Graph, edit: Edit): boolean {
     case 'delete':
       return isEvent(edit.node)
     case 'setParam':
-    case 'setProp':
       // the note of a pad is in the metadata block, not in the code
       return sends(edit.node)
+    case 'setProp':
+      return sends(edit.node) || edit.node.startsWith('clip:')
     default:
       return false
   }
@@ -866,6 +896,8 @@ export function eventChanges(document: string, graph: Graph, edit: Edit): Change
     case 'setParam':
       return setPitch(document, edit.node, edit.param, edit.value)
     case 'setProp':
-      return setDevice(document, edit.node, edit.prop, edit.value)
+      return edit.node.startsWith('clip:')
+        ? setAutostart(program(), edit.node, edit.prop, edit.value)
+        : setDevice(document, edit.node, edit.prop, edit.value)
   }
 }

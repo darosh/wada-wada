@@ -67,6 +67,7 @@ export function frame(
   interface ClipLike {
     name: string
     state: ClipLive['state']
+    clock?: { running: boolean; cycle: number; cps: number; lookahead: number }
     start(): void
     stop(): void
   }
@@ -1397,7 +1398,13 @@ export function frame(
         signal,
       }
     }
-    const clipList = [...clips].map(([id, { name, state }]) => ({ id, name, state }))
+    const clipList = [...clips].map(([id, { name, state, clock }]) => ({
+      id,
+      name,
+      state,
+      // the clock makes events a little ahead of what is heard
+      cycle: clock?.running ? Math.max(0, clock.cycle - clock.lookahead * clock.cps) : 0,
+    }))
     return { ...status(), clips: clipList, notes: clipNotes.splice(0), nodes: all, scopes: found }
   }
 

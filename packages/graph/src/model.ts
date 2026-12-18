@@ -69,6 +69,8 @@ export type EventInfo =
       /** What `ClipLive.name` is: the `name` option, or else the pattern. */
       name: string
       pattern?: string
+      /** It starts by itself when the code runs: the `autostart` option, on unless `false`. */
+      autostart: boolean
     }
   /** A keyboard reaches `range` semitones up from the MIDI note `pitch`. `thru`: it passes on the notes it is sent. */
   | { kind: 'keyboard'; pitch: number; range: number; thru: boolean }
@@ -163,7 +165,12 @@ export interface NodeLive {
   /** The output right now. Only measured for nodes with a single instance. */
   signal?: { peak: number; value: number }
   /** For a sequence: the clip of the runtime that it stands for. */
-  clip?: { id: number; state: 'stopped' | 'queued' | 'playing' | 'stopping' }
+  clip?: {
+    id: number
+    state: 'stopped' | 'queued' | 'playing' | 'stopping'
+    /** Where its clock is, in cycles, as it is heard. */
+    cycle: number
+  }
   /** For a destination: what the output runs at. */
   output?: OutputInfo
   /**

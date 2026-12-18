@@ -50,7 +50,7 @@ function withClips(nodes: Record<string, NodeLive>, graph: Graph, clips: readonl
       ended: 0,
       params: {},
       settings: {},
-      clip: { id: clip.id, state: clip.state },
+      clip: { id: clip.id, state: clip.state, cycle: clip.cycle },
     }
   }
   return result

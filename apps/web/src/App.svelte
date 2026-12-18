@@ -1412,7 +1412,7 @@
   onprop={(node, prop, value) =>
     node.startsWith('monitor:')
       ? apply({ type: 'setProp', node, prop: 'mode', value })
-      : prop === 'thru'
+      : prop === 'thru' || node.startsWith('clip:')
         ? apply({ type: 'setProp', node, prop, value })
         : /^midi(out)?:/.test(node)
           ? void chooseMidi(node)

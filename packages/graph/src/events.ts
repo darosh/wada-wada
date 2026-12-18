@@ -53,6 +53,8 @@ export interface ClipSite {
   name: string
   /** Only when it is a plain string. */
   pattern?: string
+  /** `autostart` of the options: it starts by itself unless that is `false`. */
+  autostart: boolean
   /** The voices argument, if there is one. */
   voices?: AnyNode
   /** Voices are `null`: it is not connected to any instrument. */
@@ -133,6 +135,16 @@ function nameOf(options: AnyNode | undefined): string | undefined {
   return name
 }
 
+/** Whether the options of `play` leave `autostart` on, which it is unless it is `false`. */
+function autostartOf(options: AnyNode | undefined): boolean {
+  if (options?.type !== 'ObjectExpression') return true
+  let on = true
+  for (const property of options.properties as AnyNode[])
+    if (property.type === 'Property' && keyOf(property) === 'autostart')
+      on = !(property.value.type === 'Literal' && property.value.value === false)
+  return on
+}
+
 /** `{ c: playC, d: playD }`; undefined when it is anything else. */
 function entriesOf(voices: AnyNode | undefined): Voice[] | undefined {
   if (voices?.type !== 'ObjectExpression') return
@@ -170,6 +182,7 @@ export function clipSites(program: Program): ClipSite[] {
       call,
       name: nameOf(options) ?? pattern ?? '',
       pattern,
+      autostart: autostartOf(options),
       voices,
       none: voices?.type === 'Literal' && voices.value === null,
       entries: entriesOf(voices),
@@ -407,7 +420,12 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
     nodes.push({
       ...make(clip.id, 'Clip', 0, 1),
       source: site(document, start, end, 'call', clip.variable),
-      event: { kind: 'clip', name: clip.name, pattern: clip.pattern },
+      event: {
+        kind: 'clip',
+        name: clip.name,
+        pattern: clip.pattern,
+        autostart: clip.autostart,
+      },
     })
     // `play(pattern, playPiano)` plays one instrument for all notes
     if (clip.voices?.type === 'Identifier') {

@@ -35,8 +35,8 @@
 - [x] chord detect
 - [x] roll vis, ~~(pitch bend?, scale aware)~~
 - [x] midi scope
-- [ ] clip autoplay as ui param
-- [ ] clip play blinking in half-beat, autoplay symbol with line in the front, stop symbol when stopped (while patch not running)
+- [x] clip autoplay as ui param
+- [x] clip play blinking in half-beat, autoplay symbol with line in the front, stop symbol when stopped (while patch running)
 - [x] monaco safe run/stop hotkey
 - [ ] add proper tooltip
 - [x] split menu into sections

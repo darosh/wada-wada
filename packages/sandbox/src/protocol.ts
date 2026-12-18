@@ -84,6 +84,8 @@ export interface ClipLive {
   /** For display: what the code named it, or else its pattern. */
   name: string
   state: 'stopped' | 'queued' | 'playing' | 'stopping'
+  /** Where its clock is, in cycles, as it is heard. 0 while the clock does not run. */
+  cycle: number
 }
 
 /**

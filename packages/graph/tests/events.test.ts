@@ -54,6 +54,7 @@ test('instruments and sequences are nodes, and the voices are event cables', () 
     kind: 'clip',
     name: 'beat',
     pattern: 'kick ~ snare ~',
+    autostart: true,
   })
   expect(nodes.find((n) => n.id === 'instrument:playBass')!.event).toMatchObject({ pitch: 'hz' })
   expect(edges.map((e) => [e.id, e.kind])).toEqual([
@@ -714,9 +715,58 @@ const bad = play(["c4", name], playBass, { clock });
 `
   const clips = eventsOf(code).nodes.filter((n) => n.type === 'Clip')
   expect(clips.map((n) => n.event)).toEqual([
-    { kind: 'clip', name: 'c4 e4, g2, a2 ~', pattern: 'c4 e4, g2, a2 ~' },
-    { kind: 'clip', name: '', pattern: undefined },
+    { kind: 'clip', name: 'c4 e4, g2, a2 ~', pattern: 'c4 e4, g2, a2 ~', autostart: true },
+    { kind: 'clip', name: '', pattern: undefined, autostart: true },
   ])
   // the edits that need the words see them
   expect(eventsOf(code).edges.map((e) => e.id)).toContain('clip:two>instrument:playBass')
+})
+
+const player = `import { Clock, play } from "@wada-wada/runtime";
+const ctx = new AudioContext();
+const clock = new Clock(ctx);
+const hit = (time) => {};
+const a = play("hit*2", { hit }, { clock, name: "a" });
+const b = play("hit", { hit }, { clock, autostart: false });
+const c = play("hit", { hit });
+const d = play("hit");
+`
+
+test('a sequence starts by itself unless its options say autostart is false', () => {
+  const found = graphOf(player).nodes.filter((n) => n.type === 'Clip')
+  expect(found.map((n) => [n.id, (n.event as { autostart: boolean }).autostart])).toEqual([
+    ['clip:a', true],
+    ['clip:b', false],
+    ['clip:c', true],
+    ['clip:d', true],
+  ])
+})
+
+const set = (document: string, node: string, value: boolean) =>
+  run(document, { type: 'setProp', node, prop: 'autostart', value })
+
+test('autostart is written into the options of play, and off is the only thing written', () => {
+  // into the options that are there, before what they have
+  expect(set(player, 'clip:a', false)).toContain('{ autostart: false, clock, name: "a" }')
+  // after the voices, where there are no options, and with none the voices are none
+  expect(set(player, 'clip:c', false)).toContain(
+    'const c = play("hit", { hit }, { autostart: false });',
+  )
+  expect(set(player, 'clip:d', false)).toContain(
+    'const d = play("hit", null, { autostart: false });',
+  )
+  // the value that was there is changed
+  expect(set(player, 'clip:b', true)).toContain('{ clock, autostart: true }')
+  // on is the way it is without it
+  expect(set(player, 'clip:a', true)).toBe(player)
+  expect(set(player, 'clip:c', true)).toBe(player)
+  expect(isMetaEdit({ type: 'setProp', node: 'clip:a', prop: 'autostart', value: false })).toBe(
+    false,
+  )
+  expect(refused(player, { type: 'setProp', node: 'clip:a', prop: 'quantize', value: 1 })).toMatch(
+    /no quantize/,
+  )
+  expect(refused(player, { type: 'setProp', node: 'clip:a', prop: 'autostart', value: 1 })).toMatch(
+    /on or off/,
+  )
 })

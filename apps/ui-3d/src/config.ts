@@ -336,6 +336,12 @@ export const ICON = {
   fan: { reach: 0.45, bar: -0.05, spacing: 0.2, height: 1, least: 0.4, round: 0.16 },
 }
 
+/** The button of a clip, which blinks while it plays. */
+export const CLIP = {
+  /** Beats in a cycle of its clock, which it blinks to: it is lit for the first half of each. */
+  beats: 4,
+}
+
 /** The keys on a keyboard, in discs. */
 export const KEYS = {
   /** From the end of the pill to the first key: inside the straight part, and a little past it. */
