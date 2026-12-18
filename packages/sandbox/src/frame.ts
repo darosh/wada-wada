@@ -200,6 +200,12 @@ export function frame(
     inputs: Set<WeakRef<AudioNode>>
   }
   const latest = new Map<string, WeakRef<AudioNode>>()
+  /**
+   * The newest node of a class of the code, by node key. Its `connect` goes to a node inside
+   * it, so nothing in the graph of the browser holds it, and nor may the code: let go, it would
+   * be collected and its parameters would be gone. One for each key, so it is no leak.
+   */
+  const kept = new Map<string, AudioNode>()
   const meters = new Map<string, Tap>() // by node key
   const scopes = new Map<string, Tap>() // by "key|output"
   /**
@@ -234,9 +240,15 @@ export function frame(
     for (const ref of tap.inputs) detach(tap, ref)
   }
 
+  /** Whether a node is made by a class that the code wrote, as `class Tremolo extends GainNode`. */
+  const isClassOfCode = (audioNode: AudioNode) =>
+    !Function.prototype.toString.call(audioNode.constructor).includes('[native code]')
+
   /** A new instance: voices lose their meter, open scopes follow the newest one. */
   const follow = (key: string, audioNode: AudioNode, created: number) => {
     latest.set(key, new WeakRef(audioNode))
+    if (isClassOfCode(audioNode)) kept.set(key, audioNode)
+    else kept.delete(key)
     const meter = meters.get(key)
     if (meter) {
       close(meter)
@@ -406,7 +418,7 @@ export function frame(
       for (const [key, home] of homes) {
         if (home !== context) continue
         gone.add(key)
-        for (const map of [nodes, homes, latest, meters, ears]) map.delete(key)
+        for (const map of [nodes, homes, latest, kept, meters, ears]) map.delete(key)
       }
       for (const [key, edge] of edges)
         if (gone.has(edge.from) || gone.has(edge.to)) edges.delete(key)
@@ -1454,7 +1466,7 @@ export function frame(
     global.speechSynthesis?.cancel()
     for (const { context } of contexts)
       if (context.state !== 'closed') void nativeClose.call(context).catch(() => {})
-    for (const map of [nodes, edges, homes, latest, meters, scopes, ears, pairs]) map.clear()
+    for (const map of [nodes, edges, homes, latest, kept, meters, scopes, ears, pairs]) map.clear()
     for (const map of [instruments, voices, clips, voiced, firstCalled, files]) map.clear()
     clipNotes.length = 0
     reached.clear()
