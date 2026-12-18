@@ -6,8 +6,8 @@ import type { ActionSchema, Result } from './types.ts'
 /** Changes when a tool or a result changes in a way that an agent would notice. */
 export const API_VERSION = 1
 
-/** Where the file format is to be read: a document, in place of a text in every answer. */
-const formatUrl = () => new URL(`${import.meta.env.BASE_URL}FILE_FORMAT.md`, location.href).href
+/** Where the file format is to be read: the document of the repository, not a text in every answer. */
+const FORMAT_URL = 'https://raw.githubusercontent.com/darosh/wada-wada/main/FILE_FORMAT.md'
 
 /** What the app is, where its file format is told, what can be called, and what is on or off now. */
 export function describe(w: Workspace): Result<{
@@ -25,9 +25,9 @@ export function describe(w: Workspace): Result<{
   return {
     ok: true,
     version: API_VERSION,
-    formatUrl: formatUrl(),
+    formatUrl: FORMAT_URL,
     formatHint:
-      'Read it with a tool of yours that fetches an address by itself, such as a shell (curl) or a fetch tool, if you have one that can reach it: a browser tool that returns page text may block text with = or ? in it. Else use fetch() in the page.',
+      'Read it with a tool of yours that fetches an address by itself, such as a shell (curl) or a fetch tool, if you have one that can reach it: a browser tool that returns page text may block text with = or ? in it. Else use fetch() in the page. The user may have given it with the task.',
     actions: tools,
     steps: stepSchemas,
     capabilities: {

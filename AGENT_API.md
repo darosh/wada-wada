@@ -12,13 +12,13 @@ Every call returns a promise of JSON with `ok`. A failure is `{ ok: false, error
 
 ```js
 await window.wada.describe()
-// { ok: true, version: 1, formatUrl: "http://localhost:5173/FILE_FORMAT.md",
+// { ok: true, version: 1, formatUrl: "https://raw.githubusercontent.com/darosh/wada-wada/main/FILE_FORMAT.md",
 //   actions: [{ name, description, input: <JSON Schema> }, …],   // the six tools
 //   steps: [{ properties: { action: { const: 'setParam' }, … }, required }, …],   // the steps of act
 //   capabilities: { playing: false, midi: true, silentRuns: true } }
 ```
 
-A document is plain JavaScript that builds Web Audio nodes. The file format is a document of its own, `formatUrl`, in Markdown: read it first. `formatHint` says how: with a tool of the agent that fetches an address by itself (a shell with `curl`, a fetch tool), if it can reach the address, as a browser tool that returns page text may block text with `=` or `?` in it; else with `fetch(formatUrl)` in the page. It says what else is allowed, how composites are written and how the layout block works.
+A document is plain JavaScript that builds Web Audio nodes. The file format is a document of its own, `formatUrl` (the file of the repository, in Markdown): read it first, unless the user gave it with the task. `formatHint` says how: with a tool of the agent that fetches an address by itself (a shell with `curl`, a fetch tool), if it can reach the address, as a browser tool that returns page text may block text with `=` or `?` in it; else with `fetch(formatUrl)` in the page. It says what else is allowed, how composites are written and how the layout block works.
 
 The layout blocks at the end of the file hold the places of the nodes, the groups, the keyboards and so on. They are not part of `document`: the text and its lines are those of the code, and the blocks are told apart as `layout`. `setSource` and `setLines` keep them. A `setSource` whose text ends with a block of its own replaces them, which is how to change what no step does (keyboards, pads, MIDI).
 

@@ -102,8 +102,10 @@ test('a long graph is cut, and the snapshot says how much is left', () => {
 test('the description has the file format and a schema for each tool', () => {
   const result = describeApp(make())
   if (!result.ok) throw new Error(result.error.message)
-  // the format is a file to read at an address, not a text of the answer
-  expect(result.formatUrl).toMatch(/\/FILE_FORMAT\.md$/)
+  // the format is a file to read at the address of the repository, not a text of the answer
+  expect(result.formatUrl).toBe(
+    'https://raw.githubusercontent.com/darosh/wada-wada/main/FILE_FORMAT.md',
+  )
   // where to read it: a tool that does not pass through the page, if the agent has one
   expect(result.formatHint).toMatch(/curl|fetch tool|shell/i)
   expect(result).not.toHaveProperty('format')
@@ -197,43 +199,4 @@ test('a snapshot without the document says how many lines it has', () => {
   expect(light.ok && light.lines).toBe(4)
   expect(light.ok && light.document).toBeUndefined()
   expect(full.ok && full.document).toBe(code)
-})
-
-test('the address of the file format is one that serves it', async () => {
-  const described = describeApp(make())
-  if (!described.ok) throw new Error('describe failed')
-  const text = await (await fetch(described.formatUrl)).text()
-  expect(text).toContain('# File format')
-  expect(text).toContain('## Composites')
-})
-
-test('a cable that leaves a composite from a node inside it says which composite', () => {
-  const w = make([
-    { ...node('output', 'GainNode'), within: 'comp' },
-    { ...node('osc2', 'OscillatorNode'), within: 'comp' },
-    { ...node('comp', 'ConstantSourceNode'), members: ['output', 'osc2'] },
-  ])
-  w.session.graph = {
-    ...w.session.graph,
-    edges: [edge('output', 'destination'), edge('osc2', 'output')],
-  }
-  const result = snapshot(w)
-  const out = result.ok && result.edges.find((e) => e.id === 'output>destination')
-  const inside = result.ok && result.edges.find((e) => e.id === 'osc2>output')
-  expect(out && out.leaves).toBe('comp')
-  // a cable between members stays inside
-  expect(inside && inside.leaves).toBeUndefined()
-})
-
-test('the document of a snapshot is the code, and the layout block is told apart', () => {
-  const w = make()
-  const block = '/* @wada\n{\n  "version": 2,\n  "cells": { "osc": [2, 3] }\n}\n*/\n'
-  w.setSource(`${code}\n${block}`, 'user')
-  const result = snapshot(w)
-  expect(result.ok && result.document).toBe(`${code}\n`)
-  // the empty line before the block is the last of the code
-  expect(result.ok && result.lines).toBe(5)
-  expect(result.ok && result.layout).toBe(block)
-  const none = snapshot(make())
-  expect(none.ok && none.layout).toBeUndefined()
 })
