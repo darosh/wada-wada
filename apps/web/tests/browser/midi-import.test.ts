@@ -64,12 +64,17 @@ const phrase = (bars: number) =>
     [b * 384 + 192, 96, 64],
   ]).flat()
 
-/** What the browser does when a file is let go over the page. */
-function drop(name: string, bytes: Uint8Array | string) {
+/** What the browser does when a file is let go over the page, at `x` from its left edge. */
+function drop(name: string, bytes: Uint8Array | string, target: EventTarget = window, x = 800) {
   const data = new DataTransfer()
   data.items.add(new File([bytes as BlobPart], name))
-  const event = new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true })
-  window.dispatchEvent(event)
+  const event = new DragEvent('drop', {
+    dataTransfer: data,
+    clientX: x,
+    bubbles: true,
+    cancelable: true,
+  })
+  target.dispatchEvent(event)
   return event.defaultPrevented
 }
 
@@ -119,17 +124,42 @@ describe('dropping a MIDI file', () => {
     await userEvent.click(one('[data-action="import-close"]'))
   })
 
+  test('over the code it does nothing, and the editor is not given the file', async () => {
+    const before = kept()
+    await userEvent.keyboard('{Escape}')
+    const code = await vi.waitFor(() => one('.code'))
+    const seen: string[] = []
+    code.addEventListener('drop', () => seen.push('editor'))
+    const over = drop('Song.mid', smf(phrase(4)), code, 100)
+    // swallowed, not imported, and the editor did not see it, so no name was typed into the text
+    expect(over).toBe(true)
+    await new Promise((r) => setTimeout(r, 300))
+    none('[data-import]')
+    expect(seen).toEqual([])
+    expect(kept()).toBe(before)
+    // and the free part of the 3D view takes it
+    drop('Song.mid', smf(phrase(4)), window, 1400)
+    await vi.waitFor(() => one('[data-written]'), 20_000)
+    await userEvent.click(one('[data-action="import-close"]'))
+    await userEvent.keyboard('{Escape}')
+  })
+
   test('cancelling leaves the code as it was', async () => {
     const before = kept()
     // a long clip with a different bar every time takes a while to look through
     const notes: [number, number, number][] = []
-    for (let b = 0; b < 900; b++)
-      for (let k = 0; k < 6; k++)
+    for (let b = 0; b < 990; b++)
+      for (let k = 0; k < 8; k++)
         notes.push([b * 384 + k * 48 + (b % 7), 40, 40 + ((b * 7 + k * 3) % 40)])
+    // cancel from an observer, at the first moment the button is there: a click sent from here
+    // would come after the work of a small file is done
+    const stop = new MutationObserver(() => {
+      document.querySelector<HTMLElement>('[data-action="import-cancel"]')?.click()
+    })
+    stop.observe(document.body, { childList: true, subtree: true })
     drop('Long.mid', smf(notes))
-    await vi.waitFor(() => one('[data-action="import-cancel"]'))
-    await userEvent.click(one('[data-action="import-cancel"]'))
     await vi.waitFor(() => one('[data-cancelled]'), 20_000)
+    stop.disconnect()
     expect(kept()).toBe(before)
     none('[data-written]')
   })

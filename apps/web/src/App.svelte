@@ -1124,10 +1124,26 @@
   /** A MIDI file is over the window. */
   let dropHint = $state(false)
 
-  function ondragover(event: DragEvent) {
-    if (!mayBeMidi(event.dataTransfer)) return
+  /** Where the 3D view can be seen from: the code, when it is shown, covers the left of it. */
+  const sceneLeft = $derived(editing ? panel : 0)
+
+  /**
+   * A MIDI file over the page. It is for the 3D view and only for what the code leaves free of
+   * it: the editor would put the name of the file into the text, so the editor is not given the
+   * event, and the drop does nothing there.
+   */
+  function overMidi(event: DragEvent) {
+    if (!mayBeMidi(event.dataTransfer)) return false
     event.preventDefault()
-    dropHint = true
+    if (event.clientX >= sceneLeft) return true
+    event.stopPropagation()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'
+    dropHint = false
+    return false
+  }
+
+  function ondragover(event: DragEvent) {
+    if (overMidi(event)) dropHint = true
   }
 
   function ondragleave(event: DragEvent) {
@@ -1137,10 +1153,9 @@
 
   function ondrop(event: DragEvent) {
     dropHint = false
+    if (!overMidi(event)) return
     const file = [...(event.dataTransfer?.files ?? [])].find((f) => isMidiName(f.name))
-    if (!file) return
-    event.preventDefault()
-    void importMidi(file)
+    if (file) void importMidi(file)
   }
 
   /** Reads a MIDI file in the background, and writes its clips to the code when they are ready. */
@@ -1178,9 +1193,9 @@
 </script>
 
 <svelte:window
-  {ondragover}
+  ondragovercapture={ondragover}
   {ondragleave}
-  {ondrop}
+  ondropcapture={ondrop}
   {oncopy}
   {onpaste}
   {onkeydown}
@@ -1491,6 +1506,7 @@
   <div
     class="drop-hint"
     data-drop-hint
+    style:left="{sceneLeft + 12}px"
     style:--back={themeOf(theme).background}
     style:--text={themeOf(theme).text}
     style:--line={themeOf(theme).grid}
@@ -1511,7 +1527,9 @@
 <style>
   .drop-hint {
     position: absolute;
-    inset: 12px;
+    top: 12px;
+    right: 12px;
+    bottom: 12px;
     z-index: 30;
     display: grid;
     place-items: center;
