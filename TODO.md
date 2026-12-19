@@ -45,12 +45,14 @@
 - [x] check agent understands floors, adding/moving to specific floor, current floor
 - [x] undo history
 - [x] split menu into sections
-- [ ] better menu, the expanders are terrible
+- [x] better menu, the expanders are terrible
+- [x] do not close on local delete
 - [ ] add proper tooltip
 - [ ] perspective camera zoom under mouse
 - [ ] autorotate
 - [x] prefetch assets
 - [x] ga sort
+- [ ] fine-tune ga
 - [ ] context radial/flick menu
 - [ ] touch/pen check/support
 - [ ] bg mask for text

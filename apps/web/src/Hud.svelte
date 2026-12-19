@@ -1,6 +1,7 @@
 <script lang="ts">
   // The buttons in the corner of the 3D view, and the menu of the hexagon.
   import type { Theme } from '@wada-wada/ui-3d'
+  import { tick } from 'svelte'
 
   /** One line of the menu. */
   export type MenuItem =
@@ -12,7 +13,15 @@
         disabled?: boolean
         run: () => void
       }
-    | { kind: 'action'; label: string; hint?: string; disabled?: boolean; run: () => void }
+    /** Closes the menu when done, unless `keep`: to do the same to several lines. */
+    | {
+        kind: 'action'
+        label: string
+        hint?: string
+        disabled?: boolean
+        keep?: boolean
+        run: () => void
+      }
     | { kind: 'rule' }
     | { kind: 'heading'; label: string }
     /** Says what a key or a gesture does, where there is nothing to click. */
@@ -27,7 +36,7 @@
         keep?: boolean
         run: () => void
       }
-    /** Opens in place, and its lines can be menus too. */
+    /** Opens as another card beside the menu, and its lines can be menus too. */
     | { kind: 'menu'; label: string; hint?: string; items: MenuItem[] }
 
   interface Props {
@@ -79,37 +88,150 @@
   let which = $state<'main' | 'add'>()
   const open = $derived(which !== undefined)
   const lines = $derived((which === 'add' ? additions : items) ?? [])
-  /** The menus that are open, by their labels from the top: `View/Nodes`. */
-  let opened = $state<string[]>([])
+  /** The menus that are open, one in each card: its place in the card, and its labels from the top, `View/Nodes`. */
+  let trail = $state<{ index: number; path: string }[]>([])
+  /** The line that the pointer or the arrows are on. */
+  let focus = $state<{ depth: number; index: number }>()
+
+  /** The cards: the menu itself, and to its left the submenus that are open, each in the next. */
+  const cards = $derived.by(() => {
+    const out: { items: MenuItem[]; parent: string }[] = [{ items: lines, parent: '' }]
+    for (const [depth, { index, path }] of trail.entries()) {
+      const item = out[depth]?.items[index]
+      if (item?.kind !== 'menu' || out[depth].parent + item.label !== path) break
+      out.push({ items: item.items, parent: `${path}/` })
+    }
+    return out
+  })
 
   function toggle(next = !open, menu: 'main' | 'add' = 'main') {
     // the other button, while one menu is open, opens its own
     which = next ? menu : undefined
-    if (!next) opened = []
+    trail = []
+    focus = undefined
     onmenu(next)
   }
 
-  /** The menus of the top level take turns, the ones in them do not. */
-  const flip = (path: string) =>
-    (opened = opened.includes(path)
-      ? opened.filter((p) => p !== path && !p.startsWith(`${path}/`))
-      : path.includes('/')
-        ? [...opened, path]
-        : [path])
+  const selectable = (item?: MenuItem) =>
+    !!item &&
+    item.kind !== 'rule' &&
+    item.kind !== 'heading' &&
+    item.kind !== 'info' &&
+    !('disabled' in item && item.disabled)
+
+  /** Puts the focus on a line: a menu opens its card, any other line closes the ones that were open beside it. */
+  function select(depth: number, index: number) {
+    focus = { depth, index }
+    const item = cards[depth]?.items[index]
+    trail =
+      item?.kind === 'menu'
+        ? [...trail.slice(0, depth), { index, path: cards[depth].parent + item.label }]
+        : trail.slice(0, depth)
+  }
+
+  /** Into the card that the focused menu opened, on its first line. */
+  function enter(depth: number) {
+    const first = cards[depth + 1]?.items.findIndex(selectable)
+    if (first !== undefined && first >= 0) select(depth + 1, first)
+  }
+
+  /** What a click or Enter does on a line. */
+  function activate(depth: number, index: number) {
+    const item = cards[depth]?.items[index]
+    if (!item || !selectable(item)) return
+    if (item.kind === 'menu') {
+      select(depth, index)
+    } else if (item.kind === 'check') {
+      item.run()
+    } else {
+      item.run()
+      if (!item.keep) {
+        toggle(false)
+      } else if (item.kind === 'action') {
+        // the line may be gone with what it did: stay near it, to do the next
+        focus = {
+          depth,
+          index: Math.max(0, Math.min(index, (cards[depth]?.items.length ?? 1) - 1)),
+        }
+      }
+    }
+  }
+
+  function step(direction: 1 | -1) {
+    const depth = Math.min(focus?.depth ?? 0, cards.length - 1)
+    const items = cards[depth].items
+    const from = focus ? focus.index : direction > 0 ? -1 : items.length
+    for (let i = 1; i <= items.length; i++) {
+      const index = (((from + direction * i) % items.length) + items.length) % items.length
+      if (selectable(items[index])) return select(depth, index)
+    }
+  }
 
   function pressed(event: KeyboardEvent) {
-    if (open && event.key === 'Escape') {
+    if (!open) return
+    if (event.key === 'Escape') {
       event.stopPropagation()
       toggle(false)
+      return
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    const keys = ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Enter']
+    // Enter is the button's own while nothing is selected
+    if (!keys.includes(event.key) || (event.key === 'Enter' && !focus)) return
+    event.preventDefault()
+    event.stopPropagation()
+    const depth = focus ? Math.min(focus.depth, cards.length - 1) : 0
+    if (event.key === 'ArrowDown') step(1)
+    else if (event.key === 'ArrowUp') step(-1)
+    else if (event.key === 'ArrowLeft') {
+      if (depth > 0) {
+        focus = { depth: depth - 1, index: trail[depth - 1].index }
+        trail = trail.slice(0, depth - 1)
+      }
+    } else if (focus && cards[depth].items[focus.index]?.kind === 'menu') {
+      // Right and Enter on a menu go into it
+      select(depth, focus.index)
+      enter(depth)
+    } else if (event.key === 'Enter' && focus) activate(depth, focus.index)
+  }
+
+  // the line that the arrows came to stays in sight
+  $effect(() => {
+    if (!focus) return
+    void tick().then(() =>
+      document.querySelector('.row.focused')?.scrollIntoView({ block: 'nearest' }),
+    )
+  })
+
+  /** Puts a submenu beside the line that opened it, and on the screen. */
+  function place(node: HTMLElement, path?: string) {
+    const put = () => {
+      const anchor = [...document.querySelectorAll<HTMLElement>('[data-menu-path]')].find(
+        (e) => e.dataset.menuPath === path,
+      )
+      const card = anchor?.closest<HTMLElement>('.menu')
+      if (!anchor || !card) return
+      const row = anchor.getBoundingClientRect()
+      node.style.right = `${innerWidth - card.getBoundingClientRect().left + 4}px`
+      // its first line is level with the one that opened it
+      node.style.top = `${Math.max(8, Math.min(row.top - 9, innerHeight - node.offsetHeight - 8))}px`
+    }
+    put()
+    return {
+      update(next?: string) {
+        path = next
+        put()
+      },
     }
   }
 </script>
 
 <svelte:window onkeydowncapture={pressed} />
 
-<!-- the lines of a menu, and under the ones that are open, the lines of theirs -->
-{#snippet rows(items: MenuItem[], parent: string)}
+<!-- the lines of a card; a menu among them opens another card, beside it -->
+{#snippet rows(items: MenuItem[], depth: number, parent: string)}
   {#each items as item, i (i)}
+    {@const focused = focus?.depth === depth && focus.index === i}
     {#if item.kind === 'rule'}
       <hr />
     {:else if item.kind === 'heading'}
@@ -122,37 +244,37 @@
       </div>
     {:else if item.kind === 'menu'}
       {@const path = parent + item.label}
+      {@const opened = trail[depth]?.path === path}
       <button
         role="menuitem"
         class="row"
-        aria-expanded={opened.includes(path)}
+        class:focused
+        class:opened
+        aria-haspopup="menu"
+        aria-expanded={opened}
         data-menu-item={item.label}
         data-menu-path={path}
-        onclick={() => flip(path)}
+        onpointerenter={() => select(depth, i)}
+        onclick={() => activate(depth, i)}
       >
-        <span class="mark">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d={opened.includes(path) ? 'M6 9l6 6 6-6' : 'M9 18l6-6-6-6'} />
-          </svg>
-        </span>
+        <span class="mark"></span>
         <span class="label">{item.label}</span>
         <span class="hint">{item.hint ?? ''}</span>
+        <span class="mark">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg>
+        </span>
       </button>
-      {#if opened.includes(path)}
-        <div class="entries" class:top={!parent}>{@render rows(item.items, `${path}/`)}</div>
-      {/if}
     {:else if item.kind === 'choice'}
       <button
         role="menuitemradio"
         aria-checked={item.active}
         class="row"
         class:active={item.active}
+        class:focused
         data-menu-item={item.label}
         data-example={item.id}
-        onclick={() => {
-          item.run()
-          if (!item.keep) toggle(false)
-        }}
+        onpointerenter={() => select(depth, i)}
+        onclick={() => activate(depth, i)}
       >
         <span class="mark">
           {#if item.active}
@@ -168,13 +290,11 @@
         role={item.kind === 'check' ? 'menuitemcheckbox' : 'menuitem'}
         aria-checked={item.kind === 'check' ? item.checked : undefined}
         class="row"
+        class:focused
         disabled={item.disabled}
         data-menu-item={item.label}
-        onclick={() => {
-          item.run()
-          // a switch stays open, to be flipped again
-          if (item.kind === 'action') toggle(false)
-        }}
+        onpointerenter={() => select(depth, i)}
+        onclick={() => activate(depth, i)}
       >
         <span class="mark">
           {#if item.kind === 'check'}
@@ -219,9 +339,19 @@
     <!-- a click anywhere else closes it -->
     <button class="away" aria-label="Close the menu" tabindex="-1" onclick={() => toggle(false)}
     ></button>
-    <div class="menu" role="menu" data-menu>
-      {@render rows(lines, '')}
-    </div>
+    {#each cards as card, depth (depth)}
+      <div
+        class="menu"
+        class:sub={depth > 0}
+        role="menu"
+        data-menu={depth === 0 ? '' : undefined}
+        data-submenu={depth > 0 ? card.parent : undefined}
+        use:place={depth > 0 ? card.parent.slice(0, -1) : undefined}
+        onscroll={() => (trail = trail.slice(0, depth))}
+      >
+        {@render rows(card.items, depth, card.parent)}
+      </div>
+    {/each}
   {/if}
   <div class="buttons">
     <!-- from the right: the menu, play and stop, add, solo, mute, remove -->
@@ -385,8 +515,15 @@
     text-align: left;
     cursor: pointer;
   }
-  .row:hover {
+  /* the pointer or the arrows are on it; a menu keeps its mark while its card is open */
+  .row.focused,
+  .row.opened {
     background: var(--row-hover);
+  }
+  /* beside the line that opened it, put there by `place` */
+  .menu.sub {
+    position: fixed;
+    z-index: 1;
   }
   .row:disabled,
   .info {
@@ -396,10 +533,6 @@
   .row:disabled > :not(.hint),
   .info > :not(.hint) {
     opacity: 0.45;
-  }
-  .row:disabled:hover,
-  .info:hover {
-    background: none;
   }
   .row.active {
     color: var(--row-active);
@@ -422,10 +555,6 @@
     white-space: nowrap;
     color: var(--text-dim);
     font-size: 11px;
-  }
-  /* the box of a checkbox starts where the text of the menu above it does: 8px of padding, the mark and the gap */
-  .entries.top {
-    padding-left: 24px;
   }
   .heading {
     padding: 6px 8px 2px;

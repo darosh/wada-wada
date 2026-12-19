@@ -1300,6 +1300,8 @@
             ? slotList.map(({ n, filename: file }) => ({
                 kind: 'action' as const,
                 label: `#${n} ${file}`,
+                // the menu stays, to delete the next
+                keep: true,
                 run: () => deleteSlot(n),
               }))
             : [{ kind: 'heading' as const, label: 'Nothing to delete' }],

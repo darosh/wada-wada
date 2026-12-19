@@ -28,19 +28,21 @@ export async function loadExample(name: string) {
 /** The examples that the menu offers. */
 export async function exampleNames() {
   await reveal('Examples')
-  // the folders open one after the other, as deep as they go
-  for (;;) {
-    const closed = [
-      ...document.querySelectorAll<HTMLElement>(
-        '[data-menu-path^="Examples/"][aria-expanded="false"]',
-      ),
-    ]
-    if (!closed.length) break
-    for (const row of closed) await userEvent.click(row)
+  const names: string[] = []
+  // a folder is a card of its own, and only one is open beside another: go through them one by one
+  const visit = async (card: Element) => {
+    const rows = [...card.querySelectorAll<HTMLElement>(':scope > [data-menu-item]')]
+    for (const row of rows) {
+      if (row.dataset.example) names.push(row.dataset.example)
+      else if (row.dataset.menuPath) {
+        await userEvent.click(row)
+        const next = document.querySelector(`[data-submenu="${row.dataset.menuPath}/"]`)
+        if (next) await visit(next)
+      }
+    }
   }
-  const names = [...document.querySelectorAll<HTMLElement>('[data-example]')].map(
-    (e) => e.dataset.example!,
-  )
+  const card = document.querySelector(`[data-submenu="Examples/"]`)
+  if (card) await visit(card)
   await click('[data-action="menu"]')
   return names
 }
