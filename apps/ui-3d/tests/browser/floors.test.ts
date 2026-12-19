@@ -44,7 +44,7 @@ async function setup(state: Partial<ViewState> = {}) {
     /** The tilt on the upper half of the panel. */
     tilt: async (degrees: number) => {
       const y = tiltY(degrees, half)
-      await userEvent.click(panel, { position: { x: PANEL.width / 2, y } })
+      await userEvent.click(panel, { position: { x: PANEL.wider + PANEL.width / 2, y } })
       await wait(MOTION.tilt.ms + 200)
     },
     /** The circle of a floor on the lower half. */
@@ -52,7 +52,7 @@ async function setup(state: Partial<ViewState> = {}) {
       const circle = panel.querySelector<SVGElement>(`[data-slot="${n}"]`)!
       const { top, height: h } = circle.getBoundingClientRect()
       const at = top + h / 2 - panel.getBoundingClientRect().top
-      await userEvent.click(panel, { position: { x: PANEL.to + 8, y: at } })
+      await userEvent.click(panel, { position: { x: 8, y: at } })
       await wait(MOTION.floor.ms + 200)
     },
     floors: () =>
@@ -210,7 +210,12 @@ test('hiding a floor deselects its nodes', async () => {
   const panel = element.querySelector<HTMLElement>('[data-panel]')!
   const button = panel.querySelector<SVGElement>('[data-floor="0"]')!.getBoundingClientRect()
   const box = panel.getBoundingClientRect()
-  await userEvent.click(panel, { position: { x: 8, y: button.top + button.height / 2 - box.top } })
+  await userEvent.click(panel, {
+    position: {
+      x: PANEL.wider + PANEL.width - PANEL.to / 2,
+      y: button.top + button.height / 2 - box.top,
+    },
+  })
   expect(onselect).toHaveBeenCalledWith('gain', true)
   expect(onselect).toHaveBeenCalledWith('osc', true)
   view.destroy()

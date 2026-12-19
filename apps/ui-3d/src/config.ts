@@ -187,6 +187,8 @@ export const TILT = {
 export const PANEL = {
   /** Pixels. */
   width: 36,
+  /** How much wider the lower half is than the upper: the step between them is rounded by the radius, or by this if it is less. */
+  wider: 16,
   bottom: 96,
   radius: 16,
   /** A part of the height of the view. */
@@ -194,12 +196,17 @@ export const PANEL = {
   margin: 0,
   /** The height of the button of a floor, at the most. */
   apart: 24,
-  /** The floor buttons and the ticks of the tilt: from the left edge to here, and the rounding of the right side of a button. */
-  to: 18,
+  /** How wide the floor buttons and the ticks of the tilt are, and the rounding of the free side of a button. */
+  to: 22,
+  /** How long the ticks of the tilt are: the first and the last, and those between. */
+  tickEnds: 22,
+  tickBetween: 10,
+  /** From the border to the base of the arrow of the floors and to the start of the ticks, in pixels. */
+  gap: 0,
   /** The dot on the button of the floor of the node that the pointer is over: the least across, in pixels. */
   dot: 8,
   round: 4,
-  /** The arrows at the right edge: how long and how high. */
+  /** The arrows: how long and how high. The tilt one is at the right edge, the floor one at the left. */
   arrow: [9, 10] as const,
 }
 
