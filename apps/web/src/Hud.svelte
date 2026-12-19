@@ -143,7 +143,7 @@
       select(depth, index)
     } else if (item.kind === 'check') {
       item.run()
-    } else {
+    } else if (item.kind === 'action' || item.kind === 'choice') {
       item.run()
       if (!item.keep) {
         toggle(false)
