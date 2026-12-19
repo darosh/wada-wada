@@ -1861,7 +1861,12 @@
   onmenu={(open) => (menuOpen = open)}
 />
 
-<div class="notes" style:--warn={themeOf(theme).warn}>
+<div
+  class="notes"
+  style:--warn={themeOf(theme).warn}
+  style:--back={themeOf(theme).background}
+  style:--line={themeOf(theme).grid}
+>
   {#if unavailable}<span class="note">3D view unavailable: {unavailable}</span>{/if}
   {#if agentBusy > 0}<span class="note" data-agent-busy>An AI agent is working…</span>{/if}
   {#if session.errors.length && !editing}<span class="note">
@@ -2005,7 +2010,12 @@
     background: color-mix(in srgb, var(--code-bg) 94%, transparent);
   }
   .note {
+    padding: 12px 20px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--back) 85%, transparent);
     color: var(--warn);
+    line-height: 1.4;
   }
   main {
     position: relative;
@@ -2025,9 +2035,6 @@
     white-space: nowrap;
     font-size: 13px;
     pointer-events: none;
-  }
-  .notes:not(:empty) {
-    padding: 4px 10px;
   }
   /* dims the page and has the loader in the middle, over everything, and out of the way of the pointer */
   .loading {
