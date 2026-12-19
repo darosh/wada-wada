@@ -23,7 +23,7 @@ import {
   type Renderer,
   type Texture,
 } from 'pixi.js'
-import { type Hex, toWorld } from './hex.ts'
+import { cellKey, type Hex, toWorld } from './hex.ts'
 import { labelOf } from './labels.ts'
 import { cellsOf, centerOf, widthOf } from './footprint.ts'
 import { layoutGraph, pinned } from './layout.ts'
@@ -43,8 +43,18 @@ import {
   TIP,
 } from './config.ts'
 import { Glide } from './ease.ts'
-import { endsOf, linkEnd, placeOf, portsOf, reachOf, type Port } from './ports.ts'
-import { pathBetween, shifted, type End } from './route.ts'
+import {
+  type Edges,
+  edgesAt,
+  edgesIn,
+  endsOf,
+  linkEnd,
+  placeOf,
+  portsOf,
+  reachOf,
+  type Port,
+} from './ports.ts'
+import { pathBetween, REACH, shifted, type End } from './route.ts'
 import { CHANNELS } from './nodes/channels.ts'
 import { iconOf } from './nodes/icons.ts'
 import { MEMBERS } from './nodes/composite.ts'
@@ -292,9 +302,26 @@ interface Link {
   /** The path as drawn. */
   points: Vec3[]
   ends?: [End, End]
+  /**
+   * How the path was routed: for which ends, in which state of the nodes in the way
+   * (`at`), how long it is and where it runs from and to.
+   */
+  route?: { ends: string; at: number; length: number; a: Vec3; b: Vec3 }
 }
 
 type Position = { x: number; y: number; z: number }
+
+/** What a path was made for, as text: where its two ends are and where they face. */
+const endsKey = (a: End, b: End) => [...a.at, a.angle, ...b.at, b.angle].join(',')
+
+function lengthOf(points: Vec3[]) {
+  let sum = 0
+  for (let i = 1; i < points.length; i++) sum += Math.hypot(...minus(points[i]!, points[i - 1]!))
+  return sum
+}
+
+/** The most that a frame spends on routing links whose way changed, in ms. */
+const ROUTE_BUDGET = 4
 
 const minus = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const cross = (a: Vec3, b: Vec3): Vec3 => [
@@ -381,6 +408,24 @@ export class Scene {
   #made?: Map<string, number>
   /** The nodes that are off the grid: their links are not routed. */
   #moving = new Set<string>()
+  /** The routes of the links before the graph was built again, by the id of the edge. */
+  #routes = new Map<string, Pick<Link, 'flat' | 'routed' | 'route'>>()
+  /** The edges at each node. */
+  #edges: Edges = { nodes: new Map(), incoming: new Map(), outgoing: new Map() }
+  /** The ports of each node as seen head on, which decides what goes around what. */
+  #head = new Map<string, Port[]>()
+  /** The cells that nodes stand in on the grid, and so are in the way of links: not those that are off it. */
+  #way = new Map<string, { x: number; y: number }>()
+  #wayList: { x: number; y: number }[] = []
+  #wayDirty = true
+  /** How often the cells in the way changed, and which cells did in each change, until all links took notice. */
+  #version = 0
+  #revised = -1
+  #changes: { version: number; cells: { x: number; y: number }[] }[] = []
+  /** Links whose path may not be the shortest since the cells in the way changed: routed a few in a frame. */
+  #stale = new Set<string>()
+  /** How long a route took lately, in ms. */
+  #routeMs = 2
   /** How many cells each node takes. */
   #widths = new Map<string, number>()
   /** Where each node is, and its anchor: the leftmost cell it takes. */
@@ -833,6 +878,15 @@ export class Scene {
   }
 
   #clear() {
+    // a graph that was changed a little is built again: its links keep their paths until routed anew
+    this.#routes.clear()
+    for (const [id, { flat, routed, route }] of this.#links)
+      if (route) this.#routes.set(id, { flat, routed, route })
+    // what was in the way stays known: the new cells are compared with it
+    this.#wayDirty = true
+    this.#revised = -1
+    this.#stale.clear()
+    this.#head.clear()
     for (const link of this.#links.values()) this.#destroyShapes(link)
     for (const { picture, ring } of this.#nodes.values()) {
       for (const part of picture.values()) this.#erase(part)
@@ -866,6 +920,7 @@ export class Scene {
     }
     this.#outdate(graph)
     this.#graph = graph
+    this.#edges = edgesIn(graph)
     this.#widths = new Map(graph.nodes.map((n) => [n.id, widthOf(n.type)]))
     for (const [id, floor] of floors) this.#floors.set(id, floor)
     for (const [id, hex] of pinned(layoutGraph(graph), pins, this.#widths)) {
@@ -885,11 +940,21 @@ export class Scene {
       const material = linkMaterial(this.#theme.link)
       const mesh = new Mesh3D({ material })
       this.root.addChild(mesh)
-      this.#links.set(id, { edge, mesh, material, level: 0, flat: [], routed: false, points: [] })
+      this.#links.set(id, {
+        edge,
+        mesh,
+        material,
+        level: 0,
+        flat: [],
+        routed: false,
+        points: [],
+        ...this.#routes.get(id),
+      })
     }
     this.#readEvents(graph)
     this.#read(this.#signals)
     for (const id of this.#values.keys()) this.#draw(id)
+    this.#routes.clear()
     this.#arrange()
   }
 
@@ -1090,14 +1155,19 @@ export class Scene {
     this.moveAll(new Map([[id, at]]))
   }
 
-  /** Takes several nodes off the grid at once, and routes everything once. */
+  /** Takes several nodes off the grid at once, and routes what they change once. */
   moveAll(places: ReadonlyMap<string, Position>) {
+    const moved = new Set<string>()
     for (const [id, { x, y, z }] of places) {
       if (!this.#nodes.has(id)) continue
-      this.#moving.add(id)
+      if (!this.#moving.has(id)) {
+        this.#moving.add(id)
+        this.#wayDirty = true
+      }
       this.centers.set(id, { x, y, z })
+      moved.add(id)
     }
-    this.#arrange()
+    this.#arrange(moved)
   }
 
   /** Puts a node in a cell and routes everything again. */
@@ -1105,8 +1175,9 @@ export class Scene {
     this.settleAll(new Map([[id, cell]]))
   }
 
-  /** Puts several nodes in their cells and routes everything again. */
+  /** Puts several nodes in their cells and routes what they change. */
   settleAll(cells: ReadonlyMap<string, Hex>, floors?: ReadonlyMap<string, number>) {
+    const moved = new Set<string>()
     for (const [id, cell] of cells) {
       if (!this.#nodes.has(id)) continue
       this.#moving.delete(id)
@@ -1117,41 +1188,173 @@ export class Scene {
         ...centerOf(cell, this.widthOf(id)),
         z: this.zOf(this.floorOf(id)),
       })
+      moved.add(id)
     }
-    this.#arrange()
+    this.#wayDirty = true
+    this.#arrange(moved)
   }
 
-  /** Places the nodes, their ports and the paths of the links. */
-  #arrange() {
-    const graph = this.#graph!
-    for (const [id, { group }] of this.#nodes) {
-      const { x, y, z } = this.centers.get(id)!
-      group.position.set(x, y, z)
+  /**
+   * Which cells are in the way of links now, and what changed since: a node that is
+   * taken off the grid or put on it leaves or brings its cells.
+   */
+  #refreshWay() {
+    if (!this.#wayDirty) return
+    this.#wayDirty = false
+    const next = new Map<string, { x: number; y: number }>()
+    for (const [id, anchor] of this.cells) {
+      if (this.#moving.has(id)) continue
+      for (const h of cellsOf(anchor, this.widthOf(id))) next.set(cellKey(h), toWorld(h))
+    }
+    const cells = [
+      ...[...next].filter(([k]) => !this.#way.has(k)).map(([, p]) => p),
+      ...[...this.#way].filter(([k]) => !next.has(k)).map(([, p]) => p),
+    ]
+    this.#way = next
+    if (!cells.length) return
+    this.#wayList = [...next.values()]
+    this.#changes.push({ version: ++this.#version, cells })
+  }
+
+  /**
+   * Whether the change of the cells in the way can have changed the shortest path of a
+   * link. A shorter path than the one it has lies inside the ellipse of its two ends with
+   * its length as the sum of the distances, and so does a cell that touches the old one.
+   */
+  #touches({ route }: Link) {
+    const { at, length, a, b } = route!
+    const reach = length + 2 * REACH
+    return this.#changes.some(
+      ({ version, cells }) =>
+        version > at &&
+        cells.some(
+          (c) => Math.hypot(c.x - a[0], c.y - a[1]) + Math.hypot(c.x - b[0], c.y - b[1]) <= reach,
+        ),
+    )
+  }
+
+  /** The path of a link round the nodes that are in the way. */
+  #route(link: Link) {
+    const [a, b] = link.ends!
+    const path = pathBetween(a, b, this.#wayList)
+    link.flat = path.points
+    link.routed = path.routed
+    link.route = {
+      ends: endsKey(a, b),
+      at: this.#version,
+      length: lengthOf(path.points),
+      a: a.at,
+      b: b.at,
+    }
+  }
+
+  /**
+   * Places the nodes, their ports and the paths of the links. With `moved`, only what
+   * these nodes change: their ports and those of the nodes that they are linked to, and
+   * the links that end there. Routing is the costly part, so a link keeps its path until
+   * its ends move, or a node that comes into the way or leaves it can change it.
+   */
+  #arrange(moved?: ReadonlySet<string>) {
+    const until = performance.now() + ROUTE_BUDGET
+    const near = this.#place(moved)
+    this.#refreshWay()
+    // the links that end at these nodes have new ends
+    const reshape = this.#reend(moved ? this.#linksAt(near) : this.#links.keys())
+    this.#revise()
+    // while nodes are moved nothing is in a hurry: a few in each frame when they rest
+    if (!moved?.size) this.#routeStale(until, reshape)
+    if (!this.#stale.size) this.#changes.length = 0
+    this.#aim({ nodes: near, links: reshape })
+    this.#paint()
+  }
+
+  /** Puts the groups of the nodes where their centers are, and the ports as seen head on. Returns the nodes whose ports changed. */
+  #place(moved?: ReadonlySet<string>) {
+    const near = new Set<string>()
+    for (const id of moved ?? this.#nodes.keys()) {
+      near.add(id)
+      for (const e of edgesAt(this.#edges.incoming, id)) near.add(e.from)
+      for (const e of edgesAt(this.#edges.outgoing, id)) near.add(e.to)
+      const at = this.centers.get(id)
+      const group = this.#nodes.get(id)?.group
+      if (at && group) group.position.set(at.x, at.y, at.z)
     }
     // head on, which decides what goes around what
-    const ports = portsOf(graph, this.centers, undefined, this.#offers)
-    for (const [id, node] of this.#nodes) this.#keepPorts(node, ports.get(id)!)
+    const ports = portsOf(this.#graph!, this.centers, undefined, this.#offers, near, this.#edges)
+    for (const [id, list] of ports) {
+      const node = this.#nodes.get(id)
+      if (!node) continue
+      this.#head.set(id, list)
+      this.#keepPorts(node, list)
+    }
+    return near
+  }
+
+  /** Takes the ends of links from the ports, and routes those that this changes. */
+  #reend(ids: Iterable<string>) {
     const end = (node: string, id: string): End => {
-      const port = ports.get(node)!.find((p) => p.id === id)!
+      const port = this.#head.get(node)!.find((p) => p.id === id)!
       return { at: linkEnd(port), angle: port.angle, center: port.center }
     }
-    // a wide node is in the way with each of its cells
-    const obstacles = [...this.cells]
-      .filter(([id]) => !this.#moving.has(id))
-      .flatMap(([id, anchor]) => cellsOf(anchor, this.widthOf(id)).map(toWorld))
-    for (const link of this.#links.values()) {
+    const reshape = new Set<string>()
+    for (const id of ids) {
+      const link = this.#links.get(id)
+      if (!link) continue
+      reshape.add(id)
       const { from, to } = link.edge
-      const ids = endsOf(link.edge)
-      const [a, b] = (link.ends = [end(from, ids.from), end(to, ids.to)])
-      const free = this.#moving.has(from) || this.#moving.has(to)
-      const path = free
-        ? { points: linkCurve(a.at, a.angle, b.at, b.angle, SEGMENTS.link), routed: false }
-        : pathBetween(a, b, obstacles)
-      link.flat = path.points
-      link.routed = path.routed
+      const names = endsOf(link.edge)
+      const [a, b] = (link.ends = [end(from, names.from), end(to, names.to)])
+      if (this.#moving.has(from) || this.#moving.has(to)) {
+        link.flat = linkCurve(a.at, a.angle, b.at, b.angle, SEGMENTS.link)
+        link.routed = false
+        link.route = undefined
+        this.#stale.delete(id)
+      } else if (link.route?.ends !== endsKey(a, b)) {
+        this.#route(link)
+        this.#stale.delete(id)
+      }
     }
-    this.#aim()
-    this.#paint()
+    return reshape
+  }
+
+  /**
+   * Routes the links that are stale, as many as the time allows and one at least. A route
+   * takes about as long as the last ones did, so one that would run over is left for the next frame.
+   */
+  #routeStale(until: number, reshape: Set<string>) {
+    let first = true
+    for (const id of this.#stale) {
+      const now = performance.now()
+      if (!first && now + this.#routeMs > until) break
+      first = false
+      this.#stale.delete(id)
+      const link = this.#links.get(id)
+      if (!link?.route || link.route.at === this.#version) continue
+      this.#route(link)
+      this.#routeMs = 0.7 * this.#routeMs + 0.3 * (performance.now() - now)
+      reshape.add(id)
+    }
+  }
+
+  /** Sorts out which links the cells that came into the way or left it can change. */
+  #revise() {
+    if (this.#revised === this.#version) return
+    this.#revised = this.#version
+    for (const [id, link] of this.#links) {
+      if (!link.route || link.route.at === this.#version) continue
+      if (this.#touches(link)) this.#stale.add(id)
+      else link.route.at = this.#version
+    }
+  }
+
+  /** The links that end at one of these nodes. */
+  #linksAt(nodes: ReadonlySet<string>) {
+    const ids = new Set<string>()
+    for (const id of nodes) {
+      for (const e of edgesAt(this.#edges.incoming, id)) ids.add(e.id)
+      for (const e of edgesAt(this.#edges.outgoing, id)) ids.add(e.id)
+    }
+    return ids
   }
 
   /** A mesh for each port of a node, and none besides. */
@@ -1171,11 +1374,15 @@ export class Scene {
    * where they are head on, and only turn with the camera. With facing ports they
    * face their peer as seen.
    */
-  #aim() {
+  #aim(only?: { nodes: ReadonlySet<string>; links: ReadonlySet<string> }) {
     const { right, up } = basis(this.#turn)
     const view = this.#facingPorts ? { right, up } : undefined
-    this.#seen = portsOf(this.#graph!, this.centers, view, this.#offers)
-    for (const [id, { ports }] of this.#nodes) {
+    const seen = portsOf(this.#graph!, this.centers, view, this.#offers, only?.nodes, this.#edges)
+    if (only) for (const [id, ports] of seen) this.#seen.set(id, ports)
+    else this.#seen = seen
+    for (const id of only?.nodes ?? this.#nodes.keys()) {
+      const ports = this.#nodes.get(id)?.ports
+      if (!ports) continue
       // each node is turned as far as it is: to its floor, or to the camera
       const mine = this.#basisOf(id)
       const mineBack = cross(mine.right, mine.up)
@@ -1198,7 +1405,10 @@ export class Scene {
         }
       }
     }
-    for (const link of this.#links.values()) this.#shape(link, { right, up })
+    for (const id of only?.links ?? this.#links.keys()) {
+      const link = this.#links.get(id)
+      if (link) this.#shape(link, { right, up })
+    }
   }
 
   /** From where the cell of a port is in the plane to where the turned node has it. */
@@ -1360,6 +1570,11 @@ export class Scene {
       paint(part!, this.#chosen.has(id) ? chosenLink : undefined)
   }
 
+  /** Routes the links that still have an old path, a few at a time. */
+  #catchUp() {
+    if (this.#stale.size && this.#graph) this.#arrange(new Set())
+  }
+
   /** Moves the dashes of the outline of a node to a phase. */
   #turnRing(node: Node, phase: number) {
     const { ring, width } = node
@@ -1509,6 +1724,7 @@ export class Scene {
   /** Brings the glow of the links closer to their signals, `ms` after the last time. */
   tick(ms: number, playing: boolean) {
     if (playing !== this.#running) this.#run(playing)
+    this.#catchUp()
     for (const glide of this.#facing.values()) glide.tick(ms)
     this.#turnNodes()
     this.#march = (this.#march + (ms / 1000) * RING.speed) % 1

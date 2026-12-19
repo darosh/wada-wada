@@ -31,6 +31,9 @@ interface Held {
   started: Map<string, number>
   /** The floor of the one that is held now. */
   floor: number
+  /** The cells that nodes but those in hand cover, and the cells round those of a floor: no node leaves its cell while held. */
+  taken: ReadonlySet<string>
+  covers: Map<number, Map<string, Hex>>
   moved: boolean
   /** Since it was let go, in ms. */
   settling?: number
@@ -83,8 +86,12 @@ export function createDrag(
         .toSorted((a, b) => Math.abs(a - held.floor) - Math.abs(b - held.floor)),
     ]
     for (const floor of order) {
-      const own = scene.covered(undefined, floor)
-      const cover = Floor.around(own.length ? own : scene.covered())
+      let cover = held.covers.get(floor)
+      if (!cover) {
+        const own = scene.covered(undefined, floor)
+        cover = Floor.around(own.length ? own : scene.covered())
+        held.covers.set(floor, cover)
+      }
       const flat = floorAt(at, scene.zOf(floor))
       if (cover.has(cellKey(fromWorld(flat.x, flat.y)))) return floor
     }
@@ -104,16 +111,16 @@ export function createDrag(
    * The cells that the nodes are going to. The one in hand goes as a single node would,
    * to the cell nearest to the pointer, and the others follow it by as many cells.
    */
-  function cellsBehind({ id, members, floor }: Held, at: Vector3) {
+  function cellsBehind({ id, members, floor, taken }: Held, at: Vector3) {
     const flat = floorAt(at, scene.zOf(floor))
-    const leader = nearestFree(flat, takenBut(members), scene.widthOf(id))
+    const leader = nearestFree(flat, taken, scene.widthOf(id))
     if (members.length === 1) return new Map([[id, leader]])
     const origin = scene.cells.get(id)!
     const shift = nearestShift(
       members.map((m) => ({
         anchor: scene.cells.get(m)!,
         width: scene.widthOf(m),
-        taken: takenBut(members),
+        taken,
       })),
       { q: leader.q - origin.q, r: leader.r - origin.r },
       new Set(),
@@ -153,6 +160,8 @@ export function createDrag(
       floors: new Map(members.map((m) => [m, scene.floorOf(m)])),
       started: new Map(members.map((m) => [m, scene.floorOf(m)])),
       floor: scene.floorOf(id),
+      taken: takenBut(members),
+      covers: new Map(),
       moved: false,
     }
   }

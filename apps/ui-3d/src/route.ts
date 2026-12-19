@@ -5,6 +5,12 @@ import { BALL, GRID, ROUTE } from './config.ts'
 import { linkCurve, type Vec3 } from './line.ts'
 
 const ROUND = (GRID.cell * Math.sqrt(3)) / 2
+
+/**
+ * How far from a node a link can still be changed by it, being in the way or not: the
+ * radius of the circle round it that a path keeps out of, and the clearance of a direct curve.
+ */
+export const REACH = Math.max(ROUND, BALL.clear, ROUTE.dip) + 0.1
 type Point = { x: number; y: number }
 
 /** One end of a link. */
@@ -38,7 +44,14 @@ function isClear(curve: Vec3[], a: End, b: End, centers: Point[]) {
   const dips = ({ center }: End) =>
     curve.some((p) => Math.hypot(p[0] - center.x, p[1] - center.y, p[2]) < ROUTE.dip)
   if (dips(a) || dips(b)) return false
-  return centers.every(
+  const xs = curve.map((p) => p[0])
+  const ys = curve.map((p) => p[1])
+  // only the balls near the box of the curve can be touched
+  return crowdOf(centers).every(
+    Math.min(...xs) - BALL.clear,
+    Math.max(...xs) + BALL.clear,
+    Math.min(...ys) - BALL.clear,
+    Math.max(...ys) + BALL.clear,
     (c) =>
       same(c, a.center) ||
       same(c, b.center) ||
@@ -107,23 +120,78 @@ function bends({ at, angle, center }: End, heading: number): Wheel[] {
 }
 
 /**
+ * The circles round the nodes, ordered by x, so that the ones near a piece are found
+ * without a look at them all.
+ */
+class Crowd {
+  readonly sorted: Point[]
+  readonly xs: number[]
+
+  constructor(centers: Point[]) {
+    this.sorted = centers.toSorted((a, b) => a.x - b.x)
+    this.xs = this.sorted.map((c) => c.x)
+  }
+
+  /** Whether `test` holds for each center in the box, and stops at the first that it does not. */
+  every(low: number, high: number, bottom: number, top: number, test: (c: Point) => boolean) {
+    const { sorted, xs } = this
+    let [lo, hi] = [0, xs.length]
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (xs[mid]! < low) lo = mid + 1
+      else hi = mid
+    }
+    for (let i = lo; i < sorted.length && xs[i]! <= high; i++) {
+      const c = sorted[i]!
+      if (c.y >= bottom && c.y <= top && !test(c)) return false
+    }
+    return true
+  }
+}
+
+const crowds = new WeakMap<Point[], Crowd>()
+
+/** The same list of centers is asked about for every link: it is ordered once. */
+function crowdOf(centers: Point[]): Crowd {
+  let crowd = crowds.get(centers)
+  if (!crowd) {
+    crowd = new Crowd(centers)
+    crowds.set(centers, crowd)
+  }
+  return crowd
+}
+
+/** Whether a piece of the line from one point to another stays out of the circle of one center. */
+function distance(c: Point, from: Point, to: Point) {
+  const [dx, dy] = [to.x - from.x, to.y - from.y]
+  const square = dx * dx + dy * dy
+  const t = square ? ((c.x - from.x) * dx + (c.y - from.y) * dy) / square : 0
+  const near = Math.max(0, Math.min(1, t))
+  const gap = Math.hypot(c.x - from.x - near * dx, c.y - from.y - near * dy)
+  return { gap, t }
+}
+
+/**
  * Whether a straight piece stays out of the circles round the nodes. It can be
  * inside the circle of its own end, as long as it goes away from that node.
  */
-function passes({ from, to }: Straight, centers: Point[], leaving?: Point, meeting?: Point) {
-  const [dx, dy] = [to.x - from.x, to.y - from.y]
-  const square = dx * dx + dy * dy
-  return centers.every((c) => {
-    const t = square ? ((c.x - from.x) * dx + (c.y - from.y) * dy) / square : 0
-    const near = Math.max(0, Math.min(1, t))
-    const gap = Math.hypot(c.x - from.x - near * dx, c.y - from.y - near * dy)
-    if (gap >= ROUND - 0.005) return true
-    if (gap < ROUTE.dip) return false
-    return (
-      (!!leaving && same(c, leaving) && t <= 1e-6) ||
-      (!!meeting && same(c, meeting) && t >= 1 - 1e-6)
-    )
-  })
+function passes({ from, to }: Straight, crowd: Crowd, leaving?: Point, meeting?: Point) {
+  // a circle that is further than its radius from the box of the piece is no obstacle
+  return crowd.every(
+    Math.min(from.x, to.x) - ROUND,
+    Math.max(from.x, to.x) + ROUND,
+    Math.min(from.y, to.y) - ROUND,
+    Math.max(from.y, to.y) + ROUND,
+    (c) => {
+      const { gap, t } = distance(c, from, to)
+      if (gap >= ROUND - 0.005) return true
+      if (gap < ROUTE.dip) return false
+      return (
+        (!!leaving && same(c, leaving) && t <= 1e-6) ||
+        (!!meeting && same(c, meeting) && t >= 1 - 1e-6)
+      )
+    },
+  )
 }
 
 /** An arc of a wheel, as points close enough to look round. */
@@ -159,6 +227,7 @@ function around(a: End, b: End, centers: Point[]): Vec3[] | undefined {
     ([1, -1] as const).map((turn): Wheel => ({ x, y, r: ROUND, turn })),
   )
   const wheels = [...starts, ...rounds, ...goals]
+  const crowd = crowdOf(centers)
   const isStart = (i: number) => i < starts.length
   const isGoal = (i: number) => i >= wheels.length - goals.length
 
@@ -169,7 +238,7 @@ function around(a: End, b: End, centers: Point[]): Vec3[] | undefined {
     if (straight === undefined) {
       const t = tangent(wheels[i]!, wheels[j]!)
       const clear =
-        t && passes(t, centers, isStart(i) ? a.center : undefined, isGoal(j) ? b.center : undefined)
+        t && passes(t, crowd, isStart(i) ? a.center : undefined, isGoal(j) ? b.center : undefined)
       straight = clear ? t : null
       found.set(key, straight)
     }
@@ -251,11 +320,42 @@ function drawn(last: { wheel: number; heading: number }, wheels: Wheel[], a: End
   return points
 }
 
+/** The centers of the nodes inside the ellipse of the points whose distances to two points add up to `sum`. */
+function inside(centers: Point[], a: Vec3, b: Vec3, sum: number) {
+  const half = sum / 2
+  const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+  const found: Point[] = []
+  crowdOf(centers).every(mx - half, mx + half, my - half, my + half, (c) => {
+    if (Math.hypot(c.x - a[0], c.y - a[1]) + Math.hypot(c.x - b[0], c.y - b[1]) <= sum)
+      found.push(c)
+    return true
+  })
+  return found
+}
+
+/**
+ * The shortest way round, from the nodes near the ends only. A path that is no longer than
+ * `bound` stays inside the ellipse of the points that are `bound` away from the ends added
+ * up, and is blocked only by a node within the radius of a circle from it: so the nodes
+ * inside that ellipse, a little wider, decide, and the rest cannot change it. A way that is
+ * longer is looked for again with more nodes, up to all of them.
+ */
+function nearest(a: End, b: End, centers: Point[]) {
+  const gap = Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1])
+  for (let bound = gap * 1.3 + 8 * ROUND; ; bound *= 2) {
+    const near = inside(centers, a.at, b.at, bound + 4 * ROUND)
+    const way = around(a, b, near)
+    if (near.length === centers.length || (way && wayLength(way) * 1.01 <= bound)) return way
+  }
+}
+
+const wayLength = (points: Vec3[]) => distances(points).at(-1)!
+
 /** The path from one end to the other, past nodes at `centers`. `routed` when it goes around. */
 export function pathBetween(a: End, b: End, centers: Point[]): { points: Vec3[]; routed: boolean } {
   const direct = linkCurve(a.at, a.angle, b.at, b.angle, 32)
   if (isFacing(a, b) && isClear(direct, a, b, centers)) return { points: direct, routed: false }
-  const way = around(a, b, centers)
+  const way = nearest(a, b, centers)
   return way ? { points: way, routed: true } : { points: direct, routed: false }
 }
 

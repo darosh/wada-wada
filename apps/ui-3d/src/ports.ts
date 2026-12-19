@@ -19,6 +19,35 @@ export interface Port {
 
 type Point = { x: number; y: number; z?: number }
 
+/** The edges of a graph by their nodes, so that the ports of a node need no look at all the edges. */
+export interface Edges {
+  nodes: Map<string, GraphNode>
+  incoming: Map<string, GraphEdge[]>
+  outgoing: Map<string, GraphEdge[]>
+}
+
+/** The edges of a node, in the order of the graph. */
+export const edgesAt = (map: Map<string, GraphEdge[]>, id: string) => map.get(id) ?? []
+
+export function edgesIn(graph: Graph): Edges {
+  const edges: Edges = {
+    nodes: new Map(graph.nodes.map((n) => [n.id, n])),
+    incoming: new Map(),
+    outgoing: new Map(),
+  }
+  for (const edge of graph.edges) {
+    for (const [map, id] of [
+      [edges.incoming, edge.to],
+      [edges.outgoing, edge.from],
+    ] as const) {
+      const list = map.get(id)
+      if (list) list.push(edge)
+      else map.set(id, [edge])
+    }
+  }
+  return edges
+}
+
 const TURN = 2 * Math.PI
 
 /** From the middle of a node to that of a port, which touches its rim. */
@@ -138,7 +167,7 @@ const isNoteSink = (node: GraphNode) =>
 
 function portsFor(
   node: GraphNode,
-  graph: Graph,
+  edges: Edges,
   centers: Map<string, Point>,
   view?: Basis,
 ): Omit<Port, 'center'>[] {
@@ -148,8 +177,8 @@ function portsFor(
     if (peer !== undefined) port.peers.push(peer)
     found.set(id, port)
   }
-  const incoming = graph.edges.filter((e) => e.to === node.id && centers.has(e.from))
-  const outgoing = graph.edges.filter((e) => e.from === node.id && centers.has(e.to))
+  const incoming = edgesAt(edges.incoming, node.id).filter((e) => centers.has(e.from))
+  const outgoing = edgesAt(edges.outgoing, node.id).filter((e) => centers.has(e.to))
   for (const e of incoming) if (!e.param) add(endsOf(e).to, 'in', e.from)
   // notes go into an instrument and come out of a keyboard or a sequence
   const takesNotes = isNoteTaker(node)
@@ -182,7 +211,8 @@ function portsFor(
 
 /**
  * The ports of each node, given where the nodes are. With a `view` the angles are as
- * seen by that camera, and without one in the plane.
+ * seen by that camera, and without one in the plane. With `only`, the ports of these
+ * nodes and no others, which is all that a move of their neighbours changes.
  */
 export function portsOf(
   graph: Graph,
@@ -190,12 +220,16 @@ export function portsOf(
   view?: Basis,
   /** Parameters that nothing is connected to yet, to show as inputs, by node. */
   offers: ReadonlyMap<string, readonly string[]> = new Map(),
+  only?: Iterable<string>,
+  edges: Edges = edgesIn(graph),
 ): Map<string, Port[]> {
+  const nodes =
+    only === undefined ? graph.nodes : [...only].flatMap((id) => edges.nodes.get(id) ?? [])
   return new Map(
-    graph.nodes
+    nodes
       .filter((n) => centers.has(n.id))
       .map((node) => {
-        const ports = portsFor(node, graph, centers, view)
+        const ports = portsFor(node, edges, centers, view)
         const angles = spread(ports.map((p) => p.angle))
         // the parameters on offer go into the gaps, and the others stay where they are
         const extra = (offers.get(node.id) ?? []).filter(
