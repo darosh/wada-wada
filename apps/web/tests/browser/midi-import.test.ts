@@ -17,7 +17,10 @@ const cells = () =>
     ).view.cells(),
   )
 /** The code as the app last kept it for the next visit. */
-const kept = (): string => JSON.parse(localStorage.getItem('wada-wada:script') ?? '{}').code ?? ''
+const kept = (): string =>
+  JSON.parse(
+    localStorage.getItem(`wada-wada:local:${/local-(\d+)/.exec(location.hash)?.[1]}`) ?? '{}',
+  ).code ?? ''
 
 const varlen = (n: number) => {
   const bytes = [n & 0x7f]

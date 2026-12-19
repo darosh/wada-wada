@@ -91,7 +91,7 @@ describe('3D view', () => {
     expect(code()).toContain('"cells"')
     expect(code()).not.toContain('@wada debug')
     expect(one('iframe')).toBe(sandbox)
-    expect(text('.note')).toEqual([])
+    expect(text('.note:not([data-note="notice"])')).toEqual([])
     await userEvent.click(one('[data-action="stop"]'))
   })
 

@@ -43,6 +43,12 @@
     return !!loaded
   }
 
+  /** Takes back the last edit of the text, typed or made in 3D. */
+  export function undo() {
+    loaded?.editor.focus()
+    loaded?.editor.trigger('menu', 'undo', null)
+  }
+
   export function focus() {
     wanted = true
     loaded?.editor.focus()

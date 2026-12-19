@@ -70,10 +70,10 @@ test('the history is kept to 100 changes', () => {
   expect(w.history).toHaveLength(100)
 })
 
-test('where nodes are placed is not a change of its own to undo', () => {
+test('the placing of a node that was just added is not a change of its own to undo', () => {
   const w = make()
   w.apply({ type: 'add', nodeType: 'GainNode' })
-  w.apply({ type: 'place', cells: { gain: [1, 1] } })
+  w.apply({ type: 'place', cells: { gain: [1, 1] } }, 'user', false)
   expect(w.code).toContain('"gain"')
   expect(w.history).toHaveLength(1)
   expect(w.undo()).toBe(true)
@@ -90,9 +90,23 @@ test('undo does not throw away text that was typed after the last change', () =>
   // a change of where nodes are is not typing: it does not stop an undo
   const v = make()
   v.apply({ type: 'add', nodeType: 'GainNode' }, 'agent')
-  v.apply({ type: 'place', cells: { gain: [1, 1] } })
+  v.apply({ type: 'place', cells: { gain: [1, 1] } }, 'user', false)
   expect(v.undo()).toBe(true)
   expect(v.code).toBe(base)
+})
+
+test('moving a node is a change of its own to undo', () => {
+  const w = make()
+  w.apply({ type: 'add', nodeType: 'GainNode' })
+  const added = w.code
+  w.apply({ type: 'place', cells: { gain: [1, 1] } })
+  const moved = w.code
+  expect(moved).not.toBe(added)
+  expect(w.history).toHaveLength(2)
+  expect(w.undo()).toBe(true)
+  expect(w.code).toBe(added)
+  expect(w.undo()).toBe(true)
+  expect(w.code).toBe(base)
 })
 
 const named = (id: string): GraphNode => ({

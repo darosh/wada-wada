@@ -30,14 +30,20 @@
     type NodeType,
   } from '@wada-wada/graph'
   import { scopeId, type ScopeTarget } from '@wada-wada/sandbox'
+  import { recall, recallOutput, remember, rememberOutput } from './preferences.ts'
   import {
-    recall,
-    recallOutput,
-    recallScript,
-    remember,
-    rememberOutput,
-    rememberScript,
-  } from './preferences.ts'
+    SLOT_LIMIT,
+    isPristine,
+    listSlots,
+    moveLegacy,
+    nextSlot,
+    readSlot,
+    removeSlot,
+    slotHash,
+    slotOfHash,
+    writeSlot,
+    type Origin,
+  } from './slots.ts'
   import {
     categoryNames,
     categoryOf,
@@ -93,29 +99,86 @@
 
   /** The example that the address asks for: `#bach`. */
   const wanted = () => decodeURIComponent(location.hash.slice(1))
-  const first =
-    (wanted() in examples ? wanted() : undefined) ??
+  /** The example of an address without one. */
+  const home =
     ('formant' in examples ? 'formant' : undefined) ??
     Object.keys(examples).find((n) => !/^(play|seq)-/.test(n)) ??
     Object.keys(examples)[0]
-  /** The user's last edit, for an address without an example. */
-  const restored = wanted() ? undefined : recallScript()
+  const first = (wanted() in examples ? wanted() : undefined) ?? home
+
+  /** What tells a slot that nothing was changed in it. */
+  const words = { example: (n: string) => examples[n], fresh }
+  /** A script of the time before slots is a slot now. */
+  const moved = moveLegacy()
+  /** The slot that the address asks for: `#local-3`. */
+  const wantedSlot = slotOfHash(wanted())
+  const restored = wantedSlot === undefined ? undefined : readSlot(wantedSlot)
+  // slots that nothing was changed in are not worth their numbers, and are not shown
+  for (const n of listSlots()) {
+    const found = n === wantedSlot ? undefined : readSlot(n)
+    if (found && isPristine(found, words)) removeSlot(n)
+  }
+  /** Something to say once the page is there. */
+  const hello =
+    wantedSlot !== undefined && !restored
+      ? `Local #${wantedSlot} is not in this browser`
+      : moved !== undefined
+        ? `Your last edit is kept as Local #${moved}`
+        : ''
+  if (wantedSlot !== undefined && !restored) address()
+
   const session = new Session()
   let name = $state(restored ? '' : (first ?? ''))
+  /** The number of the slot that the code is kept in, or none while it is an example. */
+  let slot = $state<number | undefined>(restored ? wantedSlot : undefined)
+  /** What the slot keeps now, and where it began. */
+  let stored = restored?.code
+  let origin: Origin = restored?.origin ?? 'new'
+  const initial = restored
+    ? restored.code
+    : first
+      ? examples[first]!
+      : 'const ctx = new AudioContext();\nconst osc = new OscillatorNode(ctx);\nosc.connect(ctx.destination);\nosc.start();\n'
   /** The code as it was loaded: only a difference from it is an edit. */
-  let pristine = restored ? restored.code : first ? examples[first]! : undefined
-  const workspace = new Workspace(
-    session,
-    restored
-      ? restored.code
-      : first
-        ? examples[first]!
-        : 'const ctx = new AudioContext();\nconst osc = new OscillatorNode(ctx);\nosc.connect(ctx.destination);\nosc.start();\n',
-  )
+  let pristine = initial
+  const workspace = new Workspace(session, initial)
   /** What the user chose of the 3D view on an earlier visit. */
   const kept = recall(themeNames)
   let generation = $state(0)
-  let filename = $state(restored ? restored.filename : first ? filenames[first]! : 'untitled.js')
+  let filename = $state(restored ? restored.filename : first ? filenames[first]! : 'new.js')
+  /** The slots that are kept, for the menu. */
+  let slotList = $state.raw<{ n: number; filename: string }[]>([])
+  function refreshSlots() {
+    slotList = listSlots().flatMap((n) => {
+      const found = readSlot(n)
+      return found ? [{ n, filename: found.filename }] : []
+    })
+  }
+  refreshSlots()
+
+  /** What is told in the corner: for 2 seconds at least, and until the user does something. */
+  let notice = $state('')
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined
+  let noticeAge: 'new' | 'armed' | 'old' = 'new'
+  let noticeTouched = false
+  function say(text: string) {
+    clearTimeout(noticeTimer)
+    notice = text
+    noticeAge = 'new'
+    noticeTouched = false
+    // the click or key that caused the message is not the user's answer to it
+    setTimeout(() => noticeAge === 'new' && (noticeAge = 'armed'))
+    noticeTimer = setTimeout(() => {
+      noticeAge = 'old'
+      if (noticeTouched) notice = ''
+    }, 2000)
+  }
+  /** Any key or press of the pointer. */
+  function touch() {
+    if (!notice || noticeAge === 'new') return
+    if (noticeAge === 'old') notice = ''
+    else noticeTouched = true
+  }
   /** The code is over the 3D view, which shows through it. */
   let editing = $state(false)
   let editorView = $state<Editor>()
@@ -151,13 +214,30 @@
   let midiFidelity = $state(kept.midiFidelity ?? 0.95)
   let agentBusy = $state(0)
   $effect(() => {
-    // typing, or a change made in 3D: kept for the next visit, and no longer the example of the address
+    // typing, or a change made in 3D: kept in a slot for the next visit
     const now = workspace.code
-    if (now === pristine) return
     untrack(() => {
-      name = ''
-      address()
-      rememberScript(now, filename)
+      if (slot === undefined) {
+        if (now === pristine) return
+        // the first change of an example, or of a new file that was not kept yet
+        const next = nextSlot()
+        const from: Origin = name ? { example: name } : 'new'
+        if (!writeSlot(next, { code: now, filename, origin: from })) {
+          say('Not kept: the browser has no room for it, or does not allow it')
+          return
+        }
+        const was = name
+        slot = next
+        stored = now
+        origin = from
+        name = ''
+        address(slotHash(next))
+        refreshSlots()
+        say(`${was ? `Example ${was} changed: s` : 'S'}aved as Local #${next}${overLimit()}`)
+      } else if (now !== stored) {
+        if (writeSlot(slot, { code: now, filename, origin })) stored = now
+        else say(`Not kept: the browser has no room for Local #${slot}`)
+      }
     })
   })
   $effect(() =>
@@ -825,24 +905,103 @@
           : [...workspace.selected, id]
   }
 
-  /** Puts the name of the example in the address, or takes it out for a file that is not one. */
-  function address(example?: string) {
-    const next = example === undefined ? '' : `#${encodeURIComponent(example)}`
+  /** Puts the name of the example or slot in the address, or takes it out. */
+  function address(id?: string) {
+    const next = id === undefined ? '' : `#${encodeURIComponent(id)}`
     if (location.hash !== next)
       history.replaceState(null, '', `${location.pathname}${location.search}${next}`)
   }
 
+  /** What is added to a message when there are more slots than anyone looks after. */
+  const overLimit = () =>
+    slotList.length > SLOT_LIMIT
+      ? `. More than ${SLOT_LIMIT} slots: delete some in Local, Delete`
+      : ''
+
+  /** Leaves the slot, and drops it when nothing was changed in it. */
+  function leave() {
+    if (slot !== undefined && stored !== undefined) {
+      if (isPristine({ code: stored, filename, origin }, words)) removeSlot(slot)
+    }
+    slot = undefined
+    stored = undefined
+    refreshSlots()
+  }
+
   function pick(example: string) {
+    leave()
     name = example
     address(example)
     load(examples[example]!, filenames[example]!)
   }
 
+  /** The code in a slot of its own, with a number that is new. */
+  function begin(code: string, file: string, from: Origin, what: string) {
+    leave()
+    const n = nextSlot()
+    if (!writeSlot(n, { code, filename: file, origin: from })) {
+      name = ''
+      address()
+      load(code, file)
+      say('Not kept: the browser has no room for it, or does not allow it')
+      return
+    }
+    slot = n
+    stored = code
+    origin = from
+    name = ''
+    address(slotHash(n))
+    refreshSlots()
+    load(code, file)
+    say(`${what} as Local #${n}${overLimit()}`)
+  }
+
   /** A document of an oscillator, a gain and the output. */
   function create() {
+    begin(fresh, 'new.js', 'new', 'New file')
+  }
+
+  function openSlot(n: number) {
+    if (n === slot) return
+    const found = readSlot(n)
+    if (!found) {
+      refreshSlots()
+      say(`Local #${n} is not in this browser`)
+      return
+    }
+    leave()
+    slot = n
+    stored = found.code
+    origin = found.origin
     name = ''
-    address()
-    load(fresh, 'untitled.js')
+    address(slotHash(n))
+    load(found.code, found.filename)
+    say(`Opened Local #${n}`)
+  }
+
+  function deleteSlot(n: number) {
+    removeSlot(n)
+    if (n === slot) {
+      // its text is gone with it: the page goes back to where it begins
+      slot = undefined
+      stored = undefined
+      if (home) pick(home)
+      else begin(fresh, 'new.js', 'new', 'New file')
+    }
+    refreshSlots()
+    say(`Deleted Local #${n}`)
+  }
+
+  /** Takes back the last change. */
+  function undo() {
+    // the editor keeps what was typed, and the changes made to its text
+    if (editing && editorView?.ready()) editorView.undo()
+    else if (!workspace.undo())
+      say(
+        editorView?.ready()
+          ? `Nothing to undo here: what was typed is undone in the editor (${hotkey('Esc')})`
+          : 'Nothing to undo',
+      )
   }
 
   /** Loads the example before or after this one, going round at the ends. */
@@ -885,11 +1044,25 @@
     else void session.run(workspace.code)
   }
 
+  /** Mod+Z outside the fields, which keep their own undo. */
+  const isUndoKey = (event: KeyboardEvent) =>
+    (event.metaKey || event.ctrlKey) &&
+    !event.shiftKey &&
+    !event.altKey &&
+    event.key.toLowerCase() === 'z' &&
+    !typed(event)
+
   function onkeydown(event: KeyboardEvent) {
     // Shift holds the notes of the keyboards and pads of the 3D view
     voices.sustain(holds(event))
     // also when held, or the focused button would take the repeats
     if (isRunKey(event)) event.preventDefault()
+    touch()
+    if (isUndoKey(event)) {
+      event.preventDefault()
+      undo()
+      return
+    }
     const action = keyAction(event, keyboards.length > 0)
     // meant for the editor that is on its way: none of them is to change anything
     if (editing && !editorView?.ready() && action !== 'escape') return
@@ -949,6 +1122,7 @@
   onMount(() => {
     if (!AUTO_RUN) void session.warmup(workspace.code)
     wake()
+    if (hello) say(hello)
     document.addEventListener('fullscreenchange', onfullscreen)
     addEventListener('hashchange', onhash)
     return () => {
@@ -965,7 +1139,9 @@
   /** The user typed another address, or went back. */
   function onhash() {
     const to = wanted()
-    if (to in examples && to !== name) pick(to)
+    const n = slotOfHash(to)
+    if (n !== undefined) openSlot(n)
+    else if (to in examples && to !== name) pick(to)
   }
 
   /** What a MIDI file may be told to keep of its notes: the menu goes through these. */
@@ -1016,6 +1192,32 @@
         { kind: 'action', label: 'Save file', run: save },
       ],
     },
+    {
+      kind: 'menu',
+      label: 'Local',
+      items: [
+        ...(slotList.length
+          ? slotList.map(({ n, filename: file }) => ({
+              kind: 'choice' as const,
+              label: `#${n} ${file}`,
+              active: n === slot,
+              run: () => openSlot(n),
+            }))
+          : [{ kind: 'heading' as const, label: 'Nothing kept yet' }]),
+        { kind: 'rule' },
+        {
+          kind: 'menu',
+          label: 'Delete',
+          items: slotList.length
+            ? slotList.map(({ n, filename: file }) => ({
+                kind: 'action' as const,
+                label: `#${n} ${file}`,
+                run: () => deleteSlot(n),
+              }))
+            : [{ kind: 'heading' as const, label: 'Nothing to delete' }],
+        },
+      ],
+    },
     { kind: 'menu', label: 'Examples', hint: hotkey('[', ']'), items: exampleItems() },
     {
       kind: 'menu',
@@ -1056,6 +1258,14 @@
       kind: 'menu',
       label: 'Edit',
       items: [
+        {
+          kind: 'action',
+          label: 'Undo',
+          hint: hotkey('Mod+Z'),
+          disabled: !editing && !workspace.history.length,
+          run: undo,
+        },
+        { kind: 'rule' },
         // the clipboard events of the browser do these, and there is nothing to click for them
         { kind: 'info', label: 'Copy', hint: hotkey('Mod+C') },
         { kind: 'info', label: 'Paste', hint: hotkey('Mod+V') },
@@ -1318,9 +1528,7 @@
 
   /** A script file in place of the code, as when it is opened with the menu. */
   async function replaceCode(file: File) {
-    name = ''
-    address()
-    load(await file.text(), file.name)
+    begin(await file.text(), file.name, 'file', 'Opened file')
   }
 
   /** Reads a MIDI file in the background, and writes its clips to the code when they are ready. */
@@ -1350,9 +1558,7 @@
   async function open(input: HTMLInputElement) {
     const file = input.files?.[0]
     if (!file) return
-    name = ''
-    address()
-    load(await file.text(), file.name)
+    begin(await file.text(), file.name, 'file', 'Opened file')
     input.value = ''
   }
 </script>
@@ -1365,6 +1571,7 @@
   {onpaste}
   {onkeydown}
   {onkeyup}
+  onpointerdowncapture={touch}
   onblur={() => voices.sustain(false)}
   onpointermove={wake}
   onpointerdown={wake}
@@ -1388,7 +1595,8 @@
     grid,
     facingPorts,
     theme,
-    title: name || filename,
+    title:
+      slot !== undefined ? `Local #${slot}: ${filename}` : name ? `Example: ${name}` : filename,
     hud: showFps && (awake || menuOpen),
     faded: !awake && !menuOpen,
     inset: editing ? panel : 0,
@@ -1649,6 +1857,7 @@
   {#if session.errors.length && !editing}<span class="note">
       {session.errors.length} error{session.errors.length > 1 ? 's' : ''}: press Esc
     </span>{/if}
+  {#if notice}<span class="note" data-note="notice">{notice}</span>{/if}
   {#if workspace.refused}<span class="note" data-note="refused">Not done: {workspace.refused}</span>
   {:else if block.error}<span class="note">{block.error}</span>
   {:else if edited}<span class="note">Code changed: run again to update the graph.</span>

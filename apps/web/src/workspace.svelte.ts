@@ -70,7 +70,9 @@ export class Workspace {
     this.folded = !this.folded
   }
 
-  #remember(source: ChangeSource) {
+  /** The text before a change, unless it is the placing that goes with another change. */
+  #remember(source: ChangeSource, record = !this.#pinning) {
+    if (!record) return
     this.history = [...this.history, { code: this.code, source }].slice(-HISTORY)
   }
 
@@ -101,7 +103,12 @@ export class Workspace {
   }
 
   /** Makes an edit of the graph on the text. False when it was not made, and `refused` says why. */
-  apply(edit: Edit, source: ChangeSource = 'user'): boolean {
+  apply(
+    edit: Edit,
+    source: ChangeSource = 'user',
+    /** Whether undo goes back to the text before it. Not for the placing that goes with another edit. */
+    record?: boolean,
+  ): boolean {
     const { session } = this
     if (this.folded && edit.type === 'place') edit = { ...edit, collapsed: true }
     if (!this.#pinning && !this.#pin(edit, source)) return false
@@ -116,8 +123,7 @@ export class Workspace {
     }
     const { next, ramped } = applied
     this.#added = applied.added
-    // where nodes are is kept in the block of the text, and goes with the change that moved them
-    if (edit.type !== 'place') this.#remember(source)
+    this.#remember(source, record)
     this.code = next
     this.#after = next
     if (this.#added) this.selected = [this.#added]
@@ -166,7 +172,7 @@ export class Workspace {
         const elsewhere = taken ? this.view?.freeCell(this.#placingType) : undefined
         if (elsewhere) places[id] = elsewhere
       }
-      this.apply({ type: 'place', cells: { ...cells, ...places } })
+      this.apply({ type: 'place', cells: { ...cells, ...places } }, 'user', false)
     })
   }
 
