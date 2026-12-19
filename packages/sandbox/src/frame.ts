@@ -152,6 +152,8 @@ export function frame(
     id: number
     node: ReportNode
     outs: Out[]
+    /** The edge of each of `outs`, as it is when the node is collected. It holds no gate. */
+    tally: { node: ReportNode; edges: string[] }
   }
   interface Out {
     key: string
@@ -163,6 +165,8 @@ export function frame(
     gate?: GainNode
     /** What the gate was last set to. */
     level?: number
+    /** How `gated` knows it without holding it: a gate that nothing else holds is let go of. */
+    ref?: WeakRef<Out>
   }
   const nodes = new Map<string, ReportNode>()
   const edges = new Map<string, ReportEdge>()
@@ -283,12 +287,14 @@ export function frame(
     const edge = edges.get(out.key)
     if (edge) edge.live--
   }
-  const collected = new FinalizationRegistry<Instance>((instance) => {
-    if (nodes.get(instance.node.key) !== instance.node) return
-    instance.node.collected++
-    for (const out of instance.outs) {
-      drop(out)
-      gated.delete(out)
+  // what it holds is held until the node is collected: so no gate may be in it, a gate that
+  // is held stays in the graph of the browser, and the audio thread has more to do with each
+  const collected = new FinalizationRegistry<Instance['tally']>((tally) => {
+    if (nodes.get(tally.node.key) !== tally.node) return
+    tally.node.collected++
+    for (const key of tally.edges) {
+      const edge = edges.get(key)
+      if (edge) edge.live--
     }
   })
 
@@ -396,9 +402,9 @@ export function frame(
     }
     if (voice) node.voiced = true
     node.created++
-    const instance: Instance = { id: ++nextId, node, outs: [] }
+    const instance: Instance = { id: ++nextId, node, outs: [], tally: { node, edges: [] } }
     instances.set(audioNode, instance)
-    collected.register(audioNode, instance)
+    collected.register(audioNode, instance.tally)
     for (const [name, param] of paramsOf(audioNode)) paramOwner.set(param, { instance, name })
     follow(key, audioNode, node.created)
     if (audioNode instanceof AudioScheduledSourceNode) {
@@ -604,6 +610,8 @@ export function frame(
       }
       contexts.push(entry)
       if (!warmup) watch(entry)
+      // without it the other pictures still work
+      if (!warmup && meterSource) meterModule(context).catch(() => {})
       version++
       return context
     },
@@ -697,7 +705,7 @@ export function frame(
   /** What they leave open, or nothing while all is. */
   let routing: ReturnType<typeof mixOf> | undefined
   /** The connections that have a gate. */
-  const gated = new Set<Out>()
+  const gated = new Set<WeakRef<Out>>()
   /** Seconds that a gate takes to open or close, so that it does not click. */
   const RAMP = 0.02
   const setGate = (out: Out, ramp: boolean) => {
@@ -721,7 +729,11 @@ export function frame(
     const sinks = contexts.map((_, i) => `destination:${i}`)
     routing =
       mix.muted.length || mix.soloed.length ? routes([...edges.values()], mix, sinks) : undefined
-    for (const out of gated) setGate(out, true)
+    for (const ref of gated) {
+      const out = ref.deref()
+      if (out) setGate(out, true)
+      else gated.delete(ref)
+    }
   }
   /** Connects by way of a gate, closed until it is set. Throws what `connect` would. */
   const through = (from: AudioNode, to: unknown, output: number, input: number) => {
@@ -786,8 +798,10 @@ export function frame(
       edge.live++
       edge.total++
       instance.outs.push(made)
+      instance.tally.edges.push(key)
       if (made.gate) {
-        gated.add(made)
+        made.ref = new WeakRef(made)
+        gated.add(made.ref)
         setGate(made, false)
         if (toSpeakers) monitor(made.gate, this.context, 0)
       }
@@ -820,9 +834,11 @@ export function frame(
     instance.outs = instance.outs.filter((o) => !gone.includes(o))
     for (const out of gone) {
       drop(out)
+      const at = instance.tally.edges.indexOf(out.key)
+      if (at >= 0) instance.tally.edges.splice(at, 1)
       if (!out.gate) continue
       disconnect.call(out.gate)
-      gated.delete(out)
+      if (out.ref) gated.delete(out.ref)
     }
   }
 
@@ -1255,14 +1271,21 @@ export function frame(
   let meterSource = ''
   /** A context keeps the worklet, also over runs. */
   const modules = new WeakMap<BaseAudioContext, Promise<void>>()
-  const measure = async (analyser: AnalyserNode, meter: Meter) => {
-    const { context } = analyser
+  /**
+   * The worklet module is loaded by the time a context starts: with the first meter it would
+   * take the audio thread for a moment, and be heard as a drop.
+   */
+  const meterModule = (context: BaseAudioContext) => {
     let loaded = modules.get(context)
     if (!loaded) {
       loaded = addModule.call(context.audioWorklet, blobUrl(meterSource))
       modules.set(context, loaded)
     }
-    await loaded
+    return loaded
+  }
+  const measure = async (analyser: AnalyserNode, meter: Meter) => {
+    const { context } = analyser
+    await meterModule(context)
     // closed while it loaded
     if (loudness.get(analyser) !== meter) return
     meter.node = new NativeWorkletNode(context, 'wada-loudness', {
