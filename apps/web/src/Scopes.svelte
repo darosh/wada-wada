@@ -4,6 +4,7 @@
   import type { Loudness, ScopeData } from '@wada-wada/graph'
   import type { Theme } from '@wada-wada/ui-3d'
   import { KEEP, type Played } from './notelog.ts'
+  import { ZOOMED_SCOPE_HEIGHT } from './config.ts'
 
   interface Props {
     /** The signal of the selected node. Without it only the roll is shown. */
@@ -34,6 +35,7 @@
   /** The stereometer and the loudness are squares as high as the others. */
   const WIDTH = { history: 160, wave: 160, spectrum: 160, stereo: 48, loudness: 48, midi: 160 }
   let screen = $state(innerWidth)
+  let tall = $state(innerHeight)
   /** At the middle of the view when there is room around, else between what is at the sides. */
   const place = $derived.by(() => {
     const wide = parts.reduce((sum, part) => sum + (show[part] ? WIDTH[part] : 0), 0)
@@ -45,7 +47,45 @@
     return { left, right: right + 16 }
   })
 
-  const canvases: Partial<Record<(typeof parts)[number], HTMLCanvasElement>> = $state({})
+  type Part = (typeof parts)[number]
+  const canvases: Partial<Record<Part, HTMLCanvasElement>> = $state({})
+  const figures: Partial<Record<Part, HTMLElement>> = $state({})
+
+  /** Pixels that a scope in the middle keeps from the screen and from the code. */
+  const MARGIN = 96
+  /** The scope that was clicked, which is in the middle and larger until it is clicked again. */
+  let open: Part | undefined = $state()
+  /** Where it is, and how large, relative to the place that it has in the strip. */
+  let box = $state<{ left: number; top: number; width: number; height: number }>()
+
+  $effect(() => {
+    if (open && !figures[open]) open = undefined
+  })
+
+  // The same canvas, only at another size and place, so that the border and the corners are as before.
+  $effect(() => {
+    const figure = open && figures[open]
+    if (!figure) {
+      box = undefined
+      return
+    }
+    // these move the place in the strip
+    void [place, show, inset, screen, tall]
+    const at = figure.getBoundingClientRect()
+    const room = { width: screen - inset - 2 * MARGIN, height: tall - 2 * MARGIN }
+    const scale = Math.max(
+      1,
+      Math.min(room.width / at.width, room.height / at.height, ZOOMED_SCOPE_HEIGHT / at.height),
+    )
+    const width = at.width * scale
+    const height = at.height * scale
+    box = {
+      left: inset + MARGIN + (room.width - width) / 2 - at.left,
+      top: MARGIN + (room.height - height) / 2 - at.top,
+      width,
+      height,
+    }
+  })
   /** Moments that the history keeps, which fill its width. */
   const HISTORY = 80
   const past: [number, number][] = []
@@ -266,7 +306,7 @@
   })
 </script>
 
-<svelte:window bind:innerWidth={screen} />
+<svelte:window bind:innerWidth={screen} bind:innerHeight={tall} />
 
 <div
   class="strip"
@@ -279,8 +319,34 @@
 >
   {#each parts as part (part)}
     {#if show[part] && (part === 'midi' ? midi : data)}
-      <figure data-scope={part} aria-label={part}>
-        <canvas bind:this={canvases[part]} width={WIDTH[part] === 48 ? 96 : 320} height="96"
+      <figure data-scope={part} aria-label={part} bind:this={figures[part]}>
+        {#if open === part}
+          <!-- what the canvas leaves behind, which brings it back -->
+          <button
+            class="slot"
+            type="button"
+            aria-label="{part} back"
+            onclick={() => (open = undefined)}
+          ></button>
+        {/if}
+        <canvas
+          bind:this={canvases[part]}
+          width={WIDTH[part] === 48 ? 96 : 320}
+          height="96"
+          class:open={open === part}
+          role="button"
+          tabindex="0"
+          aria-pressed={open === part}
+          style:left={open === part && box ? `${box.left}px` : undefined}
+          style:top={open === part && box ? `${box.top}px` : undefined}
+          style:width={open === part && box ? `${box.width}px` : undefined}
+          style:height={open === part && box ? `${box.height}px` : undefined}
+          onclick={() => (open = open === part ? undefined : part)}
+          onkeydown={(e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return
+            e.preventDefault()
+            open = open === part ? undefined : part
+          }}
         ></canvas>
       </figure>
     {/if}
@@ -306,26 +372,53 @@
     width: 160px;
     flex: 0 1 160px;
     min-width: 0;
-  }
-  canvas {
-    display: block;
-    width: 100%;
     height: 48px;
+    position: relative;
+  }
+  .slot {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .slot,
+  canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: auto;
+    cursor: pointer;
+    transition:
+      left 0.3s,
+      top 0.3s,
+      width 0.3s,
+      height 0.3s;
     box-sizing: border-box;
     border: 0 solid var(--line);
     border-width: 1px 1px 0 0;
     background: color-mix(in srgb, var(--back) 85%, transparent);
+  }
+  /* a scope in the middle stands alone, so it has a border all around */
+  canvas.open {
+    z-index: 1;
+    border-width: 1px;
+    border-radius: 16px;
   }
   figure[data-scope='stereo'],
   figure[data-scope='loudness'] {
     width: 48px;
     flex: 0 0 48px;
   }
-  figure:first-child canvas {
+  figure:first-child canvas,
+  figure:first-child .slot {
     border-left-width: 1px;
     border-top-left-radius: 16px;
   }
-  figure:last-child canvas {
+  figure:last-child canvas,
+  figure:last-child .slot {
     border-top-right-radius: 16px;
   }
 </style>

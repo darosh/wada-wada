@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 import { page, userEvent } from 'vite-plus/test/browser/context'
 import { reveal } from './menu.ts'
+import { ZOOMED_SCOPE_HEIGHT } from '../../src/config.ts'
 
 const one = (selector: string) => {
   const element = document.querySelector<HTMLElement>(selector)
@@ -39,6 +40,7 @@ const menu = async (label: string) => {
   await userEvent.click(one(`[data-menu-item="${label}"]`))
   await userEvent.keyboard('{Escape}')
 }
+const canvas = () => one('[data-scope="wave"] canvas') as HTMLCanvasElement
 const kept = () => JSON.parse(localStorage.getItem('wada-wada:view') ?? '{}')
 
 describe('info and scopes', () => {
@@ -79,6 +81,43 @@ describe('info and scopes', () => {
     }
     expect(document.querySelector('[data-info]')).toBeNull()
     await page.screenshot({ path: '__screenshots__/strip.png' })
+  }, 30_000)
+
+  test('a click moves a scope to the middle, 96 px from the edges, and another click moves it back', async () => {
+    const before = canvas().getBoundingClientRect()
+    const same = canvas()
+    await userEvent.click(canvas())
+    await sleep(500)
+    const open = canvas().getBoundingClientRect()
+    // the same canvas, as wide as the room allows, in the middle of it
+    expect(canvas()).toBe(same)
+    expect(open.width / open.height).toBeCloseTo(before.width / before.height, 1)
+    expect(open.left).toBeGreaterThanOrEqual(96 - 1)
+    expect(open.right).toBeLessThanOrEqual(innerWidth - 96 + 1)
+    expect(open.top).toBeGreaterThanOrEqual(96 - 1)
+    expect(open.bottom).toBeLessThanOrEqual(innerHeight - 96 + 1)
+    expect(Math.abs((open.left + open.right) / 2 - innerWidth / 2)).toBeLessThan(2)
+    expect(Math.abs((open.top + open.bottom) / 2 - innerHeight / 2)).toBeLessThan(2)
+    expect(open.height).toBeLessThanOrEqual(ZOOMED_SCOPE_HEIGHT + 0.5)
+    // what it left behind looks as before, and brings it back
+    const slot = one('[data-scope="wave"] .slot')
+    expect(slot.getBoundingClientRect().height).toBe(48)
+    expect(getComputedStyle(slot).borderTopWidth).toBe('1px')
+    expect(getComputedStyle(slot).backgroundColor).toBe(getComputedStyle(canvas()).backgroundColor)
+    await userEvent.click(slot)
+    await sleep(500)
+    expect(document.querySelector('[data-scope="wave"] .slot')).toBeNull()
+    expect(canvas().getBoundingClientRect().height).toBe(48)
+    await userEvent.click(canvas())
+    await sleep(500)
+    expect(getComputedStyle(canvas()).borderTopLeftRadius).toBe('16px')
+    expect(getComputedStyle(canvas()).borderTopWidth).toBe('1px')
+    await userEvent.click(canvas())
+    await sleep(500)
+    const after = canvas().getBoundingClientRect()
+    expect(after.left).toBeCloseTo(before.left, 0)
+    expect(after.width).toBeCloseTo(before.width, 0)
+    expect(after.height).toBe(48)
   }, 30_000)
 
   test('the switches of the menu are kept, and the info panel tells the facts', async () => {
