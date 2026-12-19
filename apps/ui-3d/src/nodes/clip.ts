@@ -16,7 +16,7 @@ interface Clip {
 }
 
 /** The line before the triangle of a clip that starts by itself, in discs. */
-const BAR = { x: -0.46, width: 0.09 }
+const BAR = { x: -0.22 + 0.02 - 0.09 - 0.09 - 0.09 / 2, width: 0.09 }
 /** From the left end of what is drawn to the right end, and the height of it, in discs. */
 const BUTTON = { left: BAR.x, right: 0.38, half: 0.34 }
 
@@ -39,9 +39,9 @@ export const clip: NodeKind<Clip> = {
     const button = stopped
       ? rectData(-0.26, -0.26, 0.52, 0.52)
       : polygonData([
-          [-0.22, 0.34],
-          [-0.22, -0.34],
-          [0.38, 0],
+          [-0.22 + 0.02, 0.34],
+          [-0.22 + 0.02, -0.34],
+          [0.38 + 0.02, 0],
         ])
     return [
       { key: 'button', color, layer: 1, ...button },

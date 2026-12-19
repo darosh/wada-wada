@@ -230,9 +230,9 @@ const icons: Record<string, (turn: number, channels: number, matrix: Matrix) => 
   Instrument: () => [...arrow(-0.5, -0.04), bend(0.56, 0.42, 135, 225), bend(0.1, 0.42, -45, 45)],
   Clip: () => [
     polygonData([
-      [-0.22, 0.34],
-      [-0.22, -0.34],
-      [0.38, 0],
+      [-0.22 + 0.02, 0.34],
+      [-0.22 + 0.02, -0.34],
+      [0.38 + 0.02, 0],
     ]),
   ],
   AudioWorkletNode: (turn) => gear(turn),
