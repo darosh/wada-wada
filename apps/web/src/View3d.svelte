@@ -88,6 +88,11 @@
     view?.hit(node, notes)
   }
 
+  /** The selected nodes go up or down by floors. */
+  export function shiftFloor(by: number) {
+    view?.shiftFloor(by)
+  }
+
   /** Looks at all of the graph again. */
   export function resetView() {
     view?.resetView()

@@ -90,7 +90,7 @@ test('a node dragged past the cells of its floor lands on another, and the camer
   const from = view.locate('osc')!
   await userEvent.dragAndDrop(canvas, canvas, {
     sourcePosition: from,
-    targetPosition: { x: from.x + 30, y: from.y - 190 },
+    targetPosition: { x: from.x + 30, y: from.y - 260 },
   })
   await wait(MOTION.floor.ms)
   // one node is on the floor above, and the camera with it
@@ -139,7 +139,8 @@ test('panning up and down on a tilted view goes along the floors, and tilting ba
     targetPosition: { x: 400, y: 400 },
   })
   // the cursor held the view: it went as far as the pointer
-  expect(flat.y - view.locate('osc')!.y).toBeCloseTo(100, -1)
+  // (a perspective camera holds the floor under the cursor only at its middle)
+  expect(Math.abs(flat.y - view.locate('osc')!.y - 100)).toBeLessThan(12)
   await tilt(0)
   expect(view.locate('osc')!.x).toBeCloseTo(flat.x, 0)
   expect(view.locate('osc')!.y).toBeCloseTo(flat.y, 0)
@@ -212,5 +213,83 @@ test('hiding a floor deselects its nodes', async () => {
   await userEvent.click(panel, { position: { x: 8, y: button.top + button.height / 2 - box.top } })
   expect(onselect).toHaveBeenCalledWith('gain', true)
   expect(onselect).toHaveBeenCalledWith('osc', true)
+  view.destroy()
+})
+
+test('straight from above it is orthographic, tilted it is perspective, and what is in sight stays', async () => {
+  const errors = vi.spyOn(console, 'error')
+  const { view, tilt } = await setup()
+  const flat = view.locate('osc')!
+  await tilt(70)
+  await page.screenshot({ path: '__screenshots__/projection-tilted.png' })
+  expect(view.locate('gain')!.x).toBeGreaterThan(0)
+  expect(view.locate('gain')!.x).toBeLessThan(800)
+  await tilt(0)
+  expect(view.locate('osc')!.x).toBeCloseTo(flat.x, 0)
+  expect(view.locate('osc')!.y).toBeCloseTo(flat.y, 0)
+  view.destroy()
+  expect(errors).not.toHaveBeenCalled()
+})
+
+test('the lens goes over smoothly, and the wheel zooms a perspective camera', async () => {
+  const { view, canvas, tilt, panel } = await setup()
+  const box = panel.getBoundingClientRect()
+  box
+  const x = () => view.locate('out')!.x
+  const seen: number[] = []
+  const watch = setInterval(() => seen.push(x()), 16)
+  await tilt(70)
+  clearInterval(watch)
+
+  // no frame jumps: what was far from the middle goes there by small steps
+  const steps = seen.slice(1).map((v, i) => Math.abs(v - seen[i]!))
+  expect(Math.max(...steps)).toBeLessThan(40)
+  const apart = () => view.locate('out')!.x - view.locate('osc')!.x
+  const before = apart()
+  canvas.dispatchEvent(
+    new WheelEvent('wheel', { deltaY: -300, clientX: 400, clientY: 300, bubbles: true }),
+  )
+  await wait(300)
+  expect(apart()).toBeGreaterThan(before * 1.1)
+  view.destroy()
+})
+
+test('zoomed in before the tilt, the picture keeps its size through the swap of the lens', async () => {
+  const { view, canvas, tilt } = await setup()
+  for (let i = 0; i < 3; i++) {
+    canvas.dispatchEvent(
+      new WheelEvent('wheel', { deltaY: -300, clientX: 400, clientY: 300, bubbles: true }),
+    )
+    await wait(50)
+  }
+  await wait(200)
+  const apart = () => view.locate('out')!.x - view.locate('osc')!.x
+  const zoomed = apart()
+  await tilt(60)
+  // the same size, give or take what perspective does to a row across the middle
+  expect(apart() / zoomed).toBeGreaterThan(0.9)
+  expect(apart() / zoomed).toBeLessThan(1.1)
+  await tilt(0)
+  expect(apart() / zoomed).toBeGreaterThan(0.97)
+  expect(apart() / zoomed).toBeLessThan(1.03)
+  view.destroy()
+})
+
+test('the selected nodes shift by a floor, and the floors are written', async () => {
+  const onmove = vi.fn()
+  const element = document.createElement('div')
+  element.style.cssText = 'position: fixed; left: 0; top: 0; width: 800px; height: 600px'
+  document.body.replaceChildren(element)
+  const view = await createView(element, { onselect: vi.fn(), onmove })
+  view.update({ ...idle, graph: row, selected: ['gain', 'out'] })
+  await wait(100)
+  const before = { ...view.cells() }
+  view.shiftFloor(1)
+  expect(view.cells().gain).toEqual([...before.gain!.slice(0, 2), 1])
+  expect(view.cells().out).toEqual([...before.out!.slice(0, 2), 1])
+  expect(view.cells().osc).toEqual(before.osc)
+  expect(onmove).toHaveBeenCalledOnce()
+  view.shiftFloor(-1)
+  expect(view.cells().gain).toEqual(before.gain)
   view.destroy()
 })

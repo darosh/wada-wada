@@ -44,6 +44,7 @@ Keys of the page work when no field has the focus. The code editor keeps its own
 | <kbd>Shift + click</kbd>                  | Select an additional node                                                                                           |
 | <kbd>Ctrl + Shift + click</kbd>           | Group nodes                                                                                                         |
 | <kbd>Ctrl + C</kbd> / <kbd>Ctrl + V</kbd> | Copy/paste the selected nodes to/from the clipboard                                                                 |
+| <kbd>-</kbd> / <kbd>+</kbd>               | Lower / Raise node floor                                                                                            |
 
 With a keyboard node selected, the letters play notes instead (`B W G L T P F C M S` and `[` `]` do nothing then, <kbd>Space</kbd>, <kbd>Shift + Enter</kbd>, <kbd>Esc</kbd> and <kbd>Delete</kbd> still work):
 

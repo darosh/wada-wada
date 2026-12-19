@@ -13,6 +13,8 @@ export interface Panel {
   height(floor: number): void
   /** The rest of the hud is out of sight. */
   fade(faded: boolean): void
+  /** The floor of the node that the pointer is over: a dot on its button, when there is more than one. */
+  hover(floor: number | undefined): void
   destroy(): void
 }
 
@@ -22,12 +24,13 @@ const NS = 'http://www.w3.org/2000/svg'
 export function tiltY(degrees: number, half: number) {
   const { steps } = TILT
   let at = steps.length - 1
+  const margin = half / steps.length
   for (let i = 1; i < steps.length; i++)
     if (degrees <= steps[i]!) {
       at = i - 1 + (degrees - steps[i - 1]!) / (steps[i]! - steps[i - 1]!)
       break
     }
-  return half - PANEL.margin - (at / (steps.length - 1)) * (half - 2 * PANEL.margin)
+  return half - margin - (at / (steps.length - 1)) * (half - 2 * margin)
 }
 
 export function createPanel(
@@ -72,6 +75,8 @@ export function createPanel(
   let now = 0
   let floor = 0
   let drawn = ''
+  let over: number | undefined
+  let dot: SVGElement | undefined
   let tiltMark: SVGElement | undefined
   let floorMark: SVGElement | undefined
 
@@ -121,10 +126,12 @@ export function createPanel(
         `<path data-floor="${n}" data-seen="${!hidden.has(n)}" d="M0 ${y0} H${to - ru} ${ru ? `A${ru} ${ru} 0 0 1 ${to} ${y0 + ru}` : ''} V${y1 - rd} ${rd ? `A${rd} ${rd} 0 0 1 ${to - rd} ${y1}` : ''} H0 Z" fill="${hidden.has(n) ? 'none' : fill}" stroke="${line}"/>`,
       )
     }
+    parts.push(`<circle data-dot r="0" fill="${colors.offText}"/>`)
     if (shown.length) parts.push(arrow('data-floor-mark'))
     svg.innerHTML = parts.join('')
     tiltMark = svg.querySelector<SVGElement>('[data-tilt-mark]') ?? undefined
     floorMark = svg.querySelector<SVGElement>('[data-floor-mark]') ?? undefined
+    dot = svg.querySelector<SVGElement>('[data-dot]') ?? undefined
     place()
   }
 
@@ -138,6 +145,14 @@ export function createPanel(
   function place() {
     tiltMark?.setAttribute('transform', `translate(0 ${tiltY(now, half())})`)
     floorMark?.setAttribute('transform', `translate(0 ${yOfFloor(floor)})`)
+    // the dot of the floor of the node under the pointer, for what there is to tell apart
+    const alone = occupied.size < 2
+    dot?.setAttribute('cx', `${PANEL.to / 2}`)
+    dot?.setAttribute('cy', `${over === undefined ? 0 : yOfFloor(over)}`)
+    dot?.setAttribute(
+      'r',
+      over === undefined || alone ? '0' : `${Math.max(PANEL.dot, step() * 0.3) / 2}`,
+    )
     if (!colors) return
     for (const [mark, name] of [
       [tiltMark, 'tilt'],
@@ -228,6 +243,11 @@ export function createPanel(
       hidden = off
       occupied = full
       render()
+    },
+    hover(floor) {
+      if (floor === over) return
+      over = floor
+      place()
     },
     fade(faded) {
       root.style.opacity = faded ? '0' : '1'

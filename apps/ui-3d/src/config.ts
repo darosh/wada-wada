@@ -154,8 +154,6 @@ export const CAMERA = {
   /** No perspective: a node is as big near the edge as in the middle. */
   orthographic: true,
   minDistance: 2,
-  /** The furthest, unless the graph needs more. */
-  maxDistance: 60,
   /** The closest that a graph is framed from, and the world units around it. */
   minFrame: 8,
   margin: 1.5,
@@ -193,15 +191,24 @@ export const PANEL = {
   radius: 16,
   /** A part of the height of the view. */
   height: 0.4,
-  /** Margin above the highest and below the lowest mark of a half. */
-  margin: 22,
+  margin: 0,
   /** The height of the button of a floor, at the most. */
   apart: 24,
   /** The floor buttons and the ticks of the tilt: from the left edge to here, and the rounding of the right side of a button. */
   to: 18,
+  /** The dot on the button of the floor of the node that the pointer is over: the least across, in pixels. */
+  dot: 8,
   round: 4,
   /** The arrows at the right edge: how long and how high. */
   arrow: [9, 10] as const,
+}
+
+/** How the floors are looked at, straight from above and tilted. A yaw is in degrees, a field of view too. */
+export const PROJECTIONS = {
+  /** Between the two the lens goes from this field of view, which is as good as none, to the other, with the camera going back so that the picture stays: it moves smoothly. */
+  nearOrtho: 30,
+  topDown: { orthographic: true, yaw: 0, fov: 30 },
+  tilted: { orthographic: false, yaw: 0, fov: 30 },
 }
 
 /** Pixels and ms. */

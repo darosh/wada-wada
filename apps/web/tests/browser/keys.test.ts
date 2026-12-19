@@ -51,6 +51,14 @@ test('Space runs and stops, also with a keyboard selected, but not while typing'
   textarea.remove()
 })
 
+test('+ and - move the selection a floor', () => {
+  const press = (key: string) =>
+    keyAction(new KeyboardEvent('keydown', { key, shiftKey: key === '+' }), false)
+  expect(press('+')).toBe('floorUp')
+  expect(press('=')).toBe('floorUp')
+  expect(press('-')).toBe('floorDown')
+})
+
 test('p compares the ports, unless it is a note', () => {
   expect(press('p', 'KeyP')).toBe('ports')
   expect(keyAction(new KeyboardEvent('keydown', { key: 'p' }), true)).toBeUndefined()

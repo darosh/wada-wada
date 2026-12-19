@@ -895,6 +895,8 @@
     if (editing && !editorView?.ready() && action !== 'escape') return
     if (action === 'run') toggleRun()
     else if (action && action in switches) switches[action as keyof typeof switches]()
+    else if (action === 'floorUp') view3d?.shiftFloor(1)
+    else if (action === 'floorDown') view3d?.shiftFloor(-1)
     else if (action === 'previous') step(-1)
     else if (action === 'next') step(1)
     else if (action === 'escape') toggleEditor(event)

@@ -36,6 +36,8 @@ export type KeyAction =
   | 'remove'
   | 'previous'
   | 'next'
+  | 'floorUp'
+  | 'floorDown'
   | (typeof letters)[keyof typeof letters]
 
 /**
@@ -53,6 +55,9 @@ export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyA
   if (isRunKey(event)) return 'run'
   if (event.key === 'Escape') return 'escape'
   if (event.key === 'Delete' || event.key === 'Backspace') return 'remove'
+  // + is Shift and = on most layouts, - and _ are on one key
+  if (event.key === '+' || event.key === '=') return 'floorUp'
+  if (event.key === '-' || event.key === '_') return 'floorDown'
   if (event.shiftKey || keyboardSelected) return
   // `D` without Shift is Caps Lock, and a layout without Latin letters has d on that key
   const is = (letter: string) =>
