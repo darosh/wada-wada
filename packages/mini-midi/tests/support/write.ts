@@ -41,7 +41,7 @@ export function midiFile({ format = 1, ticksPerBeat = 96, tracks }: FileSpec): U
     const events: Record<string, unknown>[] = []
     if (track.name !== undefined) events.push({ deltaTime: 0, type: 'trackName', text: track.name })
     let last = 0
-    const sorted = [...track.events].sort((a, b) => a.tick - b.tick)
+    const sorted = track.events.toSorted((a, b) => a.tick - b.tick)
     for (const e of sorted) {
       const deltaTime = e.tick - last
       last = e.tick

@@ -232,9 +232,7 @@ test('straight from above it is orthographic, tilted it is perspective, and what
 })
 
 test('the lens goes over smoothly, and the wheel zooms a perspective camera', async () => {
-  const { view, canvas, tilt, panel } = await setup()
-  const box = panel.getBoundingClientRect()
-  box
+  const { view, canvas, tilt } = await setup()
   const x = () => view.locate('out')!.x
   const seen: number[] = []
   const watch = setInterval(() => seen.push(x()), 16)

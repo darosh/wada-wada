@@ -59,7 +59,11 @@ export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyA
   if (event.key === '+' || event.key === '=') return 'floorUp'
   if (event.key === '-' || event.key === '_') return 'floorDown'
   if (event.shiftKey || keyboardSelected) return
-  // `D` without Shift is Caps Lock, and a layout without Latin letters has d on that key
+  return letterAction(event)
+}
+
+/** `D` without Shift is Caps Lock, and a layout without Latin letters has d on that key. */
+function letterAction(event: KeyboardEvent): KeyAction | undefined {
   const is = (letter: string) =>
     event.key.toLowerCase() === letter ||
     (event.code === `Key${letter.toUpperCase()}` && !/^[a-z]$/i.test(event.key))

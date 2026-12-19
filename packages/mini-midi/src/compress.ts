@@ -100,7 +100,7 @@ function idsOf(tokens: Token[]) {
 /** ext[p][i]: how many consecutive q ≥ i have ids[q] equal to ids[q + p]. */
 function extensions(ids: Int32Array) {
   const n = ids.length
-  const ext: Int32Array[] = new Array(n)
+  const ext: Int32Array[] = [new Int32Array(0)]
   for (let p = 1; p < n; p++) {
     const e = new Int32Array(n + 1)
     for (let i = n - p - 1; i >= 0; i--) e[i] = ids[i] === ids[i + p] ? e[i + 1]! + 1 : 0

@@ -28,8 +28,16 @@ function smf(notes: [number, number, number][]): Uint8Array {
   track.push(0, 0xff, 0x2f, 0)
   const n = track.length
   return Uint8Array.from([
-    ...[0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0, 96],
-    ...[0x4d, 0x54, 0x72, 0x6b, n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255],
+    ...[0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0, 96].concat([
+      0x4d,
+      0x54,
+      0x72,
+      0x6b,
+      n >>> 24,
+      (n >> 16) & 255,
+      (n >> 8) & 255,
+      n & 255,
+    ]),
     ...track,
   ])
 }

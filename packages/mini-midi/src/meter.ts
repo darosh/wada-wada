@@ -42,7 +42,7 @@ const endOf = (data: MidiData) =>
 
 export function meterOf(data: MidiData): Meter {
   const end = endOf(data)
-  const sorted = [...data.signatures].sort((a, b) => a.tick - b.tick)
+  const sorted = data.signatures.toSorted((a, b) => a.tick - b.tick)
   // spans of a signature, the first one reaches back to the start
   const spans: { tick: number; length: number; numerator: number; denominator: number }[] = []
   const first = sorted[0]
@@ -53,17 +53,17 @@ export function meterOf(data: MidiData): Meter {
       denominator: 4,
       length: Math.min(first?.tick ?? end, end),
     })
-  sorted.forEach((sig, i) => {
+  for (const [i, sig] of sorted.entries()) {
     const next = sorted[i + 1]?.tick ?? Math.max(end, sig.tick)
     spans.push({ ...sig, length: Math.max(0, next - sig.tick) })
-  })
+  }
   let best = spans[0]!
   for (const span of spans) if (span.length > best.length) best = span
   const quarters = (best.numerator * 4) / best.denominator
   const barTicks = quarters * data.ticksPerBeat
   const shift = (barTicks - (best.tick % barTicks)) % barTicks
   const microseconds =
-    [...data.tempos].sort((a, b) => a.tick - b.tick)[0]?.microsecondsPerBeat ?? 500000
+    data.tempos.toSorted((a, b) => a.tick - b.tick)[0]?.microsecondsPerBeat ?? 500000
   const bpm = 60e6 / microseconds
   return {
     signature: `${best.numerator}/${best.denominator}`,

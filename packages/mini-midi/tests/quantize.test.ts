@@ -5,6 +5,8 @@ import { barKey, quantize } from '../src/index.ts'
 const q = (notes: { on: number; dur: number; p: string }[], bars = 2, snap = false) =>
   quantize(notes, bars, 96, 16, snap)
 
+const dur = (slots: number) => q([{ on: 0, dur: slots * 6, p: 'c4' }], 1, true)[0]![0]!.dur
+
 test('a note goes to the nearest slot', () => {
   expect(q([{ on: 8, dur: 6, p: 'c4' }])[0]).toEqual([{ on: 1, dur: 1, ps: ['c4'] }])
   expect(q([{ on: 10, dur: 6, p: 'c4' }])[0]).toEqual([{ on: 2, dur: 1, ps: ['c4'] }])
@@ -41,7 +43,6 @@ test('notes of one slot and one length are a chord with sorted pitches', () => {
 })
 
 test('snapping moves a length to the nearest musical one, in log scale', () => {
-  const dur = (slots: number) => q([{ on: 0, dur: slots * 6, p: 'c4' }], 1, true)[0]![0]!.dur
   expect([1, 2, 3, 4, 5, 7, 9, 14].map(dur)).toEqual([1, 2, 3, 4, 6, 8, 8, 16])
 })
 

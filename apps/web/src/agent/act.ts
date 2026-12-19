@@ -322,6 +322,22 @@ async function importStep(
   return done.ok ? { ...done, imported: told(result) } : done
 }
 
+async function setParamStep(
+  w: Workspace,
+  step: { param: string; value: number },
+  node: string,
+): Promise<StepResult> {
+  const done = edit(w, { type: 'setParam', node, param: step.param, value: step.value }, [node])
+  return done.ok ? await seen(w, node, step.param, step.value, done) : done
+}
+
+function sourceStep(w: Workspace, code: string): StepResult {
+  const done = w.setSource(withBlocks(code, blocksOf(w.code)), 'agent')
+  return done.ok
+    ? { ok: true, changed: ['document'] }
+    : { ok: false, error: { code: 'syntax', message: done.reason } }
+}
+
 async function takeStep(w: Workspace, step: Step): Promise<StepResult> {
   const prepared = prepare(w, step)
   if ('error' in prepared) return { ok: false, error: prepared.error }
@@ -339,14 +355,8 @@ async function takeStep(w: Workspace, step: Step): Promise<StepResult> {
       return disconnectStep(w, step.edge)
     case 'delete':
       return edit(w, { type: 'delete', node: ids.node! }, [ids.node!])
-    case 'setParam': {
-      const done = edit(
-        w,
-        { type: 'setParam', node: ids.node!, param: step.param, value: step.value },
-        [ids.node!],
-      )
-      return done.ok ? await seen(w, ids.node!, step.param, step.value, done) : done
-    }
+    case 'setParam':
+      return setParamStep(w, step, ids.node!)
     case 'setProp':
       return edit(w, { type: 'setProp', node: ids.node!, prop: step.prop, value: step.value }, [
         ids.node!,
@@ -359,12 +369,8 @@ async function takeStep(w: Workspace, step: Step): Promise<StepResult> {
       return groupStep(w, step.name, step.members)
     case 'ungroup':
       return edit(w, { type: 'ungroup', name: step.name }, [step.name])
-    case 'setSource': {
-      const done = w.setSource(withBlocks(step.code, blocksOf(w.code)), 'agent')
-      return done.ok
-        ? { ok: true, changed: ['document'] }
-        : { ok: false, error: { code: 'syntax', message: done.reason } }
-    }
+    case 'setSource':
+      return sourceStep(w, step.code)
     case 'setLines':
       return linesStep(w, step)
     case 'importMidi':

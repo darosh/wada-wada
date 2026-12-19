@@ -2,6 +2,19 @@ import { expect, test } from 'vite-plus/test'
 import { Fraction } from '@liminal-hq/undertone'
 import { clip, Clock, pattern, play, type Instrument } from '../src/index.ts'
 
+/** What a pattern plays in two cycles, as `time:word`, in order. */
+const events = (p: ReturnType<typeof pattern>) =>
+  p
+    .query({ begin: new Fraction(0), end: new Fraction(2) })
+    .map((h) => `${h.whole!.begin.toNumber()}:${h.value.word}`)
+    .toSorted()
+
+/** The words a pattern plays in its first cycle. */
+const words = (source: string | string[]) =>
+  pattern(source, null)
+    .query({ begin: new Fraction(0), end: new Fraction(1) })
+    .map((h) => h.value.word)
+
 /** A context whose time is moved by hand, and a clock that is ticked by hand. */
 function setup(cps = 0.5) {
   const ctx = { currentTime: 10 }
@@ -204,19 +217,10 @@ test('an array of strings is parallel voices: the same as commas', () => {
     ['kick', 12.05],
     ['hats', 12.05],
   ])
-  const events = (p: ReturnType<typeof pattern>) =>
-    p
-      .query({ begin: new Fraction(0), end: new Fraction(2) })
-      .map((h) => `${h.whole!.begin.toNumber()}:${h.value.word}`)
-      .toSorted()
   expect(events(pattern(['a b', 'c'], null))).toEqual(events(pattern('a b, c', null)))
 })
 
 test('an array of one string is that string, and other arrays are refused', () => {
-  const words = (source: string | string[]) =>
-    pattern(source, null)
-      .query({ begin: new Fraction(0), end: new Fraction(1) })
-      .map((h) => h.value.word)
   expect(words(['a b'])).toEqual(words('a b'))
   expect(() => pattern([], null)).toThrow('at least one voice')
   expect(() => pattern(['a', 3 as unknown as string], null)).toThrow('strings')

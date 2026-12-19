@@ -17,7 +17,7 @@ export type FromWorker =
 const controller = new AbortController()
 const post = (message: FromWorker) => postMessage(message)
 
-self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
+self.addEventListener('message', async ({ data }: MessageEvent<ToWorker>) => {
   if (data.type === 'cancel') return controller.abort()
   try {
     const result = await importMidi(
@@ -32,4 +32,4 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
     else if (error instanceof MidiError) post({ type: 'error', message: error.message })
     else post({ type: 'error', message: `the import failed: ${(error as Error).message}` })
   }
-}
+})

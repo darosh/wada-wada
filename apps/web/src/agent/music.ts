@@ -55,6 +55,30 @@ export interface Optimized {
   chars: { before: number; after: number }
 }
 
+/** The notes in ticks and names, and the tick where the last one ends. */
+function convertNotes(
+  notes: OptimizeInput['notes'],
+): Result<{ converted: BarClip['notes']; end: number }> {
+  const converted: BarClip['notes'] = []
+  let end = 0
+  for (const [i, n] of notes.entries()) {
+    const midi = midiOf(n?.note)
+    if (midi === undefined)
+      return fail(
+        'bad-input',
+        `note ${i} is not a note`,
+        'a MIDI number 0 to 127, or a name such as "c4", "f#3"',
+      )
+    if (!(n.at >= 0) || !(n.length > 0) || !Number.isFinite(n.at + n.length))
+      return fail('bad-input', `note ${i} needs at >= 0 and length > 0, in quarter notes`)
+    const on = Math.round(n.at * TICKS_PER_QUARTER)
+    const dur = Math.max(1, Math.round(n.length * TICKS_PER_QUARTER))
+    converted.push({ on, dur, p: noteName(midi) })
+    end = Math.max(end, on + dur)
+  }
+  return { ok: true, converted, end }
+}
+
 /**
  * Notes in, the shortest mini-notation that plays them out: the grid is found, the bars that
  * nearly repeat are made to repeat, and repeats become `*`, `!`, `<>` and `[]*`.
@@ -73,23 +97,9 @@ export async function optimize(input: OptimizeInput): Promise<Result<Optimized>>
     return fail('bad-input', 'quartersPerBar is a whole number from 1 to 12')
   if (!(fidelity >= 0.5 && fidelity <= 1)) return fail('bad-input', 'fidelity is from 0.5 to 1')
   const ticksPerBar = TICKS_PER_QUARTER * quartersPerBar
-  const converted: BarClip['notes'] = []
-  let end = 0
-  for (const [i, n] of notes.entries()) {
-    const midi = midiOf(n?.note)
-    if (midi === undefined)
-      return fail(
-        'bad-input',
-        `note ${i} is not a note`,
-        'a MIDI number 0 to 127, or a name such as "c4", "f#3"',
-      )
-    if (!(n.at >= 0) || !(n.length > 0) || !Number.isFinite(n.at + n.length))
-      return fail('bad-input', `note ${i} needs at >= 0 and length > 0, in quarter notes`)
-    const on = Math.round(n.at * TICKS_PER_QUARTER)
-    const dur = Math.max(1, Math.round(n.length * TICKS_PER_QUARTER))
-    converted.push({ on, dur, p: noteName(midi) })
-    end = Math.max(end, on + dur)
-  }
+  const read = convertNotes(notes)
+  if (!read.ok) return read
+  const { converted, end } = read
   const bars = input.bars ?? Math.max(1, Math.ceil(end / ticksPerBar))
   if (!Number.isInteger(bars) || bars < 1 || bars > MAX_BARS)
     return fail('bad-input', `bars is a whole number from 1 to ${MAX_BARS}`)

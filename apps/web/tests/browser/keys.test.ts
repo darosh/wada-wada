@@ -51,12 +51,13 @@ test('Space runs and stops, also with a keyboard selected, but not while typing'
   textarea.remove()
 })
 
+const sign = (key: string) =>
+  keyAction(new KeyboardEvent('keydown', { key, shiftKey: key === '+' }), false)
+
 test('+ and - move the selection a floor', () => {
-  const press = (key: string) =>
-    keyAction(new KeyboardEvent('keydown', { key, shiftKey: key === '+' }), false)
-  expect(press('+')).toBe('floorUp')
-  expect(press('=')).toBe('floorUp')
-  expect(press('-')).toBe('floorDown')
+  expect(sign('+')).toBe('floorUp')
+  expect(sign('=')).toBe('floorUp')
+  expect(sign('-')).toBe('floorDown')
 })
 
 test('p compares the ports, unless it is a note', () => {
@@ -82,9 +83,10 @@ test('Escape is for the editor, and Delete for the selection, also when a keyboa
   expect(keyAction(new KeyboardEvent('keydown', { key: 'Delete' }), true)).toBe('remove')
 })
 
+const key = (init: KeyboardEventInit, selected = false) =>
+  keyAction(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', ...init }), selected)
+
 test('Shift+Enter runs and stops, but not in the code or with other modifiers', () => {
-  const key = (init: KeyboardEventInit, selected = false) =>
-    keyAction(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', ...init }), selected)
   expect(key({ shiftKey: true })).toBe('run')
   expect(key({ shiftKey: true }, true)).toBe('run')
   expect(key({})).toBeUndefined()

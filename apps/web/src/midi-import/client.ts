@@ -64,6 +64,8 @@ export function importFile(
   const state: ImportState = { file: { name: file.name, size: file.size }, stages: {} }
   const emit = () => update({ ...state, stages: { ...state.stages } })
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+  // a Worker has no target origin, that is for windows
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin
   const send = (message: ToWorker) => worker.postMessage(message)
   let finish: (result: ImportResult | undefined) => void
   const done = new Promise<ImportResult | undefined>((resolve) => (finish = resolve))
@@ -81,7 +83,7 @@ export function importFile(
     }
     if (clip) state.clip = clip
   }
-  worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+  worker.addEventListener('message', ({ data }: MessageEvent<FromWorker>) => {
     switch (data.type) {
       case 'progress':
         progress(data.progress)
@@ -103,13 +105,13 @@ export function importFile(
     emit()
     if (data.type === 'done') end(data.result)
     else if (data.type === 'error' || data.type === 'cancelled') end()
-  }
-  worker.onerror = (event) => {
+  })
+  worker.addEventListener('error', (event) => {
     state.error = `the import failed: ${event.message}`
     state.current = undefined
     emit()
     end()
-  }
+  })
   emit()
   void file.arrayBuffer().then(
     (buffer) => {

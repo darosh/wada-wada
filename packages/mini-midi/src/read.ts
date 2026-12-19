@@ -54,16 +54,21 @@ function checkChunks(bytes: Uint8Array) {
   if (tracks === 0) throw new MidiError('damaged MIDI file: it has no tracks')
 }
 
+function parseOrThrow(bytes: Uint8Array) {
+  try {
+    return parseMidi(bytes)
+  } catch (error) {
+    throw new MidiError(
+      `damaged MIDI file: ${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
+}
+
 export function readMidi(bytes: Uint8Array): MidiData {
   if (bytes.length > MAX_BYTES) throw new MidiError('file is larger than 2 MB')
   if (!looksLikeMidi(bytes)) throw new MidiError('not a MIDI file: it does not begin with MThd')
   checkChunks(bytes)
-  let parsed: ReturnType<typeof parseMidi>
-  try {
-    parsed = parseMidi(bytes)
-  } catch (error) {
-    throw new MidiError(`damaged MIDI file: ${error instanceof Error ? error.message : error}`)
-  }
+  const parsed = parseOrThrow(bytes)
   const { header } = parsed
   if (!header.ticksPerBeat)
     throw new MidiError('not a MIDI file: time is in SMPTE frames, which this does not read')
@@ -72,7 +77,7 @@ export function readMidi(bytes: Uint8Array): MidiData {
   const signatures: MidiData['signatures'] = []
   const clips = new Map<string, RawClip>()
 
-  parsed.tracks.forEach((events, track) => {
+  for (const [track, events] of parsed.tracks.entries()) {
     let tick = 0
     let trackName = ''
     const programs = new Map<number, number>()
@@ -124,7 +129,7 @@ export function readMidi(bytes: Uint8Array): MidiData {
       }
     }
     // notes still held end with the track
-    for (const key of [...open.keys()]) {
+    for (const key of open.keys()) {
       const [channel, midi] = key.split(':').map(Number) as [number, number]
       close(channel, midi, tick)
     }
@@ -134,7 +139,7 @@ export function readMidi(bytes: Uint8Array): MidiData {
       const program = programs.get(clip.channel)
       if (program !== undefined) clip.program = program
     }
-  })
+  }
 
   const found = [...clips.values()].filter((clip) => clip.notes.length > 0)
   for (const clip of found) clip.notes.sort((a, b) => a.start - b.start || a.midi - b.midi)

@@ -10,7 +10,7 @@ test('format 0: channels 1 and 10 are two clips', () => {
     }),
   )
   expect(data.format).toBe(0)
-  expect(data.clips.map((c) => c.channel).sort()).toEqual([0, 9])
+  expect(data.clips.map((c) => c.channel).toSorted((a, b) => a - b)).toEqual([0, 9])
   expect(data.clips.find((c) => c.channel === 9)!.notes).toEqual([{ start: 0, end: 24, midi: 36 }])
 })
 

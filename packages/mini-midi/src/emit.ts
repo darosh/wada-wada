@@ -47,7 +47,8 @@ function barToken(events: Event[], g: number, search: Search): Token {
   }
   if (at < g) tokens.push(leaf('~', g - at))
   // weights are relative inside a bar
-  const unit = tokens.reduce((a, t) => gcd(a, t.w), 0)
+  let unit = 0
+  for (const t of tokens) unit = gcd(unit, t.w)
   const reduced = tokens.map((t) => leaf(t.core, t.w / unit))
   const inner = searches[search](reduced)
   // `x!4` is four steps: as one bar it needs a group

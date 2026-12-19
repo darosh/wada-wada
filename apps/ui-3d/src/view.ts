@@ -146,6 +146,12 @@ const clear = (TAG.lift + TAG.font) / (Math.sqrt(3) / 2 - BALL.radius)
 
 const isOutput = (_node: string, port: { kind: string }) => port.kind === 'out'
 
+/** How far the view sees to the side per unit of distance, for a field of view in degrees. */
+const slopeOf = (fov: number) => Math.tan((fov * Math.PI) / 360)
+
+/** The projection for a tilt: straight from above, or tilted. */
+const projectionFor = (degrees: number) => (degrees > 0 ? PROJECTIONS.tilted : PROJECTIONS.topDown)
+
 export async function createView(
   element: HTMLElement,
   options: {
@@ -222,7 +228,6 @@ export async function createView(
   const yaw = new Glide(0)
   let fovNow = CAMERA.fov
   const perspective = () => view.camera.mode === 'perspective'
-  const slopeOf = (fov: number) => Math.tan((fov * Math.PI) / 360)
   /** Where the camera was put. It is still there until the user moves it. */
   const placed = new Vector3()
 
@@ -243,10 +248,6 @@ export async function createView(
     )
     if (turn) view.camera.lookAt(target, { x: -cos * ys, y: cos * yc, z: sin })
   }
-
-  /** The projection for a tilt: straight from above, or tilted. */
-  const projectionFor = (degrees: number) =>
-    degrees > 0 ? PROJECTIONS.tilted : PROJECTIONS.topDown
 
   /** The field of view of the lens, which glides, and whether it is on its way to the orthographic camera. */
   const lens = new Glide(CAMERA.fov)
