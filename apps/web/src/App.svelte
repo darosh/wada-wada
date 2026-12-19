@@ -1646,9 +1646,9 @@
 <div class="notes" style:--warn={themeOf(theme).warn}>
   {#if unavailable}<span class="note">3D view unavailable: {unavailable}</span>{/if}
   {#if agentBusy > 0}<span class="note" data-agent-busy>An AI agent is working…</span>{/if}
-  {#if session.errors.length && !editing}<span class="note"
-      >{session.errors.length} error{session.errors.length > 1 ? 's' : ''}: press Esc</span
-    >{/if}
+  {#if session.errors.length && !editing}<span class="note">
+      {session.errors.length} error{session.errors.length > 1 ? 's' : ''}: press Esc
+    </span>{/if}
   {#if workspace.refused}<span class="note" data-note="refused">Not done: {workspace.refused}</span>
   {:else if block.error}<span class="note">{block.error}</span>
   {:else if edited}<span class="note">Code changed: run again to update the graph.</span>

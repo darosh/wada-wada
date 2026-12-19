@@ -75,8 +75,9 @@
           </span>
           <div class="bar" aria-hidden="true"><i style:width="{percent(stage)}%"></i></div>
         {/if}
-        {#if isNow && stage === 'optimize' && state.clip}<span class="dim clip">{state.clip}</span
-          >{/if}
+        {#if isNow && stage === 'optimize' && state.clip}<span class="dim clip">
+            {state.clip}
+          </span>{/if}
       </li>
     {/each}
   </ol>

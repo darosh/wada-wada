@@ -131,9 +131,9 @@
         onclick={() => flip(path)}
       >
         <span class="mark">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"
-            ><path d={opened.includes(path) ? 'M6 9l6 6 6-6' : 'M9 18l6-6-6-6'} /></svg
-          >
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d={opened.includes(path) ? 'M6 9l6 6 6-6' : 'M9 18l6-6-6-6'} />
+          </svg>
         </span>
         <span class="label">{item.label}</span>
         <span class="hint">{item.hint ?? ''}</span>
@@ -156,9 +156,9 @@
       >
         <span class="mark">
           {#if item.active}
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"
-              ><path d="M20 6L9 17l-5-5" /></svg
-            >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 6L9 17l-5-5" />
+            </svg>
           {/if}
         </span>
         <span class="label">{item.label}</span>
