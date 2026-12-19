@@ -40,6 +40,12 @@ body {
   background: var(--page-bg);
 }
 
+/* keyboard focus, in the letters' colour, thin and dashed like the rest of the outlines */
+:focus-visible {
+  outline: 1px dashed var(--text-dim);
+  outline-offset: -1px;
+}
+
 /* shown by the sandbox when the browser starts audio only from a tap */
 .wada-unlock {
   font: inherit;

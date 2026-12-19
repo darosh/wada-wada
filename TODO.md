@@ -38,6 +38,11 @@
 - [x] clip autoplay as ui param
 - [x] clip play blinking in half-beat, autoplay symbol with line in the front, stop symbol when stopped (while patch running)
 - [x] monaco safe run/stop hotkey
+- [x] adjust focus style
+- [ ] multi-file, id
+- [ ] check agent can do new file
+- [ ] check agent understands floors, adding to specific floor
+- [ ] undo history
 - [ ] add proper tooltip
 - [x] split menu into sections
 - [x] prefetch assets
