@@ -150,7 +150,7 @@ export const LAYOUT = {
 }
 
 export const CAMERA = {
-  fov: 15,
+  fov: 24,
   /** No perspective: a node is as big near the edge as in the middle. */
   orthographic: true,
   minDistance: 2,
@@ -206,9 +206,9 @@ export const PANEL = {
 /** How the floors are looked at, straight from above and tilted. A yaw is in degrees, a field of view too. */
 export const PROJECTIONS = {
   /** Between the two the lens goes from this field of view, which is as good as none, to the other, with the camera going back so that the picture stays: it moves smoothly. */
-  nearOrtho: 30,
-  topDown: { orthographic: true, yaw: 0, fov: 30 },
-  tilted: { orthographic: false, yaw: 0, fov: 30 },
+  nearOrtho: 24,
+  topDown: { orthographic: true, yaw: 0, fov: 24 },
+  tilted: { orthographic: false, yaw: 0, fov: 24 },
 }
 
 /** Pixels and ms. */
