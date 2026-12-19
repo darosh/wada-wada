@@ -41,12 +41,16 @@
 - [x] adjust focus style
 - [x] multi-file, id
 - [x] update tilt panels
-- [ ] check agent can do new file
-- [ ] check agent understands floors, adding/moving to specific floor, current floor
+- [x] check agent can do new file
+- [x] check agent understands floors, adding/moving to specific floor, current floor
 - [x] undo history
-- [ ] add proper tooltip
 - [x] split menu into sections
+- [ ] better menu, the expanders are terrible
+- [ ] add proper tooltip
+- [ ] perspective camera zoom under mouse
+- [ ] autorotate
 - [x] prefetch assets
+- [x] ga sort
 - [ ] context radial/flick menu
 - [ ] touch/pen check/support
 - [ ] bg mask for text

@@ -48,6 +48,7 @@
     categoryNames,
     categoryOf,
     editableOf,
+    layoutProblem,
     themeNames,
     themeOf,
     type CategoryName,
@@ -61,6 +62,8 @@
   import Hud, { type MenuItem } from './Hud.svelte'
   import { hotkey } from './hotkeys.ts'
   import Info from './Info.svelte'
+  import Optimizer from './Optimizer.svelte'
+  import { optimizeLayout, type Optimization, type Running as Search } from './layout-ga/client.ts'
   import Scopes from './Scopes.svelte'
   import { files } from './examples.ts'
   import fresh from './example-new.js?raw'
@@ -492,6 +495,87 @@
       workspace.deleted = new Set()
   })
   const apply = (edit: Edit) => workspace.apply(edit)
+
+  /** The search for a better layout, while there is one. */
+  let optimizing = $state<Optimization>()
+  let optimizer: Search | undefined
+  /** The text that it was started on: another one is another graph. */
+  let optimizedText = ''
+  /** The cells at the start, to tell whether anything moved. */
+  let optimizedCells = ''
+  let shownAt = 0
+  let showTimer: ReturnType<typeof setTimeout> | undefined
+  /** How often the best is shown in the view, in milliseconds: every showing routes the links again. */
+  const SHOW_EVERY = 150
+
+  /** The best layout in the view, not in the code: nothing runs again, and what plays goes on. */
+  function showBest() {
+    showTimer = undefined
+    shownAt = performance.now()
+    if (optimizing) view3d?.preview(optimizing.overall.cells)
+  }
+  function startOptimizing() {
+    if (optimizer || !view3d || !linked) return
+    // the selected nodes stay where they are
+    const problem = layoutProblem(shown, view3d.cells(), workspace.selected)
+    optimizedText = workspace.code
+    optimizedCells = JSON.stringify(view3d.cells())
+    optimizer = optimizeLayout(problem, (state) => {
+      const better = state.overall !== optimizing?.overall
+      optimizing = state
+      if (!better) return
+      const wait = SHOW_EVERY - (performance.now() - shownAt)
+      if (wait <= 0) showBest()
+      else showTimer ??= setTimeout(showBest, wait)
+    })
+  }
+  function stopOptimizing() {
+    clearTimeout(showTimer)
+    showTimer = undefined
+    optimizer?.cancel()
+    optimizer = undefined
+    optimizing = undefined
+  }
+  /** Puts the nodes back where they were. */
+  function cancelOptimizing() {
+    stopOptimizing()
+    view3d?.preview()
+  }
+  /** Writes the best layout, which is in the view already, as one edit that can be undone. */
+  function keepOptimized() {
+    const best = optimizing?.overall
+    // the panel stays, with what was found, until it is closed
+    clearTimeout(showTimer)
+    showTimer = undefined
+    optimizer?.cancel()
+    optimizer = undefined
+    if (!best) return
+    view3d?.preview(best.cells)
+    const cells = view3d?.cells()
+    // nothing moved: nothing to write, and the nodes are not pinned for it
+    if (cells && JSON.stringify(cells) !== optimizedCells) {
+      apply({ type: 'place', cells })
+    }
+  }
+  function closeOptimized() {
+    optimizing = undefined
+  }
+  /** How long the panel stays after a search that ended well, in a build for the public. */
+  const OPTIMIZED_STAYS = 2500
+  // development keeps it, for looking at the numbers; an error is never taken away
+  $effect(() => {
+    if (!import.meta.env.PROD || !optimizing?.done || optimizing.error) return
+    const timer = setTimeout(closeOptimized, OPTIMIZED_STAYS)
+    return () => clearTimeout(timer)
+  })
+  // another text is another graph, and the same one moved by hand is not what was searched
+  $effect(() => {
+    if (optimizer && workspace.code !== optimizedText) cancelOptimizing()
+  })
+  // it ends by itself: the best is kept
+  $effect(() => {
+    if (optimizing?.done && !optimizing.error) untrack(keepOptimized)
+  })
 
   /** Adds a node, in the cell last clicked or the first free one to its right. */
   const addNode = (type: NodeType | EventType | CompositeType) => void workspace.addNode(type)
@@ -1286,6 +1370,12 @@
           label: 'Reset layout',
           run: () => void apply({ type: 'place', cells: {} }),
         },
+        {
+          kind: 'action',
+          label: 'Optimize layout',
+          disabled: !linked || (!!optimizing && !optimizing.done),
+          run: startOptimizing,
+        },
       ],
     },
     {
@@ -1810,6 +1900,16 @@
   onchange={(e) => open(e.currentTarget)}
 />
 
+{#if optimizing}
+  <Optimizer
+    run={optimizing}
+    theme={themeOf(theme)}
+    left={editing ? panel : 0}
+    oncancel={cancelOptimizing}
+    onclose={optimizing.error ? cancelOptimizing : closeOptimized}
+    faded={!awake && !menuOpen}
+  />
+{/if}
 {#if info && lead !== undefined}
   <Info
     graph={shown}

@@ -108,6 +108,11 @@
     return view?.cells() ?? {}
   }
 
+  /** Shows nodes in other cells without writing them, or the written ones again. */
+  export function preview(cells?: Record<string, NodeCell>) {
+    view?.preview(cells)
+  }
+
   /** The cell for a new node of this type. */
   export function freeCell(type: string, floor?: number) {
     return view?.freeCell(type, floor) ?? ([0, 0] as NodeCell)

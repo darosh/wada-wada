@@ -65,6 +65,12 @@ export interface View {
   note(node: string, note: number, on: boolean): void
   /** The cell of every node now. */
   cells(): Record<string, NodeCell>
+  /**
+   * Shows nodes in other cells without writing them: nothing is changed but the picture, and
+   * what plays does not know. Cells of nodes that are not there are left out, floors are kept.
+   * Without cells it shows the saved ones again.
+   */
+  preview(cells?: Record<string, NodeCell>): void
   /** The floor that the camera is on now: where new nodes go. */
   floor(): number
   /** Whether a node, or one of a type that is to be added, can have the cell: no node on any floor covers it, those of the node itself apart. */
@@ -435,10 +441,13 @@ export async function createView(
     { q, r }: Hex,
     floor = scene.floorOf(id),
   ): [number, number] | [number, number, number] => (floor ? [q, r, floor] : [q, r])
+  /** Cells that are only shown, over the saved ones and those dropped. */
+  const previewed = new Map<string, Hex>()
   const pins = () =>
     new Map<string, Hex>([
       ...Object.entries(state?.cells ?? {}).map(([id, [q, r]]) => [id, { q, r }] as const),
       ...dropped,
+      ...previewed,
     ])
   let state: ViewState | undefined
   let built = ''
@@ -458,6 +467,7 @@ export async function createView(
       if (shown !== undefined) {
         dropped.clear()
         droppedFloors.clear()
+        previewed.clear()
         hidden.clear()
         scene.forget()
         built = ''
@@ -469,6 +479,8 @@ export async function createView(
       saved = places
       dropped.clear()
       droppedFloors.clear()
+      // what was shown is now written, or is not wanted any more
+      previewed.clear()
     }
   }
 
@@ -1133,6 +1145,28 @@ export async function createView(
     heard: (node, notes) => scene.heard(node, notes),
     note: (node, note, on) => scene.note(node, note, on),
     cells: () => Object.fromEntries([...scene.cells].map(([id, cell]) => [id, written(id, cell)])),
+    preview(cells) {
+      if (!cells) {
+        if (!previewed.size) return
+        previewed.clear()
+        // the saved cells and the dropped ones come back with a build
+        built = ''
+        sync()
+        return
+      }
+      const moved = new Map<string, Hex>()
+      for (const [id, [q, r]] of Object.entries(cells)) {
+        if (!scene.cells.has(id)) continue
+        const at = scene.cells.get(id)!
+        if (at.q === q && at.r === r) continue
+        moved.set(id, { q, r })
+        previewed.set(id, { q, r })
+      }
+      if (!moved.size) return
+      scene.settleAll(moved)
+      cover()
+      outline()
+    },
     freeCells(relative) {
       const taken = new Set(scene.covered().map(cellKey))
       const start = pointed ?? { q: 0, r: 0 }

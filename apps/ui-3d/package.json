@@ -17,6 +17,7 @@
     "@tonaljs/chord-detect": "catalog:",
     "@tonaljs/midi": "catalog:",
     "@wada-wada/graph": "workspace:*",
+    "@wada-wada/layout-ga": "workspace:*",
     "pixi.js": "catalog:"
   },
   "devDependencies": {

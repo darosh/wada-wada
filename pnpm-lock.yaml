@@ -285,6 +285,9 @@ importers:
       '@wada-wada/graph':
         specifier: workspace:*
         version: link:../../packages/graph
+      '@wada-wada/layout-ga':
+        specifier: workspace:*
+        version: link:../../packages/layout-ga
       pixi.js:
         specifier: 'catalog:'
         version: 8.23.0
@@ -307,6 +310,9 @@ importers:
       '@wada-wada/graph':
         specifier: workspace:*
         version: link:../../packages/graph
+      '@wada-wada/layout-ga':
+        specifier: workspace:*
+        version: link:../../packages/layout-ga
       '@wada-wada/mini-midi':
         specifier: workspace:*
         version: link:../../packages/mini-midi
@@ -362,6 +368,12 @@ importers:
       eslint-scope:
         specifier: 'catalog:'
         version: 9.1.2
+    devDependencies:
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.11.1(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(playwright@1.65.2)(svelte@5.60.2)(typescript@6.0.3)
+
+  packages/layout-ga:
     devDependencies:
       vite-plus:
         specifier: 'catalog:'

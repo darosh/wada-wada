@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@wada-wada/graph": "workspace:*",
+    "@wada-wada/layout-ga": "workspace:*",
     "@wada-wada/mini-midi": "workspace:*",
     "@wada-wada/sandbox": "workspace:*",
     "@wada-wada/ui-3d": "workspace:*",
