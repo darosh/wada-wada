@@ -120,8 +120,8 @@ export function snapshot(
   lines: number
   /** The layout blocks at the end of the file, apart from the text: kept when `setSource` brings none. */
   layout?: string
-  /** `collapsed`: the nodes made of others are shown folded, and places are those of that view. */
-  view: { collapsed: boolean }
+  /** `collapsed`: the nodes made of others are shown folded, and places are those of that view. `floor`: the floor of the camera, where a new node goes (0 is the first, up is 1). */
+  view: { collapsed: boolean; floor: number }
   nodes: NodeSnapshot[]
   edges: EdgeSnapshot[]
   run: { playing: boolean; ready: boolean; pending: boolean }
@@ -171,7 +171,7 @@ export function snapshot(
     ...(withDocument ? { document: codeOf(w.code) } : {}),
     lines: lineCount(codeOf(w.code)),
     ...(blocksOf(w.code) ? { layout: blocksOf(w.code) } : {}),
-    view: { collapsed: w.folded },
+    view: { collapsed: w.folded, floor: w.view?.floor?.() ?? 0 },
     nodes,
     edges,
     run: { playing: session.playing, ready: session.ready, pending: session.pending },

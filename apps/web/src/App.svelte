@@ -70,6 +70,7 @@
   import { createNoteLog } from './notelog.ts'
   import Loader from './Loader.svelte'
   import ImportCard from './midi-import/ImportCard.svelte'
+  import AgentSession from './AgentSession.svelte'
   import {
     importFile,
     droppedKind,
@@ -213,6 +214,8 @@
   /** How much of the notes of a dropped MIDI file must stay. */
   let midiFidelity = $state(kept.midiFidelity ?? 0.95)
   let agentBusy = $state(0)
+  /** The list of what the agent did in its latest session. */
+  let showAgent = $state(false)
   $effect(() => {
     // typing, or a change made in 3D: kept in a slot for the next visit
     const now = workspace.code
@@ -498,6 +501,7 @@
       silent: () => agentSilent,
       examples: () => Object.keys(examples),
       busy: (delta) => (agentBusy += delta),
+      newFile: create,
     }),
   )
   $effect(() => {
@@ -1398,6 +1402,12 @@
               run: () => (showMidi = !showMidi),
             },
             { kind: 'check', label: 'Show FPS', checked: showFps, run: () => (showFps = !showFps) },
+            {
+              kind: 'check',
+              label: 'Show agent session',
+              checked: showAgent,
+              run: () => (showAgent = !showAgent),
+            },
           ],
         },
       ],
@@ -1875,6 +1885,15 @@
     accent={themeOf(theme).categories.misc.ring}
     oncancel={() => importRun?.cancel()}
     onclose={closeImport}
+  />
+{/if}
+
+{#if showAgent}
+  <AgentSession
+    back={themeOf(theme).background}
+    text={themeOf(theme).text}
+    line={themeOf(theme).grid}
+    onclose={() => (showAgent = false)}
   />
 {/if}
 

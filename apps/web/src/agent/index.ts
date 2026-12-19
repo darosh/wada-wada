@@ -19,6 +19,8 @@ export interface AgentOptions {
   idleMs?: number
   /** A call begins (1) or ends (-1), for the page to show that an agent is at work. */
   busy(delta: 1 | -1): void
+  /** Opens a new file, as the menu does: the document that was open stays in its slot. */
+  newFile?(): void
 }
 
 /** The tools of the API, as `window.wada` has them. */
@@ -45,6 +47,7 @@ function makeApi(
       w.silentAgent = options.silent()
       clearTimeout(idle.timer)
       options.busy(1)
+      const began = performance.now()
       let result: unknown
       try {
         result = await call((input ?? {}) as I)
@@ -53,7 +56,12 @@ function makeApi(
         options.busy(-1)
         rest()
         // a call that threw is kept as one that failed
-        logCall(tool, input, result ?? fail('exception', 'the call threw'))
+        logCall(
+          tool,
+          input,
+          result ?? fail('exception', 'the call threw'),
+          performance.now() - began,
+        )
       }
     }
   return {
@@ -61,7 +69,7 @@ function makeApi(
     snapshot: guard('snapshot', (input: { limit?: number; document?: boolean }) =>
       snapshot(w, input.limit, input.document !== false),
     ),
-    act: guard('act', (input: { steps: Step[] }) => act(w, input)),
+    act: guard('act', (input: { steps: Step[] }) => act(w, input, options)),
     query: guard('query', (input: { text?: string; kind?: QueryKind; from?: number }) =>
       query(w, input, options.examples()),
     ),

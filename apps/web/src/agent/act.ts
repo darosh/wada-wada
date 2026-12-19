@@ -7,6 +7,7 @@ import {
   type CompositeType,
   type Edit,
   type EventType,
+  type NodeCell,
   type NodeType,
 } from '@wada-wada/graph'
 import type { Workspace } from '../workspace.svelte.ts'
@@ -17,18 +18,19 @@ import { linesOf, paramsOf } from './snapshot.ts'
 import { fail, type AgentError, type Result } from './types.ts'
 
 export type Step =
-  | { action: 'add'; nodeType: string }
+  | { action: 'add'; nodeType: string; cell?: NodeCell; floor?: number }
   | { action: 'connect'; from: string; to: string; param?: string }
   | { action: 'disconnect'; edge: string }
   | { action: 'delete'; node: string }
   | { action: 'setParam'; node: string; param: string; value: number }
   | { action: 'setProp'; node: string; prop: string; value: string | number | boolean }
-  | { action: 'move'; node: string; cell: [number, number] }
+  | { action: 'move'; node: string; cell: NodeCell }
   | { action: 'group'; name: string; members: string[] }
   | { action: 'ungroup'; name: string }
   | { action: 'setSource'; code: string }
   | { action: 'setLines'; from: number; to: number; code: string }
   | { action: 'importMidi'; base64: string; fidelity?: number }
+  | { action: 'newFile' }
   | { action: 'undo' }
   | { action: 'run' }
   | { action: 'stop' }
@@ -189,7 +191,31 @@ function prepare(
   return { ids }
 }
 
-function addStep(w: Workspace, nodeType: string): StepResult {
+/** A cell as it is written: a third number only for a floor other than the first. Not a cell unless it is whole numbers. */
+function cellOf(cell: unknown, floor?: number): NodeCell | undefined {
+  if (!Array.isArray(cell) || cell.length < 2 || cell.length > 3) return undefined
+  const [q, r, own] = cell as number[]
+  const at = own ?? floor ?? 0
+  if (![q, r, at].every(Number.isInteger)) return undefined
+  return at ? [q!, r!, at] : [q!, r!]
+}
+
+const badCell = (): StepResult =>
+  stepFail(
+    'bad-step',
+    'a cell is [q, r] or [q, r, floor], whole numbers',
+    'the floor is 0 for the first one, up is 1, down is -1',
+  )
+
+const occupied = (cell: NodeCell): StepResult =>
+  stepFail(
+    'occupied',
+    `the cell [${cell[0]}, ${cell[1]}] is taken by a node, on this floor or another`,
+    'seen from above nodes do not overlap, so a cell is free on every floor or on none: choose another, or leave out the cell to have the first free one',
+  )
+
+function addStep(w: Workspace, step: Extract<Step, { action: 'add' }>): StepResult {
+  const { nodeType } = step
   if (!known.has(nodeType))
     return {
       ok: false,
@@ -199,7 +225,14 @@ function addStep(w: Workspace, nodeType: string): StepResult {
         hint: `use query with kind 'nodeType'`,
       },
     }
-  const created = w.addNode(nodeType as NodeType | EventType | CompositeType, 'agent')
+  const cell = cellOf(step.cell, step.floor)
+  if (step.cell !== undefined && !cell) return badCell()
+  if (cell && w.view?.fits?.(cell, { type: nodeType }) === false) return occupied(cell)
+  if (step.floor !== undefined && !Number.isInteger(step.floor)) return badCell()
+  const created = w.addNode(nodeType as NodeType | EventType | CompositeType, 'agent', {
+    cell,
+    floor: step.floor,
+  })
   return created ? { ok: true, created, changed: [created] } : refused(w)
 }
 
@@ -338,14 +371,14 @@ function sourceStep(w: Workspace, code: string): StepResult {
     : { ok: false, error: { code: 'syntax', message: done.reason } }
 }
 
-async function takeStep(w: Workspace, step: Step): Promise<StepResult> {
+async function takeStep(w: Workspace, step: Step, hooks: Hooks): Promise<StepResult> {
   const prepared = prepare(w, step)
   if ('error' in prepared) return { ok: false, error: prepared.error }
   const { ids } = prepared
   if (isControl(step)) return controlStep(w, step, ids)
   switch (step.action) {
     case 'add':
-      return addStep(w, step.nodeType)
+      return addStep(w, step)
     case 'connect':
       return edit(w, { type: 'connect', from: ids.from!, to: ids.to!, param: step.param }, [
         ids.from!,
@@ -361,10 +394,8 @@ async function takeStep(w: Workspace, step: Step): Promise<StepResult> {
       return edit(w, { type: 'setProp', node: ids.node!, prop: step.prop, value: step.value }, [
         ids.node!,
       ])
-    case 'move': {
-      const cells = { ...readMeta(w.code).meta?.cells, ...w.view?.cells(), [ids.node!]: step.cell }
-      return edit(w, { type: 'place', cells }, [ids.node!])
-    }
+    case 'move':
+      return moveStep(w, step.cell, ids.node!)
     case 'group':
       return groupStep(w, step.name, step.members)
     case 'ungroup':
@@ -375,9 +406,32 @@ async function takeStep(w: Workspace, step: Step): Promise<StepResult> {
       return linesStep(w, step)
     case 'importMidi':
       return importStep(w, step)
+    case 'newFile':
+      return newFileStep(hooks)
     case 'undo':
       return w.undo() ? { ok: true, changed: ['document'] } : refused(w, 'there is nothing to undo')
   }
+}
+
+function moveStep(w: Workspace, wanted: unknown, node: string): StepResult {
+  const cell = cellOf(wanted)
+  if (!cell) return badCell()
+  if (w.view?.fits?.(cell, { node }) === false) return occupied(cell)
+  const cells = { ...readMeta(w.code).meta?.cells, ...w.view?.cells(), [node]: cell }
+  return edit(w, { type: 'place', cells }, [node])
+}
+
+/** What the page does for a step that is not an edit of the document. */
+export interface Hooks {
+  /** Opens a new file, as the menu does. */
+  newFile?(): void
+}
+
+/** A new file, as the menu makes it: the document that was open stays in its slot, and `undo` does not come back to it. */
+function newFileStep(hooks: Hooks): StepResult {
+  if (!hooks.newFile) return stepFail('unsupported', 'this page cannot open a new file')
+  hooks.newFile()
+  return { ok: true, changed: ['document'] }
 }
 
 /** Replaces lines `from` to `to` (counted from 1) of the document; `to` below `from` inserts before `from`. */
@@ -402,6 +456,7 @@ function linesStep(w: Workspace, step: { from: number; to: number; code: string 
 export async function act(
   w: Workspace,
   input: { steps: Step[] },
+  hooks: Hooks = {},
 ): Promise<Result<{ steps: StepResult[] }>> {
   if (w.edited)
     return fail(
@@ -414,7 +469,7 @@ export async function act(
     // a step may name what the one before it made
     if (steps.length && !(await settled(w)))
       return fail('timeout', 'the graph did not catch up with the last step')
-    const result = await takeStep(w, step)
+    const result = await takeStep(w, step, hooks)
     steps.push(result)
     if (!result.ok) break
   }

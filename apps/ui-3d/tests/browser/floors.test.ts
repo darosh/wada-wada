@@ -296,3 +296,29 @@ test('the selected nodes shift by a floor, and the floors are written', async ()
   expect(view.cells().gain).toEqual(before.gain)
   view.destroy()
 })
+
+test('seen from above nodes do not overlap: a cell is taken whatever the floor of its node', async () => {
+  const element = document.createElement('div')
+  element.style.cssText = 'position: fixed; left: 0; top: 0; width: 800px; height: 600px'
+  document.body.replaceChildren(element)
+  const view = await createView(element, { onselect: vi.fn(), onmove: vi.fn() })
+  view.update({ ...idle, graph: row, selected: ['gain'] })
+  await wait(100)
+  const [q, r] = view.cells().gain!
+  const [oq, or] = view.cells().osc!
+  expect(view.fits([q, r], { node: 'osc' })).toBe(false)
+  expect(view.fits([q, r], { node: 'gain' })).toBe(true)
+  view.shiftFloor(1)
+  // the node is on another floor now, and its cell is still its own
+  expect(view.cells().gain).toEqual([q, r, 1])
+  expect(view.fits([q, r, 0], { node: 'osc' })).toBe(false)
+  expect(view.fits([q, r, 2], { type: 'GainNode' })).toBe(false)
+  expect(view.fits([oq, or], { node: 'osc' })).toBe(true)
+  // a new node is not given a cell that any floor has taken
+  for (const floor of [0, 1, -1]) {
+    const [fq, fr, ff = 0] = view.freeCell('GainNode', floor)
+    expect(ff).toBe(floor)
+    expect(view.fits([fq, fr], { type: 'GainNode' })).toBe(true)
+  }
+  view.destroy()
+})

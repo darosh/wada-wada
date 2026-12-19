@@ -109,8 +109,18 @@
   }
 
   /** The cell for a new node of this type. */
-  export function freeCell(type: string) {
-    return view?.freeCell(type) ?? ([0, 0] as NodeCell)
+  export function freeCell(type: string, floor?: number) {
+    return view?.freeCell(type, floor) ?? ([0, 0] as NodeCell)
+  }
+
+  /** Whether the cell is free for the node, or for a node of the type. */
+  export function fits(cell: NodeCell, who: { node: string } | { type: string }) {
+    return view?.fits(cell, who) ?? true
+  }
+
+  /** The floor that the camera is on. */
+  export function floor() {
+    return view?.floor() ?? 0
   }
 
   /** Cells for a block of new nodes, near the last click. */

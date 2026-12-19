@@ -91,12 +91,12 @@ export function createDrag(
     return held.floor
   }
 
-  /** The cells that the nodes of a floor cover, but those of the nodes in hand. */
-  function takenOn(floor: number, members: readonly string[]) {
-    const taken = new Set(scene.covered(undefined, floor).map(cellKey))
+  /** The cells that nodes of any floor cover, but those of the nodes in hand: seen from above, nodes do not overlap. */
+  function takenBut(members: readonly string[]) {
+    const taken = new Set(scene.covered().map(cellKey))
     for (const member of members)
       for (const h of cellsOf(scene.cells.get(member)!, scene.widthOf(member)))
-        if (scene.floorOf(member) === floor) taken.delete(cellKey(h))
+        taken.delete(cellKey(h))
     return taken
   }
 
@@ -104,16 +104,16 @@ export function createDrag(
    * The cells that the nodes are going to. The one in hand goes as a single node would,
    * to the cell nearest to the pointer, and the others follow it by as many cells.
    */
-  function cellsBehind({ id, members, floor, floors }: Held, at: Vector3) {
+  function cellsBehind({ id, members, floor }: Held, at: Vector3) {
     const flat = floorAt(at, scene.zOf(floor))
-    const leader = nearestFree(flat, takenOn(floor, members), scene.widthOf(id))
+    const leader = nearestFree(flat, takenBut(members), scene.widthOf(id))
     if (members.length === 1) return new Map([[id, leader]])
     const origin = scene.cells.get(id)!
     const shift = nearestShift(
       members.map((m) => ({
         anchor: scene.cells.get(m)!,
         width: scene.widthOf(m),
-        taken: takenOn(floors.get(m)!, members),
+        taken: takenBut(members),
       })),
       { q: leader.q - origin.q, r: leader.r - origin.r },
       new Set(),

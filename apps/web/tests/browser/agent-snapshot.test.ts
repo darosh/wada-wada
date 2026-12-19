@@ -176,7 +176,7 @@ test('with the nodes made of others folded, places are those of the folded view,
   ])
   w.apply({ type: 'place', cells: { osc: [2, 3], inner: [1, 0] } })
   const open = snapshot(w)
-  expect(open.ok && open.view).toEqual({ collapsed: false })
+  expect(open.ok && open.view).toEqual({ collapsed: false, floor: 0 })
   expect(open.ok && open.nodes.find((n) => n.id === 'osc')!.position).toEqual([2, 3])
   expect(open.ok && open.nodes.find((n) => n.id === 'inner')!.hidden).toBeUndefined()
 
@@ -184,7 +184,7 @@ test('with the nodes made of others folded, places are those of the folded view,
   // the places of the folded view are another set: written with the next place
   w.apply({ type: 'place', cells: { osc: [5, 5] } })
   const folded = snapshot(w)
-  expect(folded.ok && folded.view).toEqual({ collapsed: true })
+  expect(folded.ok && folded.view).toEqual({ collapsed: true, floor: 0 })
   expect(folded.ok && folded.nodes.find((n) => n.id === 'osc')!.position).toEqual([5, 5])
   expect(folded.ok && folded.nodes.find((n) => n.id === 'inner')!.hidden).toBe(true)
   // a node that the folded view has no place for yet keeps its place of the open one

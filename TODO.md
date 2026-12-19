@@ -42,7 +42,7 @@
 - [x] multi-file, id
 - [x] update tilt panels
 - [ ] check agent can do new file
-- [ ] check agent understands floors, adding/moving to specific floor
+- [ ] check agent understands floors, adding/moving to specific floor, current floor
 - [x] undo history
 - [ ] add proper tooltip
 - [x] split menu into sections

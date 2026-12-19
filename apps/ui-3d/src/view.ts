@@ -65,8 +65,12 @@ export interface View {
   note(node: string, note: number, on: boolean): void
   /** The cell of every node now. */
   cells(): Record<string, NodeCell>
-  /** The cell for a new node of this type: the cell last clicked, else the first free one to its right. */
-  freeCell(type: string): NodeCell
+  /** The floor that the camera is on now: where new nodes go. */
+  floor(): number
+  /** Whether a node, or one of a type that is to be added, can have the cell: no node on any floor covers it, those of the node itself apart. */
+  fits(cell: NodeCell, who: { node: string } | { type: string }): boolean
+  /** The cell for a new node of this type: the cell last clicked, else the first free one to its right, free on every floor. It is written with the floor that is asked for, else the one of the camera. */
+  freeCell(type: string, floor?: number): NodeCell
   /** Cells for new nodes that keep their places to each other: the block goes near the cell last clicked, on free cells. */
   freeCells(relative: Record<string, NodeCell>): Record<string, NodeCell>
   /** How often the scene was rebuilt, for tests. */
@@ -1095,20 +1099,15 @@ export async function createView(
       const ids = (state?.selected ?? []).filter((id) => scene.cells.has(id))
       if (!ids.length) return
       const floors = new Map(ids.map((id) => [id, scene.floorOf(id) + by]))
-      const taken = (floor: number) => {
-        const cells = new Set(scene.covered(undefined, floor).map(cellKey))
-        // the nodes that move leave their cells
-        for (const id of ids)
-          if (scene.floorOf(id) === floor)
-            for (const h of cellsOf(scene.cells.get(id)!, scene.widthOf(id)))
-              cells.delete(cellKey(h))
-        return cells
-      }
+      // seen from above nodes do not overlap, whatever the floor; the nodes that move leave their cells
+      const taken = new Set(scene.covered().map(cellKey))
+      for (const id of ids)
+        for (const h of cellsOf(scene.cells.get(id)!, scene.widthOf(id))) taken.delete(cellKey(h))
       const shift = nearestShift(
         ids.map((id) => ({
           anchor: scene.cells.get(id)!,
           width: scene.widthOf(id),
-          taken: taken(floors.get(id)!),
+          taken,
         })),
         { q: 0, r: 0 },
         new Set(),
@@ -1147,14 +1146,22 @@ export async function createView(
         ]),
       )
     },
-    freeCell(type) {
+    floor: currentFloor,
+    fits(cell, who) {
+      const node = 'node' in who ? who.node : undefined
+      const taken = new Set(scene.covered(node).map(cellKey))
+      const width = 'node' in who ? scene.widthOf(who.node) : widthOf(who.type)
+      return cellsOf({ q: cell[0], r: cell[1] }, width).every((h) => !taken.has(cellKey(h)))
+    },
+    freeCell(type, onFloor) {
       const width = widthOf(type)
       const taken = new Set(scene.covered().map(cellKey))
       const free = (at: Hex) => cellsOf(at, width).every((h) => !taken.has(cellKey(h)))
       // with nothing clicked yet: the first free cell to the right of all
       const start = pointed ?? { q: 0, r: 0 }
       for (let q = start.q; ; q++)
-        if (free({ q, r: start.r })) return written('', { q, r: start.r }, currentFloor())
+        if (free({ q, r: start.r }))
+          return written('', { q, r: start.r }, onFloor ?? currentFloor())
     },
     annotations: () => named,
     locateEntry: (param) => hud.locate(param),

@@ -1,7 +1,7 @@
 // What the agent did, kept in the browser for the user to read.
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test'
 import { installAgent } from '../../src/agent/index.ts'
-import { clearLog, DEBUG_KEY, readLog } from '../../src/agent/log.ts'
+import { clearLog, logCall, readLog, readSession, SESSION_GAP } from '../../src/agent/log.ts'
 import { Session } from '../../src/session.svelte.ts'
 import { Workspace } from '../../src/workspace.svelte.ts'
 
@@ -16,16 +16,11 @@ osc.start();
 
 let uninstall: (() => void) | undefined
 let session: Session | undefined
-beforeEach(() => {
-  clearLog()
-  // the log is kept only for someone who asked for it
-  localStorage.setItem(DEBUG_KEY, '1')
-})
+beforeEach(() => clearLog())
 afterEach(() => {
   uninstall?.()
   session?.stop()
   clearLog()
-  localStorage.removeItem(DEBUG_KEY)
 })
 
 function setup() {
@@ -46,9 +41,12 @@ test('a call that changes the document is kept with its steps and what became of
   expect(entry).toMatchObject({
     tool: 'act',
     ok: true,
-    input: { steps: [{ action: 'setLines', from: 4, to: 4, code: 'osc.start(1);' }] },
+    input: {
+      steps: [{ action: 'setLines', from: 4, to: 4, code: { lines: 1, first: 'osc.start(1);' } }],
+    },
     steps: [{ ok: true, changed: ['document'] }],
   })
+  expect(entry!.ms).toBeGreaterThanOrEqual(0)
   expect(Date.parse(entry!.at)).toBeGreaterThan(Date.now() - 60_000)
 })
 
@@ -70,22 +68,42 @@ test('a read is kept with what it asked, and not with the answer', async () => {
   expect(JSON.stringify(log)).not.toContain('"nodes"')
 })
 
-test('a long text is cut, and says how much was left out', async () => {
+test('code is kept as its size and first line, not as text', async () => {
   const w = setup()
   const long = `${code}// ${'x'.repeat(5000)}\n`
   await wada().act!({ steps: [{ action: 'setSource', code: long }] })
   expect(w.code).toBe(long)
-  const text = (readLog()[0]!.input as { steps: { code: string }[] }).steps[0]!.code
-  expect(text.length).toBeLessThan(2100)
+  expect(readLog()[0]!.input).toEqual({
+    steps: [{ action: 'setSource', code: { lines: 5, first: 'const ctx = new AudioContext();' } }],
+  })
+  expect(JSON.stringify(readSession())).not.toContain('xxxxxxxx')
+})
+
+test('a long text that is not code is cut, and says how much was left out', async () => {
+  setup()
+  await wada().query!({ text: 'x'.repeat(1000) })
+  const text = (readLog()[0]!.input as { text: string }).text
+  expect(text.length).toBeLessThan(400)
   expect(text).toMatch(/\+\d+ characters/)
+})
+
+test('a call after a gap of 15 minutes begins a new session', () => {
+  const t = Date.parse('2026-12-19T10:00:00Z')
+  logCall('snapshot', {}, { ok: true }, 1, t)
+  logCall('query', {}, { ok: true }, 1, t + SESSION_GAP)
+  expect(readLog().map((e) => e.tool)).toEqual(['snapshot', 'query'])
+  expect(readSession()!.started).toBe(new Date(t).toISOString())
+  logCall('check', {}, { ok: true }, 1, t + 2 * SESSION_GAP + 1)
+  expect(readLog().map((e) => e.tool)).toEqual(['check'])
+  expect(readSession()!.started).toBe(new Date(t + 2 * SESSION_GAP + 1).toISOString())
 })
 
 test('only the latest calls are kept', async () => {
   setup()
-  for (let i = 0; i < 230; i++) await wada().query!({ text: String(i) })
+  for (let i = 0; i < 530; i++) await wada().query!({ text: String(i) })
   const log = readLog()
-  expect(log).toHaveLength(200)
-  expect(log.at(-1)!.input).toEqual({ text: '229' })
+  expect(log).toHaveLength(500)
+  expect(log.at(-1)!.input).toEqual({ text: '529' })
   expect(log[0]!.input).toEqual({ text: '30' })
 })
 
@@ -103,17 +121,4 @@ test('a storage that fails does not fail the call', async () => {
   } finally {
     Object.defineProperty(Storage.prototype, 'setItem', real)
   }
-})
-
-test('nothing is kept unless the debug key is set in the storage', async () => {
-  setup()
-  localStorage.removeItem(DEBUG_KEY)
-  await wada().snapshot!({})
-  await wada().act!({ steps: [{ action: 'setLines', from: 4, to: 4, code: 'osc.start(2);' }] })
-  expect(readLog()).toEqual([])
-  expect(localStorage.getItem('wada-wada:agent-log')).toBeNull()
-  // and it is kept from the moment that the key is there
-  localStorage.setItem(DEBUG_KEY, '1')
-  await wada().snapshot!({})
-  expect(readLog()).toHaveLength(1)
 })

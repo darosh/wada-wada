@@ -18,7 +18,11 @@ export type ChangeSource = 'user' | 'agent'
 /** What the workspace needs of the view that places the nodes: the 3D view. */
 export interface WorkspaceView {
   cells(): Record<string, NodeCell>
-  freeCell(type: string): NodeCell | undefined
+  freeCell(type: string, floor?: number): NodeCell | undefined
+  /** The floor that the camera is on now. */
+  floor?(): number
+  /** Whether the cell is free on every floor for the node, or for a new node of the type. */
+  fits?(cell: NodeCell, who: { node: string } | { type: string }): boolean
 }
 
 /** How many changes are kept to be undone. */
@@ -139,9 +143,16 @@ export class Workspace {
     return true
   }
 
-  /** Adds a node, in the cell last clicked or the first free one to its right. Gives its id. */
-  addNode(type: NodeType | EventType | CompositeType, source: ChangeSource = 'user') {
-    const cell = this.view?.freeCell(type)
+  /**
+   * Adds a node, in the cell last clicked or the first free one to its right, on the floor of the
+   * camera. `where` says a cell, or only a floor. Gives its id.
+   */
+  addNode(
+    type: NodeType | EventType | CompositeType,
+    source: ChangeSource = 'user',
+    where: { cell?: NodeCell; floor?: number } = {},
+  ) {
+    const cell = where.cell ?? this.view?.freeCell(type, where.floor)
     if (!this.apply({ type: 'add', nodeType: type }, source)) return undefined
     const added = this.#added
     if (added && cell) {
@@ -165,11 +176,12 @@ export class Workspace {
       const cells = this.view?.cells() ?? {}
       const places = { ...wanted }
       // the graph came after the cell was chosen: the members of a composite may be laid out on it
-      for (const [id, [q, r]] of Object.entries(wanted)) {
+      for (const [id, [q, r, floor]] of Object.entries(wanted)) {
+        // seen from above, nodes do not overlap: the floor does not make a cell free
         const taken = Object.entries(cells).some(
           ([other, c]) => other !== id && c[0] === q && c[1] === r,
         )
-        const elsewhere = taken ? this.view?.freeCell(this.#placingType) : undefined
+        const elsewhere = taken ? this.view?.freeCell(this.#placingType, floor) : undefined
         if (elsewhere) places[id] = elsewhere
       }
       this.apply({ type: 'place', cells: { ...cells, ...places } }, 'user', false)

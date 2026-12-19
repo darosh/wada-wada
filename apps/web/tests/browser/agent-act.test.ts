@@ -1,6 +1,6 @@
 // The steps that an agent takes, applied to a document.
 import { expect, test } from 'vite-plus/test'
-import type { Graph, GraphNode } from '@wada-wada/graph'
+import { readMeta, type Graph, type GraphNode } from '@wada-wada/graph'
 import { act } from '../../src/agent/act.ts'
 import { Session } from '../../src/session.svelte.ts'
 import { Workspace } from '../../src/workspace.svelte.ts'
@@ -201,4 +201,83 @@ test('lines are those of the code, and the block stays after a change of them', 
   const past = await act(w, { steps: [{ action: 'setLines', from: 7, to: 7, code: 'x' }] })
   expect(!past.ok || past.steps[0]!.ok).toBe(false)
   expect(w.code).toContain(block)
+})
+
+test('a new file is opened by the page, and a page that cannot says so', async () => {
+  const w = bare()
+  let opened = 0
+  const result = await act(
+    w,
+    { steps: [{ action: 'newFile' }] },
+    {
+      newFile: () => {
+        opened++
+        w.code = 'const ctx = new AudioContext()\n'
+      },
+    },
+  )
+  expect(result).toMatchObject({ ok: true, steps: [{ ok: true, changed: ['document'] }] })
+  expect(opened).toBe(1)
+  expect(w.code).toBe('const ctx = new AudioContext()\n')
+
+  const without = await act(bare(), { steps: [{ action: 'newFile' }] })
+  expect(without).toMatchObject({
+    ok: true,
+    steps: [{ ok: false, error: { code: 'unsupported' } }],
+  })
+})
+
+test('a node is moved to a floor, and a cell that is not whole numbers is refused', async () => {
+  const w = bare()
+  const up = await act(w, { steps: [{ action: 'move', node: 'osc', cell: [2, 1, 1] }] })
+  expect(up).toMatchObject({ ok: true, steps: [{ ok: true, changed: ['osc'] }] })
+  expect(readMeta(w.code).meta?.cells?.osc).toEqual([2, 1, 1])
+  // the first floor is written with two numbers
+  await act(w, { steps: [{ action: 'move', node: 'osc', cell: [2, 1, 0] }] })
+  expect(readMeta(w.code).meta?.cells?.osc).toEqual([2, 1])
+  for (const cell of [[1], [1, 2, 3, 4], [1.5, 0], [0, 0, 0.5]]) {
+    const refused = await act(w, { steps: [{ action: 'move', node: 'osc', cell: cell as never }] })
+    expect(refused).toMatchObject({ steps: [{ ok: false, error: { code: 'bad-step' } }] })
+  }
+})
+
+test('a node is added on a floor: of the camera by default, or the one that is asked for', async () => {
+  const w = bare()
+  const asked: (number | undefined)[] = []
+  w.view = {
+    cells: () => ({}),
+    floor: () => 2,
+    freeCell: (_type, floor) => {
+      asked.push(floor)
+      return [floor ?? 2, 0, floor ?? 2]
+    },
+  }
+  await act(w, { steps: [{ action: 'add', nodeType: 'GainNode', floor: -1 }] })
+  expect(asked).toEqual([-1])
+  expect(w.placing).toEqual({ gain: [-1, 0, -1] })
+  // a cell is taken as it comes, and a floor is added to a cell that has none
+  await act(w, { steps: [{ action: 'add', nodeType: 'DelayNode', cell: [3, 3], floor: 1 }] })
+  expect(w.placing).toEqual({ delay: [3, 3, 1] })
+  const bad = await act(w, { steps: [{ action: 'add', nodeType: 'GainNode', floor: 0.5 }] })
+  expect(bad).toMatchObject({ steps: [{ ok: false, error: { code: 'bad-step' } }] })
+})
+
+test('a cell that a node holds on any floor is refused, for a move and for an add', async () => {
+  const w = bare()
+  const held = new Set(['3,3'])
+  w.view = {
+    cells: () => ({}),
+    freeCell: () => [0, 0],
+    fits: ([q, r]) => !held.has(`${q},${r}`),
+  }
+  const before = w.code
+  const moved = await act(w, { steps: [{ action: 'move', node: 'osc', cell: [3, 3, 2] }] })
+  expect(moved).toMatchObject({ steps: [{ ok: false, error: { code: 'occupied' } }] })
+  const added = await act(w, {
+    steps: [{ action: 'add', nodeType: 'GainNode', cell: [3, 3], floor: -1 }],
+  })
+  expect(added).toMatchObject({ steps: [{ ok: false, error: { code: 'occupied' } }] })
+  expect(w.code).toBe(before)
+  const free = await act(w, { steps: [{ action: 'move', node: 'osc', cell: [4, 3, 2] }] })
+  expect(free).toMatchObject({ steps: [{ ok: true }] })
 })

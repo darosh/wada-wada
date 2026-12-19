@@ -18,7 +18,15 @@ const step = <T extends Record<string, unknown>>(
  * which `act` uses to see that a step has what it needs.
  */
 export const stepSchemas = [
-  step('add', { nodeType: text }, ['nodeType']),
+  step(
+    'add',
+    {
+      nodeType: text,
+      cell: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 3 },
+      floor: { type: 'integer' },
+    },
+    ['nodeType'],
+  ),
   step('connect', { from: text, to: text, param: text }, ['from', 'to']),
   step('disconnect', { edge: text }, ['edge']),
   step('delete', { node: text }, ['node']),
@@ -28,10 +36,11 @@ export const stepSchemas = [
     'value',
   ]),
   step('setProp', { node: text, prop: text, value: {} }, ['node', 'prop', 'value']),
-  step('move', { node: text, cell: { type: 'array', items: { type: 'number' } } }, [
-    'node',
-    'cell',
-  ]),
+  step(
+    'move',
+    { node: text, cell: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 3 } },
+    ['node', 'cell'],
+  ),
   step('group', { name: text, members: { type: 'array', items: text } }, ['name', 'members']),
   step('ungroup', { name: text }, ['name']),
   step('setSource', { code: text }, ['code']),
@@ -43,6 +52,7 @@ export const stepSchemas = [
   step('importMidi', { base64: text, fidelity: { type: 'number', minimum: 0.5, maximum: 1 } }, [
     'base64',
   ]),
+  step('newFile', {}, []),
   step('undo', {}, []),
   step('run', {}, []),
   step('stop', {}, []),
