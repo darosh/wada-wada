@@ -173,6 +173,8 @@ export interface NodeLive {
   }
   /** For a destination: what the output runs at. */
   output?: OutputInfo
+  /** For a destination: how the engine is doing. */
+  engine?: EngineStats
   /**
    * For an analyser, what the newest instance hears: the wave, -1 to 1, and the
    * spectrum, 0 to 1 between its decibels, over frequencies on a logarithmic axis.
@@ -191,6 +193,28 @@ export interface NodeLive {
 }
 
 /** Latencies are in seconds. */
+/**
+ * How the audio engine is doing, as the destination tells it. Counts are what the page has
+ * made: the browser does not tell how many nodes it holds, and let go of a node after the
+ * page has, so these are an upper bound.
+ */
+export interface EngineStats {
+  /** Nodes that the code made. */
+  created: number
+  /** Of them, those not yet collected. */
+  held: number
+  /** Connections of the code that are not disconnected. */
+  connections: number
+  /** Nodes of the app, one in each connection that mute and solo go through. */
+  gates: number
+  /** Nodes of the app that measure: for the output, for meters, scopes and loudness. */
+  taps: number
+  /** Seconds that the audio clock was behind real time at most in the last ten seconds, since it was first seen running. */
+  lag: number
+  /** The longest stop of the audio clock in the last ten seconds, in ms. */
+  stall: number
+}
+
 export interface OutputInfo {
   sampleRate: number
   baseLatency: number

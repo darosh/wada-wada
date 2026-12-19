@@ -38,6 +38,9 @@
   const library = $derived(node?.group?.map((step) => step.type).join(' / '))
   /** The lines that also use the node, when that is what keeps it. */
   const usage = $derived([...kept.matchAll(/is also used on line (\d+)/g)].map((m) => Number(m[1])))
+  /** The audio engine, when the node is the destination. */
+  const engine = $derived(node?.type === 'AudioDestinationNode' ? state?.engine : undefined)
+  const service = $derived(engine ? engine.gates + engine.taps : 0)
   /** Instances that started and have not ended: only for what is started. */
   const running = $derived(
     state && state.started ? Math.max(0, state.started - state.ended) : undefined,
@@ -76,6 +79,21 @@
       {/if}
     {/if}
   </dl>
+  {#if engine}
+    <dl class="engine">
+      <dt>nodes</dt>
+      <dd>{engine.held} of the code, {service} of the app</dd>
+      <dt>made</dt>
+      <dd>{engine.created}×, {engine.connections} connected</dd>
+      <dt>app</dt>
+      <dd>{engine.gates} gates, {engine.taps} taps</dd>
+      <dt>clock</dt>
+      <dd>
+        {engine.lag > 0.05 ? `${engine.lag.toFixed(1)} s behind` : 'in time'}, longest stop
+        {Math.round(engine.stall)} ms
+      </dd>
+    </dl>
+  {/if}
 </aside>
 
 <style>
@@ -104,6 +122,10 @@
     grid-template-columns: auto 1fr;
     gap: 2px 10px;
     margin: 6px 0 0;
+  }
+  .engine {
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
   }
   dt {
     opacity: 0.6;

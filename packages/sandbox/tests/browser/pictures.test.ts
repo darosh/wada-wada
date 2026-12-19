@@ -227,3 +227,20 @@ setTimeout(() => osc.stop(), 2000);`)
   await sandbox!.live([{ node: 'destination', output: 0 }])
   expect(await read()).toBeUndefined()
 })
+
+test("the destination tells how many nodes the code made and how many are the app's", async () => {
+  await play(`const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx);
+osc.connect(new GainNode(ctx)).connect(ctx.destination);
+osc.start();`)
+  const before = (await sandbox!.live()).nodes['destination']!.engine!
+  expect(before).toMatchObject({ created: 2, held: 2, connections: 2, gates: 2 })
+  expect(before.lag).toBeGreaterThanOrEqual(0)
+  // a scope with its loudness and sides adds nodes of the app
+  const target = { node: 'destination', output: 0, stereo: true, loudness: true }
+  await sandbox!.live([target])
+  await sleep(300)
+  const after = (await sandbox!.live([target])).nodes['destination']!.engine!
+  expect(after.taps).toBeGreaterThan(before.taps)
+  expect(after.created).toBe(2)
+})

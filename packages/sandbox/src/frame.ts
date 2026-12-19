@@ -184,6 +184,12 @@ export function frame(
     started?: boolean
     /** The code suspended it, so its silence is wanted. */
     held?: boolean
+    /** How far the audio clock was behind real time when it was first seen running. */
+    base?: number
+    /** The same at the last look. */
+    last?: number
+    /** What the clock lost between looks, how far it was behind, and when. */
+    stops: { at: number; ms: number; lag: number }[]
   }[] = []
   const homes = new Map<string, BaseAudioContext>() // by node key
   /** Offline rendering and retired contexts are not part of what plays. */
@@ -607,6 +613,7 @@ export function frame(
         tap: createAnalyser.call(context),
         site: site(),
         made: performance.now(),
+        stops: [],
       }
       contexts.push(entry)
       if (!warmup) watch(entry)
@@ -1357,6 +1364,55 @@ export function frame(
     return data
   }
 
+  /** What the page has made, and what of it is the app's. */
+  const engineCounts = () => {
+    let created = 0
+    let collectedCount = 0
+    for (const node of nodes.values()) {
+      created += node.created
+      collectedCount += node.collected
+    }
+    let connections = 0
+    for (const edge of edges.values()) connections += edge.live
+    let gates = 0
+    for (const ref of gated) {
+      if (ref.deref()) gates++
+      else gated.delete(ref)
+    }
+    let taps = contexts.filter((c) => !c.retired).length
+    for (const map of [meters, ears, scopes])
+      for (const tap of map.values()) if (tap.analyser) taps++
+    // each has a gain, a splitter and two analysers
+    taps += pairs.size * 4
+    // a worklet and a source
+    for (const meter of loudness.values()) if (meter.node) taps += 2
+    return { created, held: created - collectedCount, connections, gates, taps }
+  }
+  /**
+   * How the audio clock keeps up: it is read with the wall clock, and what it loses is a stop
+   * of the audio thread. Only while running, so that waiting to start is not a loss.
+   */
+  const clockOf = (entry: (typeof contexts)[number]) => {
+    const { context, stops } = entry
+    if (nativeState.call(context) !== 'running') {
+      entry.base = entry.last = undefined
+      stops.length = 0
+      return { lag: 0, stall: 0 }
+    }
+    const now = performance.now() / 1000
+    const behind = now - context.currentTime
+    entry.base ??= behind
+    const lag = behind - entry.base
+    if (entry.last !== undefined) stops.push({ at: now, ms: (behind - entry.last) * 1000, lag })
+    entry.last = behind
+    while (stops[0] && stops[0].at < now - 10) stops.shift()
+    // as far behind as it was, for the clock catches up when the thread is free again
+    return {
+      lag: Math.max(0, ...stops.map((s) => s.lag)),
+      stall: Math.max(0, ...stops.map((s) => s.ms)),
+    }
+  }
+
   const live = (wanted: ScopeRequest[]): FrameLive => {
     const ids = wanted.map((s) => `${s.key}|${s.output}`)
     for (const [id, tap] of scopes) {
@@ -1398,7 +1454,9 @@ export function frame(
       if (!measured.has(analyser)) unmeasure(analyser, meter)
     }
     const all = Object.fromEntries([...nodes].map(([key, node]) => [key, liveNode(node)]))
-    for (const [i, { context, tap }] of contexts.entries()) {
+    const counts = engineCounts()
+    for (const [i, entry] of contexts.entries()) {
+      const { context, tap } = entry
       const signal = { peak: peakOf(samples(tap)), value: 0 }
       const sinking: Sinking = context
       const output = {
@@ -1419,6 +1477,7 @@ export function frame(
         params: {},
         settings: {},
         signal,
+        engine: { ...counts, ...clockOf(entry) },
       }
     }
     const clipList = [...clips].map(([id, { name, state, clock }]) => ({
