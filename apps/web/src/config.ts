@@ -7,4 +7,4 @@ export const AUTO_RUN: boolean = false
 export const REPOSITORY = 'https://github.com/darosh/wada-wada'
 
 /** The most pixels of height that a scope has once it is clicked and moves to the middle. */
-export const ZOOMED_SCOPE_HEIGHT = 96 * 2
+export const ZOOMED_SCOPE_HEIGHT = 48 * 3
