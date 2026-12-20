@@ -48,7 +48,7 @@
 - [x] better menu, the expanders are terrible
 - [x] do not close on local delete
 - [x] sub-menu positioning fix
-- [ ] bypass for in/out devices? no split/merge
+- [x] bypass for in/out devices? no split/merge
 - [ ] add proper tooltip
 - [ ] perspective camera zoom under mouse
 - [ ] autorotate
