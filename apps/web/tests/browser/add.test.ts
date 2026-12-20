@@ -40,7 +40,10 @@ describe('adding a node', () => {
     )
     const before = Object.keys(view().cells())
     await userEvent.click(one('[data-action="add-node"]'))
-    expect(document.querySelectorAll('[data-menu-item]').length).toBeGreaterThan(9)
+    // the categories are sub-menus, and the nodes of no category are on the menu itself
+    expect(document.querySelectorAll('[data-menu-item]').length).toBeGreaterThan(5)
+    expect(one('[data-menu-item="Tip"]')).toBeTruthy()
+    await userEvent.click(one('[data-menu-item="Effects"]'))
     await userEvent.click(one('[data-menu-item="Delay"]'))
     // the menu closes, and the node is there, in a cell that is its own
     expect(document.querySelector('[data-menu]')).toBeNull()
@@ -72,6 +75,7 @@ describe('adding a node', () => {
     // two nodes of our own, whatever the first example is
     const known = Object.keys(view().cells())
     await userEvent.click(one('[data-action="add-node"]'))
+    await userEvent.click(one('[data-menu-item="Effects"]'))
     await userEvent.click(one('[data-menu-item="Gain"]'))
     await vi.waitFor(
       () => expect(Object.keys(view().cells())).toHaveLength(known.length + 1),
@@ -112,6 +116,7 @@ describe('adding a node', () => {
   test('a node that was added is selected, and the button below removes it', async () => {
     const before = Object.keys(view().cells()).length
     await userEvent.click(one('[data-action="add-node"]'))
+    await userEvent.click(one('[data-menu-item="Effects"]'))
     await userEvent.click(one('[data-menu-item="StereoPanner"]'))
     await vi.waitFor(() => expect(Object.keys(view().cells())).toHaveLength(before + 1), 20_000)
     await vi.waitFor(() => expect(one('[data-action="remove-selected"]')), 5000)
@@ -122,6 +127,7 @@ describe('adding a node', () => {
   test('a keyboard is selected, takes two free cells, and is wired to an instrument by notes', async () => {
     const before = Object.keys(view().cells())
     await userEvent.click(one('[data-action="add-node"]'))
+    await userEvent.click(one('[data-menu-item="Instruments"]'))
     await userEvent.click(one('[data-menu-item="Keyboard"]'))
     await vi.waitFor(() => expect(Object.keys(view().cells())).toContain('keyboard:keys'), 20_000)
     expect(Object.keys(view().cells())).toHaveLength(before.length + 1)

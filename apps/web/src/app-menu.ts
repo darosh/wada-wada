@@ -353,35 +353,41 @@ export function appMenu(s: MenuState, a: MenuActions): MenuItem[] {
   ]
 }
 
-/** The groups of the menu of the add button, in order: the categories of the view. */
+/** The sub-menus of the menu of the add button, in order: the categories of the view. */
 const GROUP_TITLES: Partial<Record<CategoryName, string>> = {
   source: 'Sources',
   effect: 'Effects',
-  misc: 'Miscellaneous',
+  misc: 'Routing',
   instrument: 'Instruments',
 }
+/** The types that are not in a sub-menu, but on the menu itself. */
+const ROOT_TYPES = new Set<string>(['Tip', 'AnalyserNode'])
+const addable = [...nodeTypes, ...eventTypes, ...compositeTypes]
 const menuGroups = Object.fromEntries(
   categoryNames.flatMap((category) => {
     const title = GROUP_TITLES[category]
-    const types = [...nodeTypes, ...eventTypes, ...compositeTypes].filter(
-      (type) => categoryOf(type) === category,
-    )
+    const types = addable.filter((type) => categoryOf(type) === category && !ROOT_TYPES.has(type))
     return title && types.length ? [[title, types]] : []
   }),
 ) as Record<string, readonly (NodeType | EventType | CompositeType)[]>
+const rootTypes = addable.filter((type) => ROOT_TYPES.has(type))
 const labelOf = (type: string) => type.replace(/Node$/, '')
 
 /** The lines of the menu of the add button: the node types that can be added. */
 export function addMenu(add: (type: NodeType | EventType | CompositeType) => void): MenuItem[] {
-  return Object.entries(menuGroups).flatMap(([group, types], i): MenuItem[] => [
-    ...(i ? [{ kind: 'rule' as const }] : []),
-    { kind: 'heading', label: group },
-    ...types
-      .toSorted((x, y) => labelOf(x).localeCompare(labelOf(y)))
-      .map((type) => ({
-        kind: 'action' as const,
-        label: labelOf(type),
-        run: () => add(type),
-      })),
-  ])
+  const line = (type: NodeType | EventType | CompositeType): MenuItem => ({
+    kind: 'action',
+    label: labelOf(type),
+    run: () => add(type),
+  })
+  const sorted = (types: readonly (NodeType | EventType | CompositeType)[]) =>
+    types.toSorted((x, y) => labelOf(x).localeCompare(labelOf(y)))
+  return [
+    ...Object.entries(menuGroups).map(([label, types]): MenuItem => ({
+      kind: 'menu',
+      label,
+      items: sorted(types).map(line),
+    })),
+    ...(rootTypes.length ? [{ kind: 'rule' as const }, ...sorted(rootTypes).map(line)] : []),
+  ]
 }
