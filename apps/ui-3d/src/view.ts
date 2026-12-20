@@ -77,6 +77,8 @@ export interface View {
   fits(cell: NodeCell, who: { node: string } | { type: string }): boolean
   /** The cell for a new node of this type: the cell last clicked, else the first free one to its right, free on every floor. It is written with the floor that is asked for, else the one of the camera. */
   freeCell(type: string, floor?: number): NodeCell
+  /** Makes the cell under a point of the page the one that a new node goes to, as if it was clicked. */
+  pointAt(clientX: number, clientY: number): void
   /** Cells for new nodes that keep their places to each other: the block goes near the cell last clicked, on free cells. */
   freeCells(relative: Record<string, NodeCell>): Record<string, NodeCell>
   /** How often the scene was rebuilt, for tests. */
@@ -1179,6 +1181,11 @@ export async function createView(
           written('', { q: q + by.q, r: r + by.r }, currentFloor()),
         ]),
       )
+    },
+    pointAt(clientX, clientY) {
+      const { x, y } = place({ clientX, clientY } as PointerEvent)
+      const cell = clickedCell(new Point(x, y))
+      if (cell) pointed = cell
     },
     floor: currentFloor,
     fits(cell, who) {

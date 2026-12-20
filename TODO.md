@@ -48,13 +48,14 @@
 - [x] better menu, the expanders are terrible
 - [x] do not close on local delete
 - [x] sub-menu positioning fix
+- [ ] bypass for in/out devices? no split/merge
 - [ ] add proper tooltip
 - [ ] perspective camera zoom under mouse
 - [ ] autorotate
 - [x] prefetch assets
 - [x] ga sort
 - [ ] fine-tune ga
-- [ ] context radial/flick menu
+- [x] context radial/flick menu
 - [ ] touch/pen check/support
 - [ ] bg mask for text
 - [ ] turn snippets into composites?

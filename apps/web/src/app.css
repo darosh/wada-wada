@@ -27,6 +27,25 @@
   --row-hover: #ffffff1c;
   /* the line of the menu that is the current one */
   --row-active: #999;
+
+  /* The honeycomb menu: what it uses is named by where, and starts out as the colours above. */
+  /* the shape behind the cells of a menu */
+  --hex-back: #141414;
+  --hex-base: #141414;
+  /* the outline of that shape */
+  --hex-back-edge: #444444;
+  /* the outline of a cell */
+  --hex-cell-line: #141414;
+  /* the label of a cell */
+  --hex-label: var(--text);
+  /* the label of a cell of the first level while a submenu is open and it is not the open one */
+  --hex-label-dim: var(--text-dim);
+  /* a cell under the pointer, or the category that is open */
+  --hex-cell-hover: var(--row-hover);
+  /* the outline of the category that is open */
+  --hex-cell-hover-line: transparent;
+  /* the outline of the cell of a submenu under the pointer, the one that is chosen on release */
+  --hex-choice-line: #888888;
 }
 
 html,

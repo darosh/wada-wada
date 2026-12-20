@@ -113,6 +113,11 @@
     view?.preview(cells)
   }
 
+  /** The cell under a point of the page is where the next new node goes. */
+  export function pointAt(x: number, y: number) {
+    view?.pointAt(x, y)
+  }
+
   /** The cell for a new node of this type. */
   export function freeCell(type: string, floor?: number) {
     return view?.freeCell(type, floor) ?? ([0, 0] as NodeCell)

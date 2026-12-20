@@ -60,6 +60,7 @@
   import Editor from './Editor.svelte'
   import type { Editor as GraphEditor } from './edits.ts'
   import Hud, { type MenuItem } from './Hud.svelte'
+  import HexMenu from './HexMenu.svelte'
   import { hotkey } from './hotkeys.ts'
   import Info from './Info.svelte'
   import Optimizer from './Optimizer.svelte'
@@ -1309,6 +1310,7 @@
       ],
     },
     { kind: 'menu', label: 'Examples', hint: hotkey('[', ']'), items: exampleItems() },
+    { kind: 'rule' },
     {
       kind: 'menu',
       label: 'Run',
@@ -1527,6 +1529,7 @@
         },
       ],
     },
+    { kind: 'rule' },
     {
       kind: 'action',
       label: 'GitHub',
@@ -1943,6 +1946,14 @@
     faded={false}
   />
 {/if}
+
+<HexMenu
+  types={[...nodeTypes, ...eventTypes, ...compositeTypes]}
+  disabled={!editor}
+  onpick={(type) => addNode(type as NodeType | EventType | CompositeType)}
+  onopen={(x, y) => view3d?.pointAt(x, y)}
+  onmenu={(open) => (menuOpen = open)}
+/>
 
 <Hud
   theme={themeOf(theme)}
