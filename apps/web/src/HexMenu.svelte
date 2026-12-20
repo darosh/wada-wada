@@ -320,6 +320,8 @@
       over: !!(event.target as Element | null)?.closest?.('[data-view="3d"]'),
     }
     if (!origin) return
+    // the view under the menu does not see the pointer: no highlight, no cursor changes
+    event.stopPropagation()
     slide(event.clientX, event.clientY)
     const changed = pick(event.clientX - origin.x - shift.x, event.clientY - origin.y - shift.y)
     // the submenu may reach beyond the edge: the menu moves to show it
