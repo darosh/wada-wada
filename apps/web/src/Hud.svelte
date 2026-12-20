@@ -217,11 +217,16 @@
       node.style.top = `${Math.max(8, Math.min(row.top - 9, innerHeight - node.offsetHeight - 8))}px`
     }
     put()
+    // the card is reused for the next submenu, and its lines come after this runs: place it again when its size is known
+    const size = new ResizeObserver(put)
+    size.observe(node)
     return {
       update(next?: string) {
         path = next
         put()
+        void tick().then(put)
       },
+      destroy: () => size.disconnect(),
     }
   }
 </script>

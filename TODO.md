@@ -47,6 +47,7 @@
 - [x] split menu into sections
 - [x] better menu, the expanders are terrible
 - [x] do not close on local delete
+- [x] sub-menu positioning fix
 - [ ] add proper tooltip
 - [ ] perspective camera zoom under mouse
 - [ ] autorotate
