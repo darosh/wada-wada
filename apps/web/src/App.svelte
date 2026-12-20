@@ -14,15 +14,12 @@
     compositeTypes,
     type CompositeType,
     constructorProps,
-    isNodeEntry,
     nodeTypes,
     paramEditing,
-    pasteSnippet,
     propEditing,
     readMeta,
     tipsOf,
     removalReason,
-    snippetOf,
     sourcesOf,
     wiringReason,
     type Edit,
@@ -30,7 +27,7 @@
     type NodeType,
   } from '@wada-wada/graph'
   import { scopeId, type ScopeTarget } from '@wada-wada/sandbox'
-  import { recall, recallOutput, remember, rememberOutput } from './preferences.ts'
+  import { recall, remember } from './preferences.ts'
   import {
     SLOT_LIMIT,
     isPristine,
@@ -44,45 +41,35 @@
     writeSlot,
     type Origin,
   } from './slots.ts'
-  import {
-    categoryNames,
-    categoryOf,
-    editableOf,
-    layoutProblem,
-    themeNames,
-    themeOf,
-    type CategoryName,
-    type ThemeName,
-  } from '@wada-wada/ui-3d'
+  import { themeNames, themeOf, type ThemeName } from '@wada-wada/ui-3d'
   import { createVoices, holds } from './voices.ts'
   import { onMount, tick, untrack } from 'svelte'
   import { AUTO_RUN, REPOSITORY } from './config.ts'
   import Editor from './Editor.svelte'
   import type { Editor as GraphEditor } from './edits.ts'
-  import Hud, { type MenuItem } from './Hud.svelte'
+  import Hud from './Hud.svelte'
   import HexMenu from './HexMenu.svelte'
   import { hotkey } from './hotkeys.ts'
+  import { addMenu, appMenu, type Flag, type MenuActions } from './app-menu.ts'
+  import DeviceMenus from './DeviceMenus.svelte'
+  import { Devices } from './devices.svelte.ts'
+  import { DropImport } from './drop-import.svelte.ts'
   import Info from './Info.svelte'
   import Optimizer from './Optimizer.svelte'
-  import { optimizeLayout, type Optimization, type Running as Search } from './layout-ga/client.ts'
+  import { LayoutSearch } from './layout-search.svelte.ts'
   import Scopes from './Scopes.svelte'
   import { files } from './examples.ts'
   import fresh from './example-new.js?raw'
   import Instruments from './Instruments.svelte'
   import MidiInputs from './MidiInputs.svelte'
-  import { createMidiOutput, deviceNames, hasMidi } from './midi.ts'
+  import { downloadText, toggleFullscreen } from './browser.ts'
+  import { createClipboard } from './clipboard.ts'
+  import { lockedValues } from './locked-values.ts'
+  import { createNotePlayer, scheduleNotes } from './note-player.ts'
   import { createNoteLog } from './notelog.ts'
   import Loader from './Loader.svelte'
   import ImportCard from './midi-import/ImportCard.svelte'
   import AgentSession from './AgentSession.svelte'
-  import {
-    importFile,
-    droppedKind,
-    isMidiName,
-    isScriptName,
-    type ImportState,
-    type Running,
-  } from './midi-import/client.ts'
   import { isRunKey, keyAction, typed } from './keys.ts'
   import { installAgent } from './agent/index.ts'
   import { isInMeta } from './apply.ts'
@@ -278,104 +265,7 @@
   let fullscreen = $state(!!document.fullscreenElement)
   let view3d = $state<View3d>()
 
-  /** The name of the output device the user chose, kept for the next visit. */
-  const saved = recallOutput()
-  let output = $state(saved)
-  session.sink = saved ?? ''
-
-  /** The output devices to choose from, while the menu is open. */
-  let outputs = $state.raw<{ id: string; label: string }[]>()
-
-  /** Moves the sound to a device by its name, and keeps the choice for the next visit. */
-  async function useOutput(label: string) {
-    outputs = undefined
-    confirming = undefined
-    // to or from the default device the sandbox must be made again: only one that has
-    // the origin of the page can use a device
-    const again = !!label !== !!session.sink
-    const why = again ? undefined : await session.setSink(label)
-    if (why) {
-      workspace.refused = why
-      return
-    }
-    output = label || undefined
-    rememberOutput(output)
-    if (again) {
-      session.sink = label
-      if (session.playing) void session.run(workspace.code, true)
-    }
-  }
-
-  /** The device that waits for the user to accept what it costs. */
-  let confirming = $state<string>()
-
-  /** A device asks for a sandbox that shares the origin of the page: the user must agree. */
-  function chooseDevice(label: string) {
-    if (label && !session.sink) confirming = label
-    else void useOutput(label)
-  }
-
-  /**
-   * Lets the user choose the output device of the sound. Chrome has no picker of its
-   * own yet, so the names come from the list of devices, which needs the permission for
-   * the microphone once: without it the browser gives no names.
-   */
-  async function chooseOutput() {
-    workspace.refused = ''
-    const media = navigator.mediaDevices as MediaDevices & {
-      selectAudioOutput?: () => Promise<{ deviceId: string; label: string }>
-    }
-    try {
-      if (media.selectAudioOutput) {
-        return chooseDevice((await media.selectAudioOutput()).label)
-      }
-      if (!media.enumerateDevices) throw new Error('page is not secure, no output can be chosen')
-      let found = await media.enumerateDevices()
-      if (found.some((d) => d.kind === 'audiooutput' && !d.label)) {
-        const stream = await media.getUserMedia({ audio: true })
-        for (const track of stream.getTracks()) track.stop()
-        found = await media.enumerateDevices()
-      }
-      outputs = found
-        .filter((d) => d.kind === 'audiooutput')
-        .map((d) => ({ id: d.deviceId, label: d.label }))
-    } catch (error) {
-      // closing the picker is no error
-      if ((error as Error).name !== 'NotAllowedError') workspace.refused = (error as Error).message
-      else if (!media.selectAudioOutput)
-        workspace.refused = 'allow the microphone to list output devices'
-    }
-  }
-
-  /** The MIDI devices to choose from for a node, while the menu is open. */
-  let midiDevices = $state.raw<{ node: string; names: string[]; chosen: string }>()
-
-  /** Lets the user choose the device of a MIDI node, or all of them. */
-  async function chooseMidi(node: string) {
-    workspace.refused = ''
-    if (!hasMidi()) {
-      workspace.refused = 'this browser has no MIDI: Safari and the browsers of the iPad do not'
-      return
-    }
-    try {
-      const access = await navigator.requestMIDIAccess()
-      const out = node.startsWith('midiout:')
-      const names = deviceNames(out ? access.outputs : access.inputs)
-      const chosen = session.graph.nodes.find((n) => n.id === node)?.event
-      midiDevices = {
-        node,
-        names,
-        chosen: chosen?.kind === 'midi' || chosen?.kind === 'midiOut' ? chosen.device : '',
-      }
-    } catch (error) {
-      workspace.refused = (error as Error).message || 'MIDI is not allowed'
-    }
-  }
-
-  function useMidi(node: string, device: string) {
-    midiDevices = undefined
-    apply({ type: 'setProp', node, prop: 'device', value: device })
-  }
+  const devices = new Devices(session, workspace, (edit) => workspace.apply(edit))
 
   const edited = $derived(session.source !== undefined && session.source !== workspace.code)
 
@@ -497,85 +387,28 @@
   })
   const apply = (edit: Edit) => workspace.apply(edit)
 
-  /** The search for a better layout, while there is one. */
-  let optimizing = $state<Optimization>()
-  let optimizer: Search | undefined
-  /** The text that it was started on: another one is another graph. */
-  let optimizedText = ''
-  /** The cells at the start, to tell whether anything moved. */
-  let optimizedCells = ''
-  let shownAt = 0
-  let showTimer: ReturnType<typeof setTimeout> | undefined
-  /** How often the best is shown in the view, in milliseconds: every showing routes the links again. */
-  const SHOW_EVERY = 150
-
-  /** The best layout in the view, not in the code: nothing runs again, and what plays goes on. */
-  function showBest() {
-    showTimer = undefined
-    shownAt = performance.now()
-    if (optimizing) view3d?.preview(optimizing.overall.cells)
-  }
-  function startOptimizing() {
-    if (optimizer || !view3d || !linked) return
-    // the selected nodes stay where they are
-    const problem = layoutProblem(shown, view3d.cells(), workspace.selected)
-    optimizedText = workspace.code
-    optimizedCells = JSON.stringify(view3d.cells())
-    optimizer = optimizeLayout(problem, (state) => {
-      const better = state.overall !== optimizing?.overall
-      optimizing = state
-      if (!better) return
-      const wait = SHOW_EVERY - (performance.now() - shownAt)
-      if (wait <= 0) showBest()
-      else showTimer ??= setTimeout(showBest, wait)
-    })
-  }
-  function stopOptimizing() {
-    clearTimeout(showTimer)
-    showTimer = undefined
-    optimizer?.cancel()
-    optimizer = undefined
-    optimizing = undefined
-  }
-  /** Puts the nodes back where they were. */
-  function cancelOptimizing() {
-    stopOptimizing()
-    view3d?.preview()
-  }
-  /** Writes the best layout, which is in the view already, as one edit that can be undone. */
-  function keepOptimized() {
-    const best = optimizing?.overall
-    // the panel stays, with what was found, until it is closed
-    clearTimeout(showTimer)
-    showTimer = undefined
-    optimizer?.cancel()
-    optimizer = undefined
-    if (!best) return
-    view3d?.preview(best.cells)
-    const cells = view3d?.cells()
-    // nothing moved: nothing to write, and the nodes are not pinned for it
-    if (cells && JSON.stringify(cells) !== optimizedCells) {
-      apply({ type: 'place', cells })
-    }
-  }
-  function closeOptimized() {
-    optimizing = undefined
-  }
+  const search = new LayoutSearch({
+    workspace,
+    view: () => view3d,
+    graph: () => shown,
+    linked: () => linked,
+    apply,
+  })
   /** How long the panel stays after a search that ended well, in a build for the public. */
   const OPTIMIZED_STAYS = 2500
   // development keeps it, for looking at the numbers; an error is never taken away
   $effect(() => {
-    if (!import.meta.env.PROD || !optimizing?.done || optimizing.error) return
-    const timer = setTimeout(closeOptimized, OPTIMIZED_STAYS)
+    if (!import.meta.env.PROD || !search.run?.done || search.run.error) return
+    const timer = setTimeout(search.close, OPTIMIZED_STAYS)
     return () => clearTimeout(timer)
   })
   // another text is another graph, and the same one moved by hand is not what was searched
   $effect(() => {
-    if (optimizer && workspace.code !== optimizedText) cancelOptimizing()
+    if (search.stale) search.cancel()
   })
   // it ends by itself: the best is kept
   $effect(() => {
-    if (optimizing?.done && !optimizing.error) untrack(keepOptimized)
+    if (search.run?.done && !search.run.error) untrack(search.keep)
   })
 
   /** Adds a node, in the cell last clicked or the first free one to its right. */
@@ -593,44 +426,13 @@
     workspace.view = view3d
   })
 
-  /** Takes the selected nodes to the clipboard as code, to paste here or in another window. */
-  function oncopy(event: ClipboardEvent) {
-    if (typed(event) || !workspace.selected.length || !session.ready || edited) return
-    const { text, skipped } = snippetOf(
-      workspace.code,
-      session.graph,
-      workspace.selected,
-      view3d?.cells(),
-    )
-    if (!text) {
-      if (skipped.length) workspace.refused = `can't copy ${skipped[0]!.id}: ${skipped[0]!.why}`
-      return
-    }
-    event.clipboardData?.setData('text/plain', text)
-    event.preventDefault()
-    workspace.refused = skipped.length
-      ? `${skipped.map((s) => s.id).join(', ')} not copied: ${skipped[0]!.why}`
-      : ''
-  }
-
-  /** Adds the code on the clipboard to the document, and selects what it made. */
-  function onpaste(event: ClipboardEvent) {
-    const text = event.clipboardData?.getData('text/plain')
-    if (typed(event) || !text?.trim()) return
-    event.preventDefault()
-    workspace.refused = ''
-    let pasted: ReturnType<typeof pasteSnippet>
-    try {
-      pasted = pasteSnippet(workspace.code, text)
-    } catch (error) {
-      workspace.refused = (error as Error).message
-      return
-    }
-    const cells = view3d?.freeCells(pasted.cells) ?? pasted.cells
-    if (!apply({ type: 'paste', text })) return
-    workspace.selected = pasted.ids
-    workspace.placing = cells
-  }
+  const { oncopy, onpaste } = createClipboard({
+    session,
+    workspace,
+    view: () => view3d,
+    edited: () => edited,
+    apply,
+  })
 
   /** A property is first tried on what is playing: the browser knows what it takes. */
   async function setProp(edit: Extract<Edit, { type: 'setProp' }>) {
@@ -696,114 +498,7 @@
   })
 
   /** The values of nodes in 3D that can't be changed, by node. */
-  const fixed = (document: string, param: string, node: string) => {
-    try {
-      const { main, addable } = paramEditing(document, session.graph, node, param)
-      return !main && !addable
-    } catch {
-      return true
-    }
-  }
-  const fixedProp = (document: string, prop: string, node: string) => {
-    try {
-      const { main, addable } = propEditing(document, session.graph, node, prop)
-      return !main && !addable
-    } catch {
-      return true
-    }
-  }
-  const locked = $derived(
-    Object.fromEntries(
-      session.graph.nodes.flatMap(({ id, type }) => {
-        const found = editableOf(type)
-        if (!found) return []
-        // a pad and a keyboard are not in the code: nothing of them is fixed there
-        if (
-          type === 'Pad' ||
-          type === 'Keyboard' ||
-          type === 'MidiIn' ||
-          type === 'MidiOut' ||
-          type === 'MidiMonitor' ||
-          type === 'Tip'
-        )
-          return [[id, []]]
-        const { props } = found
-        // a worklet has the parameters that its processor declares
-        const params = found.named ? Object.keys(session.live[id]?.params ?? {}) : found.params
-        const off = [
-          ...(editor ? params.filter((param) => fixed(editor.document, param, id)) : params),
-          // only what plays can tell whether a property is taken
-          ...(editor && (session.playing || props.every((p) => constructorProps.includes(p)))
-            ? props.filter((prop) => fixedProp(editor.document, prop, id))
-            : props),
-        ]
-        return [[id, off]]
-      }),
-    ),
-  )
-
-  /**
-   * The notes that sequences play go on to the keyboards, pads, monitors and MIDI outputs that
-   * they are connected to, at the time that they play. The instruments in their code sound by
-   * themselves, so they are left out.
-   */
-  const epoch = () => performance.timeOrigin + performance.now()
-  /** What happens at a time of `ClipNote`, and what is waiting for its time when playing stops. */
-  const waiting = new Map<ReturnType<typeof setTimeout>, () => void>()
-  const starting = new Set<ReturnType<typeof setTimeout>>()
-  /** An end is done when playing stops, a start is dropped. */
-  function later(time: number, what: () => void, ends = false) {
-    const timer = setTimeout(
-      () => {
-        waiting.delete(timer)
-        starting.delete(timer)
-        what()
-      },
-      Math.max(0, time - epoch()),
-    )
-    if (ends) waiting.set(timer, what)
-    else starting.add(timer)
-  }
-  /** Stopped: notes that began end now, and those that did not begin are dropped. */
-  $effect(() => {
-    if (session.playing) return
-    for (const timer of starting) clearTimeout(timer)
-    starting.clear()
-    for (const [timer, what] of waiting) {
-      clearTimeout(timer)
-      waiting.delete(timer)
-      what()
-    }
-  })
-  session.onNotes = (notes) => {
-    for (const { node, note, at, length, instrument } of notes) {
-      // a note ends a little before the next of its slot begins, so that the same note twice
-      // in a row is two notes, and not one that never ends
-      const end = at + length - Math.min(30, length * 0.2)
-      // the MIDI scope of the sequence, and of the instrument it plays, shows the note
-      const shown = [node, ...(instrument ? [`instrument:${instrument}`] : [])]
-      later(at, () => {
-        for (const id of shown) noteLog.on(id, note)
-        later(
-          end,
-          () => {
-            for (const id of shown) noteLog.off(id, note)
-          },
-          true,
-        )
-      })
-      for (const to of routed(node).filter(isNodeEntry))
-        later(at, () => {
-          // the voice is there when the note ends, or never, and a failure is no stuck note
-          const started = playNote(to, note).catch(() => undefined)
-          later(
-            end,
-            () => void started.then((voice) => voice !== undefined && releaseNote(voice)),
-            true,
-          )
-        })
-    }
-  }
+  const locked = $derived(lockedValues(session, editor))
 
   /** The nodes that no cable can be drawn from or to, with why: say, a node made in a loop. */
   const unwired = $derived(
@@ -822,144 +517,12 @@
       session.graph.nodes.some((n) => n.id === id && n.event?.kind === 'keyboard'),
     ),
   )
-  /** What a keyboard, pad or MIDI input plays: its instruments by name, and MIDI outputs by id. */
-  const routed = (sender: string) =>
-    session.graph.edges
-      .filter((e) => e.from === sender)
-      .flatMap((e) => {
-        const event = session.graph.nodes.find((n) => n.id === e.to)?.event
-        return event?.kind === 'instrument'
-          ? [event.name]
-          : event?.kind === 'midiOut' ||
-              event?.kind === 'monitor' ||
-              event?.kind === 'keyboard' ||
-              event?.kind === 'pad'
-            ? [e.to]
-            : []
-      })
-
-  /** How many notes sound on a channel of a MIDI node. A short note is shown for a moment. */
-  const busy = new Map<string, Map<number, number>>()
-  function glow(node: string, channel: number, on: boolean) {
-    const counts = busy.get(node) ?? new Map<number, number>()
-    busy.set(node, counts)
-    const move = () => {
-      counts.set(channel, (counts.get(channel) ?? 0) + (on ? 1 : -1))
-      view3d?.hit(
-        node,
-        [...counts].filter(([, n]) => n > 0).map(([c]) => c),
-      )
-    }
-    if (on) move()
-    else setTimeout(move, 150)
-  }
-
-  /** Notes that go out as MIDI have a voice of their own, below 0, so that a release finds them. */
-  const sounding = new Map<
-    number,
-    { node: string; note: number; through?: Promise<number | undefined>[] }
-  >()
-  let lastVoice = 0
-  const midiOutput = createMidiOutput()
-
-  /** The notes that are sent to keyboards and pads now, with how many senders hold each. */
-  const heard = new Map<string, Map<number, number>>()
-  function hear(node: string, note: number, on: boolean) {
-    const counts = heard.get(node) ?? new Map<number, number>()
-    heard.set(node, counts)
-    counts.set(note, Math.max(0, (counts.get(note) ?? 0) + (on ? 1 : -1)))
-    view3d?.heard(
-      node,
-      [...counts].filter(([, n]) => n > 0).map(([n]) => n),
-    )
-  }
-
-  /**
-   * A keyboard or a pad is sent a note: it shows it, and passes it on unless it has thru off.
-   * `path` is the keyboards and pads that the note went through, so that a loop in the file
-   * is no endless one.
-   */
-  async function receive(
-    name: string,
-    note: number | undefined,
-    velocity?: number,
-    path: string[] = [],
-  ) {
-    const event = session.graph.nodes.find((n) => n.id === name)?.event
-    if (note === undefined || path.includes(name)) return
-    if (event?.kind !== 'keyboard' && event?.kind !== 'pad') return
-    const voice = --lastVoice
-    const through = event.thru
-      ? routed(name).map((to) => playNote(to, note, velocity, [...path, name]))
-      : []
-    sounding.set(voice, { node: name, note, through })
-    hear(name, note, true)
-    noteLog.on(name, note)
-    return voice
-  }
-
-  /**
-   * Plays an instrument of the code, sends the note to a MIDI output or a monitor, or sends it
-   * to a keyboard or a pad.
-   */
-  async function playNote(name: string, note?: number, velocity?: number, path: string[] = []) {
-    if (name.startsWith('keyboard:') || name.startsWith('pad:'))
-      return receive(name, note, velocity, path)
-    if (name.startsWith('monitor:')) {
-      if (note === undefined) return
-      const voice = --lastVoice
-      sounding.set(voice, { node: name, note })
-      view3d?.note(name, note, true)
-      noteLog.on(name, note)
-      return voice
-    }
-    if (!name.startsWith('midiout:')) {
-      const voice = await session.play(name, { note, velocity })
-      // what an instrument plays is shown on the instrument, while the voice lasts
-      if (voice !== undefined && note !== undefined) {
-        playing.set(voice, { node: `instrument:${name}`, note })
-        noteLog.on(`instrument:${name}`, note)
-      }
-      return voice
-    }
-    const event = session.graph.nodes.find((n) => n.id === name)?.event
-    if (event?.kind !== 'midiOut' || note === undefined) return
-    const voice = --lastVoice
-    sounding.set(voice, { node: name, note })
-    glow(name, event.channel, true)
-    noteLog.on(name, note)
-    await midiOutput.send(event.device, [
-      0x90 | (event.channel - 1),
-      note,
-      Math.round((velocity ?? 0.8) * 127),
-    ])
-    return voice
-  }
-
-  /** The notes that sound on instruments, by voice. */
-  const playing = new Map<number, { node: string; note: number }>()
-
-  function releaseNote(voice: number) {
-    const found = sounding.get(voice)
-    if (!found) {
-      const note = playing.get(voice)
-      if (note) noteLog.off(note.node, note.note)
-      playing.delete(voice)
-      return session.release(voice)
-    }
-    sounding.delete(voice)
-    noteLog.off(found.node, found.note)
-    if (found.through) {
-      // what it passed on ends with it
-      for (const to of found.through) void to.then((v) => v !== undefined && releaseNote(v))
-      return hear(found.node, found.note, false)
-    }
-    if (found.node.startsWith('monitor:')) return view3d?.note(found.node, found.note, false)
-    const event = session.graph.nodes.find((n) => n.id === found.node)?.event
-    if (event?.kind !== 'midiOut') return
-    glow(found.node, event.channel, false)
-    void midiOutput.send(event.device, [0x80 | (event.channel - 1), found.note, 0])
-  }
+  const player = createNotePlayer(session, noteLog, () => view3d)
+  const { routed, playNote, releaseNote, glow } = player
+  const scheduled = scheduleNotes(session, noteLog, player)
+  $effect(() => {
+    if (!session.playing) scheduled.flush()
+  })
 
   /** The MIDI nodes: each plays the instruments it is connected to, selected or not. */
   const inputs = $derived(
@@ -1173,25 +736,12 @@
     if (isRunKey(event)) event.preventDefault()
   }
 
-  function toggleFullscreen() {
-    if (document.fullscreenElement) void document.exitFullscreen()
-    else void document.documentElement.requestFullscreen().catch(() => {})
-  }
-
   let sleep: ReturnType<typeof setTimeout> | undefined
   /** Anything the user does: the buttons stay for 4 seconds more. */
   function wake() {
     awake = true
     clearTimeout(sleep)
     sleep = setTimeout(() => (awake = false), 4000)
-  }
-
-  function save() {
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([workspace.code], { type: 'text/javascript' }))
-    link.download = filename
-    link.click()
-    URL.revokeObjectURL(link.href)
   }
 
   function load(next: string, file: string) {
@@ -1233,432 +783,140 @@
     else if (to in examples && to !== name) pick(to)
   }
 
-  /** What a MIDI file may be told to keep of its notes: the menu goes through these. */
-  const FIDELITIES = [1, 0.95, 0.9, 0.8]
-
-  /** The examples as menus: a folder is a menu, and the files in it are its choices. */
-  function exampleItems(): MenuItem[] {
-    const root: MenuItem[] = []
-    const folders = new Map<string, Extract<MenuItem, { kind: 'menu' }>>()
-    for (const id of Object.keys(examples)) {
-      const parts = id.split('/')
-      let into = root
-      for (const [i, part] of parts.slice(0, -1).entries()) {
-        const path = parts.slice(0, i + 1).join('/')
-        let folder = folders.get(path)
-        if (!folder) {
-          folder = { kind: 'menu', label: part, items: [] }
-          folders.set(path, folder)
-          into.push(folder)
-        }
-        into = folder.items
+  /** What the lines of the menu do. */
+  const menuActions: MenuActions = {
+    create,
+    openFile: () => fileInput?.click(),
+    save: () => downloadText(filename, workspace.code),
+    openSlot,
+    deleteSlot,
+    pick,
+    toggleRun,
+    mute,
+    solo,
+    undo,
+    remove: () => removal && apply(removal),
+    resetLayout: () => void apply({ type: 'place', cells: {} }),
+    optimizeLayout: search.start,
+    toggleFullscreen,
+    resetView: () => view3d?.resetView(),
+    toggleFold: () => workspace.toggleFold(),
+    toggle(flag: Flag) {
+      switch (flag) {
+        case 'names':
+          names = !names
+          break
+        case 'types':
+          types = !types
+          break
+        case 'labels':
+          labels = !labels
+          break
+        case 'grid':
+          grid = !grid
+          break
+        case 'wireframe':
+          wireframe = !wireframe
+          break
+        case 'info':
+          info = !info
+          break
+        case 'showStereo':
+          showStereo = !showStereo
+          break
+        case 'showHistory':
+          showHistory = !showHistory
+          break
+        case 'showWave':
+          showWave = !showWave
+          break
+        case 'showSpectrum':
+          showSpectrum = !showSpectrum
+          break
+        case 'showLoudness':
+          showLoudness = !showLoudness
+          break
+        case 'showMidi':
+          showMidi = !showMidi
+          break
+        case 'showFps':
+          showFps = !showFps
+          break
+        case 'showAgent':
+          showAgent = !showAgent
+          break
+        case 'exclusiveSolo':
+          exclusiveSolo = !exclusiveSolo
+          break
+        case 'agentSilent':
+          agentSilent = !agentSilent
+          break
+        case 'editing':
+          editing = !editing
+          if (editing) void tick().then(() => editorView?.focus())
+          break
       }
-      into.push({
-        kind: 'choice',
-        label: parts.at(-1)!,
-        id,
-        active: id === name,
-        run: () => pick(id),
-      })
-    }
-    // the folders on top
-    const sort = (items: MenuItem[]) => {
-      items.sort((x, y) => Number(y.kind === 'menu') - Number(x.kind === 'menu'))
-      for (const item of items) if (item.kind === 'menu') sort(item.items)
-    }
-    sort(root)
-    return root
+    },
+    setTheme: (id) => (theme = id),
+    setFidelity: (value) => (midiFidelity = value),
+    github: () => window.open(REPOSITORY, '_blank', 'noopener'),
   }
 
   /** The lines of the menu of the hexagon. */
-  const menu = $derived<MenuItem[]>([
-    {
-      kind: 'menu',
-      label: 'File',
-      items: [
-        { kind: 'action', label: 'New file', run: create },
-        { kind: 'action', label: 'Open file…', run: () => fileInput?.click() },
-        { kind: 'action', label: 'Save file', run: save },
-      ],
-    },
-    {
-      kind: 'menu',
-      label: 'Local',
-      items: [
-        ...(slotList.length
-          ? slotList.map(({ n, filename: file }) => ({
-              kind: 'choice' as const,
-              label: `#${n} ${file}`,
-              active: n === slot,
-              run: () => openSlot(n),
-            }))
-          : [{ kind: 'heading' as const, label: 'Nothing kept yet' }]),
-        { kind: 'rule' },
-        {
-          kind: 'menu',
-          label: 'Delete',
-          items: slotList.length
-            ? slotList.map(({ n, filename: file }) => ({
-                kind: 'action' as const,
-                label: `#${n} ${file}`,
-                // the menu stays, to delete the next
-                keep: true,
-                run: () => deleteSlot(n),
-              }))
-            : [{ kind: 'heading' as const, label: 'Nothing to delete' }],
+  const menu = $derived(
+    appMenu(
+      {
+        flags: {
+          names,
+          types,
+          labels,
+          grid,
+          wireframe,
+          info,
+          showStereo,
+          showHistory,
+          showWave,
+          showSpectrum,
+          showLoudness,
+          showMidi,
+          showFps,
+          showAgent,
+          exclusiveSolo,
+          agentSilent,
+          editing,
         },
-      ],
-    },
-    { kind: 'menu', label: 'Examples', hint: hotkey('[', ']'), items: exampleItems() },
-    { kind: 'rule' },
-    {
-      kind: 'menu',
-      label: 'Run',
-      items: [
-        {
-          kind: 'action',
-          label: session.playing && !session.silent ? 'Stop' : 'Play',
-          hint: hotkey('Space', 'Shift+Enter'),
-          run: toggleRun,
-        },
-        { kind: 'rule' },
-        {
-          kind: 'check',
-          label: 'Mute',
-          hint: 'M',
-          checked: muteState === 'on',
-          disabled: !muteState,
-          run: mute,
-        },
-        {
-          kind: 'check',
-          label: 'Solo',
-          hint: 'S',
-          checked: soloState === 'on',
-          disabled: !soloState,
-          run: solo,
-        },
-        {
-          kind: 'check',
-          label: 'Exclusive solo',
-          checked: exclusiveSolo,
-          run: () => (exclusiveSolo = !exclusiveSolo),
-        },
-      ],
-    },
-    {
-      kind: 'menu',
-      label: 'Edit',
-      items: [
-        {
-          kind: 'action',
-          label: 'Undo',
-          hint: hotkey('Mod+Z'),
-          disabled: !editing && !workspace.history.length,
-          run: undo,
-        },
-        { kind: 'rule' },
-        // the clipboard events of the browser do these, and there is nothing to click for them
-        { kind: 'info', label: 'Copy', hint: hotkey('Mod+C') },
-        { kind: 'info', label: 'Paste', hint: hotkey('Mod+V') },
-        {
-          kind: 'action',
-          label: 'Delete',
-          hint: hotkey('Delete'),
-          disabled: !(removable && removal),
-          run: () => removal && apply(removal),
-        },
-        { kind: 'rule' },
-        {
-          kind: 'action',
-          label: 'Reset layout',
-          run: () => void apply({ type: 'place', cells: {} }),
-        },
-        {
-          kind: 'action',
-          label: 'Optimize layout',
-          disabled: !linked || (!!optimizing && !optimizing.done),
-          run: startOptimizing,
-        },
-      ],
-    },
-    {
-      kind: 'menu',
-      label: 'View',
-      items: [
-        {
-          kind: 'check',
-          label: 'Editor',
-          hint: 'Esc',
-          checked: editing,
-          run: () => ((editing = !editing), editing && void tick().then(() => editorView?.focus())),
-        },
-        {
-          kind: 'check',
-          label: 'Fullscreen',
-          hint: 'F',
-          checked: fullscreen,
-          run: toggleFullscreen,
-        },
-        {
-          kind: 'menu',
-          label: 'Theme',
-          hint: 'T',
-          items: themeNames.map((id) => ({
-            kind: 'choice' as const,
-            label: id,
-            active: id === theme,
-            keep: true,
-            run: () => (theme = id),
-          })),
-        },
-        { kind: 'action', label: 'Reset view', run: () => view3d?.resetView() },
-        { kind: 'rule' },
-        {
-          kind: 'menu',
-          label: 'Nodes',
-          items: [
-            {
-              kind: 'check',
-              label: 'Collapsed',
-              hint: 'C',
-              checked: workspace.folded,
-              run: () => workspace.toggleFold(),
-            },
-            { kind: 'check', label: 'Names', checked: names, run: () => (names = !names) },
-            { kind: 'check', label: 'Types', checked: types, run: () => (types = !types) },
-            {
-              kind: 'check',
-              label: 'Labels',
-              hint: 'L',
-              checked: labels,
-              run: () => (labels = !labels),
-            },
-            { kind: 'check', label: 'Grid', hint: 'G', checked: grid, run: () => (grid = !grid) },
-            // keep for debug
-            // { kind: 'check', label: 'Balls', hint: 'B', checked: balls, run: () => (balls = !balls) },
-            {
-              kind: 'check',
-              label: 'Wireframe',
-              hint: 'W',
-              checked: wireframe,
-              run: () => (wireframe = !wireframe),
-            },
-            // keep for debug
-            // {
-            //   kind: 'check',
-            //   label: 'Facing ports',
-            //   hint: 'P',
-            //   checked: facingPorts,
-            //   run: () => (facingPorts = !facingPorts),
-            // },
-          ],
-        },
-        {
-          kind: 'menu',
-          label: 'Panels',
-          items: [
-            { kind: 'check', label: 'Show info', checked: info, run: () => (info = !info) },
-            {
-              kind: 'check',
-              label: 'Show stereo',
-              checked: showStereo,
-              run: () => (showStereo = !showStereo),
-            },
-            {
-              kind: 'check',
-              label: 'Show history',
-              checked: showHistory,
-              run: () => (showHistory = !showHistory),
-            },
-            {
-              kind: 'check',
-              label: 'Show wave',
-              checked: showWave,
-              run: () => (showWave = !showWave),
-            },
-            {
-              kind: 'check',
-              label: 'Show spectrum',
-              checked: showSpectrum,
-              run: () => (showSpectrum = !showSpectrum),
-            },
-            {
-              kind: 'check',
-              label: 'Show loudness',
-              checked: showLoudness,
-              run: () => (showLoudness = !showLoudness),
-            },
-            {
-              kind: 'check',
-              label: 'Show midi',
-              checked: showMidi,
-              run: () => (showMidi = !showMidi),
-            },
-            { kind: 'check', label: 'Show FPS', checked: showFps, run: () => (showFps = !showFps) },
-            {
-              kind: 'check',
-              label: 'Show agent session',
-              checked: showAgent,
-              run: () => (showAgent = !showAgent),
-            },
-          ],
-        },
-      ],
-    },
-    {
-      kind: 'menu',
-      label: 'Settings',
-      items: [
-        {
-          kind: 'menu',
-          label: 'MIDI import keeps',
-          items: FIDELITIES.map((value) => ({
-            kind: 'choice' as const,
-            label: `${Math.round(value * 100)}% of the notes`,
-            active: value === midiFidelity,
-            keep: true,
-            run: () => (midiFidelity = value),
-          })),
-        },
-        {
-          kind: 'check',
-          label: 'Silent agent',
-          checked: agentSilent,
-          run: () => (agentSilent = !agentSilent),
-        },
-      ],
-    },
-    { kind: 'rule' },
-    {
-      kind: 'action',
-      label: 'GitHub',
-      run: () => window.open(REPOSITORY, '_blank', 'noopener'),
-    },
-  ])
-  /** The groups of the menu of the add button, in order: the categories of the view. */
-  const GROUP_TITLES: Partial<Record<CategoryName, string>> = {
-    source: 'Sources',
-    effect: 'Effects',
-    misc: 'Miscellaneous',
-    instrument: 'Instruments',
-  }
-  const menuGroups = Object.fromEntries(
-    categoryNames.flatMap((category) => {
-      const title = GROUP_TITLES[category]
-      const types = [...nodeTypes, ...eventTypes, ...compositeTypes].filter(
-        (type) => categoryOf(type) === category,
-      )
-      return title && types.length ? [[title, types]] : []
-    }),
-  ) as Record<string, readonly (NodeType | EventType | CompositeType)[]>
-  const labelOf = (type: string) => type.replace(/Node$/, '')
-
-  /** The lines of the menu of the add button: the node types that can be added. */
-  const additions = $derived<MenuItem[] | undefined>(
-    editor
-      ? Object.entries(menuGroups).flatMap(([group, types], i): MenuItem[] => [
-          ...(i ? [{ kind: 'rule' as const }] : []),
-          { kind: 'heading', label: group },
-          ...types
-            .toSorted((x, y) => labelOf(x).localeCompare(labelOf(y)))
-            .map((type) => ({
-              kind: 'action' as const,
-              label: labelOf(type),
-              run: () => addNode(type),
-            })),
-        ])
-      : undefined,
+        fullscreen,
+        folded: workspace.folded,
+        theme,
+        themeNames,
+        midiFidelity,
+        examples: Object.keys(examples),
+        example: name,
+        slots: slotList,
+        slot,
+        playing: session.playing && !session.silent,
+        muteState,
+        soloState,
+        canUndo: editing || workspace.history.length > 0,
+        canRemove: removable && !!removal,
+        canOptimize: linked && (!search.run || search.run.done),
+      },
+      menuActions,
+    ),
   )
+  /** The lines of the menu of the add button: the node types that can be added. */
+  const additions = $derived(editor ? addMenu(addNode) : undefined)
   let fileInput = $state<HTMLInputElement>()
 
-  /** The card of a MIDI file that was dropped, while there is one. */
-  let importing = $state<ImportState>()
-  let importRun: Running | undefined
-  /** How many clips the import wrote to the code, and why it could not. */
-  let importWritten = $state<number>()
-  let importRefused = $state('')
-  /** What is said over the window while a file is dragged over what takes it; empty when none. */
-  let dropHint = $state('')
-
+  const drop = new DropImport({
+    session,
+    workspace,
+    sceneLeft: () => (editing ? panel : 0),
+    fidelity: () => midiFidelity,
+    replace: (code, file) => begin(code, file, 'file', 'Opened file'),
+  })
   /** Where the 3D view can be seen from: the code, when it is shown, covers the left of it. */
   const sceneLeft = $derived(editing ? panel : 0)
-
-  /**
-   * A file over the page. A MIDI file is for the 3D view and only for what the code leaves free
-   * of it, and a script replaces the code there. Over the code the editor takes what it wants
-   * (`dropIntoEditor` of Monaco), except a MIDI file, whose bytes are of no use in a text.
-   * Gives what the page takes from this drag.
-   */
-  function overFile(event: DragEvent) {
-    const kind = droppedKind(event.dataTransfer)
-    if (!kind) return
-    if (event.clientX >= sceneLeft) {
-      event.preventDefault()
-      return kind
-    }
-    if (kind !== 'midi') return
-    event.preventDefault()
-    event.stopPropagation()
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'
-  }
-
-  function ondragover(event: DragEvent) {
-    const kind = overFile(event)
-    dropHint =
-      kind === 'midi'
-        ? 'Drop a MIDI file to import it as clips'
-        : kind === 'js'
-          ? 'Drop a JS file to replace the code'
-          : kind
-            ? 'Drop a MIDI file to import it as clips, or a JS file to replace the code'
-            : ''
-  }
-
-  function ondragleave(event: DragEvent) {
-    // out of the window, not over one of its parts
-    if (!event.relatedTarget) dropHint = ''
-  }
-
-  function ondrop(event: DragEvent) {
-    dropHint = ''
-    const kind = overFile(event)
-    if (!kind) return
-    const files = [...(event.dataTransfer?.files ?? [])]
-    const midi = files.find((f) => isMidiName(f.name))
-    const script = files.find((f) => isScriptName(f.name))
-    if (midi) void importMidi(midi)
-    else if (script) void replaceCode(script)
-  }
-
-  /** A script file in place of the code, as when it is opened with the menu. */
-  async function replaceCode(file: File) {
-    begin(await file.text(), file.name, 'file', 'Opened file')
-  }
-
-  /** Reads a MIDI file in the background, and writes its clips to the code when they are ready. */
-  async function importMidi(file: File) {
-    importRun?.cancel()
-    importWritten = undefined
-    importRefused = ''
-    const running = (importRun = importFile(file, midiFidelity, (state) => (importing = state)))
-    const result = await running.done
-    if (!result || importRun !== running) return
-    // an edit needs the graph of the code as it is now
-    if (!session.ready || workspace.edited || session.source === undefined)
-      await session.warmup(workspace.code, true)
-    if (importRun !== running) return
-    const clips = result.clips.map(({ name, pattern }) => ({ name, pattern }))
-    if (workspace.apply({ type: 'importClips', cps: result.cps, clips }))
-      importWritten = clips.length
-    else importRefused = workspace.refused || 'the code has to run without errors first'
-  }
-
-  function closeImport() {
-    importRun?.cancel()
-    importRun = importing = importWritten = undefined
-    importRefused = ''
-  }
 
   async function open(input: HTMLInputElement) {
     const file = input.files?.[0]
@@ -1669,9 +927,9 @@
 </script>
 
 <svelte:window
-  ondragovercapture={ondragover}
-  {ondragleave}
-  ondropcapture={ondrop}
+  ondragovercapture={drop.ondragover}
+  ondragleave={drop.ondragleave}
+  ondropcapture={drop.ondrop}
   {oncopy}
   {onpaste}
   {onkeydown}
@@ -1731,9 +989,9 @@
       : prop === 'thru' || node.startsWith('clip:')
         ? apply({ type: 'setProp', node, prop, value })
         : /^midi(out)?:/.test(node)
-          ? void chooseMidi(node)
+          ? void devices.chooseMidi(node)
           : prop === 'device'
-            ? void chooseOutput()
+            ? void devices.chooseOutput()
             : editor?.edit({ type: 'setProp', node, prop, value })}
   onplay={(node, note) => {
     noteLog.on(node, note)
@@ -1823,79 +1081,17 @@
   {inputs}
 />
 
-{#if confirming}
-  <div
-    class="outputs"
-    role="alertdialog"
-    aria-label="output device"
-    style:--back={themeOf(theme).background}
-    style:--text={themeOf(theme).text}
-    style:--line={themeOf(theme).grid}
-  >
-    <p>
-      <strong>{confirming}</strong> needs a less isolated code sandbox. Scripts that import code
-      from internet URLs could then read what is saved in <strong>{location.host}</strong>. Fine for
-      your own scripts, risky for others'.
-    </p>
-    <p>Choose the default device to get the secure code sandbox back. Your code runs again.</p>
-    <hr />
-    <div class="row">
-      <button role="menuitem" onclick={() => useOutput(confirming!)}>
-        Lower security, use this device
-      </button>
-      <button role="menuitem" class="close" onclick={() => (confirming = undefined)}>Cancel</button>
-    </div>
-  </div>
-{:else if midiDevices}
-  <div
-    class="outputs"
-    role="menu"
-    aria-label="MIDI device"
-    style:--back={themeOf(theme).background}
-    style:--text={themeOf(theme).text}
-    style:--line={themeOf(theme).grid}
-  >
-    {#each ['', ...midiDevices.names] as device (device)}
-      <button
-        role="menuitem"
-        class:on={device === midiDevices.chosen}
-        onclick={() => useMidi(midiDevices!.node, device)}
-      >
-        {device || 'All devices'}
-      </button>
-    {/each}
-    {#if midiDevices.chosen && !midiDevices.names.includes(midiDevices.chosen)}
-      <button
-        role="menuitem"
-        class="on"
-        onclick={() => useMidi(midiDevices!.node, midiDevices!.chosen)}
-      >
-        {midiDevices.chosen} (not connected)
-      </button>
-    {/if}
-    <button role="menuitem" class="close" onclick={() => (midiDevices = undefined)}>Cancel</button>
-  </div>
-{:else if outputs}
-  <div
-    class="outputs"
-    role="menu"
-    aria-label="output device"
-    style:--back={themeOf(theme).background}
-    style:--text={themeOf(theme).text}
-    style:--line={themeOf(theme).grid}
-  >
-    {#each outputs as device (device.id)}
-      <button
-        role="menuitem"
-        class:on={device.label === (output ?? '') || (!output && device.id === 'default')}
-        onclick={() => chooseDevice(device.id === 'default' ? '' : device.label)}
-      >
-        {device.label}
-      </button>
-    {/each}
-    <button role="menuitem" class="close" onclick={() => (outputs = undefined)}>Cancel</button>
-  </div>
-{/if}
+<DeviceMenus
+  theme={themeOf(theme)}
+  confirming={devices.confirming}
+  midiDevices={devices.midiDevices}
+  outputs={devices.outputs}
+  output={devices.output}
+  onconfirm={devices.useOutput}
+  onmidi={devices.useMidi}
+  onoutput={devices.chooseDevice}
+  oncancel={devices.cancel}
+/>
 
 <input
   bind:this={fileInput}
@@ -1905,13 +1101,13 @@
   onchange={(e) => open(e.currentTarget)}
 />
 
-{#if optimizing}
+{#if search.run}
   <Optimizer
-    run={optimizing}
+    run={search.run}
     theme={themeOf(theme)}
     left={editing ? panel : 0}
-    oncancel={cancelOptimizing}
-    onclose={optimizing.error ? cancelOptimizing : closeOptimized}
+    oncancel={search.cancel}
+    onclose={search.run.error ? search.cancel : search.close}
     faded={!awake && !menuOpen}
   />
 {/if}
@@ -1992,17 +1188,17 @@
   {:else if session.pending}<span class="note">Run again to hear all changes.</span>{/if}
 </div>
 
-{#if importing}
+{#if drop.importing}
   <ImportCard
-    state={importing}
-    written={importWritten}
-    refused={importRefused}
+    state={drop.importing}
+    written={drop.written}
+    refused={drop.refused}
     back={themeOf(theme).background}
     text={themeOf(theme).text}
     line={themeOf(theme).grid}
     accent={themeOf(theme).categories.misc.ring}
-    oncancel={() => importRun?.cancel()}
-    onclose={closeImport}
+    oncancel={drop.cancel}
+    onclose={drop.close}
   />
 {/if}
 
@@ -2015,7 +1211,7 @@
   />
 {/if}
 
-{#if dropHint}
+{#if drop.hint}
   <div
     class="drop-hint"
     data-drop-hint
@@ -2024,7 +1220,7 @@
     style:--text={themeOf(theme).text}
     style:--line={themeOf(theme).grid}
   >
-    {dropHint}
+    {drop.hint}
   </div>
 {/if}
 
@@ -2050,58 +1246,6 @@
     color: var(--text);
     font-size: 18px;
     pointer-events: none;
-  }
-  .outputs {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    z-index: 20;
-    transform: translate(-50%, -50%);
-    display: flex;
-    flex-direction: column;
-    min-width: 260px;
-    max-height: 70vh;
-    overflow: auto;
-    padding: 6px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--back);
-    color: var(--text);
-    font-size: 13px;
-    letter-spacing: 0;
-  }
-  .outputs hr {
-    width: 100%;
-    margin: 4px 0 6px;
-    border: 0;
-    border-top: 1px solid var(--line);
-  }
-  .outputs .row {
-    display: flex;
-    justify-content: flex-end;
-    gap: 6px;
-  }
-  .outputs p {
-    max-width: 340px;
-    margin: 6px 10px 10px;
-    line-height: 1.4;
-  }
-  .outputs button {
-    padding: 6px 10px;
-    border: 0;
-    border-radius: 8px;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  .outputs button:hover,
-  .outputs .on {
-    background: color-mix(in srgb, currentColor 15%, transparent);
-  }
-  .outputs .close {
-    opacity: 0.6;
   }
   .over {
     position: absolute;

@@ -1,11 +1,11 @@
 /* oxlint-disable unicorn/consistent-function-scoping -- `frame` is sent to the iframe as text, so its helpers have to stay inside it */
+/* oxlint-disable eslint/max-lines -- `frame` is sent to the iframe as one function of text, so it cannot be split into modules */
 // Runs inside the sandbox iframe, before any user code. It is sent there as
 // source text, so the function must not use anything declared outside of it
 // (types are fine).
 // Native methods are taken off their prototypes on purpose, and called with `this`.
 /* oxlint-disable typescript/unbound-method */
 import type {
-  Loudness,
   Mix,
   mixOf,
   NodeLive,
@@ -14,8 +14,9 @@ import type {
   ReportEdge,
   ReportNode,
   ScopeData,
-  Setting,
 } from '@wada-wada/graph'
+import type { readings } from './frame-readings.ts'
+import type { taps } from './frame-taps.ts'
 import type { Host, libraries } from './libraries.ts'
 import type {
   ClipLive,
@@ -31,6 +32,8 @@ export function frame(
   load: (url: string) => Promise<unknown>,
   createLibraries: typeof libraries,
   routes: typeof mixOf,
+  makeReadings: typeof readings,
+  makeTaps: typeof taps,
 ): void {
   const global = window as any
   // how the frame hides media elements from a warm-up, and shows them again
@@ -958,16 +961,23 @@ export function frame(
     return addModule.call(this, files.get(String(url).replace(/^\.\//, '')) ?? url, options)
   }
 
-  const samples = (analyser: AnalyserNode) => {
-    const data = new Float32Array(analyser.fftSize)
-    analyser.getFloatTimeDomainData(data)
-    return data
-  }
-  const peakOf = (data: Float32Array) => {
-    let peak = 0
-    for (const x of data) peak = Math.max(peak, Math.abs(x))
-    return peak
-  }
+  let meterSource = ''
+  const { samples, peakOf, settingOf, analysisOf, peaksOf, curveOf } = makeReadings()
+  const { pairs, pairOf, counters, count, loudness, loudnessOf, unmeasure, meterModule } = makeTaps(
+    {
+      NativeWorkletNode,
+      nativeConnect,
+      nativeDisconnect,
+      nativeStart,
+      createGain,
+      createChannelSplitter,
+      createAnalyser,
+      createConstantSource,
+      addModule,
+      blobUrl,
+      meterSource: () => meterSource,
+    },
+  )
 
   /** Time a browser is given to start a context by itself. Some devices are slow to open. */
   const START = 1000
@@ -1050,83 +1060,6 @@ export function frame(
     return { ...status(), report }
   }
 
-  const settingOf = (name: string, value: unknown): Setting => {
-    if (name === 'type' && value === 'custom') return { data: 'PeriodicWave' }
-    if (value instanceof AudioBuffer) return { data: `AudioBuffer, ${value.duration.toFixed(2)} s` }
-    if (ArrayBuffer.isView(value))
-      return { data: `${value.constructor.name}, ${(value as Float32Array).length} points` }
-    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
-      return { value }
-    const empty = { buffer: 'AudioBuffer', curve: 'Float32Array' }[name] ?? 'object'
-    return { data: value ? value.constructor.name : `${empty}, not set` }
-  }
-
-  /**
-   * What an analyser of the code hears, as it is set, thinned to what a picture of it can
-   * show. `analyser` is the one beside it.
-   */
-  const analysisOf = (theirs: AnalyserNode, analyser: AnalyserNode) => {
-    analyser.fftSize = theirs.fftSize
-    analyser.smoothingTimeConstant = theirs.smoothingTimeConstant
-    // the least is below the most at every step, or the browser refuses it
-    analyser.minDecibels = -10_000
-    analyser.maxDecibels = theirs.maxDecibels
-    analyser.minDecibels = theirs.minDecibels
-    const data = samples(analyser)
-    // from where the wave rises through zero, so that a steady tone stands still
-    let start = 0
-    for (let i = 1; i < data.length / 2; i++)
-      if (data[i - 1]! < 0 && data[i]! >= 0) {
-        start = i
-        break
-      }
-    const wave = Array.from(
-      { length: 128 },
-      (_, i) => data[start + Math.floor((i * (data.length - start)) / 128)]!,
-    )
-    const bins = new Uint8Array(analyser.frequencyBinCount)
-    analyser.getByteFrequencyData(bins)
-    const top = analyser.context.sampleRate / 2
-    /** The bin at a place of an axis from 20 Hz to the top. */
-    const binAt = (x: number) => Math.floor((20 * (top / 20) ** x * bins.length) / top)
-    const spectrum = Array.from({ length: 64 }, (_, i) => {
-      let most = 0
-      const from = Math.min(bins.length - 1, binAt(i / 64))
-      for (let bin = from; bin <= Math.max(from, binAt((i + 1) / 64) - 1); bin++)
-        most = Math.max(most, bins[bin] ?? 0)
-      return most / 255
-    })
-    return { wave, spectrum }
-  }
-
-  /** The peaks of each buffer, found once. */
-  const peaksFound = new WeakMap<AudioBuffer, number[]>()
-  const peaksOf = (buffer: AudioBuffer) => {
-    let found = peaksFound.get(buffer)
-    if (!found) {
-      const data = buffer.getChannelData(0)
-      found = Array.from({ length: 48 }, (_, i) =>
-        peakOf(data.subarray((i * data.length) / 48, ((i + 1) * data.length) / 48)),
-      )
-      peaksFound.set(buffer, found)
-    }
-    return found
-  }
-
-  /** 64 points of each curve of a wave shaper, found once. */
-  const curvesFound = new WeakMap<Float32Array, number[]>()
-  const curveOf = (curve: Float32Array) => {
-    let found = curvesFound.get(curve)
-    if (!found) {
-      found = Array.from(
-        { length: 64 },
-        (_, i) => curve[Math.round((i * (curve.length - 1)) / 63)]!,
-      )
-      curvesFound.set(curve, found)
-    }
-    return found
-  }
-
   /** What a node shows as a picture besides its values. */
   const addPicture = (audioNode: AudioNode, result: NodeLive) => {
     if (audioNode instanceof OscillatorNode && audioNode.type === 'custom') {
@@ -1176,172 +1109,6 @@ export function frame(
       result.signal = { peak: peakOf(data), value: data[data.length - 1]! }
     }
     return result
-  }
-
-  /**
-   * Left and right of a tap, for the stereometer. An analyser passes on what it gets, so
-   * they are read from its output, and only while one is asked for.
-   */
-  const pairs = new Map<AnalyserNode, { upmix: GainNode; sides: AnalyserNode[] }>()
-  const STEREO_SAMPLES = 512
-  const pairOf = (analyser: AnalyserNode) => {
-    let pair = pairs.get(analyser)
-    if (!pair) {
-      // a splitter takes mono for the left channel only, so it is made stereo first
-      const upmix = createGain.call(analyser.context)
-      upmix.channelCount = 2
-      upmix.channelCountMode = 'explicit'
-      const splitter = createChannelSplitter.call(analyser.context, 2)
-      nativeConnect.call(upmix, splitter)
-      const sides = [0, 1].map((side) => {
-        const one = createAnalyser.call(analyser.context)
-        one.fftSize = STEREO_SAMPLES
-        nativeConnect.call(splitter, one, side)
-        return one
-      })
-      nativeConnect.call(analyser, upmix)
-      pair = { upmix, sides }
-      pairs.set(analyser, pair)
-    }
-    return pair
-  }
-  /**
-   * The channels that reach a convolver, which Web Audio does not tell: a worklet beside
-   * it, fed from the gates of its cables, counts those of what it gets. The convolver takes
-   * two at most.
-   */
-  interface Counter {
-    input: number
-    feeds: Set<WeakRef<AudioNode>>
-    node?: AudioWorkletNode
-  }
-  const counters = new WeakMap<AudioNode, Counter>()
-  const counterModules = new WeakMap<BaseAudioContext, Promise<void>>()
-  const counterSource = `registerProcessor('wada-channels', class extends AudioWorkletProcessor {
-    n = -1
-    process(inputs) {
-      const n = inputs[0].length
-      if (n !== this.n) this.port.postMessage((this.n = n))
-      return true
-    }
-  })`
-  const startCounter = async (target: ConvolverNode, counter: Counter) => {
-    const { context } = target
-    let loaded = counterModules.get(context)
-    if (!loaded) {
-      loaded = addModule.call(context.audioWorklet, blobUrl(counterSource))
-      counterModules.set(context, loaded)
-    }
-    await loaded
-    const node = new NativeWorkletNode(context, 'wada-channels', {
-      numberOfOutputs: 0,
-      channelCountMode: 'max',
-    })
-    node.port.addEventListener('message', ({ data }) => {
-      counter.input = Math.min(2, Math.max(1, data as number))
-    })
-    node.port.start()
-    // mono silence keeps it called, and does not change what it counts
-    const zero = createConstantSource.call(context)
-    nativeConnect.call(zero, node)
-    nativeStart.call(zero)
-    counter.node = node
-    for (const ref of counter.feeds) {
-      const feed = ref.deref()
-      if (feed) nativeConnect.call(feed, node)
-    }
-  }
-  /** `feed` is what reaches `target`. Without the worklet the input is taken to be stereo. */
-  const count = (target: ConvolverNode, feed: AudioNode) => {
-    let counter = counters.get(target)
-    if (!counter) {
-      const made: Counter = (counter = { input: 1, feeds: new Set() })
-      counters.set(target, made)
-      startCounter(target, made).catch((error) => {
-        made.input = 2
-        console.warn('no channel counter', error)
-      })
-    }
-    counter.feeds.add(new WeakRef(feed))
-    if (counter.node) nativeConnect.call(feed, counter.node)
-  }
-  /** The loudness of a tap, measured from the first time it is asked for. */
-  interface Meter {
-    node?: AudioWorkletNode
-    /** Feeds silence: the worklet stops measuring when nothing reaches it. */
-    zero?: ConstantSourceNode
-    data?: Loudness
-    /** `data` was looked at, so its peak may start over. */
-    seen?: boolean
-  }
-  const loudness = new Map<AnalyserNode, Meter>()
-  let meterSource = ''
-  /** A context keeps the worklet, also over runs. */
-  const modules = new WeakMap<BaseAudioContext, Promise<void>>()
-  /**
-   * The worklet module is loaded by the time a context starts: with the first meter it would
-   * take the audio thread for a moment, and be heard as a drop.
-   */
-  const meterModule = (context: BaseAudioContext) => {
-    let loaded = modules.get(context)
-    if (!loaded) {
-      loaded = addModule.call(context.audioWorklet, blobUrl(meterSource))
-      modules.set(context, loaded)
-    }
-    return loaded
-  }
-  const measure = async (analyser: AnalyserNode, meter: Meter) => {
-    const { context } = analyser
-    await meterModule(context)
-    // closed while it loaded
-    if (loudness.get(analyser) !== meter) return
-    meter.node = new NativeWorkletNode(context, 'wada-loudness', {
-      numberOfOutputs: 0,
-      // as it is heard: mono comes from both speakers
-      channelCount: 2,
-      channelCountMode: 'explicit',
-      processorOptions: { interval: 0.1, shared: false },
-    })
-    const { port } = meter.node
-    port.addEventListener('message', ({ data }) => {
-      // the last one is of the time since the message before, see `vite.runtime.ts`
-      const [, , , momentary, shortTerm, integrated, , , peak] = data[0] as Float32Array
-      const last = meter.data
-      meter.data = {
-        momentary: momentary!,
-        shortTerm: shortTerm!,
-        integrated: integrated!,
-        peak: last && !meter.seen ? Math.max(last.peak, peak!) : peak!,
-        truePeak: Math.max(last?.truePeak ?? -Infinity, peak!),
-      }
-      meter.seen = false
-    })
-    port.start()
-    nativeConnect.call(analyser, meter.node)
-    meter.zero = createConstantSource.call(context)
-    meter.zero.offset.value = 0
-    nativeConnect.call(meter.zero, meter.node)
-    nativeStart.call(meter.zero)
-  }
-  const loudnessOf = (analyser: AnalyserNode) => {
-    let meter = loudness.get(analyser)
-    if (!meter) {
-      meter = {}
-      loudness.set(analyser, meter)
-      // without it the other pictures still work
-      measure(analyser, meter).catch((error) => console.warn('no loudness meter', error))
-    }
-    meter.seen = true
-    return meter.data
-  }
-  const unmeasure = (analyser: AnalyserNode, { node, zero }: Meter) => {
-    loudness.delete(analyser)
-    if (!node) return
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a port has none
-    node.port.postMessage('end')
-    nativeDisconnect.call(analyser, node)
-    zero!.stop()
-    nativeDisconnect.call(zero)
   }
 
   const scopeData = (

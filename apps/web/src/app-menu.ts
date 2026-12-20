@@ -1,0 +1,387 @@
+// The lines of the menu of the hexagon: what is in it, and what each line does. The page says
+// what is true now (`MenuState`) and what can be done (`MenuActions`); this says what to show.
+
+import {
+  compositeTypes,
+  eventTypes,
+  nodeTypes,
+  type CompositeType,
+  type EventType,
+  type NodeType,
+} from '@wada-wada/graph'
+import { categoryNames, categoryOf, type CategoryName, type ThemeName } from '@wada-wada/ui-3d'
+import type { MenuItem } from './menu-item.ts'
+import { hotkey } from './hotkeys.ts'
+
+/** What a MIDI file may be told to keep of its notes: the menu goes through these. */
+export const FIDELITIES = [1, 0.95, 0.9, 0.8]
+
+/** The on and off lines of the menu, by the name of what they switch. */
+export type Flag =
+  | 'names'
+  | 'types'
+  | 'labels'
+  | 'grid'
+  | 'wireframe'
+  | 'info'
+  | 'showStereo'
+  | 'showHistory'
+  | 'showWave'
+  | 'showSpectrum'
+  | 'showLoudness'
+  | 'showMidi'
+  | 'showFps'
+  | 'showAgent'
+  | 'exclusiveSolo'
+  | 'agentSilent'
+  | 'editing'
+
+/** What is true now: read when the menu is made, so that it is made again when this changes. */
+export interface MenuState {
+  flags: Record<Flag, boolean>
+  fullscreen: boolean
+  /** The nodes are folded into their groups. */
+  folded: boolean
+  theme: ThemeName
+  themeNames: readonly ThemeName[]
+  midiFidelity: number
+  /** Names of the examples, with their folders: `dev/a`. */
+  examples: readonly string[]
+  /** The example that is open. */
+  example: string | undefined
+  slots: readonly { n: number; filename: string }[]
+  /** The slot that is open. */
+  slot: number | undefined
+  playing: boolean
+  muteState: 'on' | 'off' | 'mixed' | undefined
+  soloState: 'on' | 'off' | 'mixed' | undefined
+  canUndo: boolean
+  canRemove: boolean
+  canOptimize: boolean
+}
+
+/** What the lines can do. Each of them is a function of the page that does it. */
+export interface MenuActions {
+  create: () => void
+  openFile: () => void
+  save: () => void
+  openSlot: (n: number) => void
+  deleteSlot: (n: number) => void
+  pick: (example: string) => void
+  toggleRun: () => void
+  mute: () => void
+  solo: () => void
+  undo: () => void
+  remove: () => void
+  resetLayout: () => void
+  optimizeLayout: () => void
+  toggleFullscreen: () => void
+  resetView: () => void
+  toggleFold: () => void
+  toggle: (flag: Flag) => void
+  setTheme: (theme: ThemeName) => void
+  setFidelity: (value: number) => void
+  github: () => void
+}
+
+type Folder = Extract<MenuItem, { kind: 'menu' }>
+
+/** The examples as menus: a folder is a menu, and the files in it are its choices. */
+export function exampleItems(
+  examples: readonly string[],
+  current: string | undefined,
+  pick: (example: string) => void,
+): MenuItem[] {
+  const root: MenuItem[] = []
+  const folders = new Map<string, Folder>()
+  for (const id of examples) {
+    const parts = id.split('/')
+    let into = root
+    for (const [i, part] of parts.slice(0, -1).entries()) {
+      const path = parts.slice(0, i + 1).join('/')
+      let folder = folders.get(path)
+      if (!folder) {
+        folder = { kind: 'menu', label: part, items: [] }
+        folders.set(path, folder)
+        into.push(folder)
+      }
+      into = folder.items
+    }
+    into.push({
+      kind: 'choice',
+      label: parts.at(-1)!,
+      id,
+      active: id === current,
+      run: () => pick(id),
+    })
+  }
+  // the folders on top
+  const sort = (items: MenuItem[]) => {
+    items.sort((x, y) => Number(y.kind === 'menu') - Number(x.kind === 'menu'))
+    for (const item of items) if (item.kind === 'menu') sort(item.items)
+  }
+  sort(root)
+  return root
+}
+
+/** A line that switches a flag. */
+function check(s: MenuState, a: MenuActions, flag: Flag, label: string, hint?: string): MenuItem {
+  return {
+    kind: 'check',
+    label,
+    ...(hint ? { hint } : {}),
+    checked: s.flags[flag],
+    run: () => a.toggle(flag),
+  }
+}
+
+function fileMenu(a: MenuActions): MenuItem {
+  return {
+    kind: 'menu',
+    label: 'File',
+    items: [
+      { kind: 'action', label: 'New file', run: a.create },
+      { kind: 'action', label: 'Open file…', run: a.openFile },
+      { kind: 'action', label: 'Save file', run: a.save },
+    ],
+  }
+}
+
+function localMenu(s: MenuState, a: MenuActions): MenuItem {
+  return {
+    kind: 'menu',
+    label: 'Local',
+    items: [
+      ...(s.slots.length
+        ? s.slots.map(({ n, filename }) => ({
+            kind: 'choice' as const,
+            label: `#${n} ${filename}`,
+            active: n === s.slot,
+            run: () => a.openSlot(n),
+          }))
+        : [{ kind: 'heading' as const, label: 'Nothing kept yet' }]),
+      { kind: 'rule' },
+      {
+        kind: 'menu',
+        label: 'Delete',
+        items: s.slots.length
+          ? s.slots.map(({ n, filename }) => ({
+              kind: 'action' as const,
+              label: `#${n} ${filename}`,
+              // the menu stays, to delete the next
+              keep: true,
+              run: () => a.deleteSlot(n),
+            }))
+          : [{ kind: 'heading' as const, label: 'Nothing to delete' }],
+      },
+    ],
+  }
+}
+
+function runMenu(s: MenuState, a: MenuActions): MenuItem {
+  return {
+    kind: 'menu',
+    label: 'Run',
+    items: [
+      {
+        kind: 'action',
+        label: s.playing ? 'Stop' : 'Play',
+        hint: hotkey('Space', 'Shift+Enter'),
+        run: a.toggleRun,
+      },
+      { kind: 'rule' },
+      {
+        kind: 'check',
+        label: 'Mute',
+        hint: 'M',
+        checked: s.muteState === 'on',
+        disabled: !s.muteState,
+        run: a.mute,
+      },
+      {
+        kind: 'check',
+        label: 'Solo',
+        hint: 'S',
+        checked: s.soloState === 'on',
+        disabled: !s.soloState,
+        run: a.solo,
+      },
+      check(s, a, 'exclusiveSolo', 'Exclusive solo'),
+    ],
+  }
+}
+
+function editMenu(s: MenuState, a: MenuActions): MenuItem {
+  return {
+    kind: 'menu',
+    label: 'Edit',
+    items: [
+      {
+        kind: 'action',
+        label: 'Undo',
+        hint: hotkey('Mod+Z'),
+        disabled: !s.canUndo,
+        run: a.undo,
+      },
+      { kind: 'rule' },
+      // the clipboard events of the browser do these, and there is nothing to click for them
+      { kind: 'info', label: 'Copy', hint: hotkey('Mod+C') },
+      { kind: 'info', label: 'Paste', hint: hotkey('Mod+V') },
+      {
+        kind: 'action',
+        label: 'Delete',
+        hint: hotkey('Delete'),
+        disabled: !s.canRemove,
+        run: a.remove,
+      },
+      { kind: 'rule' },
+      { kind: 'action', label: 'Reset layout', run: a.resetLayout },
+      {
+        kind: 'action',
+        label: 'Optimize layout',
+        disabled: !s.canOptimize,
+        run: a.optimizeLayout,
+      },
+    ],
+  }
+}
+
+function viewMenu(s: MenuState, a: MenuActions): MenuItem {
+  return {
+    kind: 'menu',
+    label: 'View',
+    items: [
+      check(s, a, 'editing', 'Editor', 'Esc'),
+      {
+        kind: 'check',
+        label: 'Fullscreen',
+        hint: 'F',
+        checked: s.fullscreen,
+        run: a.toggleFullscreen,
+      },
+      {
+        kind: 'menu',
+        label: 'Theme',
+        hint: 'T',
+        items: s.themeNames.map((id) => ({
+          kind: 'choice' as const,
+          label: id,
+          active: id === s.theme,
+          keep: true,
+          run: () => a.setTheme(id),
+        })),
+      },
+      { kind: 'action', label: 'Reset view', run: a.resetView },
+      { kind: 'rule' },
+      {
+        kind: 'menu',
+        label: 'Nodes',
+        items: [
+          {
+            kind: 'check',
+            label: 'Collapsed',
+            hint: 'C',
+            checked: s.folded,
+            run: a.toggleFold,
+          },
+          check(s, a, 'names', 'Names'),
+          check(s, a, 'types', 'Types'),
+          check(s, a, 'labels', 'Labels', 'L'),
+          check(s, a, 'grid', 'Grid', 'G'),
+          // keep for debug: Balls (B) and Facing ports (P), which are not flags of the menu now
+          check(s, a, 'wireframe', 'Wireframe', 'W'),
+        ],
+      },
+      {
+        kind: 'menu',
+        label: 'Panels',
+        items: [
+          check(s, a, 'info', 'Show info'),
+          check(s, a, 'showStereo', 'Show stereo'),
+          check(s, a, 'showHistory', 'Show history'),
+          check(s, a, 'showWave', 'Show wave'),
+          check(s, a, 'showSpectrum', 'Show spectrum'),
+          check(s, a, 'showLoudness', 'Show loudness'),
+          check(s, a, 'showMidi', 'Show midi'),
+          check(s, a, 'showFps', 'Show FPS'),
+          check(s, a, 'showAgent', 'Show agent session'),
+        ],
+      },
+    ],
+  }
+}
+
+function settingsMenu(s: MenuState, a: MenuActions): MenuItem {
+  return {
+    kind: 'menu',
+    label: 'Settings',
+    items: [
+      {
+        kind: 'menu',
+        label: 'MIDI import keeps',
+        items: FIDELITIES.map((value) => ({
+          kind: 'choice' as const,
+          label: `${Math.round(value * 100)}% of the notes`,
+          active: value === s.midiFidelity,
+          keep: true,
+          run: () => a.setFidelity(value),
+        })),
+      },
+      check(s, a, 'agentSilent', 'Silent agent'),
+    ],
+  }
+}
+
+/** The lines of the menu of the hexagon. */
+export function appMenu(s: MenuState, a: MenuActions): MenuItem[] {
+  return [
+    fileMenu(a),
+    localMenu(s, a),
+    {
+      kind: 'menu',
+      label: 'Examples',
+      hint: hotkey('[', ']'),
+      items: exampleItems(s.examples, s.example, a.pick),
+    },
+    { kind: 'rule' },
+    runMenu(s, a),
+    editMenu(s, a),
+    viewMenu(s, a),
+    settingsMenu(s, a),
+    { kind: 'rule' },
+    { kind: 'action', label: 'GitHub', run: a.github },
+  ]
+}
+
+/** The groups of the menu of the add button, in order: the categories of the view. */
+const GROUP_TITLES: Partial<Record<CategoryName, string>> = {
+  source: 'Sources',
+  effect: 'Effects',
+  misc: 'Miscellaneous',
+  instrument: 'Instruments',
+}
+const menuGroups = Object.fromEntries(
+  categoryNames.flatMap((category) => {
+    const title = GROUP_TITLES[category]
+    const types = [...nodeTypes, ...eventTypes, ...compositeTypes].filter(
+      (type) => categoryOf(type) === category,
+    )
+    return title && types.length ? [[title, types]] : []
+  }),
+) as Record<string, readonly (NodeType | EventType | CompositeType)[]>
+const labelOf = (type: string) => type.replace(/Node$/, '')
+
+/** The lines of the menu of the add button: the node types that can be added. */
+export function addMenu(add: (type: NodeType | EventType | CompositeType) => void): MenuItem[] {
+  return Object.entries(menuGroups).flatMap(([group, types], i): MenuItem[] => [
+    ...(i ? [{ kind: 'rule' as const }] : []),
+    { kind: 'heading', label: group },
+    ...types
+      .toSorted((x, y) => labelOf(x).localeCompare(labelOf(y)))
+      .map((type) => ({
+        kind: 'action' as const,
+        label: labelOf(type),
+        run: () => add(type),
+      })),
+  ])
+}

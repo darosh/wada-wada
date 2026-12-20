@@ -56,6 +56,9 @@
 - [x] ga sort
 - [ ] fine-tune ga
 - [x] context radial/flick menu
+- [ ] fix alt menu mouse cursor changes
+- [ ] fix adding osc to running play-piano hides playPiano group
+- [ ] add node submenus split
 - [ ] touch/pen check/support
 - [ ] bg mask for text
 - [ ] turn snippets into composites?

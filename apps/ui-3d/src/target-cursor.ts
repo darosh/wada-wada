@@ -1,0 +1,26 @@
+// What a press on a target of the 3D view would do, as the cursor says it.
+
+import type { CursorName } from './cursor.ts'
+import type { Scene } from './scene.ts'
+import type { Target } from './target.ts'
+
+/** What a press there would do, with the left button. */
+export function cursorFor(
+  target: Target,
+  playing: boolean | undefined,
+  scene: Pick<Scene, 'faceOf'>,
+  selected?: string,
+): CursorName {
+  if (!target) return 'idle'
+  if ('link' in target) return 'select'
+  if ('node' in target && target.zone === 'key') return playing ? 'play' : 'move'
+  if ('legend' in target) {
+    const face = selected === undefined ? undefined : scene.faceOf(selected)
+    if (target.legend.startsWith('port:')) return 'idle'
+    if (!face || face.kind.info) return 'idle'
+    return face.off.has(target.legend) ? 'disabled' : 'upDown'
+  }
+  const face = target.zone === undefined ? undefined : scene.faceOf(target.node)
+  if (!face) return 'move'
+  return face.kind.cursor(target.zone!, face.off) ?? 'disabled'
+}

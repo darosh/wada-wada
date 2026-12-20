@@ -1,34 +1,31 @@
 // The 3D view: the canvas, the camera and the pointer.
 import type { NodeCell, NodeLive, Primitive } from '@wada-wada/graph'
-import { DirectionalLight, Plane, Vector3, View3D, type Pointer3DEvent } from '@pixi/3d'
+import { Plane, Vector3, type Pointer3DEvent } from '@pixi/3d'
 import { OrbitCamera } from '@pixi/3d/extras'
-import { Application, Point, RendererType } from 'pixi.js'
-import { annotate, annotateOffers } from './annotate.ts'
-import {
-  BALL,
-  CAMERA,
-  FLOORS,
-  GRID,
-  MOTION,
-  NODE,
-  POINTER,
-  PROJECTIONS,
-  TAG,
-  TILT,
-} from './config.ts'
+import { Point } from 'pixi.js'
+import { CAMERA, FLOORS, MOTION, POINTER, PROJECTIONS, TILT } from './config.ts'
 import { Glide } from './ease.ts'
 import { createPanel } from './panel.ts'
-import { labelOf, typeName } from './labels.ts'
 import { nearFor } from './depth.ts'
 import { cursorCss, type CursorName } from './cursor.ts'
+import { cursorFor } from './target-cursor.ts'
+import { isOutput, litGroupsOf, projectionFor, signature, slopeOf } from './view-math.ts'
+import { startApp } from './view-app.ts'
+import { createLabels, type Corner } from './view-labels.ts'
+import {
+  nodeNear as nodeNearBy,
+  offersOf,
+  portNear as portNearBy,
+  retargeted,
+  type PortWanted,
+} from './near.ts'
 import { createDrag } from './drag.ts'
 import { Floor } from './floor.ts'
-import { groupsOf, namedGroupsOf } from './group.ts'
-import { cellKey, fromWorld, toWorld, type Hex } from './hex.ts'
+import { groupsOf } from './group.ts'
+import { cellKey, fromWorld, type Hex } from './hex.ts'
 import { cellsOf, nearestShift, widthOf } from './footprint.ts'
-import { fits, paramsOf } from './connect.ts'
+import { fits } from './connect.ts'
 import { createHud } from './hud.ts'
-import { editableOf } from './nodes/index.ts'
 import { onButton } from './nodes/clip.ts'
 import { createKnob, discOf } from './knob.ts'
 import type { ViewState } from './hud-text.ts'
@@ -86,84 +83,6 @@ export interface View {
   destroy(): void
 }
 
-/** Changes when nodes, links or saved places do, in whatever order they come. */
-const signature = ({ graph, cells }: ViewState) =>
-  JSON.stringify([
-    cells ?? {},
-    graph.nodes
-      .map((n) => `${n.id} ${n.type} ${n.inputs} ${n.outputs}`)
-      .toSorted((a, b) => a.localeCompare(b)),
-    graph.edges
-      .map((e) => `${e.id} ${e.from} ${e.to} ${e.kind} ${e.param} ${e.output} ${e.input}`)
-      .toSorted((a, b) => a.localeCompare(b)),
-  ])
-
-type Corner = { x: number; y: number }
-
-/** A text along an edge of a cell. */
-type Tag = { text: string; from: Corner; to: Corner; trim?: 'start'; below?: boolean }
-
-/** What is written along the two lower edges of a cell, as far as the edges are long enough. */
-function edgeTags(
-  node: { id: string; type: string },
-  name: unknown,
-  type: unknown,
-  first: { left: Corner; bottom: Corner },
-  last: { bottom: Corner; right: Corner },
-) {
-  const list: Tag[] = []
-  // the name along the lower left edge of the first cell, the type along the lower right
-  // edge of the last: they are the same cell for a node of one
-  const edges = [
-    // the end of a path says more than its start: that is what stays
-    {
-      text: name ? spaced(node.id) : '',
-      from: first.left,
-      to: first.bottom,
-      short: undefined,
-      trim: 'start' as const,
-    },
-    {
-      text: type ? typeName(node.type) : '',
-      from: last.bottom,
-      to: last.right,
-      short: labelOf(node.type),
-      trim: undefined,
-    },
-  ]
-  for (const { text, from, to, short, trim } of edges) {
-    const length = Math.hypot(to.x - from.x, to.y - from.y)
-    // the same for every node, so that nothing appears when one is selected: there is room
-    // for the ring of a selected one
-    if (!text || length < clear) continue
-    if (short === undefined || length >= TAG.abbreviate) {
-      list.push({ text, from, to, trim })
-      continue
-    }
-    // an abbreviation is shown whole, or not at all
-    if (short.length * TAG.font * TAG.glyph <= length - 2 * TAG.font)
-      list.push({ text: short, from, to })
-  }
-  return list
-}
-
-/** Names are paths, which are easier to read with room around the slashes. */
-const spaced = (id: string) => id.replaceAll('/', ' / ')
-
-/**
- * The shortest edge, in pixels, that leaves room between the outline of a node and the
- * edge of its cell for a line of text: the gap is a part of the edge in length.
- */
-const clear = (TAG.lift + TAG.font) / (Math.sqrt(3) / 2 - BALL.radius)
-
-const isOutput = (_node: string, port: { kind: string }) => port.kind === 'out'
-
-/** How far the view sees to the side per unit of distance, for a field of view in degrees. */
-const slopeOf = (fov: number) => Math.tan((fov * Math.PI) / 360)
-
-/** The projection for a tilt: straight from above, or tilted. */
-const projectionFor = (degrees: number) => (degrees > 0 ? PROJECTIONS.tilted : PROJECTIONS.topDown)
-
 export async function createView(
   element: HTMLElement,
   options: {
@@ -187,29 +106,7 @@ export async function createView(
 ): Promise<View> {
   let themed: ThemeName = 'neon'
   const first = themeOf(themed)
-  const app = new Application()
-  await app.init({
-    resizeTo: element,
-    antialias: true,
-    autoDensity: true,
-    resolution: Math.min(devicePixelRatio, 2),
-    background: first.background,
-  })
-  if (app.renderer.type === RendererType.CANVAS) {
-    app.destroy(true)
-    throw new Error('this browser gives no WebGL or WebGPU')
-  }
-  element.append(app.canvas)
-  // Pixi listens passively: a pinch, which is a wheel with Ctrl, would zoom the page too
-  app.canvas.addEventListener('wheel', (event) => event.preventDefault(), { passive: false })
-
-  const view = new View3D({
-    autoResize: true,
-    environment: { skyColor: first.sky, groundColor: first.ground, intensity: 0.9 },
-  })
-  const sun = new DirectionalLight({ intensity: 2 })
-  sun.rotation.set(-0.7, 0.5, 0)
-  view.root.addChild(sun)
+  const { app, view } = await startApp(element, first)
   const scene = new Scene(app.renderer, first)
   const floor = new Floor(first)
   view.root.addChild(floor.root, scene.root)
@@ -509,33 +406,7 @@ export async function createView(
         .map(({ cells, chosen, z }) => ({ cells, chosen, z })),
     )
   }
-  /** The groups with their cells, and whether one is lit: a member is selected or under the pointer, or the pointer is over a cell. */
-  function litGroups(now: ViewState) {
-    const chosen = new Set([...now.selected, scene.hoveredNode])
-    return namedGroupsOf(now.graph).flatMap(({ name, ids }) => {
-      // the members on one floor are one outline
-      const levels = [...new Set(ids.map((id) => scene.floorOf(id)))]
-      return levels.map((n) => {
-        const cells = ids
-          .filter((id) => scene.floorOf(id) === n)
-          .flatMap((id) => {
-            const anchor = scene.cells.get(id)
-            return anchor ? cellsOf(anchor, scene.widthOf(id)) : []
-          })
-        return {
-          name,
-          cells,
-          z: scene.zOf(n),
-          floor: n,
-          chosen:
-            ids.some((id) => chosen.has(id)) ||
-            (overCell !== undefined &&
-              n === currentFloor() &&
-              cells.some((c) => cellKey(c) === cellKey(overCell!))),
-        }
-      })
-    })
-  }
+  const litGroups = (now: ViewState) => litGroupsOf(scene, now, overCell, currentFloor())
   /** The cell under the pointer: a group lights up over any of its cells, not only its balls. */
   let overCell: Hex | undefined
   function pointOver(next: Hex | undefined) {
@@ -686,99 +557,15 @@ export async function createView(
     const together = state?.selected.includes(id) ? state.selected : [id]
     drag.press(id, event, together)
   }
-  /** The names around the first selected node, if it has values to name. */
-  let named: string[] = []
-  function names(offered: ReadonlyMap<string, readonly string[]>) {
-    const id = state?.selected[0]
-    const face = id === undefined ? undefined : scene.faceOf(id)
-    const disc = face && discOf(view, scene, id!)
-    let notes: ReturnType<typeof annotate> = []
-    if (disc) {
-      const { middle, radius } = disc
-      const anchors = face.kind
-        .anchors(face.values, scene.halfOf(id!) / NODE.radius)
-        .map(({ param, text, x, y, slot }) => ({
-          param,
-          text,
-          slot,
-          disabled: face.off.has(param),
-          x: middle.x + x * radius,
-          y: middle.y + y * radius,
-        }))
-      notes = annotate(anchors, middle, radius, scene.halfOf(id!) / NODE.radius)
-    }
-    named = notes.map((n) => n.text)
-    // the inputs on offer are named between those
-    const inputs = [...offered].flatMap(([node, list]) => {
-      const around = discOf(view, scene, node)
-      if (!around) return []
-      const arrows = list.flatMap((name) => {
-        const world = scene.portAt(node, `param:${name}`)
-        const at = world && project(world)
-        return at ? [{ param: `port:${node}:${name}`, text: name, x: at.x, y: at.y }] : []
-      })
-      return annotateOffers(
-        arrows,
-        around.middle,
-        around.radius,
-        node === id ? notes : [],
-        scene.halfOf(node) / NODE.radius,
-      )
-    })
-    hud.annotate([...notes, ...inputs])
-  }
-
-  /** The lower left, lower and lower right corners of a cell, on screen. */
-  const corners = (cell: Hex, z: number) => {
-    const { x, y } = toWorld(cell)
-    return [
-      project([x - (Math.sqrt(3) / 2) * GRID.cell, y - GRID.cell / 2, z]),
-      project([x, y - GRID.cell, z]),
-      project([x + (Math.sqrt(3) / 2) * GRID.cell, y - GRID.cell / 2, z]),
-    ] as const
-  }
-
-  /** The name of each lit group, inside the upper left edge of its highest cell. */
-  function groupTags() {
-    const list: Tag[] = []
-    for (const { name, cells, chosen, z, floor: n } of state ? litGroups(state) : []) {
-      if (!chosen || hidden.has(n)) continue
-      let best: { from: Corner; to: Corner } | undefined
-      for (const cell of cells) {
-        const { x, y } = toWorld(cell)
-        const from = project([x - (Math.sqrt(3) / 2) * GRID.cell, y + GRID.cell / 2, z])
-        const to = project([x, y + GRID.cell, z])
-        if (from && to && (!best || to.y < best.to.y || (to.y === best.to.y && to.x < best.to.x)))
-          best = { from, to }
-      }
-      if (best) list.push({ text: name, ...best, below: true })
-    }
-    return list
-  }
-
-  /**
-   * The name of nodes along the lower left edge of their cell, and the type along the lower right one. The
-   * selected ones and the one under the pointer always have both, the others as the state
-   * asks. The further away, the shorter: the type is cut to its abbreviation, and then
-   * nothing is written.
-   */
-  function tags() {
-    const lit = new Set([...(state?.selected ?? []), scene.hoveredNode])
-    const list: Tag[] = []
-    list.push(...groupTags())
-    for (const node of state?.graph.nodes ?? []) {
-      const anchor = scene.cells.get(node.id)
-      const both = lit.has(node.id)
-      const [name, type] = [both || state?.names, both || state?.types]
-      if (!anchor || (!name && !type) || !scene.shown(node.id)) continue
-      const z = scene.centers.get(node.id)?.z ?? 0
-      const [left, bottom] = corners(anchor, z)
-      const [, lowest, right] = corners({ ...anchor, q: anchor.q + scene.widthOf(node.id) - 1 }, z)
-      if (!left || !bottom || !lowest || !right) continue
-      list.push(...edgeTags(node, name, type, { left, bottom }, { bottom: lowest, right }))
-    }
-    hud.tags(list)
-  }
+  const labels = createLabels({
+    view,
+    scene,
+    hud,
+    state: () => state,
+    project: (at) => project(at),
+    hidden,
+    litGroups: (now) => litGroups(now),
+  })
 
   /** The parameters that each node has now, besides those of its picture. */
   const known = new Map<string, string[]>()
@@ -789,74 +576,16 @@ export async function createView(
   /** The last place of the pointer on the canvas. */
   let at: { x: number; y: number } | undefined
 
-  /** The node whose middle is closest to a place, if it is within its ball: where a cable goes, though balls overlap. */
-  function nodeNear(place: { x: number; y: number }) {
-    let found: string | undefined
-    let best = BALL.radius / NODE.radius
-    for (const id of scene.centers.keys()) {
-      const disc = scene.shown(id) ? discOf(view, scene, id) : undefined
-      if (!disc) continue
-      const off = Math.hypot(place.x - disc.middle.x, place.y - disc.middle.y) / disc.radius
-      if (off < best) [found, best] = [id, off]
-    }
-    return found
-  }
-
-  /** The port that is under a place, among those that `wanted` takes. */
-  function portNear(
-    place: { x: number; y: number },
-    wanted: (node: string, port: { id: string; kind: 'in' | 'param' | 'out' }) => boolean,
-  ) {
-    let found: { node: string; port: string } | undefined
-    let best = Infinity
-    for (const { id } of state?.graph.nodes ?? []) {
-      if (state?.unwired?.[id] || !scene.shown(id)) continue
-      const disc = discOf(view, scene, id)
-      if (!disc) continue
-      const reach = Math.max(12, disc.radius * 0.3)
-      for (const port of scene.portsOf(id)) {
-        if (!wanted(id, port)) continue
-        const world = scene.portAt(id, port.id)
-        const there = world && project(world)
-        const off = there ? Math.hypot(place.x - there.x, place.y - there.y) : Infinity
-        if (off < reach && off < best) [found, best] = [{ node: id, port: port.id }, off]
-      }
-    }
-    return found
-  }
-
-  /** The node stays the target while the pointer goes out to one of its arrows. */
-  function retarget() {
-    const near = at && nodeNear(at)
-    const disc = targeted && discOf(view, scene, targeted)
-    if (near) targeted = near
-    else if (
-      !disc ||
-      !at ||
-      Math.hypot(at.x - disc.middle.x, at.y - disc.middle.y) > disc.radius * 2.2
-    )
-      targeted = undefined
-  }
+  const near = () => ({ view, scene, project: (at: Vec3) => project(at) })
+  const nodeNear = (place: Corner) => nodeNearBy(near(), place)
+  const portNear = (place: Corner, wanted: PortWanted) => portNearBy(near(), state, place, wanted)
 
   /** The parameters that nothing is connected to, for the nodes that a cable could go to or that the pointer is on. */
   function offers() {
-    const result = new Map<string, string[]>()
     // only while a cable is drawn, and only for the node that the pointer is over
-    if (!state?.connectable || !wiring) return result
-    const graph = state.graph
-    const source = wiring && graph.nodes.find((n) => n.id === wiring!.node)
-    retarget()
-    const ids = [targeted]
-    for (const id of new Set(ids)) {
-      const node = graph.nodes.find((n) => n.id === id)
-      if (!node || state.unwired?.[node.id] || (source && !fits(source, node, 'param'))) continue
-      const names = paramsOf(node, [
-        ...(editableOf(node.type)?.params ?? []),
-        ...(known.get(node.id) ?? []),
-      ]).filter((name) => !graph.edges.some((e) => e.to === node.id && e.param === name))
-      if (names.length) result.set(node.id, names)
-    }
-    return result
+    if (!state?.connectable || !wiring) return new Map<string, string[]>()
+    targeted = retargeted(near(), targeted, at)
+    return offersOf(state, wiring.node, targeted, known)
   }
 
   hud.fps(Math.round(app.ticker.FPS))
@@ -898,8 +627,8 @@ export async function createView(
     scene.tick(ticker.deltaMS, state?.playing ?? false)
     const offered = offers()
     scene.setOffers(offered)
-    names(offered)
-    tags()
+    labels.names(offered)
+    labels.tags()
     // the cable that is being drawn, from its output to the pointer
     const start = wiring && scene.portAt(wiring.node, wiring.port)
     const from = start && project(start)
@@ -972,23 +701,6 @@ export async function createView(
       return
     options.onselect(id, id !== undefined && event.shiftKey)
   })
-  /** What a press there would do, with the left button. */
-  function cursorFor(target: Target): CursorName {
-    if (!target) return 'idle'
-    if ('link' in target) return 'select'
-    if ('node' in target && target.zone === 'key') return state?.playing ? 'play' : 'move'
-    if ('legend' in target) {
-      const id = state?.selected[0]
-      const face = id === undefined ? undefined : scene.faceOf(id)
-      if (target.legend.startsWith('port:')) return 'idle'
-      if (!face || face.kind.info) return 'idle'
-      return face.off.has(target.legend) ? 'disabled' : 'upDown'
-    }
-    const face = target.zone === undefined ? undefined : scene.faceOf(target.node)
-    if (!face) return 'move'
-    return face.kind.cursor(target.zone!, face.off) ?? 'disabled'
-  }
-
   function setCursor(name: CursorName) {
     const css = cursorCss(name, themeOf(themed))
     if (element.dataset.cursor === name && element.style.cursor === css) return
@@ -998,7 +710,9 @@ export async function createView(
 
   /** Lights up what is under the pointer. What cannot be changed stays dark. */
   function light(target: Target) {
-    const usable = target && !['idle', 'disabled'].includes(cursorFor(target))
+    const usable =
+      target &&
+      !['idle', 'disabled'].includes(cursorFor(target, state?.playing, scene, state?.selected[0]))
     hud.hover(usable && 'legend' in target ? target.legend : undefined)
     if (!target || 'legend' in target) return scene.hover({})
     if ('link' in target) return scene.hover({ link: target.link })
@@ -1027,7 +741,11 @@ export async function createView(
     // while a button is down the cursor is that of what started
     if (event.buttons) return
     const target = under(event)
-    setCursor(state?.connectable && portNear(at!, isOutput) ? 'select' : cursorFor(target))
+    setCursor(
+      state?.connectable && portNear(at!, isOutput)
+        ? 'select'
+        : cursorFor(target, state?.playing, scene, state?.selected[0]),
+    )
     light(target)
     pointOver(clickedCell(new Point(at!.x, at!.y)))
   })
@@ -1082,9 +800,14 @@ export async function createView(
     // only the left button does anything: the camera is turned from the panel
     if (event.button !== 0) return
     const target = under(event)
-    setCursor(target && !('link' in target) ? cursorFor(target) : 'pan')
+    setCursor(
+      target && !('link' in target)
+        ? cursorFor(target, state?.playing, scene, state?.selected[0])
+        : 'pan',
+    )
   })
-  const letGo = (event: PointerEvent) => setCursor(cursorFor(under(event)))
+  const letGo = (event: PointerEvent) =>
+    setCursor(cursorFor(under(event), state?.playing, scene, state?.selected[0]))
   addEventListener('pointerup', letGo)
   setCursor('idle')
 
@@ -1204,7 +927,7 @@ export async function createView(
         if (free({ q, r: start.r }))
           return written('', { q, r: start.r }, onFloor ?? currentFloor())
     },
-    annotations: () => named,
+    annotations: labels.named,
     locateEntry: (param) => hud.locate(param),
     get builds() {
       return builds

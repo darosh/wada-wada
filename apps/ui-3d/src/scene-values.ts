@@ -1,0 +1,115 @@
+// The values of nodes that are not in the code, as the graph tells them: what a tip says, which
+// device a MIDI node has, which keys are held. Apart from the scene, which only keeps them.
+
+import type { Graph, GraphNode } from '@wada-wada/graph'
+import { CHANNELS } from './nodes/channels.ts'
+import { MEMBERS } from './nodes/composite.ts'
+import { DEFAULT as KEYBOARD } from './nodes/keyboard.ts'
+
+type Values = Record<string, unknown>
+
+/** What of a node the scene keeps, for the values of what is not in the code. */
+export interface Kept {
+  /** What the node showed before. */
+  before: object | undefined
+  /** The look of a clip while the code does not run. */
+  idle: object | undefined
+  running: boolean
+  /** The keys that are held on it, and the notes that are sent to it. */
+  down: number[] | undefined
+  heard: number[] | undefined
+}
+
+/** The values of a node that is not in the code, from what the graph knows of it. */
+export function eventValues(
+  type: string,
+  event: GraphNode['event'],
+  { before, idle, running, down, heard }: Kept,
+): object | undefined {
+  switch (event?.kind) {
+    case 'clip':
+      // what it does is live, and the look while the code does not run is its own
+      return { ...(running ? before : idle), autostart: event.autostart }
+    case 'tip':
+      return { text: event.text }
+    case 'midi':
+    case 'midiOut':
+      return { channel: event.channel, device: event.device, active: down }
+    case 'monitor':
+      return { log: (before as { log?: unknown } | undefined)?.log ?? [], mode: event.mode }
+    case 'pad':
+      return {
+        pitch: event.pitch,
+        thru: event.thru,
+        held: down !== undefined,
+        monitored: heard,
+      }
+  }
+  if (type !== 'Keyboard') return
+  return {
+    pitch: event?.kind === 'keyboard' ? event.pitch : KEYBOARD.pitch,
+    range: event?.kind === 'keyboard' ? event.range : KEYBOARD.range,
+    thru: event?.kind === 'keyboard' ? event.thru : true,
+    down,
+    monitored: heard,
+  }
+}
+
+/** The values of every node that has them, in the order that they are to be kept. */
+export function eventReads(
+  nodes: Graph['nodes'],
+  before: (id: string) => object | undefined,
+  read: (id: string, type: string, event: GraphNode['event']) => object | undefined,
+) {
+  const out: [string, object][] = []
+  for (const { id, type, event, inputs, outputs, members } of nodes) {
+    // a class of the code made of other nodes: how many
+    if (members) out.push([id, { ...before(id), [MEMBERS]: members.length }])
+    // the channels are in the constructor, and the graph knows how many
+    if (type === 'ChannelSplitterNode')
+      out.push([id, { numberOfOutputs: outputs ?? CHANNELS.fallback }])
+    if (type === 'ChannelMergerNode')
+      out.push([id, { numberOfInputs: inputs ?? CHANNELS.fallback }])
+    const values = read(id, type, event)
+    if (values) out.push([id, values])
+  }
+  return out
+}
+
+/**
+ * The channel, device and mode of MIDI nodes, and whether a clip starts by itself, follow the
+ * graph, except on a node that is held. Gives the new values of those that changed.
+ */
+export function midiRefreshes(
+  nodes: Graph['nodes'],
+  valuesOf: (id: string) => Values | undefined,
+  holding: string | undefined,
+) {
+  const out: [string, Values][] = []
+  for (const { id, event } of nodes) {
+    if (holding === id) continue
+    const next = refreshed(event, valuesOf(id))
+    if (next) out.push([id, next])
+  }
+  return out
+}
+
+/** The values of a node that is not what its event says now, made so; none when they are. */
+function refreshed(event: GraphNode['event'], was: Values | undefined): Values | undefined {
+  switch (event?.kind) {
+    case 'clip':
+      return was && was.autostart !== event.autostart
+        ? { ...was, autostart: event.autostart }
+        : undefined
+    case 'midi':
+    case 'midiOut':
+      return was?.channel === event.channel && was.device === event.device
+        ? undefined
+        : { ...was, channel: event.channel, device: event.device }
+    case 'monitor':
+      return was && was.mode !== event.mode ? { ...was, mode: event.mode } : undefined
+    case 'keyboard':
+    case 'pad':
+      return was && was.thru !== event.thru ? { ...was, thru: event.thru } : undefined
+  }
+}

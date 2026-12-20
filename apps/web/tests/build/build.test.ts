@@ -77,10 +77,17 @@ describe.skipIf(!existsSync(examples))('production build', () => {
         .poll(async () => (await found()).length, { timeout: 10_000 })
         .toBeGreaterThanOrEqual(nodes)
       expect(await page.locator('.errors').count()).toBe(0)
+      // the graph comes in pieces: muting while it does leaves some nodes out ('mixed')
+      await expect
+        .poll(() => page.locator('[data-note="loading"]').count(), { timeout: 10_000 })
+        .toBe(0)
       // what mutes is a function that is sent into the iframe too
       await page.keyboard.press('m')
-      await page.waitForTimeout(500)
-      expect(await page.locator('[data-action="mute"]').getAttribute('aria-pressed')).toBe('true')
+      await expect
+        .poll(() => page.locator('[data-action="mute"]').getAttribute('aria-pressed'), {
+          timeout: 5000,
+        })
+        .toBe('true')
       expect(await page.locator('.errors').count()).toBe(0)
       await page.keyboard.press('m')
     }

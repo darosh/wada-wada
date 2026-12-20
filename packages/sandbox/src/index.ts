@@ -19,6 +19,8 @@ import {
 import { argumentsFor, type Note } from '@wada-wada/runtime/roles'
 import { splitFiles, trace, type SourceNumber } from '@wada-wada/trace'
 import { frame } from './frame.ts'
+import { readings } from './frame-readings.ts'
+import { taps } from './frame-taps.ts'
 import { libraries } from './libraries.ts'
 import type { ClipLive, ClipNote, FrameLive, FrameState, FrameStatus, Request } from './protocol.ts'
 
@@ -191,7 +193,7 @@ const CSP = `default-src 'none'; connect-src blob: ${SAMPLES} ${LIBRARIES} ${SOU
 // `import()` is written as text, because bundlers rewrite it in real code.
 const text = (fn: unknown) => String(fn).replaceAll('</script', '<\\/script')
 const page = () => `<!doctype html><meta http-equiv="Content-Security-Policy" content="${CSP}">
-<script>(${text(frame)})((url) => import(url), ${text(libraries)}, ${text(mixOf)})</script>`
+<script>(${text(frame)})((url) => import(url), ${text(libraries)}, ${text(mixOf)}, ${text(readings)}, ${text(taps)})</script>`
 
 /** The code of a document traced, with what is known of it before it runs. */
 function prepare(document: string) {
