@@ -87,6 +87,14 @@ export const circle = (radius: number) =>
     return [radius * Math.cos(angle), radius * Math.sin(angle)]
   })
 
+/** A square on its corner, as wide across as the circle of the same radius. */
+const diamond = (r: number): Point[] => [
+  [r, 0],
+  [0, r],
+  [-r, 0],
+  [0, -r],
+]
+
 /** The shape of each kind of connection point, which many share. */
 export function portShapes() {
   // pointing along x
@@ -98,6 +106,8 @@ export function portShapes() {
   return {
     out: extruded(extrudeData(circle(PORT.column), PORT.depth)),
     in: extruded(extrudeData(circle(PORT.ring), PORT.depth, PORT.hole)),
+    noteOut: extruded(extrudeData(diamond(PORT.column), PORT.depth)),
+    noteIn: extruded(extrudeData(diamond(PORT.ring), PORT.depth, PORT.hole)),
     param: extruded(extrudeData(arrow, PORT.depth)),
   }
 }

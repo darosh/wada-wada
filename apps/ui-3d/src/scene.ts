@@ -671,8 +671,9 @@ export class Scene {
           : [mine.right, mine.up, mineBack].map((axis) => along(x, y, axis))
         mesh.position.set(cell + rx!, ry!, rz!)
         // a triangle points the way of the signal, into the node
-        if (port.kind === 'param') {
-          const turn = Math.atan2(ry!, rx!) + Math.PI
+        // a note port stands on a corner that touches the node
+        if (port.kind === 'param' || port.note) {
+          const turn = Math.atan2(ry!, rx!) + (port.kind === 'param' ? Math.PI : 0)
           mesh.quaternion.set(0, 0, Math.sin(turn / 2), Math.cos(turn / 2))
         }
       }

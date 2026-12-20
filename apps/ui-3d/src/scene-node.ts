@@ -122,9 +122,13 @@ export function eraseDrawn({ mesh, solid, wire }: Drawn) {
   wire.geometry.destroy(true)
 }
 
+/** Which shape a port has: a note port is a square, and a sound port is round. */
+export const shapeOf = ({ kind, note }: Pick<Port, 'kind' | 'note'>) =>
+  kind === 'param' || !note ? kind : kind === 'in' ? 'noteIn' : 'noteOut'
+
 export function portPart(kit: Kit, port: Port): Part {
   const { port: material, portLine } = kit.looks
-  const { solid: geometry, wire } = kit.portShapes[port.kind]
+  const { solid: geometry, wire } = kit.portShapes[shapeOf(port)]
   const place = placeOf(port.kind)
   const mesh = new Mesh3D({
     geometry,

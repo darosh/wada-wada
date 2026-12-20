@@ -13,6 +13,8 @@ export interface Port {
   /** Direction from the centre, in radians. */
   angle: number
   connected: boolean
+  /** Notes go through it, not sound: the port of an event node. */
+  note?: boolean
   /** The middle of the cell it is on: of a wide node, the one at the end of its side. */
   center: Point
 }
@@ -205,7 +207,7 @@ function portsFor(
       y += dy
     }
     const angle = Math.hypot(x, y) > 1e-6 ? Math.atan2(y, x) : kind === 'out' ? 0 : Math.PI
-    return { id, kind, angle, connected: peers.length > 0 }
+    return { id, kind, angle, connected: peers.length > 0, note: !!node.event }
   })
 }
 

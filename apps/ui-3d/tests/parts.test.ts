@@ -132,8 +132,27 @@ test('many ports share the rim evenly', () => {
 
 test('an unlinked node shows default points', () => {
   expect(portsOf({ nodes: [node('g')], edges: [] }, centers).get('g')).toEqual([
-    { id: 'in:0', kind: 'in', angle: Math.PI, connected: false, center: centers.get('g') },
-    { id: 'out:0', kind: 'out', angle: 0, connected: false, center: centers.get('g') },
+    {
+      id: 'in:0',
+      kind: 'in',
+      angle: Math.PI,
+      connected: false,
+      note: false,
+      center: centers.get('g'),
+    },
+    { id: 'out:0', kind: 'out', angle: 0, connected: false, note: false, center: centers.get('g') },
+  ])
+})
+
+test('the ports of an event node are note ports', () => {
+  const keys = {
+    ...node('k', 'Keyboard', 0, 1),
+    event: { kind: 'keyboard' as const, pitch: 60, range: 12, thru: true },
+  }
+  const ports = portsOf({ nodes: [keys], edges: [] }, new Map([['k', { x: 0, y: 0 }]])).get('k')!
+  expect(ports.map((p) => [p.id, p.note])).toEqual([
+    ['in:0', true],
+    ['out:0', true],
   ])
 })
 

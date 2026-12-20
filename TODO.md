@@ -58,7 +58,7 @@
 - [x] context radial/flick menu
 - [x] fix alt menu mouse cursor changes
 - [x] fix adding osc to running play-piano hides playPiano group
-- [ ] instrument ports style
+- [x] instrument ports style
 - [x] add node submenus split
 - [ ] touch/pen check/support
 - [ ] bg mask for text
