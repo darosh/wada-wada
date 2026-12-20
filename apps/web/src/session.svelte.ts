@@ -123,8 +123,32 @@ export class Session {
   /** The skeleton that the graph of `#last` is merged over. */
   #over?: Skeleton
 
+  /** The graph of the run, before the skeleton is put under it. */
+  #raw: Graph = emptyGraph()
+
   #merged(graph: Graph) {
+    this.#raw = graph
     return this.#over ? withSkeleton(graph, this.#over.graph) : graph
+  }
+
+  /**
+   * A run of a text that was not warmed up, as one after an edit, shows no node that only
+   * a note makes until a key is pressed. A silent warm-up of the text beside the run finds
+   * them, and they are put under the graph of the run when it is done.
+   */
+  async #warmBeside(source: string, running: Sandbox) {
+    let warming: Sandbox | undefined
+    try {
+      warming = this.#warming = createSandbox(source, { warmup: true })
+      const { graph } = await warming.warm()
+      if (this.#warming !== warming || this.#sandbox !== running) return
+      this.#skeleton = this.#over = { sandbox: warming, source, graph }
+      this.graph = this.#merged(this.#raw)
+    } catch {
+      // the run has its own errors, and shows what it has
+    }
+    if (this.#warming === warming) this.#warming = undefined
+    warming?.dispose()
   }
 
   #passNotes(notes: readonly ClipNote[], clips: readonly ClipLive[]) {
@@ -329,6 +353,7 @@ export class Session {
       this.instruments = [...sandbox.instruments]
       this.silent = silent
       this.playing = true
+      if (!this.#over && sandbox.instruments.length) void this.#warmBeside(source, sandbox)
       let { graph, version, errors } = await sandbox.run()
       this.graph = this.#merged(graph)
       this.#learn(source)
