@@ -1,5 +1,6 @@
 // The steps of an agent: each one is an edit of the document, made as the user would make it.
 import {
+  bypassable,
   compositeTypes,
   eventTypes,
   nodeTypes,
@@ -37,6 +38,7 @@ export type Step =
   | { action: 'play'; instrument: string; note?: number; velocity?: number; seconds?: number }
   | { action: 'clip'; node: string; state: 'start' | 'stop' }
   | { action: 'mute'; node: string; on: boolean }
+  | { action: 'bypass'; node: string; on: boolean }
   | { action: 'solo'; node: string; on: boolean }
 
 export interface StepResult {
@@ -259,7 +261,7 @@ function groupStep(w: Workspace, name: string, refs: string[]): StepResult {
   return edit(w, { type: 'group', name, members }, members)
 }
 
-const CONTROLS = ['run', 'stop', 'play', 'clip', 'mute', 'solo'] as const
+const CONTROLS = ['run', 'stop', 'play', 'clip', 'mute', 'bypass', 'solo'] as const
 type Control = Extract<Step, { action: (typeof CONTROLS)[number] }>
 const isControl = (step: Step): step is Control =>
   (CONTROLS as readonly string[]).includes(step.action)
@@ -283,6 +285,22 @@ async function playStep(
   const voice = await session.play(step.instrument, { note: step.note, velocity: step.velocity })
   if (voice !== undefined) setTimeout(() => session.release(voice), (step.seconds ?? 1) * 1000)
   return { ok: true, changed: [step.instrument] }
+}
+
+/** Lets sound pass a node, from its input to its output, or stops that. */
+function bypassStep(w: Workspace, step: Extract<Step, { action: 'bypass' }>, id: string) {
+  const { session } = w
+  if (!bypassable(session.graph).includes(id))
+    return stepFail(
+      'not-bypassable',
+      `'${id}' cannot be bypassed`,
+      'only nodes with one input and one output can, such as filters and delays',
+    )
+  const set = new Set(session.bypassed)
+  if (step.on) set.add(id)
+  else set.delete(id)
+  session.setMix(session.muted, session.soloed, set)
+  return { ok: true, changed: [id] } satisfies StepResult
 }
 
 /** What starts and stops the sound, and what is done to it while it plays. */
@@ -315,6 +333,8 @@ async function controlStep(w: Workspace, step: Control, ids: Record<string, stri
       session.clip(clip.id, step.state)
       return { ok: true, changed: [ids.node!] } satisfies StepResult
     }
+    case 'bypass':
+      return bypassStep(w, step, ids.node!)
     case 'mute':
     case 'solo': {
       const muting = step.action === 'mute'

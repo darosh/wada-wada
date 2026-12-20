@@ -34,9 +34,11 @@ test('brackets step through the examples, also with Alt, unless a keyboard is se
     expect(keyAction(new KeyboardEvent('keydown', { key }), true)).toBeUndefined()
 })
 
-test('b shows the balls, unless it is a note', () => {
-  expect(press('b', 'KeyB')).toBe('balls')
-  expect(keyAction(new KeyboardEvent('keydown', { key: 'b' }), true)).toBeUndefined()
+test('o shows the balls, and b bypasses, unless they are notes', () => {
+  expect(press('o', 'KeyO')).toBe('balls')
+  expect(press('b', 'KeyB')).toBe('bypass')
+  for (const key of ['o', 'b'])
+    expect(keyAction(new KeyboardEvent('keydown', { key }), true)).toBeUndefined()
 })
 
 test('Space runs and stops, also with a keyboard selected, but not while typing', () => {

@@ -21,7 +21,7 @@ const cables = (...list: string[]): Cable[] =>
   })
 
 /** The cables that stay open. */
-function open(list: string[], { muted = [], soloed = [] }: Partial<Mix>) {
+function open(list: string[], { muted = [], soloed = [] }: Partial<Pick<Mix, 'muted' | 'soloed'>>) {
   const all = cables(...list)
   const mix = mixOf(all, { muted, soloed }, ['out'])
   return list.filter((_, i) => mix.open(all[i]!))
@@ -152,6 +152,7 @@ describe('of a graph', () => {
     expect(mixGroups(graph, new Set(['trem', 'gone']), new Set(['gone']), (n) => n.key)).toEqual({
       muted: [['k:trem', 'k:amp']],
       soloed: [],
+      bypassed: [],
     })
   })
 

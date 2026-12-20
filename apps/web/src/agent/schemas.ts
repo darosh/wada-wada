@@ -68,6 +68,7 @@ export const stepSchemas = [
   ),
   step('clip', { node: text, state: { enum: ['start', 'stop'] } }, ['node', 'state']),
   step('mute', { node: text, on: { type: 'boolean' } }, ['node', 'on']),
+  step('bypass', { node: text, on: { type: 'boolean' } }, ['node', 'on']),
   step('solo', { node: text, on: { type: 'boolean' } }, ['node', 'on']),
 ]
 

@@ -21,9 +21,11 @@
     removeTitle?: string
     /** Something is selected: there is a button to remove it. */
     selected: boolean
-    /** Whether what `M` and `S` act on is muted and soloed, nothing when they can't. */
+    /** Whether what `B`, `M` and `S` act on is bypassed, muted and soloed, nothing when they can't. */
+    bypass?: 'off' | 'on' | 'mixed'
     mute?: 'off' | 'on' | 'mixed'
     solo?: 'off' | 'on' | 'mixed'
+    onbypass: () => void
     onmute: () => void
     onsolo: () => void
     onrun: () => void
@@ -41,8 +43,10 @@
     removable,
     removeTitle = 'Remove',
     selected,
+    bypass,
     mute,
     solo,
+    onbypass,
     onmute,
     onsolo,
     onrun,
@@ -326,7 +330,7 @@
     {/each}
   {/if}
   <div class="buttons">
-    <!-- from the right: the menu, play and stop, add, solo, mute, remove -->
+    <!-- from the right: the menu, play and stop, add, mute, solo, bypass, remove -->
     <button
       class="round"
       class:on={which === 'main'}
@@ -359,6 +363,16 @@
     </button>
     <button
       class="round"
+      data-action="mute"
+      title="Mute (M)"
+      aria-pressed={mute === 'mixed' ? 'mixed' : mute === 'on'}
+      disabled={!mute}
+      onclick={onmute}
+    >
+      {@render mark(mute, 'M 4.5,19.5 V 4.5 L 12,12 19.5,4.5 v 15', 'M 7,17 V 7 l 5,5 5,-5 v 10')}
+    </button>
+    <button
+      class="round"
       data-action="solo"
       title="Solo (S)"
       aria-pressed={solo === 'mixed' ? 'mixed' : solo === 'on'}
@@ -373,13 +387,17 @@
     </button>
     <button
       class="round"
-      data-action="mute"
-      title="Mute (M)"
-      aria-pressed={mute === 'mixed' ? 'mixed' : mute === 'on'}
-      disabled={!mute}
-      onclick={onmute}
+      data-action="bypass"
+      title="Bypass (B)"
+      aria-pressed={bypass === 'mixed' ? 'mixed' : bypass === 'on'}
+      disabled={!bypass}
+      onclick={onbypass}
     >
-      {@render mark(mute, 'M 4.5,19.5 V 4.5 L 12,12 19.5,4.5 v 15', 'M 7,17 V 7 l 5,5 5,-5 v 10')}
+      {@render mark(
+        bypass,
+        'M 12,4.1478443 V 11.38251 M 9.1061392,4.6989224 C 6.1362321,5.8740225 4.1457472,8.7564721 4.1464455,12.001413 4.1472409,16.338032 7.6633883,19.852922 12,19.852156 c 4.336611,7.65e-4 7.852758,-3.514124 7.853554,-7.850743 6.99e-4,-3.2449409 -1.989785,-6.1273905 -4.959692,-7.3024906',
+        'm 12,6.622605 v 4.954519 M 10.018196,7 C 7.9843132,7.8047443 6.6211686,9.7787335 6.6216468,12.000968 6.6221915,14.970816 9.0301562,17.37792 12,17.377395 c 2.969843,5.24e-4 5.377807,-2.406579 5.378353,-5.376427 C 17.378831,9.7787335 16.015687,7.8047443 13.981805,7',
+      )}
     </button>
     {#if selected}
       <button

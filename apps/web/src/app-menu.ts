@@ -53,6 +53,7 @@ export interface MenuState {
   /** The slot that is open. */
   slot: number | undefined
   playing: boolean
+  bypassState: 'on' | 'off' | 'mixed' | undefined
   muteState: 'on' | 'off' | 'mixed' | undefined
   soloState: 'on' | 'off' | 'mixed' | undefined
   canUndo: boolean
@@ -69,6 +70,7 @@ export interface MenuActions {
   deleteSlot: (n: number) => void
   pick: (example: string) => void
   toggleRun: () => void
+  bypass: () => void
   mute: () => void
   solo: () => void
   undo: () => void
@@ -190,6 +192,14 @@ function runMenu(s: MenuState, a: MenuActions): MenuItem {
         run: a.toggleRun,
       },
       { kind: 'rule' },
+      {
+        kind: 'check',
+        label: 'Bypass',
+        hint: 'B',
+        checked: s.bypassState === 'on',
+        disabled: !s.bypassState,
+        run: a.bypass,
+      },
       {
         kind: 'check',
         label: 'Mute',

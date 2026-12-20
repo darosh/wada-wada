@@ -1,10 +1,14 @@
-// What mute and solo leave open. Playing state only: none of it is written to the code.
+// What mute, solo and bypass leave open. Playing state only: none of it is written to the code.
 import { isEventNode, type Graph, type GraphNode } from './model.ts'
 
-/** What is muted and what is soloed: groups of names of nodes, a composite with its parts. */
+/**
+ * What is muted and what is soloed: groups of names of nodes, a composite with its parts. And
+ * what is bypassed: groups of names too, which let sound pass from their input to their output.
+ */
 export interface Mix {
   muted: string[][]
   soloed: string[][]
+  bypassed: string[][]
 }
 
 /** A connection, between names of nodes. */
@@ -22,7 +26,11 @@ export interface Cable {
  *
  * The sandbox gets this function as text: it must use nothing declared outside of it.
  */
-export function mixOf(cables: readonly Cable[], mix: Mix, sinks: readonly string[]) {
+export function mixOf(
+  cables: readonly Cable[],
+  mix: Pick<Mix, 'muted' | 'soloed'>,
+  sinks: readonly string[],
+) {
   /** The nodes with all that they reach along cables, forward or back. */
   const reach = (from: Iterable<string>, back: boolean, which: (cable: Cable) => boolean) => {
     const found = new Set(from)
@@ -71,6 +79,13 @@ export function mixOf(cables: readonly Cable[], mix: Mix, sinks: readonly string
 /** The nodes that can be muted and soloed: those that make or pass sound. */
 export const mixable = (graph: Graph) => graph.nodes.filter((n) => !isEventNode(n)).map((n) => n.id)
 
+/**
+ * The nodes that can be bypassed: those with one input and one output, such as filters and
+ * delays, and composites of them. Sources and destinations cannot.
+ */
+export const bypassable = (graph: Graph) =>
+  graph.nodes.filter((n) => !isEventNode(n) && n.inputs === 1 && n.outputs === 1).map((n) => n.id)
+
 /** `mixed` when only some of the nodes are in the set. */
 export function stateIn(set: ReadonlySet<string>, ids: readonly string[]) {
   const found = ids.filter((id) => set.has(id)).length
@@ -116,6 +131,7 @@ export function mixGroups(
   muted: ReadonlySet<string>,
   soloed: ReadonlySet<string>,
   name: (node: GraphNode) => string,
+  bypassed: ReadonlySet<string> = new Set(),
 ): Mix {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const groups = (set: ReadonlySet<string>) =>
@@ -125,12 +141,21 @@ export function mixGroups(
       const parts = (node.members ?? []).flatMap((member) => byId.get(member) ?? [])
       return [[node, ...parts].map(name)]
     })
-  return { muted: groups(muted), soloed: groups(soloed) }
+  return {
+    muted: groups(muted),
+    soloed: groups(soloed),
+    bypassed: groups(bypassed),
+  }
 }
 
-/** What the view marks: the muted nodes, and those that a solo silences. */
-export function mixMarks(graph: Graph, muted: ReadonlySet<string>, soloed: ReadonlySet<string>) {
-  const mix = mixGroups(graph, muted, soloed, (n) => n.id)
+/** What the view marks: the muted and bypassed nodes, and those that a solo silences. */
+export function mixMarks(
+  graph: Graph,
+  muted: ReadonlySet<string>,
+  soloed: ReadonlySet<string>,
+  bypassed: ReadonlySet<string> = new Set(),
+) {
+  const mix = mixGroups(graph, muted, soloed, (n) => n.id, bypassed)
   const cables = graph.edges.filter((e) => e.kind !== 'event')
   const sinks = graph.nodes.filter((n) => n.type === 'AudioDestinationNode').map((n) => n.id)
   const { open, silenced } = mixOf(cables, mix, sinks)
@@ -138,6 +163,7 @@ export function mixMarks(graph: Graph, muted: ReadonlySet<string>, soloed: Reado
   return {
     muted: [...new Set(mix.muted.flat())],
     soloed: [...new Set(mix.soloed.flat())],
+    bypassed: [...new Set(mix.bypassed.flat())],
     /** The cables that nothing goes through. */
     closed: cables.filter((cable) => !open(cable)).map((cable) => cable.id),
     // a composite is dimmed when all of it is silent

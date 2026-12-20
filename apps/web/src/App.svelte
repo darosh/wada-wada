@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    bypassable,
     eventTypes,
     findAt,
     isEventNode,
@@ -340,6 +341,16 @@
     return workspace.selected.length ? all.filter((id) => workspace.selected.includes(id)) : all
   })
   const muteState = $derived(mixed.length ? stateIn(session.muted, mixed) : undefined)
+  /** What `B` acts on: the selected nodes that can be bypassed, or all of them. */
+  const bypassing = $derived.by(() => {
+    const all = bypassable(session.graph)
+    return workspace.selected.length ? all.filter((id) => workspace.selected.includes(id)) : all
+  })
+  const bypassState = $derived(bypassing.length ? stateIn(session.bypassed, bypassing) : undefined)
+  function bypass() {
+    if (bypassState)
+      session.setMix(session.muted, session.soloed, toggled(session.bypassed, bypassing))
+  }
   /** With nothing selected it tells whether anything is soloed, and clears it. */
   const soloState = $derived.by(() => {
     if (!workspace.selected.length) return session.soloed.size ? ('mixed' as const) : undefined
@@ -355,7 +366,7 @@
       : new Set<string>()
     session.setMix(session.muted, next)
   }
-  const marks3d = $derived(mixMarks(session.graph, session.muted, session.soloed))
+  const marks3d = $derived(mixMarks(session.graph, session.muted, session.soloed, session.bypassed))
 
   /** The cells of the view: those of the collapsed view, else those of the view, else where they were. */
   const viewCells = $derived(
@@ -686,6 +697,7 @@
     theme: cycleTheme,
     fullscreen: toggleFullscreen,
     collapse: () => workspace.toggleFold(),
+    bypass,
     mute,
     solo,
   }
@@ -792,6 +804,7 @@
     deleteSlot,
     pick,
     toggleRun,
+    bypass,
     mute,
     solo,
     undo,
@@ -895,6 +908,7 @@
         slots: slotList,
         slot,
         playing: session.playing && !session.silent,
+        bypassState,
         muteState,
         soloState,
         canUndo: editing || workspace.history.length > 0,
@@ -970,6 +984,7 @@
     connectable: !!editor,
     unwired,
     muted: marks3d.muted,
+    bypassed: marks3d.bypassed,
     silenced: marks3d.silenced,
     soloed: marks3d.soloed,
     closed: marks3d.closed,
@@ -1160,8 +1175,10 @@
   {removable}
   removeTitle={whyKept ? `Cannot remove: ${whyKept}` : 'Remove'}
   selected={workspace.selected.length > 0}
+  bypass={bypassState}
   mute={muteState}
   solo={soloState}
+  onbypass={bypass}
   onmute={mute}
   onsolo={solo}
   onrun={() => session.run(workspace.code)}

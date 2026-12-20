@@ -29,6 +29,7 @@ export interface NodeSnapshot {
   hidden?: true
   muted: boolean
   soloed: boolean
+  bypassed: boolean
 }
 
 export interface EdgeSnapshot {
@@ -150,6 +151,7 @@ export function snapshot(
       ...(node.members ? { members: [...node.members] } : {}),
       muted: session.muted.has(node.id),
       soloed: session.soloed.has(node.id),
+      bypassed: session.bypassed.has(node.id),
     }
   })
   const shown = new Set(nodes.map((n) => n.id))

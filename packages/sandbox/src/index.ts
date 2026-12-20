@@ -334,7 +334,7 @@ export function createSandbox(
     keep,
   }: SandboxOptions = {},
 ): Sandbox {
-  let mixed: Mix = mix ?? { muted: [], soloed: [] }
+  let mixed: Mix = mix ?? { muted: [], soloed: [], bypassed: [] }
   let current = prepare(document_)
   let { code } = current
   // runs after the imports, before anything else. No newline: line numbers stay.

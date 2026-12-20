@@ -45,8 +45,8 @@ export interface Node {
   front: Container3D
   /** Its rim is dashed and turns: it is soloed. */
   dashed?: boolean
-  /** The veil of a muted or silenced node, with the X of a muted one. */
-  marks?: { of: 'muted' | 'silenced'; meshes: Mesh3D[] }
+  /** The veil of a muted, bypassed or silenced node, with the X of a muted one, or the slash of a bypassed one. */
+  marks?: { of: 'muted' | 'bypassed' | 'silenced'; meshes: Mesh3D[] }
   /** The volume of the node: one ball, or one capsule over all its cells. */
   balls: Part[]
   /** How many cells it takes. */

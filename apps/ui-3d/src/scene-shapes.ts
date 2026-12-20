@@ -172,7 +172,7 @@ export function materials(theme: Theme) {
 export const flatOf = ({ positions, indices }: ReturnType<typeof discData>) =>
   new Geometry3D({ positions, indices })
 
-/** What goes over a muted node, in discs: a veil over its picture, and an X to its rim. */
+/** What goes over a muted node, in discs: a veil over its picture, and an X to its rim. A bypassed one has one stroke of it. */
 export function markShapes() {
   const end = (MIX.radius / NODE.radius) * Math.SQRT1_2
   return {

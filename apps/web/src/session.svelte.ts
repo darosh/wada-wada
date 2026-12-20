@@ -106,6 +106,8 @@ export class Session {
   /** Nodes that are muted, and soloed, by id. They stay over runs and edits. */
   muted = $state.raw<ReadonlySet<string>>(new Set())
   soloed = $state.raw<ReadonlySet<string>>(new Set())
+  /** Nodes that let sound pass from their input to their output, by id. */
+  bypassed = $state.raw<ReadonlySet<string>>(new Set())
   /**
    * Every node seen in runs of one text, by id: one that is only made while notes play is
    * muted in a new run before it is there again. Of another text the keys may be of others.
@@ -171,7 +173,7 @@ export class Session {
   #mix(source = this.source) {
     const seen = this.#seen.source === source ? this.#seen.nodes.values() : []
     const nodes = nodesOf(this.graph, seen)
-    return mixGroups({ nodes, edges: [] }, this.muted, this.soloed, (n) => n.key)
+    return mixGroups({ nodes, edges: [] }, this.muted, this.soloed, (n) => n.key, this.bypassed)
   }
 
   #sendMix() {
@@ -179,22 +181,27 @@ export class Session {
     this.#sandbox?.setMix(this.#mix()).catch(() => {})
   }
 
-  setMix(muted: ReadonlySet<string>, soloed: ReadonlySet<string>) {
+  setMix(
+    muted: ReadonlySet<string>,
+    soloed: ReadonlySet<string>,
+    bypassed: ReadonlySet<string> = this.bypassed,
+  ) {
     this.muted = muted
     this.soloed = soloed
+    this.bypassed = bypassed
     this.#sendMix()
   }
 
-  /** Forgets that a node was muted or soloed. */
+  /** Forgets that a node was muted, soloed or bypassed. */
   unmix(id: string) {
     const without = (set: ReadonlySet<string>) => new Set([...set].filter((one) => one !== id))
-    this.setMix(without(this.muted), without(this.soloed))
+    this.setMix(without(this.muted), without(this.soloed), without(this.bypassed))
   }
 
   /** For another document: nothing is muted, and its ids are its own. */
   forgetMix() {
     this.#seen = { source: '', nodes: new Map() }
-    this.setMix(new Set(), new Set())
+    this.setMix(new Set(), new Set(), new Set())
   }
 
   stop() {

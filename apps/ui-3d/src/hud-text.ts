@@ -15,6 +15,8 @@ export interface ViewState {
   cells?: Record<string, readonly [number, number] | readonly [number, number, number]>
   /** Muted nodes, which are crossed out, by id. */
   muted?: readonly string[]
+  /** Bypassed nodes, which have a slash, by id. */
+  bypassed?: readonly string[]
   /** Nodes that a solo silences, which are dimmed. */
   silenced?: readonly string[]
   /** Soloed nodes, whose rims are dashed, by id. */

@@ -24,9 +24,11 @@ async function heard() {
 }
 
 /** Sends what is muted and soloed, by node id, as the app does. */
-async function mix(muted: string[], soloed: string[] = []) {
+async function mix(muted: string[], soloed: string[] = [], bypassed: string[] = []) {
   const { graph } = await sandbox!.snapshot()
-  await sandbox!.setMix(mixGroups(graph, new Set(muted), new Set(soloed), (n) => n.key))
+  await sandbox!.setMix(
+    mixGroups(graph, new Set(muted), new Set(soloed), (n) => n.key, new Set(bypassed)),
+  )
 }
 
 // two sources of different levels, so that what is heard tells which
@@ -199,4 +201,61 @@ test('a composite is muted and soloed with its parts', async () => {
   expect(await heard()).toBeCloseTo(0.125, 2)
   await mix([], ['half'])
   expect(await heard()).toBeCloseTo(0.25, 2)
+})
+
+test('bypass lets sound past a node without a node of its own', async () => {
+  await start(`
+const ctx = new AudioContext();
+const source = new ConstantSourceNode(ctx, { offset: 0.5 });
+const half = new GainNode(ctx, { gain: 0.5 });
+const quarter = new GainNode(ctx, { gain: 0.5 });
+source.connect(half).connect(quarter).connect(ctx.destination);
+source.start();
+`)
+  expect(await heard()).toBeCloseTo(0.125, 2)
+  await mix([], [], ['half'])
+  expect(await heard()).toBeCloseTo(0.25, 2)
+  await mix([], [], ['half', 'quarter'])
+  expect(await heard()).toBeCloseTo(0.5, 2)
+  await mix([], [], [])
+  expect(await heard()).toBeCloseTo(0.125, 2)
+})
+
+test('a muted node stays silent when it is bypassed too', async () => {
+  await start(`
+const ctx = new AudioContext();
+const source = new ConstantSourceNode(ctx, { offset: 0.5 });
+const half = new GainNode(ctx, { gain: 0.5 });
+source.connect(half).connect(ctx.destination);
+source.start();
+`)
+  await mix(['half'], [], ['half'])
+  expect(await heard()).toBeCloseTo(0, 2)
+})
+
+test('bypass of a composite lets the sound past all of its parts', async () => {
+  await start(`
+const ctx = new AudioContext();
+class Damper extends GainNode {
+  #out
+  constructor(context) {
+    super(context, { gain: 0.5 })
+    this.#out = new GainNode(context, { gain: 0.5 })
+    super.connect(this.#out)
+  }
+  connect(...args) { this.#out.connect(...args); return args[0] }
+}
+const source = new ConstantSourceNode(ctx, { offset: 0.5 });
+const damper = new Damper(ctx);
+source.connect(damper).connect(ctx.destination);
+source.start();
+`)
+  const { graph } = await sandbox!.snapshot()
+  const type = graph.nodes.find((n) => n.type === 'Damper')!
+  expect(type.members?.length).toBe(1)
+  expect(await heard()).toBeCloseTo(0.125, 2)
+  await mix([], [], ['damper'])
+  expect(await heard()).toBeCloseTo(0.5, 2)
+  await mix([], [], [])
+  expect(await heard()).toBeCloseTo(0.125, 2)
 })

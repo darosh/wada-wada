@@ -33,7 +33,8 @@ Keys of the page work when no field has the focus. The code editor keeps its own
 | <kbd>[</kbd> / <kbd>]</kbd>               | Load the example before / after (also with <kbd>Alt</kbd>)                                                          |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd>  | Remove the selected node or cable                                                                                   |
 | <kbd>M</kbd> / <kbd>S</kbd>               | Mute / solo the selected nodes, or all                                                                              |
-| <kbd>B</kbd>                              | Balls                                                                                                               |
+| <kbd>B</kbd>                              | Bypass                                                                                                              |
+| <kbd>O</kbd>                              | Balls                                                                                                               |
 | <kbd>W</kbd>                              | Wireframe                                                                                                           |
 | <kbd>G</kbd>                              | Grid                                                                                                                |
 | <kbd>L</kbd>                              | Labels of classes                                                                                                   |

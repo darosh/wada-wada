@@ -797,19 +797,21 @@ export class Scene {
   }
 
   /**
-   * Crosses out the muted nodes and dims them, dims the silenced ones and dashes the rims
-   * of the soloed ones.
+   * Crosses out the muted nodes and dims them, marks the bypassed ones with a slash, dims the silenced ones and dashes the rims of the soloed ones.
    */
   mark({
     muted = [],
+    bypassed = [],
     silenced = [],
     soloed = [],
     closed = [],
-  }: Pick<ViewState, 'muted' | 'silenced' | 'soloed' | 'closed'>) {
+  }: Pick<ViewState, 'muted' | 'bypassed' | 'silenced' | 'soloed' | 'closed'>) {
     this.#closed = new Set(closed)
     this.#dash(soloed)
+    const lists = { muted, bypassed, silenced }
+    const marked = ['muted', 'bypassed', 'silenced'] as const
     for (const [id, node] of this.#nodes) {
-      const of = muted.includes(id) ? 'muted' : silenced.includes(id) ? 'silenced' : undefined
+      const of = marked.find((name) => lists[name].includes(id))
       if (node.marks?.of === of) continue
       for (const mesh of node.marks?.meshes ?? []) mesh.destroy()
       node.marks = undefined
@@ -817,11 +819,11 @@ export class Scene {
       const { cap, text } = this.#kit.theme.palette(node.type)
       const veil = this.#kit.veil(cap)
       const meshes = [new Mesh3D({ geometry: this.#kit.markShapes.veil, material: veil })]
-      if (of === 'muted')
+      if (of === 'muted' || of === 'bypassed')
         meshes.push(
-          ...this.#kit.markShapes.cross.map(
-            (geometry) => new Mesh3D({ geometry, material: this.#kit.flat(text) }),
-          ),
+          ...this.#kit.markShapes.cross
+            .slice(0, of === 'muted' ? 2 : 1)
+            .map((geometry) => new Mesh3D({ geometry, material: this.#kit.flat(text) })),
         )
       for (const [i, mesh] of meshes.entries()) {
         mesh.position.set(0, 0, ((MIX.layer + Math.min(i, 1)) * NODE.layer) / NODE.radius)

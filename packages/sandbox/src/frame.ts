@@ -168,6 +168,13 @@ export function frame(
     gate?: GainNode
     /** What the gate was last set to. */
     level?: number
+    /** The node that it goes out of, and the key of that node: bypass cuts it off. */
+    source?: WeakRef<AudioNode>
+    from?: string
+    /** The id of the instance that it goes out of. */
+    owner?: number
+    /** The node is bypassed: it is not connected to the gate, which gets what goes in. */
+    cut?: boolean
     /** How `gated` knows it without holding it: a gate that nothing else holds is let go of. */
     ref?: WeakRef<Out>
   }
@@ -711,11 +718,13 @@ export function frame(
     return instance && { id: instance.id, key: instance.node.key, param: undefined }
   }
   // mute and solo: each connection goes through a gain of its own, which they close
-  let mix: Mix = { muted: [], soloed: [] }
+  let mix: Mix = { muted: [], soloed: [], bypassed: [] }
   /** What they leave open, or nothing while all is. */
   let routing: ReturnType<typeof mixOf> | undefined
   /** The connections that have a gate. */
   const gated = new Set<WeakRef<Out>>()
+  /** Gates that a bypass connected to others: in front of a bypassed node, to those behind it. */
+  let joins: { from: WeakRef<GainNode>; to: WeakRef<GainNode> }[] = []
   /** Seconds that a gate takes to open or close, so that it does not click. */
   const RAMP = 0.02
   const setGate = (out: Out, ramp: boolean) => {
@@ -734,16 +743,94 @@ export function frame(
     setValueAtTime.call(gain, from, now)
     linearRampToValueAtTime.call(gain, level, now + RAMP)
   }
+  /** The key of the node that a connection goes to. */
+  const targetKey = (out: Out) => edges.get(out.key)?.to ?? ''
+  /**
+   * The gates in front of each bypassed group, with the gates behind it that each is joined to:
+   * a cable that comes in from outside, and the cables out of the group that its sound reaches
+   * by the cables inside, instance by instance.
+   */
+  const joinsOf = (outs: Out[], groups: string[][]) => {
+    const want = new Map<GainNode, Set<GainNode>>()
+    for (const keys of groups) {
+      const inside = new Set(keys)
+      const audio = (out: Out) => out.param === undefined
+      for (const into of outs) {
+        if (!audio(into) || inside.has(into.from!) || !inside.has(targetKey(into))) continue
+        const reached = new Set<number | string>([into.to])
+        for (const id of reached)
+          for (const out of outs)
+            if (out.owner === id && audio(out) && inside.has(targetKey(out))) reached.add(out.to)
+        for (const out of outs) {
+          if (!audio(out) || !reached.has(out.owner!) || inside.has(targetKey(out))) continue
+          want.set(into.gate!, (want.get(into.gate!) ?? new Set()).add(out.gate!))
+        }
+      }
+    }
+    return want
+  }
+  /** Whether a bypass takes the node off a connection: it goes out of a group to outside of it. */
+  const isCut = (out: Out, groups: string[][]) =>
+    groups.some((keys) => keys.includes(out.from!) && !keys.includes(targetKey(out)))
+  /** Connects or disconnects a node and a gate, which the code may have taken off already. */
+  const cutOrJoin = (cut: boolean, from: AudioNode, to: AudioNode, output = 0) => {
+    try {
+      if (cut) disconnect.call(from, to, output)
+      else connect.call(from, to, output)
+    } catch {
+      // gone with its gate
+    }
+  }
+  /**
+   * Lets what goes into a bypassed node go on to what it goes out to, with the connections that
+   * are there and no node of its own: the gate of each cable in is connected to the gate of
+   * each cable out, and the node is taken off the gates of its output.
+   */
+  const rebypass = () => {
+    const outs: Out[] = []
+    for (const ref of gated) {
+      const out = ref.deref()
+      if (out?.gate) outs.push(out)
+    }
+    const want = joinsOf(outs, mix.bypassed)
+    const had = new Set<string>()
+    const ids = new WeakMap<GainNode, number>()
+    let count = 0
+    const id = (gate: GainNode) => ids.get(gate) ?? (ids.set(gate, ++count), count)
+    for (const { from, to } of joins) {
+      const [a, b] = [from.deref(), to.deref()]
+      if (!a || !b) continue
+      if (want.get(a)?.has(b)) had.add(`${id(a)}>${id(b)}`)
+      else cutOrJoin(true, a, b)
+    }
+    const next: typeof joins = []
+    for (const [a, set] of want)
+      for (const b of set) {
+        if (!had.has(`${id(a)}>${id(b)}`)) cutOrJoin(false, a, b)
+        next.push({ from: new WeakRef(a), to: new WeakRef(b) })
+      }
+    joins = next
+    for (const out of outs) {
+      const cut = isCut(out, mix.bypassed)
+      const source = out.source?.deref()
+      if (!source || !!out.cut === cut) continue
+      cutOrJoin(cut, source, out.gate!, out.output)
+      out.cut = cut
+    }
+  }
   /** After a change of what is muted, or of what is connected. */
   const reroute = () => {
     const sinks = contexts.map((_, i) => `destination:${i}`)
     routing =
-      mix.muted.length || mix.soloed.length ? routes([...edges.values()], mix, sinks) : undefined
+      mix.muted.length || mix.soloed.length || mix.bypassed.length
+        ? routes([...edges.values()], mix, sinks)
+        : undefined
     for (const ref of gated) {
       const out = ref.deref()
       if (out) setGate(out, true)
       else gated.delete(ref)
     }
+    rebypass()
   }
   /** Connects by way of a gate, closed until it is set. Throws what `connect` would. */
   const through = (from: AudioNode, to: unknown, output: number, input: number) => {
@@ -795,7 +882,16 @@ export function frame(
     const from = instance.node.key
     const key = `${from}>${to.key}.${to.param ?? ''}:${output}:${input}`
     const found = instance.outs.find((o) => o.key === key && o.to === to.id)
-    const made: Out = { key, to: to.id, param: to.param, output, input }
+    const made: Out = {
+      key,
+      to: to.id,
+      param: to.param,
+      output,
+      input,
+      source: new WeakRef(this),
+      from,
+      owner: instance.id,
+    }
     // a warm-up is silent, and nothing is muted in it
     if (warmup) connect.apply(this, args)
     else if (!found) made.gate = through(this, args[0], output, input)
@@ -814,6 +910,7 @@ export function frame(
         gated.add(made.ref)
         setGate(made, false)
         if (toSpeakers) monitor(made.gate, this.context, 0)
+        if (mix.bypassed.length) rebypass()
       }
     }
     if (warmup && toSpeakers) monitor(this, this.context, output)
@@ -836,7 +933,7 @@ export function frame(
     )
     // a node or param is reached by way of gates, which are what `this` is connected to
     if (typeof first === 'object' && gone.some((o) => o.gate)) {
-      for (const o of gone) if (o.gate) disconnect.call(this, o.gate, o.output)
+      for (const o of gone) if (o.gate && !o.cut) disconnect.call(this, o.gate, o.output)
     } else disconnect.apply(this, args)
     // an analyser goes on being listened to, whatever the code takes off it
     const ear = ears.get(instance.node.key)?.analyser
@@ -850,6 +947,7 @@ export function frame(
       disconnect.call(out.gate)
       if (out.ref) gated.delete(out.ref)
     }
+    if (mix.bypassed.length) rebypass()
   }
 
   // before patching: changes made from the app are not part of what the code does
@@ -1328,7 +1426,8 @@ export function frame(
     reached.clear()
     for (const list of [contexts, errors, stack, changed, reads]) list.length = 0
     gated.clear()
-    mix = { muted: [], soloed: [] }
+    joins = []
+    mix = { muted: [], soloed: [], bypassed: [] }
     routing = undefined
     topLevel.made = undefined
     unlock?.remove()
