@@ -530,6 +530,16 @@ const PARAMS = new Set(
   ),
 )
 
+/**
+ * The other options that a node can be given while it plays. One that is not here, as
+ * `maxDelayTime`, may be only for the constructor, and giving it would do nothing without a word.
+ */
+const PROPS = new Set(
+  'type oversample curve normalize fftSize smoothingTimeConstant minDecibels maxDecibels channelCount channelCountMode channelInterpretation loop loopStart loopEnd panningModel distanceModel refDistance maxDistance rolloffFactor coneInnerAngle coneOuterAngle coneOuterGain'.split(
+    ' ',
+  ),
+)
+
 /** The code that gives a node that plays the options that its declaration has now. */
 function reoption(was: Given, now: Given, name: string, kept: Statement[], known: Set<string>) {
   const code: string[] = []
@@ -540,6 +550,7 @@ function reoption(was: Given, now: Given, name: string, kept: Statement[], known
     // a line that sets it runs after the constructor, and has the last word
     if (kept.some((s) => s.writes === member || s.mentions.has(member))) return undefined
     if (now.written.has(key)) {
+      if (!PARAMS.has(key) && !PROPS.has(key)) return undefined
       // a name that only the new text declares is not there yet
       const names = value?.match(/(?<![\w$.'"])[A-Za-z_$][\w$]*(?![\w$'"])/g) ?? []
       if (value === undefined || !names.every((n) => known.has(n))) return undefined
@@ -556,10 +567,13 @@ function reoption(was: Given, now: Given, name: string, kept: Statement[], known
  */
 function reoptioned(old: Statement[], next: Statement[], from: (number | undefined)[]) {
   const known = new Set(old.flatMap((s) => s.declares))
+  // a class of the document may do anything with its options, also one named as a node
+  const classes = new Set(old.flatMap((s) => (/^class\b/.test(s.text) ? s.declares : [])))
   const code: string[] = []
   const reshaped: number[] = []
   for (const [j, now] of next.entries()) {
-    if (from[j] !== undefined || !now.node || !now.given) continue
+    if (from[j] !== undefined || !now.node || !now.given || classes.has(now.instance?.of ?? ''))
+      continue
     const i = old.findIndex(
       (s, i) => s.node === now.node && s.given?.shell === now.given!.shell && !from.includes(i),
     )

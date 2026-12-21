@@ -129,3 +129,26 @@ test('an option that the browser rejects shows its error, and a text it does not
   w.applyTyped()
   await vi.waitFor(() => expect(made.restarts).toBe(runs + 1), 10_000)
 }, 60_000)
+
+test.each([
+  ['only the constructor takes', 'osc', 'frequency: 220', 'frequency: 220, periodicWave: wave'],
+  ['a class of the document takes', 'pad', 'new PadNode(ctx)', 'new PadNode(ctx, { gain: 0.5 })'],
+])(
+  'an option that %s runs the document again',
+  async (_, __, was, now) => {
+    const text = `${code}const wave = ctx.createPeriodicWave([0, 1], [0, 0]);
+class PadNode extends GainNode { constructor(c) { super(c); this.gain.value = 0.3 } }
+const pad = new PadNode(ctx);
+osc.connect(pad);
+`.replace('const osc', 'const early = 0;\nconst osc')
+    const made = (session = new Session())
+    const w = new Workspace(made, text)
+    await fromClick(() => void made.run(text, false, true))
+    await vi.waitFor(() => expect(made.ready).toBe(true), 10_000)
+    const runs = made.restarts
+    w.code = text.replace(was, now)
+    w.applyTyped()
+    await vi.waitFor(() => expect(made.restarts).toBe(runs + 1), 10_000)
+  },
+  60_000,
+)
