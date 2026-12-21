@@ -118,6 +118,17 @@ const playPiano = (time, frequency, velocity = 0.7) => {
 
 The functions are found by [`instrumentsOf`](./packages/graph/README.md), and played from the UI with the roles turned into arguments.
 
+## Variable sliders
+
+A `const` of the top level of `index.js` with `@slider min max [step]` in the JSDoc comment right above it, and a number as its value, is a **Variable slider**: a node `slider:<variable>` that rewrites the number. Without `step` it is a hundredth of the range.
+
+```js
+/** @slider 24 60 1 */
+const root = 40
+```
+
+While the code plays, what reads the variable later (an interval, an instrument, a pattern) gets the new value, and a param that is set to it alone changes at once. Code that runs only once, such as `root * 2` at the top level or the body of `list.map(…)`, makes the code run again when the drag ends. A limit: a function that the top level calls by its name, such as `build()`, counts as one that runs later, so what it built keeps the old value until the next run.
+
 ## Composites
 
 A class that extends a node, such as `class Tremolo extends GainNode`, makes a node of several: the nodes its constructor makes are its members, and a cable to or from it goes to or from the composite. The menu adds two templates, `CompositeSource` (extends `ConstantSourceNode`: an output and no input) and `CompositeFX` (extends `GainNode`: the node itself is the input). They are plain code, to be changed. The conventions that they follow, which the app reads:

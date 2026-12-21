@@ -2,7 +2,7 @@
 // Keyboards are only in the metadata block, so editing them needs no new run.
 import type { Change } from './changes.ts'
 import type { Edit } from './edit.ts'
-import { clipSites, instrumentId, type ClipSite } from './events.ts'
+import { clipSites, instrumentId, type ClipSite, sliderId } from './events.ts'
 import { instrumentsOf, type Instrument } from './instruments.ts'
 import {
   KEYBOARD_SPAN,
@@ -29,6 +29,7 @@ import { eventTypes, isEventNode, type Graph, type GraphNode } from './model.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
 import { append, arrange, audioContext, lineOf, refuse, remove, without } from './text.ts'
 import { splitFiles } from './files.ts'
+import { variableSlidersOf } from './sliders.ts'
 import { stripMeta } from './meta.ts'
 
 const RUNTIME = '@wada-wada/runtime'
@@ -331,16 +332,26 @@ function addTip(document: string): Change[] {
   })
 }
 
-function addSlider(document: string): Change[] {
+function addSlider(document: string, program: Program): Change[] {
   return arrange(document, ({ sliders }) => {
+    // a Variable slider is named by its variable, so no variable's name is free
     let name = 'slider'
-    for (let i = 2; name in sliders; i++) name = `slider${i}`
+    for (let i = 2; name in sliders || program.names.has(name); i++) name = `slider${i}`
     sliders[name] = {}
   })
 }
 
-/** An end of the range of a slider. */
+const variableOf = (document: string, id: string) =>
+  variableSlidersOf(document).find((s) => sliderId(s.name) === id)
+
+/** The value of a Variable slider, or an end of the range of a Parameter slider. */
 function setSlider(document: string, id: string, param: string, value: number): Change[] {
+  const variable = variableOf(document, id)
+  if (variable && param === 'value') {
+    if (!Number.isFinite(value)) refuse('not a number')
+    return [{ from: variable.start, to: variable.end, insert: String(value) }]
+  }
+  if (variable) refuse('the range of a Variable slider is in its comment')
   if (param !== 'min' && param !== 'max') refuse(`a slider without a target has no ${param}`)
   if (!Number.isFinite(value)) refuse('not a number')
   return arrange(document, ({ sliders }) => {
@@ -360,8 +371,9 @@ function connectSlider(
   target: GraphNode,
   { param, range }: Extract<Edit, { type: 'connect' }>,
 ): Change[] {
-  if (source.type !== 'Slider' || isEventNode(target) || !param)
-    refuse('a connection goes from a slider to a parameter')
+  if (source.type !== 'Slider' || (source.event as { variable?: string })?.variable)
+    refuse('a Variable slider takes no connection')
+  if (isEventNode(target) || !param) refuse('a connection goes from a slider to a parameter')
   return arrange(document, ({ sliders }) => {
     const [min, max] = range ?? [undefined, undefined]
     const { step } = sliders[nameOf(source.id)] ?? {}
@@ -890,6 +902,9 @@ function deleteEvent(
       without(groups, [id])
     })
 
+  if (node!.type === 'Slider' && node!.event?.kind === 'slider' && node!.event.variable)
+    return refuse('a Variable slider is removed in the code')
+
   if (node!.type === 'Slider')
     return arrange(document, ({ sliders, tips, nodes, cells, groups }) => {
       delete sliders[name]
@@ -976,7 +991,7 @@ export function eventChanges(document: string, graph: Graph, edit: Edit): Change
       if (edit.nodeType === 'MidiOut') return addMidiOut(document)
       if (edit.nodeType === 'MidiMonitor') return addMonitor(document)
       if (edit.nodeType === 'Tip') return addTip(document)
-      if (edit.nodeType === 'Slider') return addSlider(document)
+      if (edit.nodeType === 'Slider') return addSlider(document, program())
       return edit.nodeType === 'Instrument'
         ? addInstrument(document, program())
         : addClip(document, program())

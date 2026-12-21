@@ -23,6 +23,7 @@ import {
   type SourceSite,
 } from './model.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
+import { variableSlidersOf } from './sliders.ts'
 
 const RUNTIME = '@wada-wada/runtime'
 
@@ -349,17 +350,29 @@ function tipCables(document: string, nodes: readonly GraphNode[]): GraphEdge[] {
   )
 }
 
-/** The Parameter sliders of the metadata block. */
-function sliderNodes(document: string): GraphNode[] {
-  return Object.entries(readMeta(document).meta?.sliders ?? {}).map(([name, slider]) => {
-    const at = metaEntry(document, 'sliders', name)
-    const { to, param } = slider
-    return {
-      ...make(sliderId(name), 'Slider', 0, 1),
-      ...(at ? { source: site(document, at.start, at.end, 'declare') } : {}),
-      event: { kind: 'slider', ...sliderRange(slider), to, param },
-    }
-  })
+/** The Variable sliders of the code. */
+function variableNodes(document: string): GraphNode[] {
+  return variableSlidersOf(document).map(({ name, min, max, step, value, statement }) => ({
+    ...make(sliderId(name), 'Slider', 0, 1),
+    source: site(document, statement.start, statement.end, 'declare', name),
+    event: { kind: 'slider', min, max, step, value, variable: name },
+  }))
+}
+
+/** The Parameter sliders of the metadata block, but those named as a Variable slider is. */
+function sliderNodes(document: string, taken: ReadonlySet<string>): GraphNode[] {
+  const entries = Object.entries(readMeta(document).meta?.sliders ?? {})
+  return entries
+    .filter(([name]) => !taken.has(sliderId(name)))
+    .map(([name, slider]) => {
+      const at = metaEntry(document, 'sliders', name)
+      const { to, param } = slider
+      return {
+        ...make(sliderId(name), 'Slider', 0, 1),
+        ...(at ? { source: site(document, at.start, at.end, 'declare') } : {}),
+        event: { kind: 'slider', ...sliderRange(slider), to, param },
+      }
+    })
 }
 
 /** The cables of Parameter sliders to the parameters that they control. */
@@ -534,7 +547,9 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
         cable(sender.id, instrument, [])
   }
   clipCables(readMeta(document).meta, nodes, outs, (from, to) => cable(from, to, []))
-  nodes.push(...tipsOf(document), ...sliderNodes(document))
+  const variables = variableNodes(document)
+  const taken = new Set(variables.map((n) => n.id))
+  nodes.push(...tipsOf(document), ...variables, ...sliderNodes(document, taken))
   return { nodes, edges }
 }
 

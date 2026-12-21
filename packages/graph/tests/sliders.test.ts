@@ -2,9 +2,11 @@ import { expect, test } from 'vite-plus/test'
 import {
   applyChanges,
   editChanges,
+  eventsOf,
   isMetaEdit,
   readMeta,
   sliderEdit,
+  sliderUse,
   withEvents,
   type Edit,
   type Graph,
@@ -126,3 +128,72 @@ test('edits of the block work while the code is not run, but not of the value', 
   expect(isMetaEdit({ ...set, param: 'max' })).toBe(true)
   expect(isMetaEdit({ ...set, param: 'value' })).toBe(false)
 })
+
+const rooted = `/** @slider 24 60 1 */
+const root = 40
+`
+
+test('a const with @slider is a Variable slider', () => {
+  expect(eventsOf(rooted).nodes[0]).toMatchObject({
+    id: 'slider:root',
+    type: 'Slider',
+    event: { kind: 'slider', variable: 'root', value: 40, min: 24, max: 60, step: 1 },
+  })
+})
+
+test('its number is rewritten, and may be negative', () => {
+  const next = edited(rooted, { type: 'setParam', node: 'slider:root', param: 'value', value: 43 })
+  expect(next).toBe(rooted.replace('40', '43'))
+  const low = '/** @slider -1 1 */\nconst pan = -0.5\n'
+  expect(eventsOf(low).nodes[0]!.event).toMatchObject({ value: -0.5, min: -1, max: 1 })
+  expect(
+    edited(low, { type: 'setParam', node: 'slider:pan', param: 'value', value: 0.25 }),
+  ).toContain('const pan = 0.25')
+})
+
+test.each([
+  '/** @slider 0 1 */\nlet a = 1\n',
+  '/** @slider 0 1 */\nvar a = 1\n',
+  '/** @slider 0 1 */\nconst a = b\n',
+  '/** @slider 0 1 */\n\nconst a = 1\n',
+  'function f() {\n  /** @slider 0 1 */\n  const a = 1\n}\n',
+  '/** @slider 5 5 */\nconst a = 1\n',
+  '/** @slider 0 1 0 */\nconst a = 1\n',
+])('makes no slider: %j', (text) => expect(eventsOf(text).nodes).toEqual([]))
+
+test('a Variable slider is removed in the code, and takes no cable', () => {
+  expect(() => edited(rooted, { type: 'delete', node: 'slider:root' })).toThrow('in the code')
+  expect(() =>
+    edited(rooted + code, {
+      type: 'connect',
+      from: 'slider:root',
+      to: 'width',
+      param: 'offset',
+    }),
+  ).toThrow('slider')
+})
+
+test('a Parameter slider takes a name that no variable and no slider has', () => {
+  const text = code + 'const slider = 1\n/** @slider 0 1 */\nconst slider2 = 1\n'
+  const next = edited(text, { type: 'add', nodeType: 'Slider' })
+  expect(Object.keys(sliders(next)!)).toEqual(['slider3'])
+  expect(graphOf(next).nodes.map((n) => n.id)).toEqual([
+    'width',
+    'slider:slider2',
+    'slider:slider3',
+  ])
+})
+
+test.each([
+  ['setInterval(() => use(root), 250)', 'live'],
+  ['const x = root * 2', 'once'],
+  ['list.map(() => root)', 'once'],
+  ['list.forEach(function () { use(root) })', 'once'],
+  ['Array.from({ length: 2 }, () => root)', 'once'],
+  [';(() => use(root))()', 'once'],
+  ['setInterval(() => list.forEach(() => use(root)), 1)', 'live'],
+  ['function hit() { use(root) }', 'live'],
+  ['new GainNode(ctx, { gain: root })', 'live'],
+  ['amp.gain.value = root', 'live'],
+  ['amp.gain.value = root / 2', 'once'],
+])('%s is %s', (line, use) => expect(sliderUse(rooted + line, 'root')).toBe(use))
