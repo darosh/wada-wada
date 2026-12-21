@@ -206,13 +206,29 @@ async function perform(
   target: Target,
   aliases: Map<string, string>,
   state: State,
+  sleep: (ms: number) => Promise<void>,
 ) {
   if (command.kind === 'reset') state.baseline = await target.restarts()
   else if (command.kind === 'ui') return doUi(command.action, target)
   else if (command.kind === 'step') return takeStep(command, target, aliases, state)
   else if (command.kind === 'expect')
-    return judge(resolveExpectation(command.expect, aliases), target, state)
+    return settled(resolveExpectation(command.expect, aliases), target, state, sleep)
   return undefined
+}
+
+/** A param is read off what plays, which tells a moment after an edit: it is given a second. */
+async function settled(
+  expectation: Parameters<typeof judge>[0],
+  target: Target,
+  state: State,
+  sleep: (ms: number) => Promise<void>,
+) {
+  let why = await judge(expectation, target, state)
+  for (let tries = 0; why && expectation.kind === 'param' && tries < 10; tries++) {
+    await sleep(100)
+    why = await judge(expectation, target, state)
+  }
+  return why
 }
 
 /** Runs the commands in order. Stops at the first step that fails or expectation that does not hold. */
@@ -235,7 +251,7 @@ export async function run(
     if (command.kind === 'wait') await rest(command.ms)
     if (signal?.aborted) return stopped(command.line)
     if (command.kind === 'speed') own = command.factor
-    const why = await perform(command, target, aliases, state)
+    const why = await perform(command, target, aliases, state, sleep)
     if (why) return { ok: false, line: command.line, message: why }
   }
   return { ok: true }

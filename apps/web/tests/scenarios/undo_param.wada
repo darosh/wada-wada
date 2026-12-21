@@ -13,22 +13,17 @@ add OscillatorNode as o2
 setParam o2 frequency 330
 undo
 expect restart 0
-# the page reads what plays a moment later
-wait 300
 expect param o2 frequency = 440
 setParam o2 frequency 550
 expect param o2 frequency = 550
 setParam osc detune 100
-wait 300
 expect param osc detune = 100
 undo
 expect restart 0
-wait 300
 expect param osc detune = 0
 setProp osc type square
 undo
 expect restart 0
-wait 300
 expect code lacks "square"
 # the same param once more: it is not locked by what was there
 setParam osc detune 50

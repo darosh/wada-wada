@@ -1,0 +1,135 @@
+# everything that the add menu offers, added to a running new file and taken out again with undo
+newFile
+run
+
+add GainNode
+expect restart 0
+undo
+expect restart 0
+
+add OscillatorNode
+expect restart 0
+undo
+expect restart 0
+
+add ConstantSourceNode
+expect restart 0
+undo
+expect restart 0
+
+add BiquadFilterNode
+expect restart 0
+undo
+expect restart 0
+
+add DelayNode
+expect restart 0
+undo
+expect restart 0
+
+add WaveShaperNode
+expect restart 0
+undo
+expect restart 0
+
+add StereoPannerNode
+expect restart 0
+undo
+expect restart 0
+
+add DynamicsCompressorNode
+expect restart 0
+undo
+expect restart 0
+
+add AnalyserNode
+expect restart 0
+undo
+expect restart 0
+
+add ConvolverNode
+expect restart 0
+undo
+expect restart 0
+
+add PannerNode
+expect restart 0
+undo
+expect restart 0
+
+add IIRFilterNode
+expect restart 0
+undo
+expect restart 0
+
+add ChannelSplitterNode
+expect restart 0
+undo
+expect restart 0
+
+add ChannelMergerNode
+expect restart 0
+undo
+expect restart 0
+
+add Keyboard
+expect restart 0
+undo
+expect restart 0
+
+add Pad
+expect restart 0
+undo
+expect restart 0
+
+add MidiIn
+expect restart 0
+undo
+expect restart 0
+
+add MidiOut
+expect restart 0
+undo
+expect restart 0
+
+add MidiMonitor
+expect restart 0
+undo
+expect restart 0
+
+add Tip
+expect restart 0
+undo
+expect restart 0
+
+# gap: an instrument that comes or goes runs it again
+reset restart
+add Instrument
+expect restart 1
+reset restart
+undo
+expect restart 1
+
+# gap: a clip brings an import with it, and takes it along
+reset restart
+add Clip
+expect restart 1
+reset restart
+undo
+expect restart 1
+
+# gap: undo takes out the class with the node: what a class makes is not taken apart on what plays
+reset restart
+add CompositeSource
+expect restart 0
+reset restart
+undo
+expect restart 1
+
+# gap: as CompositeSource
+reset restart
+add CompositeFX
+expect restart 0
+reset restart
+undo
+expect restart 1

@@ -409,10 +409,9 @@ function codeOfAdded(statements: TracedStatement[]) {
  */
 function codeOfUndo(undo: string[], scope: string[]) {
   if (!undo.length) return ''
-  const named = scope.filter((name) => undo.some((u) => new RegExp(`\\b${name}\\b`).test(u)))
   // one cut may cover another, which then throws
   const tried = undo.map((u) => `try { ${u} } catch {}`).join(' ')
-  return `{ const { ${named.join(', ')} } = __w.scopeNow(); ${tried} }`
+  return `{ const { ${scope.join(', ')} } = __w.scopeNow(); ${tried} }`
 }
 
 /**

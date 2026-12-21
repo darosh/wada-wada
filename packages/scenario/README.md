@@ -84,6 +84,8 @@ A `run` is started from a click, as a browser wants; it is silent.
 | `expect peak\|rms <\|> <number>`                          | the output, as `observe()` measures it                                            |
 | `expect error <code>`                                     | the last `try` step failed with that code                                         |
 
+A `param` that does not hold is looked at again for up to a second, as what plays tells a moment after an edit.
+
 An alias is replaced in every command, also in an edge id (`expect edge d>level`).
 
 ### Restarts
