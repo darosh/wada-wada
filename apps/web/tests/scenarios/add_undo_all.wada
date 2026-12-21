@@ -162,3 +162,12 @@ setProp shaper oversample 4x
 undo
 expect restart 0
 expect code lacks "oversample"
+
+# a cable into a param is taken out again
+add OscillatorNode as wob
+connect wob osc frequency
+expect edge wob>osc.frequency
+reset restart
+undo
+expect restart 0
+expect no edge wob>osc.frequency

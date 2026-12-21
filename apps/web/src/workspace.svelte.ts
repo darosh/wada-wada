@@ -190,8 +190,8 @@ export class Workspace {
     this.#after = next
     if (this.#added) this.selected = [this.#added]
     if (stale || session.source === undefined) return true
-    // a property with another string, such as a waveform: the text says what to put in place
-    if (edit.type === 'setProp' && typeof edit.value === 'string') {
+    // a property with another value, such as a waveform: the text says what to put in place
+    if (edit.type === 'setProp') {
       this.#follow(next)
       return true
     }

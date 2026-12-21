@@ -45,20 +45,20 @@ export function changedParams(
 export interface PropChange {
   node: string
   prop: string
-  value: string
-  /** Where the string is in the new text. */
+  value: string | number
+  /** Where the value is in the new text. */
   start: number
 }
 
-/** Whether the string is written where the property is set, and not in a variable that others read. */
+/** Whether the value is written where the property is set, and not in a variable that others read. */
 const writtenInPlace = (node: GraphNode, prop: string, start: number) =>
   [node.source, ...(node.props[prop] ?? [])].some(
     (site) => site && start >= site.start && start < site.end,
   )
 
 /**
- * The properties that have one of their known strings in both texts, a different one, written
- * where the property is set. `names` says which properties a node has.
+ * The properties that have a number, or one of their known strings, in both texts, a different one,
+ * written where the property is set. `names` says which properties a node has.
  */
 export function changedProps(
   before: Version,
@@ -70,13 +70,18 @@ export function changedProps(
     if (!before.graph.nodes.some((n) => n.id === node.id)) continue
     for (const prop of names(node.id)) {
       const choices = choicesOf(node.type, prop)
-      if (!choices) continue
       const now = propEditing(after.code, after.graph, node.id, prop)
       const value = now.main?.value
-      if (!now.live || typeof value !== 'string' || !choices.includes(value)) continue
+      const known = typeof value === 'string' ? choices?.includes(value) : typeof value === 'number'
+      if (!now.live || !known) continue
       const was = propEditing(before.code, before.graph, node.id, prop).main
       if (was && was.value !== value && writtenInPlace(node, prop, now.main!.start))
-        changes.push({ node: node.id, prop, value, start: now.main!.start })
+        changes.push({
+          node: node.id,
+          prop,
+          value: value as string | number,
+          start: now.main!.start,
+        })
     }
   }
   return changes

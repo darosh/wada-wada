@@ -123,3 +123,31 @@ shaper.connect(given).connect(ctx.destination);
   expect(made.restarts).toBe(restarts)
   expect(made.errors).toEqual([])
 }, 60_000)
+
+test('a property that is a number is heard when changed, and when undo changes it back', async () => {
+  const code = `const ctx = new AudioContext();
+const an = new AnalyserNode(ctx);
+an.connect(ctx.destination);
+`
+  const made = (session = new Session())
+  const w = new Workspace(made, code)
+  await fromClick(() => void made.run(code, false, true))
+  const is = (value: number) =>
+    vi.waitFor(() => expect(made.live.an?.settings.fftSize?.value).toBe(value), 5000)
+  const ready = () => vi.waitFor(() => expect(made.ready).toBe(true), 10_000)
+  await ready()
+  const restarts = made.restarts
+  for (const value of [4096, 8192]) {
+    expect(w.apply({ type: 'setProp', node: 'an', prop: 'fftSize', value }, 'agent')).toBe(true)
+    await is(value)
+    await ready()
+  }
+  expect(w.undo()).toBe(true)
+  await is(4096)
+  await ready()
+  expect(w.undo()).toBe(true)
+  await is(2048)
+  expect(made.pending).toBe(false)
+  expect(made.restarts).toBe(restarts)
+  expect(made.errors).toEqual([])
+}, 60_000)
