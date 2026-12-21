@@ -360,6 +360,11 @@ export class Session {
     this.#sandbox?.preview(start, value).catch(() => {})
   }
 
+  /** Gives a slider variable of what plays another value. */
+  setVariable(name: string, value: number) {
+    this.#sandbox?.setVariable(name, value).catch(() => {})
+  }
+
   /** Resolves when what plays has the value. */
   setParam(node: string, param: string, value: number) {
     // nothing to do when it was stopped meanwhile

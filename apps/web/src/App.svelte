@@ -79,6 +79,7 @@
   import { isRunKey, keyAction, isUndoKey } from './keys.ts'
   import { installAgent } from './agent/index.ts'
   import { isInMeta } from './apply.ts'
+  import { variableParams } from './live-params.ts'
   import { sliderRangeFor } from './slider-range.ts'
   import { Session } from './session.svelte.ts'
   import { Workspace } from './workspace.svelte.ts'
@@ -455,12 +456,28 @@
     return apply(edit)
   }
 
+  /** The variable of a Variable slider. */
+  const variableOf = (id: string) => {
+    const event = session.graph.nodes.find((n) => n.id === id)?.event
+    return event?.kind === 'slider' ? event.variable : undefined
+  }
+  const paramNames = (id: string) => Object.keys(session.live[id]?.params ?? {})
+
   const editor = $derived<GraphEditor | undefined>(
     session.ready && !edited && session.source !== undefined
       ? {
           document: workspace.code,
           edit: (edit) => (edit.type === 'setProp' ? setProp(edit) : void apply(edit)),
           preview: (slider, name, chosen) => {
+            const variable = variableOf(slider)
+            if (variable !== undefined) {
+              if (name !== 'value') return
+              session.setVariable(variable, chosen)
+              const version = { code: workspace.code, graph: session.graph }
+              for (const { node, param } of variableParams(version, variable, paramNames))
+                void session.setParam(node, param, chosen)
+              return
+            }
             // a Parameter slider tries its value on its target
             const { node, param, value } = sliderEdit(session.graph, {
               type: 'setParam',

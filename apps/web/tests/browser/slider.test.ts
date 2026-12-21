@@ -55,6 +55,9 @@ async function showCode(shown: boolean) {
 
 /** Loads a document, runs it, and closes the editor. */
 async function play(code: string, ids: string[]) {
+  // what an earlier test that failed left playing
+  const playing = document.querySelector<HTMLElement>('[data-action="stop"]')
+  if (playing) await userEvent.click(playing)
   await showCode(true)
   editor()!.setValue(code)
   await sleep(500)
@@ -112,4 +115,94 @@ width.start()
     expect(offset).toBeCloseTo(0.75, 1)
     await userEvent.click(one('[data-action="stop"]'))
   }, 60_000)
+
+  const paramOf = async (id: string, name: string) =>
+    (await wada().snapshot()).nodes.find((n: { id: string }) => n.id === id)?.params[name]
+  const written = async () => Number(/const level = ([\d.]+)/.exec(await code())![1])
+  const stop = () => userEvent.click(one('[data-action="stop"]'))
+
+  test('a variable slider is heard by an interval, without a new run', async () => {
+    await play(
+      `const ctx = new AudioContext()
+const out = new GainNode(ctx)
+/** @slider 0 1 */
+const level = 0.25
+setInterval(() => { out.gain.value = level }, 20)
+`,
+      ['out', 'slider:level'],
+    )
+    const before = await restarts()
+    await dragRight('slider:level', 50)
+    await sleep(800)
+    expect(await restarts()).toBe(before)
+    const level = await written()
+    expect(level).toBeCloseTo(0.5, 1)
+    expect(await paramOf('out', 'gain')).toBeCloseTo(level, 5)
+    await stop()
+  }, 60_000)
+
+  test('params set to the variable follow a drag and a typed number, without a new run', async () => {
+    await play(
+      `const ctx = new AudioContext()
+/** @slider 0 1 */
+const level = 0.25
+const left = new GainNode(ctx, { gain: level })
+const right = new GainNode(ctx, { gain: level })
+left.connect(ctx.destination)
+right.connect(ctx.destination)
+`,
+      ['left', 'right', 'slider:level'],
+    )
+    const before = await restarts()
+    await dragRight('slider:level', 50)
+    await sleep(800)
+    const level = await written()
+    expect(level).toBeCloseTo(0.5, 1)
+    for (const id of ['left', 'right']) expect(await paramOf(id, 'gain')).toBeCloseTo(level, 5)
+    await showCode(true)
+    editor()!.setValue(
+      editor()!
+        .getValue()
+        .replace(/const level = [\d.]+/, 'const level = 0.8'),
+    )
+    // typed text is put in place when asked
+    editor()!.focus()
+    const mod = navigator.platform.startsWith('Mac') ? 'Meta' : 'Control'
+    await userEvent.keyboard(`{${mod}>}{Enter}{/${mod}}`)
+    await showCode(false)
+    await sleep(1000)
+    for (const id of ['left', 'right']) expect(await paramOf(id, 'gain')).toBeCloseTo(0.8, 5)
+    expect(await restarts()).toBe(before)
+    await stop()
+  }, 60_000)
+
+  test.each([
+    ['a calculation', 'scaled', 'new GainNode(ctx, { gain: level * 0.5 })'],
+    [
+      'an option that is no param',
+      'scope',
+      'new AnalyserNode(ctx, { smoothingTimeConstant: level })',
+    ],
+    ['a constructor option alone', 'echo', 'new DelayNode(ctx, { maxDelayTime: level })'],
+  ])(
+    'a variable used by %s runs again, once, when the drag ends',
+    async (_, name, made) => {
+      await play(
+        `const ctx = new AudioContext()
+/** @slider 0.1 1 */
+const level = 0.25
+const ${name} = ${made}
+${name}.connect(ctx.destination)
+`,
+        [name, 'slider:level'],
+      )
+      const before = await restarts()
+      await dragRight('slider:level', 50)
+      await vi.waitFor(async () => expect(await restarts()).toBe(before + 1), 10_000)
+      await sleep(1500)
+      expect(await restarts()).toBe(before + 1)
+      await stop()
+    },
+    60_000,
+  )
 })

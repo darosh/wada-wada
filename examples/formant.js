@@ -1,6 +1,7 @@
 // Adapted from https://github.com/AppGeo/web-audio-examples/blob/master/formant.html
 // Vowel formants
-// A buzzy sawtooth "voice" through five bandpass filters, jumping to a random vowel every 250 ms.
+// A buzzy sawtooth "voice" through five bandpass filters, jumping to a random vowel every 250 ms,
+// and to a random note of a minor pentatonic scale. The slider sets its lowest note.
 
 // Data sources, as cited there:
 //   Formant frequencies: Hillenbrand, Getty, Clark and Wheeler (1994),
@@ -32,15 +33,27 @@ const vowels = [
 // Filter resonance, the same for every vowel
 const q = [8, 10, 35, 40, 40]
 
-const pitch = 80 // Hz
+/** @slider 24 60 1 */
+const root = 40 // the lowest note, as MIDI: 40 is E2
+
+const scale = [0, 3, 5, 7, 10] // minor pentatonic, in semitones above the root
 
 // Voice source
-const osc = new OscillatorNode(ctx, { type: 'sawtooth', frequency: pitch })
+const osc = new OscillatorNode(ctx, { type: 'sawtooth' })
 
 // Vibrato: 6 Hz, 2% of the pitch
 const vibrato = new OscillatorNode(ctx, { frequency: 6 })
-const vibratoDepth = new GainNode(ctx, { gain: pitch * 0.02 })
+const vibratoDepth = new GainNode(ctx)
 vibrato.connect(vibratoDepth).connect(osc.frequency)
+
+// a random note of the scale above the root, with its vibrato
+const sing = () => {
+  const step = scale[Math.floor(Math.random() * scale.length)]
+  const hz = 440 * 2 ** ((root + step - 69) / 12)
+  osc.frequency.setTargetAtTime(hz, ctx.currentTime, 0.02)
+  vibratoDepth.gain.setTargetAtTime(hz * 0.02, ctx.currentTime, 0.02)
+}
+sing()
 
 const lowpass = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 5000 })
 const master = new GainNode(ctx, { gain: 0 })
@@ -71,8 +84,9 @@ setInterval(() => {
   remaining.splice(remaining.indexOf(current), 1)
   const { f, a } = vowels[current]
 
-  // A short glide avoids clicks
+  sing()
 
+  // A short glide avoids clicks
   formants.forEach(({ filter, gain }, i) => {
     filter.frequency.setTargetAtTime(f[i], ctx.currentTime, 0.02)
     gain.gain.setTargetAtTime(a[i], ctx.currentTime, 0.02)

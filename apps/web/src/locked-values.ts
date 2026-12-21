@@ -33,6 +33,8 @@ const OUTSIDE = new Set(['Pad', 'Keyboard', 'MidiIn', 'MidiOut', 'MidiMonitor', 
 function sliderLocks(session: Session, editor: Editor | undefined, id: string) {
   const event = session.graph.nodes.find((n) => n.id === id)?.event
   if (event?.kind !== 'slider') return []
+  // the range of a Variable slider is in its comment
+  if (event.variable !== undefined) return ['min', 'max']
   const { to, param } = event
   if (!to || !param || !editor) return ['value']
   return fixedParam(editor.document, session.graph, param, to) ? ['value'] : []

@@ -10,7 +10,13 @@ import {
   type NodeType,
 } from '@wada-wada/graph'
 import { applyEdit } from './apply.ts'
-import { changedParams, changedProps, type ParamChange, type PropChange } from './live-params.ts'
+import {
+  changedParams,
+  changedProps,
+  runsAgain,
+  type ParamChange,
+  type PropChange,
+} from './live-params.ts'
 import type { Recorder } from './scenario/recorder.ts'
 import type { Session } from './session.svelte.ts'
 
@@ -207,6 +213,18 @@ export class Workspace {
     this.#after = next
     if (this.#added) this.selected = [this.#added]
     if (stale || session.source === undefined) return true
+    const event = session.graph.nodes.find((n) => edit.type === 'setParam' && n.id === edit.node)
+    const variable = event?.event?.kind === 'slider' ? event.event.variable : undefined
+    if (variable !== undefined) {
+      this.#follow(next)
+      const names = (id: string) => Object.keys(session.live[id]?.params ?? {})
+      // what ran once, or takes the value in a way that can't be set, is made anew
+      if (session.playing && runsAgain({ code: next, graph: session.graph }, variable, names)) {
+        session.because('the slider variable is read by code that runs once')
+        void session.run(next, true, session.silent)
+      }
+      return true
+    }
     // a property with another value, such as a waveform: the text says what to put in place
     if (edit.type === 'setProp') {
       this.#follow(next)
