@@ -1,0 +1,74 @@
+# the patch of modulation_loop.wada in another order: all nodes are added and wired first, while it
+# plays with their defaults, and only then are the params and the waveform set
+# `run` is the only run
+newFile
+run
+
+disconnect osc>gain
+add OscillatorNode as sub
+add GainNode as subGain
+add BiquadFilterNode as filter
+add OscillatorNode as lfo
+add GainNode as lfoDepth
+add GainNode as vibratoDepth
+add DelayNode as delay
+add GainNode as feedback
+add AnalyserNode as analyser
+
+# the loop through the delay is last: until its gain is set it feeds back all of it
+connect osc filter
+connect sub subGain
+connect subGain filter
+connect lfo lfoDepth
+connect lfo vibratoDepth
+connect lfoDepth filter frequency
+connect vibratoDepth osc detune
+connect filter delay
+connect filter gain
+connect delay gain
+connect gain analyser
+expect restart 0
+
+setProp osc type sawtooth
+setParam osc frequency 110
+setParam osc detune 7
+setParam gain gain 0.5
+setParam sub frequency 55
+setParam subGain gain 0.4
+setParam filter frequency 600
+setParam filter Q 6
+setParam lfo frequency 0.2
+setParam lfoDepth gain 300
+setParam vibratoDepth gain 6
+setParam delay delayTime 0.45
+setParam feedback gain 0.4
+connect delay feedback
+connect feedback delay
+expect restart 0
+
+expect edge osc>filter
+expect edge sub>subGain
+expect edge subGain>filter
+expect edge lfo>lfoDepth
+expect edge lfo>vibratoDepth
+expect edge lfoDepth>filter.frequency
+expect edge vibratoDepth>osc.detune
+expect edge filter>delay
+expect edge delay>feedback
+expect edge feedback>delay
+expect edge filter>gain
+expect edge delay>gain
+expect edge gain>analyser
+expect edge gain>destination
+expect param osc frequency = 110
+expect param osc detune = 7
+expect param gain gain = 0.5
+expect param sub frequency = 55
+expect param filter frequency = 600
+expect param filter Q = 6
+expect param lfoDepth gain = 300
+expect param delay delayTime > 0.44
+expect param delay delayTime < 0.46
+expect code contains "sawtooth"
+wait 500
+expect peak > 0.05
