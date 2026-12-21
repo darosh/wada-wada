@@ -157,17 +157,19 @@ export class Workspace {
     if (!['connect', 'disconnect', 'delete'].includes(edit.type) || !view) return true
     // the layout of the view follows the links, unless the cells are written down
     const cells = view.cells()
-    if (edit.type === 'delete') {
-      delete cells[edit.node]
-      // a node made later with the same name is not to come muted
-      this.session.unmix(edit.node)
-      this.deleted = new Set([...this.deleted, edit.node])
-    }
+    if (edit.type === 'delete') delete cells[edit.node]
     if (!Object.keys(cells).length) return true
     this.#pinning = true
     const done = this.apply({ type: 'place', cells }, source)
     this.#pinning = false
     return done
+  }
+
+  /** Hides a deleted node until the graph is without it, and lets go of its mute. */
+  #forget(node: string) {
+    // a node made later with the same name is not to come muted
+    this.session.unmix(node)
+    this.deleted = new Set([...this.deleted, node])
   }
 
   /** Tells the journal of an edit: the placing that goes with another one is no step of its own. */
@@ -196,6 +198,8 @@ export class Workspace {
     }
     const { next, ramped } = applied
     this.#added = applied.added
+    // only what is deleted is hidden: a delete can be refused
+    if (edit.type === 'delete') this.#forget(edit.node)
     this.#remember(source, record)
     const before = this.code
     this.code = next
@@ -292,6 +296,8 @@ export class Workspace {
     this.code = last.code
     this.#after = last.code
     this.selected = []
+    // what was deleted may be back, even before the graph ever was without it
+    this.deleted = new Set()
     this.#follow(last.code)
     return true
   }
