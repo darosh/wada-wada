@@ -1,7 +1,7 @@
 // Which values of the nodes in 3D cannot be changed there, because the code gives them in a way that
 // an edit cannot reach.
 
-import { constructorProps, paramEditing, propEditing } from '@wada-wada/graph'
+import { paramEditing, propEditing } from '@wada-wada/graph'
 import { editableOf } from '@wada-wada/ui-3d'
 import type { Editor } from './edits.ts'
 import type { Session } from './session.svelte.ts'
@@ -43,8 +43,7 @@ export function lockedValues(session: Session, editor: Editor | undefined) {
         ...(editor
           ? params.filter((param) => fixedParam(editor.document, session.graph, param, id))
           : params),
-        // only what plays can tell whether a property is taken
-        ...(editor && (session.playing || props.every((p) => constructorProps.includes(p)))
+        ...(editor
           ? props.filter((prop) => fixedProp(editor.document, session.graph, prop, id))
           : props),
       ]

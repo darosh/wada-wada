@@ -1,6 +1,7 @@
 // A recording of what is done to a patch is a scenario that replays.
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { parse, run } from '@wada-wada/scenario'
+import fresh from '../../src/example-new.js?raw'
 import { fromClick } from '../../../../packages/sandbox/tests/browser/click.ts'
 import { Recorder } from '../../src/scenario/recorder.ts'
 import { Session } from '../../src/session.svelte.ts'
@@ -157,3 +158,26 @@ test('nothing is recorded before record, and view gives the last recording', () 
   w.addNode('GainNode')
   expect(recorder.view()).toBe(text)
 })
+
+test('a new file right after record is all that the recording starts with', async () => {
+  const { session, w, recorder } = await playing()
+  recorder.record()
+  // as the page loads a document
+  session.stop()
+  w.code = fresh
+  recorder.loaded(fresh)
+  expect(recorder.stop()).toBe('newFile\n')
+}, 60_000)
+
+test('a new file after an edit keeps what was done before it', async () => {
+  const { session, w, recorder } = await playing()
+  recorder.record()
+  expect(w.apply({ type: 'setParam', node: 'osc', param: 'frequency', value: 330 })).toBe(true)
+  await ready(session)
+  session.stop()
+  w.code = fresh
+  recorder.loaded(fresh)
+  const text = recorder.stop()
+  expect(starting(text, 'setSource')).toHaveLength(1)
+  expect(lines(text).slice(-3)).toEqual(['stop', 'newFile', ''])
+}, 60_000)

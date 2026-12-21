@@ -1,0 +1,81 @@
+# examples/test/modulation-loop.js built from a new file with steps only: an LFO moves the cutoff of a
+# filter and the pitch of an oscillator, and a delay feeds itself. It is built while it plays.
+# gap: `run` should be the only run; each `expect restart` above 0 counts edits that should be live
+# not the same as the example: nodes are made with `new`, not `ctx.create...()`, and each gets a
+# `start()` of its own instead of one loop
+newFile
+run
+
+# the oscillator of the new file is the voice, its gain the master
+disconnect osc>gain
+setProp osc type sawtooth
+setParam osc frequency 110
+setParam osc detune 7
+setParam gain gain 0.5
+# gap: the cable cut, the type, and the detune (a line before the end): 0 when they are live
+expect restart 3
+reset restart
+
+add OscillatorNode as sub
+setParam sub frequency 55
+add GainNode as subGain
+setParam subGain gain 0.4
+
+add BiquadFilterNode as filter
+setParam filter frequency 600
+setParam filter Q 6
+
+add OscillatorNode as lfo
+setParam lfo frequency 0.2
+add GainNode as lfoDepth
+setParam lfoDepth gain 300
+add GainNode as vibratoDepth
+setParam vibratoDepth gain 6
+
+add DelayNode as delay
+setParam delay delayTime 0.45
+add GainNode as feedback
+setParam feedback gain 0.4
+add AnalyserNode as analyser
+# gap: a param written before the end of the text, on sub, filter Q and lfo: should be 0
+expect restart 3
+reset restart
+
+connect osc filter
+connect sub subGain
+connect subGain filter
+connect lfo lfoDepth
+connect lfo vibratoDepth
+connect lfoDepth filter frequency
+connect vibratoDepth osc detune
+connect filter delay
+connect delay feedback
+connect feedback delay
+connect filter gain
+connect delay gain
+connect gain analyser
+# gap: every cable but the last goes in the middle of the text: should be 0
+expect restart 12
+
+expect edge osc>filter
+expect edge sub>subGain
+expect edge subGain>filter
+expect edge lfo>lfoDepth
+expect edge lfo>vibratoDepth
+expect edge lfoDepth>filter.frequency
+expect edge vibratoDepth>osc.detune
+expect edge filter>delay
+expect edge delay>feedback
+expect edge feedback>delay
+expect edge filter>gain
+expect edge delay>gain
+expect edge gain>analyser
+expect edge gain>destination
+expect param sub frequency = 55
+expect param lfoDepth gain = 300
+expect param delay delayTime = 0.45
+# the example does both too: the sum is past full scale, and it is all in the middle
+expect check clipping
+expect check mono
+wait 500
+expect peak > 0.05

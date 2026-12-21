@@ -147,7 +147,7 @@ describe('the scenario panel', () => {
     expect(text).toContain('open editor\n')
     expect(text).toContain('close editor\n')
     expect(text).toMatch(/add GainNode as \$\w+/)
-    expect(text).toMatch(/newFile\nsetSource\n/)
+    expect(text).toMatch(/newFile\n$/)
     expect(scenario.view()).toBe(text)
     scenario.open()
     await vi.waitFor(() =>

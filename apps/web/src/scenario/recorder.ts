@@ -3,6 +3,7 @@
 import type { Edit } from '@wada-wada/graph'
 import { formatStep, type Step, type UiAction } from '@wada-wada/scenario'
 import { codeOf } from '../agent/layout.ts'
+import fresh from '../example-new.js?raw'
 import type { Workspace } from '../workspace.svelte.ts'
 
 /** The newest entry: it may still change, and what it restarted is read when the next one comes. */
@@ -35,6 +36,8 @@ export class Recorder {
   /** The alias of each node that the recording added. */
   #aliases = new Map<string, string>()
   #used = new Set<string>()
+  /** Nothing was done yet: the recording has only what was there when it started. */
+  #untouched = false
   /** Whether the code is shown: known also while nothing is recorded. */
   #editor = false
 
@@ -65,6 +68,7 @@ export class Recorder {
     for (const node of session.soloed) this.#push({ action: 'solo', node, on: true })
     for (const node of session.bypassed) this.#push({ action: 'bypass', node, on: true })
     if (this.#editor) this.#line('open editor')
+    this.#untouched = true
   }
 
   /** Ends the recording, and gives its text. */
@@ -86,6 +90,7 @@ export class Recorder {
     this.#catchUp(before)
     const step = this.#stepOf(edit, before, after, added)
     if (!step) return
+    this.#untouched = false
     if (this.#merges(step)) this.#pending!.step = step
     else {
       this.#before.push(plain(before))
@@ -102,6 +107,7 @@ export class Recorder {
     this.#catchUp(before)
     const to = plain(after)
     if (plain(before) === to) return
+    this.#untouched = false
     const counted = this.#w.session.playing
     if (this.#before.at(-1) === to) {
       this.#before.pop()
@@ -110,11 +116,20 @@ export class Recorder {
     this.#last = to
   }
 
-  /** Another document was opened. */
+  /**
+   * Another document was opened. What was there when the recording started is left out, if nothing
+   * was done with it.
+   */
   loaded(code: string) {
     if (!this.#recording) return
+    if (this.#untouched) {
+      this.#untouched = false
+      this.#lines = this.#editor ? ['open editor'] : []
+      this.#pending = undefined
+    }
     this.#push({ action: 'newFile' })
-    this.#push({ action: 'setSource', code })
+    // `newFile` makes this text by itself
+    if (plain(code) !== plain(fresh)) this.#push({ action: 'setSource', code })
     this.#last = plain(code)
     this.#before = []
     this.#aliases.clear()
@@ -123,6 +138,8 @@ export class Recorder {
   /** What starts, stops or is mixed. Called before a run is counted. */
   transport(step: Step) {
     if (!this.#recording) return
+    // a load stops what plays by itself
+    if (step.action !== 'stop') this.#untouched = false
     if (step.action === 'run') {
       this.#catchUp(this.#w.code)
       this.#push(step)
@@ -144,6 +161,7 @@ export class Recorder {
   /** Writes what was typed since the last entry, which no edit told of. */
   #catchUp(code: string) {
     if (plain(code) === this.#last) return
+    this.#untouched = false
     this.#before.push(this.#last)
     this.#push({ action: 'setSource', code })
     this.#last = plain(code)
