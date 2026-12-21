@@ -1,11 +1,23 @@
 # wada-wada
 
-> Experimental web audio instrument/tool with impractical user interface and a working title
+> Experimental web audio tool with impractical user interface and a working title
 
 Live demo: https://darosh.github.io/wada-wada
 
-> **Supported:** Chrome and other Chromium-based browsers, on a desktop. Elsewhere, iPad
-> included, parts do not work yet.
+**Supported:** Chrome and other Chromium-based browsers, on a desktop. Elsewhere, iPad included, parts do not work yet.
+
+## Contents
+
+- [Usage](#usage)
+- [Features](#features)
+- [Hotkeys](#hotkeys)
+- [File format](#file-format)
+- [Live edit support](#live-edit-support)
+- [For agents](#for-agents)
+- [How it works](#how-it-works)
+- [Development](#development)
+- [Components](#components)
+- [Acknowledgement](#acknowledgement)
 
 ## Usage
 
@@ -23,7 +35,100 @@ Live demo: https://darosh.github.io/wada-wada
 
 ## Features
 
-TBT
+### Code and graph
+
+- The graph is found by running your code, also with nodes made by libraries such as Tone.js
+- Add, delete and connect nodes, and change values, in the code or in the graph, with undo
+- Composites: a class made of several nodes, which can be collapsed into one node
+- Copy and paste selected nodes as code
+
+### Live editing
+
+- Most changes are heard at once, with no restart. See [Live edit support](#live-edit-support)
+- Typed code is applied with <kbd>Ctrl/Cmd + Enter</kbd>
+- Mute, solo and bypass nodes
+
+### Notes and MIDI
+
+- Keyboard and pad nodes play your `@instrument` functions, keyboards also from the computer keys
+- Sequences with mini-notation and clocks from [`@wada-wada/runtime`](./packages/runtime/)
+- MIDI in and out, and a note monitor with a piano roll or chord names
+- Drop a `.mid` file to get clips in mini-notation
+
+### 3D view
+
+- Nodes on a honeycomb with several floors, and named groups
+- Automatic layout, and a layout optimizer
+- Node faces that show what they do, such as filter response curves and a panner seen from above
+- Tip nodes for notes on the graph, and themes
+
+### Meters
+
+- Stereo, history, wave, spectrum and loudness of the selected node
+- Facts of the selected node or cable: its type, code lines and instance counts
+
+### Files and audio
+
+- Plain JavaScript files that also run without wada-wada. See [File format](#file-format)
+- Examples, open and save, and edited scripts kept in the browser
+- Libraries imported from a CDN, and worklets in the same file
+- A choice of output device, with as many channels as it has
+
+### Agents and scenarios
+
+- An AI agent can build and check patches through `window.wada`. See [For agents](#for-agents)
+- Scenarios: scripts of edits that are run and recorded in the app
+
+## Hotkeys
+
+Keys of the page work when no field has the focus. The code editor keeps its own keys, except for the ones marked.
+
+| Key                                              | Does                                                                                                                |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| <kbd>Space</kbd>                                 | Play/Stop (not in the code, where it is a space)                                                                    |
+| <kbd>Shift + Enter</kbd>                         | Play/Stop, everywhere, **also in the code**                                                                         |
+| <kbd>Ctrl + Enter</kbd> / <kbd>Cmd + Enter</kbd> | In the code: apply what was typed to what plays                                                                     |
+| <kbd>Esc</kbd>                                   | Show/hide the code over the 3D view. In the code, it first closes what is open there (suggestions, find, selection) |
+| <kbd>[</kbd> / <kbd>]</kbd>                      | Load the example before / after (also with <kbd>Alt</kbd>)                                                          |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd>         | Remove the selected node or cable                                                                                   |
+| <kbd>M</kbd> / <kbd>S</kbd>                      | Mute / solo the selected nodes, or all                                                                              |
+| <kbd>B</kbd>                                     | Bypass                                                                                                              |
+| <kbd>O</kbd>                                     | Balls                                                                                                               |
+| <kbd>W</kbd>                                     | Wireframe                                                                                                           |
+| <kbd>G</kbd>                                     | Grid                                                                                                                |
+| <kbd>L</kbd>                                     | Labels of classes                                                                                                   |
+| <kbd>T</kbd>                                     | Theme                                                                                                               |
+| <kbd>P</kbd>                                     | Compare the places of ports                                                                                         |
+| <kbd>F</kbd>                                     | Full screen                                                                                                         |
+| <kbd>C</kbd>                                     | Collapse the nodes that are made of others                                                                          |
+| <kbd>Shift + click</kbd>                         | Select an additional node                                                                                           |
+| <kbd>Ctrl + Shift + click</kbd>                  | Group nodes                                                                                                         |
+| <kbd>Ctrl + C</kbd> / <kbd>Ctrl + V</kbd>        | Copy/paste the selected nodes to/from the clipboard                                                                 |
+| <kbd>-</kbd> / <kbd>+</kbd>                      | Lower / Raise node floor                                                                                            |
+| <kbd>R</kbd>                                     | Scenario                                                                                                            |
+| <kbd>Alt</kbd>                                   | Add node menu                                                                                                       |
+
+With a keyboard node selected, the letters play notes instead (`B W G L T P F C M S` and `[` `]` do nothing then, <kbd>Space</kbd>, <kbd>Shift + Enter</kbd>, <kbd>Esc</kbd> and <kbd>Delete</kbd> still work):
+
+| Key                                      | Does                                                        |
+| ---------------------------------------- | ----------------------------------------------------------- |
+| <kbd>A W S E D F T G Y H U J K O L</kbd> | Notes from C4: white keys on the home row, black ones above |
+| <kbd>Z</kbd> / <kbd>X</kbd>              | Octave down / up                                            |
+| <kbd>Shift</kbd> (held)                  | Sustains the notes                                          |
+
+## File format
+
+A file is plain JavaScript that runs without wada-wada.
+
+Three optional comment conventions add to it:
+
+- `/// name` lines split it into several files,
+- `@instrument` JSDoc marks functions that play a note,
+- and `/* @wada */` blocks at the end keep where nodes sit in the views.
+
+Import of JS libraries from CDN and [`@wada-wada/runtime`](./packages/runtime/) is supported in the web app.
+
+See [FILE_FORMAT.md](./FILE_FORMAT.md).
 
 ## Live edit support
 
@@ -80,57 +185,6 @@ once, and is not a parameter, is heard after the next Run, and the app says so.
 
 The [scenarios](./apps/web/tests/scenarios/) check this: `expect restart 0` fails when a step runs
 the patch again.
-
-## Hotkeys
-
-Keys of the page work when no field has the focus. The code editor keeps its own keys, except for the ones marked.
-
-| Key                                              | Does                                                                                                                |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| <kbd>Space</kbd>                                 | Play/Stop (not in the code, where it is a space)                                                                    |
-| <kbd>Shift + Enter</kbd>                         | Play/Stop, everywhere, **also in the code**                                                                         |
-| <kbd>Ctrl + Enter</kbd> / <kbd>Cmd + Enter</kbd> | In the code: apply what was typed to what plays                                                                     |
-| <kbd>Esc</kbd>                                   | Show/hide the code over the 3D view. In the code, it first closes what is open there (suggestions, find, selection) |
-| <kbd>[</kbd> / <kbd>]</kbd>                      | Load the example before / after (also with <kbd>Alt</kbd>)                                                          |
-| <kbd>Delete</kbd> / <kbd>Backspace</kbd>         | Remove the selected node or cable                                                                                   |
-| <kbd>M</kbd> / <kbd>S</kbd>                      | Mute / solo the selected nodes, or all                                                                              |
-| <kbd>B</kbd>                                     | Bypass                                                                                                              |
-| <kbd>O</kbd>                                     | Balls                                                                                                               |
-| <kbd>W</kbd>                                     | Wireframe                                                                                                           |
-| <kbd>G</kbd>                                     | Grid                                                                                                                |
-| <kbd>L</kbd>                                     | Labels of classes                                                                                                   |
-| <kbd>T</kbd>                                     | Theme                                                                                                               |
-| <kbd>P</kbd>                                     | Compare the places of ports                                                                                         |
-| <kbd>F</kbd>                                     | Full screen                                                                                                         |
-| <kbd>C</kbd>                                     | Collapse the nodes that are made of others                                                                          |
-| <kbd>Shift + click</kbd>                         | Select an additional node                                                                                           |
-| <kbd>Ctrl + Shift + click</kbd>                  | Group nodes                                                                                                         |
-| <kbd>Ctrl + C</kbd> / <kbd>Ctrl + V</kbd>        | Copy/paste the selected nodes to/from the clipboard                                                                 |
-| <kbd>-</kbd> / <kbd>+</kbd>                      | Lower / Raise node floor                                                                                            |
-| <kbd>R</kbd>                                     | Scenario                                                                                                            |
-| <kbd>Alt</kbd>                                   | Add node menu                                                                                                       |
-
-With a keyboard node selected, the letters play notes instead (`B W G L T P F C M S` and `[` `]` do nothing then, <kbd>Space</kbd>, <kbd>Shift + Enter</kbd>, <kbd>Esc</kbd> and <kbd>Delete</kbd> still work):
-
-| Key                                      | Does                                                        |
-| ---------------------------------------- | ----------------------------------------------------------- |
-| <kbd>A W S E D F T G Y H U J K O L</kbd> | Notes from C4: white keys on the home row, black ones above |
-| <kbd>Z</kbd> / <kbd>X</kbd>              | Octave down / up                                            |
-| <kbd>Shift</kbd> (held)                  | Sustains the notes                                          |
-
-## File format
-
-A file is plain JavaScript that runs without wada-wada.
-
-Three optional comment conventions add to it:
-
-- `/// name` lines split it into several files,
-- `@instrument` JSDoc marks functions that play a note,
-- and `/* @wada */` blocks at the end keep where nodes sit in the views.
-
-Import of JS libraries from CDN and [`@wada-wada/runtime`](./packages/runtime/) is supported in the web app.
-
-See [FILE_FORMAT.md](./FILE_FORMAT.md).
 
 ## For agents
 
@@ -277,14 +331,22 @@ The tests of `packages/sandbox` and `apps/web` need Chrome. Set `CHROME` if it i
 - [`packages/trace`](./packages/trace/): source instrumentation
 - [`packages/sandbox`](./packages/sandbox/): `<iframe>` execution of user code
 - [`packages/runtime`](./packages/runtime/): library for user code
-- [`apps/ui-3d`](./apps/ui/3d): 3D view
+- [`apps/ui-3d`](./apps/ui-3d): 3D view
 - [`apps/web`](./apps/web): Svelte app shell
 
 ## Acknowledgement
 
-- library [liminal-hq/undertone](https://github.com/liminal-hq/undertone)
+- libraries
+  - [PixiJS](https://pixijs.com/)
+  - [liminal-hq/undertone](https://github.com/liminal-hq/undertone)
+  - [@tonaljs/chord-detect](https://github.com/tonaljs/tonal/tree/main/packages/chord-detect)
+  - [@tonaljs/midi](https://github.com/tonaljs/tonal/tree/main/packages/midi)
+  - [midi-file](https://github.com/carter-thaxton/midi-file)
+  - [acorn](https://github.com/acornjs/acorn)
+  - [loudness-worklet](https://github.com/lcweden/loudness-worklet)
+  - [monaco-editor](https://github.com/microsoft/monaco-editor)
 - [Alex Griss](https://bsky.app/profile/alexgriss.tech) inspirational tools and articles
   - [webaudio.studio](https://webaudio.studio/)
   - [webaudio.tools](https://webaudio.tools/)
   - article [The Architecture of Browser Sandboxes: A Deep Dive into JavaScript Code Isolation](https://alexgriss.tech/en/blog/javascript-sandboxes/)
-  - article [Project: Web Audio Studio — an interactive audiograph inspector based on the Web Audio API](https://vas3k-club.translate.goog/project/31055/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en&_x_tr_pto=wapp) (Google Translate link), original [here](https://vas3k.club/project/31055/)
+  - article [Project: Web Audio Studio — an interactive audiograph inspector based on the Web Audio API](https://vas3k-club.translate.goog/project/31055/?_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en&_x_tr_pto=wapp) (Google Translate link, original [here](https://vas3k.club/project/31055/))
