@@ -78,7 +78,7 @@ next Run.
 A **number** inside a function is read at its next call. A number at the top level that is read only
 once, and is not a parameter, is heard after the next Run, and the app says so.
 
-Browser tests check the typed edits, and the [scenarios](./apps/web/tests/scenarios/) the rest: `expect restart 0` fails when a step runs
+The [scenarios](./apps/web/tests/scenarios/) check this: `expect restart 0` fails when a step runs
 the patch again.
 
 ## Hotkeys

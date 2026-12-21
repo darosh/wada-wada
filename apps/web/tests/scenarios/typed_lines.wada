@@ -1,0 +1,96 @@
+# lines typed into a patch that plays, as typed code is once it is applied: what is added, changed and
+# taken out again
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+run
+
+# nodes and cables added
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+const pan = new StereoPannerNode(ctx, { pan: 0.5 });
+level.connect(pan);
+pan.connect(ctx.destination);
+end
+expect restart 0
+expect edge level>pan
+expect param pan pan = 0.5
+
+# a number typed over
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+const pan = new StereoPannerNode(ctx, { pan: -0.5 });
+level.connect(pan);
+pan.connect(ctx.destination);
+end
+expect restart 0
+expect param pan pan = -0.5
+
+# a line that sets a param, and taken out again
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+const pan = new StereoPannerNode(ctx, { pan: 0.5 });
+level.connect(pan);
+pan.connect(ctx.destination);
+level.gain.value = 0.1;
+end
+expect restart 0
+expect param level gain = 0.1
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+const pan = new StereoPannerNode(ctx, { pan: 0.5 });
+level.connect(pan);
+pan.connect(ctx.destination);
+end
+expect restart 0
+expect param level gain = 0.2
+
+# all of it taken out
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+expect restart 0
+expect no node pan
+expect no edge level>pan
+
+# gap: a line that is not wiring runs it again
+reset restart
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start(0);
+end
+expect restart 1

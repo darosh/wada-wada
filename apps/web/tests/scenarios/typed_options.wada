@@ -1,0 +1,89 @@
+# the options of a constructor written into the text of a patch that plays, as typed code is once it
+# is applied (Ctrl/Cmd+Enter does the same as a setSource)
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+run
+
+# added, and computed
+reset restart
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 110 * 3, type: 'square', detune: 5 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+expect restart 0
+expect param osc frequency = 330
+expect param osc detune = 5
+
+# a value changed
+reset restart
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 110 * 3, type: 'square', detune: 7 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+expect restart 0
+expect param osc detune = 7
+
+# taken out: each goes back to its default
+reset restart
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+expect restart 0
+expect param osc frequency = 220
+expect param osc detune = 0
+
+# an option of the channels is given
+reset restart
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220, channelCount: 1 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+expect restart 0
+
+# gap: and taken out it runs again, as its default differs from node to node
+reset restart
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+expect restart 1
+
+# gap: a call may do more than give a value
+reset restart
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: Math.round(440.2) });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+expect restart 1
+expect param osc frequency = 440
