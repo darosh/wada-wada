@@ -449,8 +449,7 @@
     apply,
   })
 
-  /** A property is first tried on what is playing: the browser knows what it takes. While nothing
-      plays it goes into the code untried, as the controls only offer values that are taken. */
+  /** A property is first tried on what plays: the browser knows what it takes. Else, it is not. */
   async function setProp(edit: Extract<Edit, { type: 'setProp' }>) {
     workspace.refused = ''
     const document = workspace.code

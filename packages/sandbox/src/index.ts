@@ -17,7 +17,7 @@ import {
   type SourceSite,
 } from '@wada-wada/graph'
 import { argumentsFor, type Note } from '@wada-wada/runtime/roles'
-import { splitFiles, trace, type SourceNumber } from '@wada-wada/trace'
+import { splitFiles, trace, type SourceNumber, type SourceString } from '@wada-wada/trace'
 import { frame } from './frame.ts'
 import { readings } from './frame-readings.ts'
 import { taps } from './frame-taps.ts'
@@ -110,11 +110,12 @@ export interface Sandbox {
   setMix(mix: Mix): Promise<void>
   /**
    * Takes over an edited document without running it again: after changed numbers
-   * or metadata block. Numbers inside functions are read by the running code from
+   * or metadata block, or strings that `applied` answers for. Numbers inside functions are read by the running code from
    * then on. Returns `undefined` when the edit needs a new run. Works after
    * `dispose` too. A number that changed outside a function is not read again, so the edit
    * is not `heard`, unless `applied` says that the caller put the new value in place itself:
-   * it is asked, with the new graph, for the start of each such number in the new document.
+   * it is asked, with the new graph, for the start of each such number or string in the new
+   * document.
    */
   update(document: string, applied?: (graph: Graph) => Iterable<number>): Update | undefined
   /**
@@ -212,9 +213,10 @@ function prepare(document: string) {
   let tail = ''
   let sites: SourceSite[] = []
   let numbers: SourceNumber[] = []
+  let strings: SourceString[] = []
   let makes: number[] = []
   let connects: number[] = []
-  /** index.js with its numbers blanked out. */
+  /** index.js with its numbers and strings blanked out. */
   let shape = ''
   const files: Record<string, string> = {}
   for (const section of splitFiles(stripMeta(document))) {
@@ -222,10 +224,14 @@ function prepare(document: string) {
       files[section.file] = section.source.trimEnd()
       continue
     }
-    ;({ code, scope, tail, sites, numbers, makes, connects } = trace(section))
+    ;({ code, scope, tail, sites, numbers, strings, makes, connects } = trace(section))
     let at = 0
-    for (const { start, end } of numbers) {
-      shape += `${section.source.slice(at, start - section.offset)}#`
+    const blanks = [
+      ...numbers.map((n) => ({ ...n, mark: '#' })),
+      ...strings.map((s) => ({ ...s, mark: '$' })),
+    ].toSorted((a, b) => a.start - b.start)
+    for (const { start, end, mark } of blanks) {
+      shape += `${section.source.slice(at, start - section.offset)}${mark}`
       at = end - section.offset
     }
     shape = (shape + section.source.slice(at)).trimEnd()
@@ -236,6 +242,7 @@ function prepare(document: string) {
     tail,
     sites,
     numbers,
+    strings,
     makes,
     connects,
     // what comes from a URL can make nodes of its own
@@ -510,17 +517,23 @@ export function createSandbox(
       return undefined
     }
     const same =
-      next.shape === current.shape && JSON.stringify(next.files) === JSON.stringify(current.files)
+      next.shape === current.shape &&
+      next.strings.length === current.strings.length &&
+      JSON.stringify(next.files) === JSON.stringify(current.files)
     if (!same) return undefined
     const differing = next.numbers.flatMap((n, id) =>
       n.value === current.numbers[id]!.value ? [] : { id, ...n },
     )
-    current = next
-    graph = withEvents(buildGraph(report, current.sites), current.document)
+    // a string that changed is taken only when the caller puts it in place
+    const retyped = next.strings.filter((s, i) => s.value !== current.strings[i]!.value)
+    const nextGraph = withEvents(buildGraph(report, next.sites), next.document)
     const live = differing.filter((n) => n.live)
     // the others are not read again, unless the caller applied them
     const rest = live.length === differing.length ? [] : differing.filter((n) => !n.live)
-    const covered = new Set(rest.length ? (applied?.(graph) ?? []) : [])
+    const covered = new Set(rest.length || retyped.length ? (applied?.(nextGraph) ?? []) : [])
+    if (retyped.some((s) => !covered.has(s.start))) return undefined
+    current = next
+    graph = nextGraph
     const unheard = rest.filter((n) => !covered.has(n.start))
     const heard = !live.length
       ? Promise.resolve(true)

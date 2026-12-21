@@ -1,4 +1,4 @@
-# the waveform of a running oscillator is a property, not a number
+# the waveform of a running oscillator, when no line of the code names it yet
 # gap: it runs the document again; it could be set on what plays
 setSource
 const ctx = new AudioContext();

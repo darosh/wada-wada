@@ -10,7 +10,7 @@ import {
   type NodeType,
 } from '@wada-wada/graph'
 import { applyEdit } from './apply.ts'
-import { changedParams, type ParamChange } from './live-params.ts'
+import { changedParams, changedProps, type ParamChange, type PropChange } from './live-params.ts'
 import type { Recorder } from './scenario/recorder.ts'
 import type { Session } from './session.svelte.ts'
 
@@ -89,7 +89,8 @@ export class Workspace {
 
   /**
    * Brings what runs to a new text: a change of numbers is taken as it is, and put in place on what
-   * plays where it is the number of a param. Anything else runs again.
+   * plays where it is the number of a param, or another string of a property. Anything else runs
+   * again.
    */
   #follow(next: string) {
     const { session } = this
@@ -97,15 +98,20 @@ export class Workspace {
     if (session.source === undefined) return
     const before = { code: session.source, graph: session.graph }
     let changes: ParamChange[] = []
+    let props: PropChange[] = []
     const took = session.update(next, false, (graph) => {
-      changes = changedParams(before, { code: next, graph }, (id) =>
-        Object.keys(session.live[id]?.params ?? {}),
-      )
-      return changes.map((c) => c.start)
+      const after = { code: next, graph }
+      changes = changedParams(before, after, (id) => Object.keys(session.live[id]?.params ?? {}))
+      // while nothing plays, only running tells what the views are to show
+      props = session.playing
+        ? changedProps(before, after, (id) => Object.keys(session.live[id]?.settings ?? {}))
+        : []
+      return [...changes, ...props].map((c) => c.start)
     })
     if (took) {
       this.applied = changes
       for (const c of changes) void session.setParam(c.node, c.param, c.value)
+      for (const c of props) void session.setProp(c.node, c.prop, c.value, true)
       return
     }
     this.#rerun(next)
@@ -184,6 +190,11 @@ export class Workspace {
     this.#after = next
     if (this.#added) this.selected = [this.#added]
     if (stale || session.source === undefined) return true
+    // a property with another string, such as a waveform: the text says what to put in place
+    if (edit.type === 'setProp' && typeof edit.value === 'string') {
+      this.#follow(next)
+      return true
+    }
     if (session.update(next, ramped)) {
       if (edit.type === 'setParam' && ramped)
         void session.setParam(edit.node, edit.param, edit.value)

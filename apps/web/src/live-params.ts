@@ -1,6 +1,7 @@
 // What a running patch can take from an edit of the text that is not made through its param: the
-// numbers of params that changed, to be put in place without running the document again.
-import { paramEditing, type Graph } from '@wada-wada/graph'
+// numbers of params that changed, and the properties given another of their strings, to be put in
+// place without running the document again.
+import { choicesOf, paramEditing, propEditing, type Graph, type GraphNode } from '@wada-wada/graph'
 
 /** A document and the graph made from it, whose source links point into it. */
 export interface Version {
@@ -36,6 +37,46 @@ export function changedParams(
       const was = paramEditing(before.code, before.graph, node.id, param).main
       if (was && was.value !== now.main.value)
         changes.push({ node: node.id, param, value: now.main.value, start: now.main.start })
+    }
+  }
+  return changes
+}
+
+export interface PropChange {
+  node: string
+  prop: string
+  value: string
+  /** Where the string is in the new text. */
+  start: number
+}
+
+/** Whether the string is written where the property is set, and not in a variable that others read. */
+const writtenInPlace = (node: GraphNode, prop: string, start: number) =>
+  [node.source, ...(node.props[prop] ?? [])].some(
+    (site) => site && start >= site.start && start < site.end,
+  )
+
+/**
+ * The properties that have one of their known strings in both texts, a different one, written
+ * where the property is set. `names` says which properties a node has.
+ */
+export function changedProps(
+  before: Version,
+  after: Version,
+  names: (node: string) => string[],
+): PropChange[] {
+  const changes: PropChange[] = []
+  for (const node of after.graph.nodes) {
+    if (!before.graph.nodes.some((n) => n.id === node.id)) continue
+    for (const prop of names(node.id)) {
+      const choices = choicesOf(node.type, prop)
+      if (!choices) continue
+      const now = propEditing(after.code, after.graph, node.id, prop)
+      const value = now.main?.value
+      if (!now.live || typeof value !== 'string' || !choices.includes(value)) continue
+      const was = propEditing(before.code, before.graph, node.id, prop).main
+      if (was && was.value !== value && writtenInPlace(node, prop, now.main!.start))
+        changes.push({ node: node.id, prop, value, start: now.main!.start })
     }
   }
   return changes

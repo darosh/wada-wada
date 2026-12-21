@@ -95,6 +95,13 @@ export interface SourceNumber {
   live: boolean
 }
 
+/** A quoted string of the source, which may be a property that can be changed while playing. */
+export interface SourceString {
+  start: number
+  end: number
+  value: string
+}
+
 /** The names that a binding pattern declares: `a`, `{ a, b: [c] }`. */
 function bindingNames(pattern: AnyNode | null): string[] {
   if (!pattern) return []
@@ -132,6 +139,7 @@ export function trace({ file, source, offset, lineOffset }: Section) {
   const sites: SourceSite[] = []
   const inserts: [position: number, group: number, order: number, text: string][] = []
   const numbers: SourceNumber[] = []
+  const strings: SourceString[] = []
   // sites that report something when they run: a new node, or a connection
   const makes: number[] = []
   const connects: number[] = []
@@ -143,6 +151,11 @@ export function trace({ file, source, offset, lineOffset }: Section) {
     // a number is always innermost: opened last and closed first
     inserts.push([node.start, 1, Infinity, `__w.n(${id}, `])
     inserts.push([node.end, 0, -Infinity, ')'])
+  }
+
+  const string = (node: AnyNode) => {
+    if (node.type === 'Literal' && typeof node.value === 'string')
+      strings.push({ start: node.start + offset, end: node.end + offset, value: node.value })
   }
 
   /** Notes the next site when it will report something. */
@@ -203,6 +216,7 @@ export function trace({ file, source, offset, lineOffset }: Section) {
     if (node.type === 'FunctionDeclaration' && stringified.has(node.id?.name)) return
     const value = numberOf(node)
     if (value !== undefined) return number(node, value, inside)
+    string(node)
     inside ||= isFunction(node)
     const method = node.type === 'MethodDefinition' && node.kind === 'method'
     if (method) methods++
@@ -251,5 +265,5 @@ export function trace({ file, source, offset, lineOffset }: Section) {
   // is added to it while it plays: put after `code` by whoever runs it, on a line of its own.
   const scope = topLevelNames(ast as unknown as AnyNode)
   const tail = scope.length ? `\n;__w.scope?.({ ${scope.join(', ')} });` : ''
-  return { code: code + source.slice(at), scope, tail, sites, numbers, makes, connects }
+  return { code: code + source.slice(at), scope, tail, sites, numbers, strings, makes, connects }
 }

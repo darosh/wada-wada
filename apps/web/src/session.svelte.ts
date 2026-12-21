@@ -247,11 +247,13 @@ export class Session {
    */
   update(source: string, ramped = false, applied?: (graph: Graph) => Iterable<number>) {
     const sandbox = this.#last
-    const updated = sandbox?.update(source, applied)
+    let covered: number[] = []
+    const updated = sandbox?.update(source, applied && ((graph) => (covered = [...applied(graph)])))
     if (!updated) return false
     const skeleton = this.#skeleton
     if (skeleton) {
-      const next = skeleton.sandbox === sandbox ? updated : skeleton.sandbox.update(source)
+      const next =
+        skeleton.sandbox === sandbox ? updated : skeleton.sandbox.update(source, () => covered)
       if (next) Object.assign(skeleton, { source, graph: next.graph })
     }
     this.graph = this.#merged(updated.graph)

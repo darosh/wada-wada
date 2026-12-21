@@ -1,5 +1,5 @@
 # the waveform of a running oscillator that the code already names: only the string in the text changes
-# gap: it runs the document again; it should be restart 0, as a number in the code is
+# it is set on what plays, as a number in the code is
 setSource
 const ctx = new AudioContext();
 const osc = new OscillatorNode(ctx, { type: "sine", frequency: 220 });
@@ -10,5 +10,5 @@ osc.start();
 end
 run
 setProp osc type sawtooth
-expect restart 1
+expect restart 0
 expect code contains "sawtooth"
