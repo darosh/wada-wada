@@ -101,9 +101,6 @@ export function frame(
   const reads: number[] = []
   // what the top level of the code declares, for code that is added to it while it plays
   const scope: Record<string, unknown> = {}
-  // the nodes that setup made, by the site of the top level that was running
-  const madeBy = new Map<number, WeakRef<AudioNode>[]>()
-  const rootOf = new WeakMap<AudioNode, number>()
   global.__w = {
     // ends a node of a class of the document, with all that the class made
     unmake: (made: AudioNode) => {
@@ -403,6 +400,19 @@ export function frame(
     return { key, calls, voice: false }
   }
 
+  // the nodes that setup made, by the site of the top level that was running
+  const madeBy = new Map<number, WeakRef<AudioNode>[]>()
+  const rootOf = new WeakMap<AudioNode, number>()
+
+  function ownedByCall(audioNode: AudioNode) {
+    const root = loading && !inTimer ? stack[0]?.id : undefined
+    if (root === undefined) return
+    rootOf.set(audioNode, root)
+    const list = madeBy.get(root) ?? []
+    madeBy.set(root, list)
+    list.push(new WeakRef(audioNode))
+  }
+
   function register<T extends AudioNode>(audioNode: T): T {
     if (instances.has(audioNode) || !heard(audioNode.context)) return audioNode
     const type = audioNode.constructor.name
@@ -442,13 +452,7 @@ export function frame(
     }
     if (voice) node.voiced = true
     node.created++
-    const root = loading && !inTimer ? stack[0]?.id : undefined
-    if (root !== undefined) {
-      rootOf.set(audioNode, root)
-      const list = madeBy.get(root) ?? []
-      madeBy.set(root, list)
-      list.push(new WeakRef(audioNode))
-    }
+    ownedByCall(audioNode)
     const instance: Instance = { id: ++nextId, node, outs: [], tally: { node, edges: [] } }
     instances.set(audioNode, instance)
     collected.register(audioNode, instance.tally)
