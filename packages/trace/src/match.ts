@@ -1,6 +1,7 @@
 // Whether a playing document can take a new text by running only what the new text has more: the
 // statements of the top level are matched by their text, and those left over are the additions.
-// They run after all that ran before, so the edit is refused where that order would tell.
+// They run after all that ran before, so the edit is refused where that order would tell. Of the
+// statements that are gone, a cable and a node can be taken back: the rest refuses the edit.
 import { parse, type Node } from 'acorn'
 
 // acorn's node union is awkward to walk generically
@@ -15,6 +16,14 @@ interface Statement {
   text: string
   /** The names it declares for the statements after it. */
   declares: string[]
+  /** Every name that it refers to, also in functions. */
+  names: Set<string>
+  /** The cables that it makes, when it makes no more than cables of plain names. */
+  links?: Link[]
+  /** The name that it declares a node of the browser for, that it can stop and cut off. */
+  node?: string
+  /** It starts, or sets something of, the node of this name. */
+  of?: string
   /** The names it reads when it runs, and not only in a function. */
   uses: Set<string>
   /** The member it sets, as `gain.gain` of `gain.gain.value = 1`. */
@@ -24,6 +33,13 @@ interface Statement {
   /** Of a kind that does the same wherever it runs, so it may be added anywhere. */
   movable: boolean
   module: boolean
+}
+
+interface Link {
+  from: string
+  to: string
+  /** `to`, and the output and input if given, as `connect` takes them. */
+  args: string
 }
 
 /** Methods of a param that set its value over time. */
@@ -46,7 +62,8 @@ const path = (node: AnyNode): string | undefined => {
   const object = path(node.object)
   return object && `${object}.${node.property.name}`
 }
-const param = (member: string) => member.replace(/\.value$/, '')
+const param = (member: string) =>
+  member.endsWith('.value') ? member.slice(0, -'.value'.length) : member
 
 /** What a statement reads when it runs: the bodies of functions run later. */
 function read(node: AnyNode, uses: Set<string>, mentions: Set<string>) {
@@ -72,12 +89,60 @@ function patches(node: AnyNode): boolean {
   return object.type === 'CallExpression' ? patches(object) : true
 }
 
+/** The names that `node` refers to: not those of properties. */
+function referred(node: AnyNode, found = new Set<string>()) {
+  if (node.type === 'Identifier') found.add(node.name)
+  else if (node.type === 'MemberExpression' && !node.computed) referred(node.object, found)
+  else if (node.type === 'Property' && !node.computed) referred(node.value, found)
+  else for (const child of children(node)) referred(child, found)
+  return found
+}
+
+/** The cables of `a.connect(b).connect(c)`, when each end is a plain name or member. */
+function linksOf(node: AnyNode): Link[] | undefined {
+  if (node.type !== 'CallExpression' || node.callee.type !== 'MemberExpression') return undefined
+  const { object, property } = node.callee
+  const [target, ...rest] = node.arguments as AnyNode[]
+  if (property.name !== 'connect' || !target) return undefined
+  const before = object.type === 'CallExpression' ? linksOf(object) : []
+  const from = object.type === 'CallExpression' ? before?.at(-1)?.to : path(object)
+  const to = path(target)
+  const plain = rest.every((a) => a.type === 'Literal' && typeof a.value === 'number')
+  if (!before || !from || !to || !plain) return undefined
+  return [...before, { from, to, args: [to, ...rest.map((a) => a.raw)].join(', ') }]
+}
+
+/** `const x = new GainNode(…)` or `ctx.createGain(…)`, not of a class of the document. */
+function madeNode({ declarations }: AnyNode): string | undefined {
+  const [{ id, init }, second] = declarations as AnyNode[]
+  if (second || id.type !== 'Identifier' || !init) return undefined
+  const made =
+    init.type === 'NewExpression'
+      ? !!init.callee.name?.endsWith('Node')
+      : init.type === 'CallExpression' &&
+        init.callee.type === 'MemberExpression' &&
+        /^create(?!Buffer$|PeriodicWave$)[A-Z]/.test(init.callee.property.name)
+  return made ? id.name : undefined
+}
+
+/** The node that a start, or a line that sets something of it, is about. */
+function about(expression: AnyNode): string | undefined {
+  if (expression.type === 'AssignmentExpression')
+    return path(expression.left)?.includes('.') ? path(expression.left)!.split('.')[0] : undefined
+  if (expression.type !== 'CallExpression' || expression.callee.type !== 'MemberExpression')
+    return undefined
+  const { object, property } = expression.callee
+  if (property.name === 'start') return path(object)
+  return SCHEDULES.test(property.name) ? path(object)?.split('.')[0] : undefined
+}
+
 function statement(node: AnyNode, source: string): Statement {
   const uses = new Set<string>()
   const mentions = new Set<string>()
   const found: Statement = {
     text: source.slice(node.start, node.end).replace(/;$/, ''),
     declares: [],
+    names: referred(node),
     uses,
     mentions,
     movable: false,
@@ -86,6 +151,7 @@ function statement(node: AnyNode, source: string): Statement {
   if (node.type === 'VariableDeclaration') {
     found.declares = node.declarations.flatMap((d: AnyNode) => names(d.id))
     for (const { init } of node.declarations) if (init) read(init, uses, mentions)
+    found.node = madeNode(node)
     found.movable = true
     return found
   }
@@ -100,6 +166,8 @@ function statement(node: AnyNode, source: string): Statement {
     read(node, uses, mentions)
     return found
   }
+  found.links = linksOf(expression)
+  found.of = about(expression)
   if (patches(expression)) {
     // what a cable or a start reads does not change with a value
     read(expression, uses, new Set())
@@ -131,11 +199,62 @@ function statementsOf(source: string) {
     .map((n) => statement(n, source))
 }
 
+/**
+ * The code that takes back what the statements that are gone did, or why that can't be done.
+ * `kept` are the statements that are still there, `next` all of the new text.
+ */
+function takenBack(gone: Statement[], kept: Statement[], next: Statement[], classes: Set<string>) {
+  const refused = (s: Statement) => ({
+    reason: `a statement was changed or removed: ${s.text.split('\n')[0]}`,
+  })
+  const nodes = gone.flatMap((s) =>
+    s.node && !classes.has(s.text.match(/\bnew (\w+)/)?.[1] ?? '') ? [s.node] : [],
+  )
+  // nothing may name a node that goes, unless the new text makes another of that name
+  const declared = new Set(next.flatMap((s) => s.declares))
+  for (const name of nodes) {
+    const used = (statements: Statement[]) => statements.some((s) => s.names.has(name))
+    if (used(kept) || (!declared.has(name) && used(next)))
+      return { reason: `a statement was changed or removed, and '${name}' is still used` }
+  }
+  const undo: string[] = []
+  for (const s of gone) {
+    if (s.node && nodes.includes(s.node)) continue
+    if (s.of && nodes.includes(s.of)) continue
+    if (!s.links) return refused(s)
+    for (const { from, to, args } of s.links) {
+      // cut off with its node
+      if (nodes.includes(from)) {
+        undo.push(`${from}.disconnect(${args})`)
+        continue
+      }
+      // a line that stays may make the same cable
+      const [a, b] = [from.split('.')[0]!, to.split('.')[0]!]
+      const again = kept.some(
+        (k) =>
+          k.names.has(a) && k.names.has(b) && /\.connect\(/.test(k.text) && !isOther(k, from, to),
+      )
+      if (again) return refused(s)
+      undo.push(`${from}.disconnect(${args})`)
+    }
+  }
+  for (const name of nodes) undo.push(`${name}.stop?.()`, `${name}.disconnect()`)
+  return { undo: [...new Set(undo)] }
+}
+
+/** A statement whose cables are all known, and none of them between the two. */
+const isOther = ({ links }: Statement, from: string, to: string) =>
+  !!links && links.every((l) => l.from !== from || l.to !== to)
+
 export interface Extension {
   /** For each statement of the new text, the one of the old that it is, or none: it is added. */
   from: (number | undefined)[]
   /** For each statement of the new text, its place in the order that they run in. */
   ranks: number[]
+  /** Statements that take back what those that are gone did, to run before the added ones. */
+  undo: string[]
+  /** The names that the added statements declare. */
+  declares: string[]
 }
 
 /** The old statement that each new one is: the first of the same text that is not taken. */
@@ -189,10 +308,11 @@ export function planExtension(
     return { reason: `the new text does not parse: ${(error as Error).message}` }
   }
   const from = match(old, next)
-  if (from.filter((i) => i !== undefined).length < old.length) {
-    const gone = old.find((_, i) => !from.includes(i))!
-    return { reason: `a statement was changed or removed: ${gone.text.split('\n')[0]}` }
-  }
+  const kept = next.filter((_, i) => from[i] !== undefined)
+  const gone = old.filter((_, i) => !from.includes(i))
+  const classes = new Set(old.flatMap((s) => (/^class\b/.test(s.text) ? s.declares : [])))
+  const back = takenBack(gone, kept, next, classes)
+  if ('reason' in back) return back
   const added = next.filter((_, i) => from[i] === undefined)
   if (added.some((s) => s.module)) return { reason: 'an import or export was added' }
   const end = from.findLastIndex((i) => i !== undefined)
@@ -204,5 +324,5 @@ export function planExtension(
   const order = from.map((i) => (i === undefined ? ++rank : ranks[i]!))
   const member = misordered(next, order)
   if (member) return { reason: `the text sets '${member}' in another order than it would run` }
-  return { from, ranks: order }
+  return { from, ranks: order, undo: back.undo, declares: added.flatMap((s) => s.declares) }
 }

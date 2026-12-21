@@ -79,10 +79,11 @@ test('a recording replays on a fresh workspace', async () => {
 test('restarts are written with their reason, and are no run steps', async () => {
   const { session, w, recorder } = await playing()
   recorder.record()
-  expect(w.apply({ type: 'disconnect', edge: 'osc>destination' })).toBe(true)
+  // an option of a node that cables name can't be given to what plays
+  expect(w.setSource(w.code.replace('220', "220, type: 'square'"))).toEqual({ ok: true })
   await ready(session)
   const text = recorder.stop()
-  expect(text).toMatch(/disconnect osc>destination\nexpect restart 1 # .+/)
+  expect(text).toMatch(/\nend\nexpect restart 1 # .+/)
   expect(starting(text, 'run')).toEqual(['run'])
   expect(await replay(text)).toEqual({ ok: true })
 }, 60_000)

@@ -12,8 +12,7 @@ setProp osc type sawtooth
 setParam osc frequency 110
 setParam osc detune 7
 setParam gain gain 0.5
-# gap: the cable cut runs it again; it should be 0
-expect restart 1
+expect restart 0
 reset restart
 
 add OscillatorNode as sub

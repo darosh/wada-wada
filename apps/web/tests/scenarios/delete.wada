@@ -1,5 +1,4 @@
-# a node deleted from a running patch, with its lines
-# gap: it runs the document again; it should be restart 0
+# a node deleted from a running patch, with its lines, and brought back by undo
 setSource
 const ctx = new AudioContext();
 const osc = new OscillatorNode(ctx, { frequency: 220 });
@@ -10,6 +9,15 @@ osc.start();
 end
 run
 delete level
-expect restart 1
+expect restart 0
 expect no node level
 expect code lacks "level"
+wait 500
+expect peak < 0.01
+undo
+expect restart 0
+expect node level type GainNode
+expect edge osc>level
+expect edge level>destination
+wait 500
+expect peak > 0.05

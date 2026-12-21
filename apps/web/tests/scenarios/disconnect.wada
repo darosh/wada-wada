@@ -1,5 +1,4 @@
-# a cable cut in a running patch
-# gap: it runs the document again; it should be restart 0
+# a cable cut in a running patch, and made again by undo: both reach what plays
 setSource
 const ctx = new AudioContext();
 const osc = new OscillatorNode(ctx, { frequency: 220 });
@@ -10,6 +9,13 @@ osc.start();
 end
 run
 disconnect osc>level
-expect restart 1
+expect restart 0
 expect no edge osc>level
 expect code lacks "osc.connect(level)"
+wait 500
+expect peak < 0.01
+undo
+expect restart 0
+expect edge osc>level
+wait 500
+expect peak > 0.05

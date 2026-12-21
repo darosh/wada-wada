@@ -25,6 +25,8 @@ describe('planExtension', () => {
     expect(plan(next)).toEqual({
       from: [0, 1, 2, 3, undefined, 4, 5],
       ranks: [0, 1, 2, 3, 6, 4, 5],
+      undo: [],
+      declares: ['level'],
     })
   })
 
@@ -34,12 +36,77 @@ describe('planExtension', () => {
   })
 
   it('takes comments and blank lines that come or go', () => {
-    expect(plan(`// a tone\n\n${BASE}`)).toEqual({ from: ranksOf(6), ranks: ranksOf(6) })
+    expect(plan(`// a tone\n\n${BASE}`)).toEqual({
+      from: ranksOf(6),
+      ranks: ranksOf(6),
+      undo: [],
+      declares: [],
+    })
   })
 
-  it('refuses a statement that changed or is gone', () => {
-    expect(refusal(BASE.replace('osc.connect(gain)\n', ''))).toContain('changed or removed')
+  it('refuses a statement that changed while others use what it declares', () => {
     expect(refusal(BASE.replace('gain: 0.2', 'gain: 0.3'))).toContain('changed or removed')
+  })
+
+  it('takes a cable that is gone: it is cut on what plays', () => {
+    const next = BASE.replace('osc.connect(gain)\n', '')
+    expect(plan(next)).toMatchObject({ undo: ['osc.disconnect(gain)'] })
+  })
+
+  it('cuts the cables of a chain, by output and input too, and into a param', () => {
+    const b = `${BASE}const b = new GainNode(ctx)\n`
+    const was = `${b}osc.connect(b, 0, 0).connect(ctx.destination)\nosc.connect(gain.gain)\n`
+    expect(plan(b, was)).toMatchObject({
+      undo: [
+        'osc.disconnect(b, 0, 0)',
+        'b.disconnect(ctx.destination)',
+        'osc.disconnect(gain.gain)',
+      ],
+    })
+  })
+
+  it('stops and cuts off a node whose lines are all gone', () => {
+    const next = BASE.replace('const osc = new OscillatorNode(ctx, { frequency: 220 })\n', '')
+      .replace('osc.connect(gain)\n', '')
+      .replace('osc.start()\n', '')
+    expect(plan(next)).toMatchObject({
+      undo: ['osc.disconnect(gain)', 'osc.stop?.()', 'osc.disconnect()'],
+    })
+  })
+
+  it('takes a node with its param and type lines gone, made by a factory too', () => {
+    const was = `${BASE}const lfo = ctx.createOscillator()\nlfo.type = 'square'\nlfo.frequency.value = 2\nlfo.start()\n`
+    expect(plan(BASE, was)).toMatchObject({ undo: ['lfo.stop?.()', 'lfo.disconnect()'] })
+  })
+
+  it('cuts a cable once, when two lines that are gone made it', () => {
+    const was = `${BASE}osc.connect(gain)\n`
+    const next = BASE.replace('osc.connect(gain)\n', '')
+    expect(plan(next, was)).toMatchObject({ undo: ['osc.disconnect(gain)'] })
+  })
+
+  it('refuses what it can not take back', () => {
+    // the node stays: its value would have to go back to what it was
+    expect(refusal(BASE, `${BASE}gain.gain.value = 0.5\n`)).toContain('changed or removed')
+    // a start of a node that stays
+    expect(refusal(BASE.replace('osc.start()\n', ''))).toContain('changed or removed')
+    // a node that something still names, also in a function
+    const timed = `${BASE}setInterval(() => osc.detune.value, 100)\n`
+    const gone = timed
+      .replace('const osc = new OscillatorNode(ctx, { frequency: 220 })\n', '')
+      .replace('osc.connect(gain)\n', '')
+      .replace('osc.start()\n', '')
+    expect(refusal(gone, timed)).toContain('osc')
+    // the same cable is made again by a line that stays
+    const twice = `${BASE}osc.connect(gain).connect(ctx.destination)\n`
+    expect(refusal(twice.replace('osc.connect(gain)\nga', 'ga'), twice)).toContain(
+      'changed or removed',
+    )
+    // a node of a class of the document may make more than it lets go of
+    const own = `${BASE}class VoiceNode extends GainNode {}\nconst v = new VoiceNode(ctx)\n`
+    expect(refusal(own.replace('const v = new VoiceNode(ctx)\n', ''), own)).toContain(
+      'changed or removed',
+    )
   })
 
   it('refuses a name used above the line that declares it', () => {

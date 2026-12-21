@@ -90,7 +90,7 @@ test('a value that a step set is what the next snapshot says, with no waiting by
   }
 }, 60_000)
 
-test('restarts counts the runs of the session: a live value and a new node are not one, a delete is', async () => {
+test('restarts counts the runs of the session: a live value, a new node and its delete are not one, a changed line is', async () => {
   const { act } = await import('../../src/agent/act.ts')
   const { snapshot } = await import('../../src/agent/snapshot.ts')
   session = new Session()
@@ -121,7 +121,12 @@ test('restarts counts the runs of the session: a live value and a new node are n
   expect(restarts()).toBe(1)
   const deleted = await act(w, { steps: [{ action: 'delete', node: 'gain' }] })
   expect(deleted).toMatchObject({ ok: true, steps: [{ ok: true }] })
-  expect(restarts()).toBeGreaterThan(1)
+  expect(restarts()).toBe(1)
+  // an option of a node that cables name can't be given to what plays
+  const code = w.code.replace('{ gain: 0.2 }', "{ gain: 0.2, channelCountMode: 'explicit' }")
+  const changed = await act(w, { steps: [{ action: 'setSource', code }] })
+  expect(changed).toMatchObject({ ok: true, steps: [{ ok: true }] })
+  expect(restarts()).toBe(2)
 }, 40_000)
 
 const computed = `const ctx = new AudioContext();

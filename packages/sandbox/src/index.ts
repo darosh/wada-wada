@@ -280,6 +280,8 @@ function prepare(document: string, ids?: TraceIds) {
     },
     /** The place of each statement in the order that they ran in. */
     ranks: statements.map((_, i) => i),
+    /** The ids that no site and no number has had. */
+    free: { sites: sites.length, numbers: numbers.length },
     instruments: instrumentsOf(document),
   }
 }
@@ -375,19 +377,19 @@ const signatures = ({ instruments }: Prepared) =>
   JSON.stringify(instruments.map(({ name, params, gate, pitch }) => [name, params, gate, pitch]))
 
 /** The ids for the text of `next`: a statement that `old` has keeps its own, the rest get new. */
-function idsFor(old: Prepared, next: Prepared, from: (number | undefined)[]): TraceIds {
+function idsFor(old: Prepared, next: Prepared, from: (number | undefined)[]) {
+  const free = { ...old.free }
   const fill = (kind: 'sites' | 'numbers') => {
     const ids: number[] = []
-    let free = old.ids[kind].length
     for (const [i, statement] of next.statements.entries()) {
       const was = from[i] === undefined ? undefined : old.statements[from[i]]![kind][0]
       const [start, end] = statement[kind]
       for (let at = start; at < end; at++)
-        ids[at] = was === undefined ? free++ : old.ids[kind][was + at - start]!
+        ids[at] = was === undefined ? free[kind]++ : old.ids[kind][was + at - start]!
     }
     return ids
   }
-  return { sites: fill('sites'), numbers: fill('numbers') }
+  return { ids: { sites: fill('sites'), numbers: fill('numbers') } satisfies TraceIds, free }
 }
 
 /** The code of the added statements, each on the line that it has in the text. */
@@ -399,6 +401,18 @@ function codeOfAdded(statements: TracedStatement[]) {
     line = statement.line + statement.code.split('\n').length - 1
   }
   return code
+}
+
+/**
+ * The code that takes back what is gone from the text, before the added statements. In a block,
+ * as they may declare a name again.
+ */
+function codeOfUndo(undo: string[], scope: string[]) {
+  if (!undo.length) return ''
+  const named = scope.filter((name) => undo.some((u) => new RegExp(`\\b${name}\\b`).test(u)))
+  // one cut may cover another, which then throws
+  const tried = undo.map((u) => `try { ${u} } catch {}`).join(' ')
+  return `{ const { ${named.join(', ')} } = __w.scopeNow(); ${tried} }`
 }
 
 /**
@@ -418,10 +432,32 @@ function extension(old: Prepared, document: string) {
   if (signatures(next) !== signatures(old)) return 'an instrument was added, removed or changed'
   const plan = planExtension(old.source, old.ranks, next.source)
   if ('reason' in plan) return plan.reason
-  const named = prepare(document, idsFor(old, next, plan.from))
+  const { ids, free } = idsFor(old, next, plan.from)
+  const named = prepare(document, ids)
   named.ranks = plan.ranks
+  named.free = free
   const added = named.statements.filter((_, i) => plan.from[i] === undefined)
-  return { next: named, code: codeOfAdded(added) }
+  // the names that stay: those that the added statements declare are theirs
+  const declared = new Set(plan.declares)
+  const imports = old.scope.filter((n) => named.scope.includes(n) && !declared.has(n))
+  const code = codeOfUndo(plan.undo, old.scope) + codeOfAdded(added)
+  return { next: named, code, imports, names: named.scope.filter((n) => !imports.includes(n)) }
+}
+
+/**
+ * The report without the nodes and cables whose line is gone: a site is kept by its id, so one
+ * that is taken out leaves a hole in the table.
+ */
+function present(report: Report, sites: SourceSite[]): Report {
+  const has = (site: number) => sites[site] !== undefined
+  const nodes = report.nodes.filter((n) => n.site === undefined || has(n.site))
+  const gone = new Set(report.nodes.filter((n) => !nodes.includes(n)).map((n) => n.key))
+  const edges = report.edges.flatMap((edge) => {
+    if (gone.has(edge.from) || gone.has(edge.to)) return []
+    const left = edge.sites.filter(has)
+    return edge.sites.length && !left.length ? [] : [{ ...edge, sites: left }]
+  })
+  return { ...report, nodes, edges }
 }
 
 /**
@@ -527,9 +563,12 @@ export function createSandbox(
 
   let graph: Graph = { nodes: [], edges: [] }
   let report: Report = { contexts: [], nodes: [], edges: [] }
+  /** What the report has of the text as it is now: not what was taken out of it while it played. */
+  const built = () =>
+    withEvents(buildGraph(present(report, current.sites), current.sites), current.document)
   const toSnapshot = ({ report: next, ...rest }: FrameState): Snapshot => {
     report = next
-    graph = withEvents(buildGraph(report, current.sites), current.document)
+    graph = built()
     return { graph, ...rest }
   }
 
@@ -571,6 +610,7 @@ export function createSandbox(
       return undefined
     }
     next.ranks = current.ranks
+    next.free = current.free
     const same =
       next.shape === current.shape &&
       next.strings.length === current.strings.length &&
@@ -579,7 +619,7 @@ export function createSandbox(
     const differing = next.numbers.filter((n, i) => n.value !== current.numbers[i]!.value)
     // a string that changed is taken only when the caller puts it in place
     const retyped = next.strings.filter((s, i) => s.value !== current.strings[i]!.value)
-    const nextGraph = withEvents(buildGraph(report, next.sites), next.document)
+    const nextGraph = withEvents(buildGraph(present(report, next.sites), next.sites), next.document)
     const live = differing.filter((n) => n.live)
     // the others are not read again, unless the caller applied them
     const rest = live.length === differing.length ? [] : differing.filter((n) => !n.live)
@@ -601,10 +641,9 @@ export function createSandbox(
     const old = current
     const found = extension(old, document)
     if (typeof found === 'string') return found
-    const { next, code: added } = found
+    const { next, code: added, imports, names } = found
     current = next
-    const names = next.scope.filter((n) => !old.scope.includes(n))
-    return ask<FrameState>({ type: 'extend', code: added, imports: old.scope, names }).then(
+    return ask<FrameState>({ type: 'extend', code: added, imports, names }).then(
       (state) => ({ graph: toSnapshot(state).graph, heard: Promise.resolve(true) }),
       (error) => {
         current = old
@@ -617,7 +656,7 @@ export function createSandbox(
     const found = extension(current, document)
     if (typeof found === 'string') return undefined
     current = found.next
-    graph = withEvents(buildGraph(report, current.sites), current.document)
+    graph = built()
     return graph
   }
 

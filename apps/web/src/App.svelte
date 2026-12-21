@@ -449,16 +449,15 @@
     apply,
   })
 
-  /** A property is first tried on what plays: the browser knows what it takes. Else, it is not. */
+  /** A property is first tried on what plays: the browser knows what it takes. */
   async function setProp(edit: Extract<Edit, { type: 'setProp' }>) {
     workspace.refused = ''
     const document = workspace.code
     const { live } = propEditing(document, session.graph, edit.node, edit.prop)
     // the constructor takes some, which the browser can't try
-    const reason =
-      !session.playing || constructorProps.includes(edit.prop)
-        ? undefined
-        : await session.setProp(edit.node, edit.prop, edit.value, live)
+    const reason = constructorProps.includes(edit.prop)
+      ? undefined
+      : await session.setProp(edit.node, edit.prop, edit.value, live)
     if (reason) workspace.refused = reason
     if (reason || workspace.code !== document) return false
     return apply(edit)

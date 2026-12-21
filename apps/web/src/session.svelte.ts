@@ -353,10 +353,13 @@ export class Session {
     return why
   }
 
-  /** Returns why the value is not taken. Only what is playing can tell. */
+  /**
+   * Returns why the value is not taken. Only what is playing can tell: while nothing plays it
+   * goes into the code untried, as the controls only offer values that are taken.
+   */
   async setProp(node: string, prop: string, value: Primitive, keep: boolean) {
     const stopped = 'run the code to change properties'
-    if (!this.#sandbox) return stopped
+    if (!this.#sandbox) return undefined
     return this.#sandbox.setProp(node, prop, value, keep).catch(() => stopped)
   }
 

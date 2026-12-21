@@ -123,3 +123,47 @@ osc.connect(gain)
   await ready()
   expect(keys()).toEqual(before)
 }, 60_000)
+
+test('a node taken out of what plays is gone from the graph, and comes back with undo', async () => {
+  const code = `const ctx = new AudioContext()
+const osc = new OscillatorNode(ctx, { frequency: 220 })
+const gain = new GainNode(ctx, { gain: 0.2 })
+const echo = new DelayNode(ctx, { delayTime: 0.3 })
+const wet = new GainNode(ctx, { gain: 0.4 })
+osc.connect(gain)
+gain.connect(echo).connect(wet).connect(ctx.destination)
+gain.connect(ctx.destination)
+osc.start()
+`
+  const made = (session = new Session())
+  const w = new Workspace(made, code)
+  await made.warmup(code)
+  await fromClick(() => void made.run(code, false, true))
+  await vi.waitFor(() => expect(made.ready).toBe(true), 15_000)
+  const runs = made.restarts
+  const ready = () => vi.waitFor(() => expect(made.ready).toBe(true), 10_000)
+  const ids = () => [...made.graph.nodes, ...made.graph.edges].map((x) => x.id).toSorted()
+  const all = ids()
+  // a node in the middle of a chain
+  expect(w.apply({ type: 'delete', node: 'echo' })).toBe(true)
+  await ready()
+  expect(ids().filter((id) => id.includes('echo'))).toEqual([])
+  expect(w.undo()).toBe(true)
+  await ready()
+  expect(ids()).toEqual(all)
+  // an add and its undo, and the same again
+  for (let i = 0; i < 2; i++) {
+    const id = w.addNode('OscillatorNode', 'user')!
+    await ready()
+    expect(made.graph.nodes.map((n) => n.id)).toContain(id)
+    expect(w.undo()).toBe(true)
+    await ready()
+    expect(ids()).toEqual(all)
+  }
+  expect(made.restarts).toBe(runs)
+  expect(made.errors).toEqual([])
+  made.stop()
+  await fromClick(() => void made.run(w.code, false, true))
+  await ready()
+  expect(ids()).toEqual(all)
+}, 60_000)
