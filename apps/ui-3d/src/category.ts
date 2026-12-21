@@ -33,7 +33,16 @@ const listed: Record<Exclude<CategoryName, 'misc'>, readonly string[]> = {
     'WaveShaperNode',
     'CompositeFX',
   ],
-  instrument: ['Instrument', 'Clip', 'Keyboard', 'Pad', 'MidiIn', 'MidiOut', 'MidiMonitor'],
+  instrument: [
+    'Instrument',
+    'Clip',
+    'Keyboard',
+    'Pad',
+    'MidiIn',
+    'MidiOut',
+    'MidiMonitor',
+    'Slider',
+  ],
   destination: ['AudioDestinationNode', 'MediaStreamAudioDestinationNode'],
 }
 

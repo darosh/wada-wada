@@ -114,6 +114,7 @@ export const HEX_MENU = {
         { type: 'MidiIn', cell: [-1, 1] },
         { type: 'MidiOut', cell: [-2, 1] },
         { type: 'MidiMonitor', cell: [-1, -1] },
+        { type: 'Slider', cell: [1, -1] },
       ],
     },
     {
@@ -126,7 +127,6 @@ export const HEX_MENU = {
       ],
     },
     { type: 'Tip', cell: [0, -1] },
-    { type: 'Slider', cell: [1, -1] },
     { type: 'AnalyserNode', cell: [0, 1] },
   ] as HexItem[],
   /** What the folders have in common: a folder changes it with its own options. */

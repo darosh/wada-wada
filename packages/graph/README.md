@@ -171,6 +171,10 @@ const hold = (time, frequency) => ({ release() {} });`)
 
 `gate` is true when the comment has `@returns`: the function returns a voice with `release(time)`, and a note lasts until it is released. Without it a note is a one-shot. `pitch` is the role of the note it takes, if any. Without a tag, the names `time`, `when`, `note`, `midi`, `hz`, `freq`, `frequency`, `dur`, `duration`, `velocity` and `vel` give the role.
 
+### Sliders: `variableSlidersOf(document)`, `sliderEdit(graph, edit)`, `sliderReads(document, name)`
+
+A **Variable slider** is a `const` of the top level of `index.js` with `/** @slider min max [step] */` right above it and a number as its value; `variableSlidersOf` lists them, and `eventsOf` makes a node `slider:<variable>` of each. A **Parameter slider** is an entry of `sliders` in the metadata block, `slider:<name>`, with a `control` cable to the parameter that it controls. `sliderEdit` turns a `setParam` of the `value` of a connected Parameter slider into the `setParam` of its target. `sliderReads` says how many params read the variable alone where the code runs once, and whether anything else does, so that the new value is not seen without a new run. See `FILE_FORMAT.md`.
+
 ### `classLabels(document): Record<string, string>`
 
 The `@label` of each class that has one in the JSDoc comment right above it, by class name: `/** @label |x| */ class Rectify extends Shaper {}` gives `{ Rectify: '|x|' }`. The 3D view shows it on nodes of that type, in place of the sign of a composite. Found with a pattern, so code that can't be parsed still has its labels.

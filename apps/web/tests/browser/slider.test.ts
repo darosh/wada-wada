@@ -116,6 +116,24 @@ width.start()
     await userEvent.click(one('[data-action="stop"]'))
   }, 60_000)
 
+  test('a slider is added from the menu, takes two cells, and is removed', async () => {
+    await play(
+      `const ctx = new AudioContext()
+const width = new ConstantSourceNode(ctx)
+width.start()
+`,
+      ['width'],
+    )
+    await userEvent.click(one('[data-action="add-node"]'))
+    await userEvent.click(one('[data-menu-item="Instruments"]'))
+    await userEvent.click(one('[data-menu-item="Slider"]'))
+    await vi.waitFor(() => expect(view().locate('slider:slider')).toBeTruthy(), 20_000)
+    await vi.waitFor(() => one('[data-action="remove-selected"]'), 5000)
+    await userEvent.click(one('[data-action="remove-selected"]'))
+    await vi.waitFor(() => expect(view().locate('slider:slider')).toBeFalsy(), 20_000)
+    await userEvent.click(one('[data-action="stop"]'))
+  }, 60_000)
+
   const paramOf = async (id: string, name: string) =>
     (await wada().snapshot()).nodes.find((n: { id: string }) => n.id === id)?.params[name]
   const written = async () => Number(/const level = ([\d.]+)/.exec(await code())![1])
