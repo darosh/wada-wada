@@ -23,3 +23,26 @@ test('a waveform can be changed also while nothing plays', async () => {
   made.stop()
   expect(lockedValues(made, editor).osc).not.toContain('type')
 }, 30_000)
+
+test('a parameter slider is off without a target, or with one that the code drives', async () => {
+  const code = `const ctx = new AudioContext();
+const level = new GainNode(ctx);
+level.gain.setValueAtTime(0.5, 0);
+level.connect(ctx.destination);
+
+/* @wada
+{
+  "version": 2,
+  "sliders": {
+    "loose": {},
+    "driven": {"to":"level","param":"gain"}
+  }
+}
+*/
+`
+  const made = (session = new Session())
+  await made.warmup(code)
+  const off = lockedValues(made, { document: code } as Editor)
+  expect(off['slider:loose']).toEqual(['value'])
+  expect(off['slider:driven']).toEqual(['value'])
+}, 30_000)

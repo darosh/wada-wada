@@ -17,6 +17,7 @@
     constructorProps,
     nodeTypes,
     paramEditing,
+    sliderEdit,
     propEditing,
     readMeta,
     tipsOf,
@@ -78,6 +79,7 @@
   import { isRunKey, keyAction, isUndoKey } from './keys.ts'
   import { installAgent } from './agent/index.ts'
   import { isInMeta } from './apply.ts'
+  import { sliderRangeFor } from './slider-range.ts'
   import { Session } from './session.svelte.ts'
   import { Workspace } from './workspace.svelte.ts'
   import View3d from './View3d.svelte'
@@ -458,7 +460,14 @@
       ? {
           document: workspace.code,
           edit: (edit) => (edit.type === 'setProp' ? setProp(edit) : void apply(edit)),
-          preview: (node, param, value) => {
+          preview: (slider, name, chosen) => {
+            // a Parameter slider tries its value on its target
+            const { node, param, value } = sliderEdit(session.graph, {
+              type: 'setParam',
+              node: slider,
+              param: name,
+              value: chosen,
+            })
             if (isInMeta(node)) return
             const { main, live } = paramEditing(workspace.code, session.graph, node, param)
             if (live) session.setParam(node, param, value)
@@ -501,6 +510,13 @@
     if (edited) chosen = []
     else if (editor) untrack(write)
   })
+
+  /** The range that a Parameter slider takes from what it is connected to. */
+  function rangeFor(from: string, to: string, param: string | undefined) {
+    const isSlider = session.graph.nodes.some((n) => n.id === from && n.type === 'Slider')
+    const target = param ? session.live[to]?.params[param] : undefined
+    return isSlider && target ? sliderRangeFor(target) : undefined
+  }
 
   /** The values of nodes in 3D that can't be changed, by node. */
   const locked = $derived(lockedValues(session, editor))
@@ -999,12 +1015,13 @@
     closed: marks3d.closed,
   }}
   live={session.live}
-  onconnect={(from, to, param) => apply({ type: 'connect', from, to, param })}
+  onconnect={(from, to, param) =>
+    apply({ type: 'connect', from, to, param, range: rangeFor(from, to, param) })}
   onselect={select}
   onmove={(cells) => apply({ type: 'place', cells })}
   onpreview={(node, param, value) => editor?.preview(node, param, value)}
   onedit={(node, param, value) => {
-    chosen.push({ type: 'setParam', node, param, value })
+    chosen.push(sliderEdit(session.graph, { type: 'setParam', node, param, value }))
     write()
   }}
   onprop={(node, prop, value) =>

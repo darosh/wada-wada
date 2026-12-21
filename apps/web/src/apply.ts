@@ -28,13 +28,14 @@ export const isInMeta = (id: string) =>
   id.startsWith('midi:') ||
   id.startsWith('midiout:') ||
   id.startsWith('monitor:') ||
-  id.startsWith('tip:')
+  id.startsWith('tip:') ||
+  id.startsWith('slider:')
 
 /** The id of the keyboard or pad that an `add` wrote to the block at the end of the document. */
 function metaMade(
   code: string,
   next: string,
-  list: 'keyboards' | 'pads' | 'midi' | 'midiOut' | 'monitors' | 'tips',
+  list: 'keyboards' | 'pads' | 'midi' | 'midiOut' | 'monitors' | 'tips' | 'sliders',
   prefix: string,
 ) {
   const was = readMeta(code).meta?.[list] ?? {}
@@ -51,6 +52,7 @@ function metaAdded(code: string, nodeType: string, next: string) {
     MidiOut: ['midiOut', 'midiout'],
     MidiMonitor: ['monitors', 'monitor'],
     Tip: ['tips', 'tip'],
+    Slider: ['sliders', 'slider'],
   } as const
   const found = lists[nodeType as keyof typeof lists]
   return found && metaMade(code, next, found[0], found[1])

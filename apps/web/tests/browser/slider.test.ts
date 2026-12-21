@@ -1,0 +1,115 @@
+// Sliders in the whole app: a drag writes the number of the code, and what plays has it.
+import type * as Monaco from 'monaco-editor'
+import { beforeAll, describe, expect, test, vi } from 'vite-plus/test'
+import { userEvent } from 'vite-plus/test/browser/context'
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const one = (selector: string) => {
+  const element = document.querySelector<HTMLElement>(selector)
+  if (!element) throw new Error(`no ${selector}`)
+  return element
+}
+const wada = () =>
+  (window as unknown as { wada: Record<string, (input?: unknown) => Promise<any>> }).wada
+const restarts = async () => (await wada().snapshot()).run.restarts as number
+const editor = () =>
+  (one('.editor .host') as HTMLElement & { editor?: Monaco.editor.IStandaloneCodeEditor }).editor
+const view = () =>
+  (
+    one('[data-view="3d"]') as HTMLElement & {
+      view: { locate(id: string): { x: number; y: number } | undefined }
+    }
+  ).view
+
+/** A press on a node of the view, moved to the right, and let go. */
+async function dragRight(id: string, pixels: number) {
+  const canvas = one('[data-view="3d"] canvas')
+  const from = view().locate(id)!
+  const box = canvas.getBoundingClientRect()
+  const pointer = (type: string, x: number, buttons: number) =>
+    canvas.dispatchEvent(
+      new PointerEvent(type, {
+        clientX: box.left + x,
+        clientY: box.top + from.y,
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        button: 0,
+        buttons,
+        bubbles: true,
+      }),
+    )
+  pointer('pointerdown', from.x, 1)
+  pointer('pointermove', from.x + pixels / 2, 1)
+  await sleep(50)
+  pointer('pointermove', from.x + pixels, 1)
+  await sleep(50)
+  pointer('pointerup', from.x + pixels, 0)
+}
+
+/** Puts the code over the view, or takes it away. */
+async function showCode(shown: boolean) {
+  if (one('.over').classList.contains('hidden') === shown) await userEvent.keyboard('{Escape}')
+  if (shown) await vi.waitFor(() => expect(editor()).toBeTruthy(), 20_000)
+}
+
+/** Loads a document, runs it, and closes the editor. */
+async function play(code: string, ids: string[]) {
+  await showCode(true)
+  editor()!.setValue(code)
+  await sleep(500)
+  await userEvent.click(one('[data-action="run"]'))
+  await vi.waitFor(
+    async () => expect((await wada().snapshot()).run).toMatchObject({ playing: true, ready: true }),
+    20_000,
+  )
+  await showCode(false)
+  await vi.waitFor(() => {
+    for (const id of ids) expect(view().locate(id)).toBeTruthy()
+  }, 10_000)
+  // the camera settles on the new nodes
+  await sleep(1500)
+}
+const code = async () => {
+  await showCode(true)
+  const text = editor()!.getValue()
+  await showCode(false)
+  return text
+}
+
+describe('sliders', () => {
+  beforeAll(async () => {
+    const root = document.createElement('div')
+    root.id = 'app'
+    document.body.append(root)
+    await import('../../src/main.ts')
+    await vi.waitFor(() => one('canvas'), 10_000)
+  })
+
+  test('a drag of a parameter slider writes the parameter, without a new run', async () => {
+    await play(
+      `const ctx = new AudioContext()
+const width = new ConstantSourceNode(ctx, { offset: 0.5 })
+width.connect(ctx.destination)
+width.start()
+
+/* @wada
+{
+  "version": 2,
+  "sliders": {
+    "slider": {"to":"width","param":"offset","min":0,"max":1}
+  }
+}
+*/
+`,
+      ['width', 'slider:slider'],
+    )
+    const before = await restarts()
+    await dragRight('slider:slider', 50)
+    await sleep(800)
+    expect(await restarts()).toBe(before)
+    const offset = Number(/offset: ([\d.]+)/.exec(await code())![1])
+    expect(offset).toBeCloseTo(0.75, 1)
+    await userEvent.click(one('[data-action="stop"]'))
+  }, 60_000)
+})

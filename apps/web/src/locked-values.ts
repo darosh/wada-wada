@@ -29,10 +29,20 @@ const fixedProp = fixedBy(propEditing)
 /** Nodes that are not in the code: nothing of them is fixed there. */
 const OUTSIDE = new Set(['Pad', 'Keyboard', 'MidiIn', 'MidiOut', 'MidiMonitor', 'Tip'])
 
+/** A Parameter slider is off without a target, or with one that cannot be changed. */
+function sliderLocks(session: Session, editor: Editor | undefined, id: string) {
+  const event = session.graph.nodes.find((n) => n.id === id)?.event
+  if (event?.kind !== 'slider') return []
+  const { to, param } = event
+  if (!to || !param || !editor) return ['value']
+  return fixedParam(editor.document, session.graph, param, to) ? ['value'] : []
+}
+
 /** The parameters and properties that cannot be changed, by node. */
 export function lockedValues(session: Session, editor: Editor | undefined) {
   return Object.fromEntries(
     session.graph.nodes.flatMap(({ id, type }) => {
+      if (type === 'Slider') return [[id, sliderLocks(session, editor, id)]]
       const found = editableOf(type)
       if (!found) return []
       if (OUTSIDE.has(type)) return [[id, []]]

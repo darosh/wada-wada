@@ -126,6 +126,7 @@ export const HEX_MENU = {
       ],
     },
     { type: 'Tip', cell: [0, -1] },
+    { type: 'Slider', cell: [1, -1] },
     { type: 'AnalyserNode', cell: [0, 1] },
   ] as HexItem[],
   /** What the folders have in common: a folder changes it with its own options. */
@@ -163,6 +164,7 @@ export const HEX_MENU = {
     MidiIn: 'MIN',
     MidiOut: 'MOUT',
     MidiMonitor: 'MON',
+    Slider: 'SLIDE',
     ChannelSplitterNode: 'SPLIT',
     ChannelMergerNode: 'MERGE',
   } as Record<string, string>,
