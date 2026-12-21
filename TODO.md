@@ -68,10 +68,12 @@
 - [ ] ~~missing monaco theme colors?~~ (I forgot the repro steps :-)
 - [ ] ~~add both types analyzer nodes to play-sample~~
 - [ ] ~~pad and keyboard rounded corners~~
-- [ ] allow tip connections
+- [x] allow tip connections
+- [ ] macro knob/slider
 - [x] update scenario speeds: .25, .5, 1, 2, 4, 8, FULL
 - [x] r should also hide scenario
 - [x] add scenario sharing (GZIP, base64url) #scenario=... (record, share, {space}, speed, run)
+- [ ] add script sharing
 
 ## Missing visuals
 
