@@ -1,10 +1,10 @@
 // The app opened from a link that carries a scenario: it is in the panel, and nothing runs.
-import { packScenario } from '@wada-wada/scenario'
+import { packText } from '@wada-wada/scenario'
 import { expect, test, vi } from 'vite-plus/test'
 
 test('the scenario of the address is in the panel as the page opens', async () => {
   localStorage.clear()
-  history.replaceState(null, '', `#scenario=${await packScenario('newFile\nrun')}`)
+  history.replaceState(null, '', `#scenario=${await packText('newFile\nrun')}`)
   const root = document.createElement('div')
   root.id = 'app'
   document.body.append(root)

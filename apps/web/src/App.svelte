@@ -61,11 +61,12 @@
   import { Recorder } from './scenario/recorder.ts'
   import { LayoutSearch } from './layout-search.svelte.ts'
   import Scopes from './Scopes.svelte'
-  import { files } from './examples.ts'
+  import { examplesByName } from './examples.ts'
   import fresh from './example-new.js?raw'
   import Instruments from './Instruments.svelte'
   import MidiInputs from './MidiInputs.svelte'
   import { downloadText, toggleFullscreen } from './browser.ts'
+  import { openScriptLink, shareScript } from './script-link.ts'
   import { createClipboard } from './clipboard.ts'
   import { lockedValues } from './locked-values.ts'
   import { shownGraph } from './shown-graph'
@@ -81,17 +82,8 @@
   import { Workspace } from './workspace.svelte.ts'
   import View3d from './View3d.svelte'
 
-  // `examples/` and its subfolders, loaded before the app is mounted; the ones in `dev/` and
-  // `test/` are only there in development
-  // `example-drone.js` is "drone", `play-kick.js` is "play-kick", and `dev/a.js` is "dev/a"
-  const examples: Record<string, string> = {}
-  const filenames: Record<string, string> = {}
-  for (const [path, code] of Object.entries(files)) {
-    const [, folder = '', file] = /examples\/(?:(.*)\/)?([^/]+)$/.exec(path) ?? []
-    const name = `${folder ? `${folder}/` : ''}${file!.replace(/^example-|\.js$/g, '')}`
-    examples[name] = code
-    filenames[name] = file!
-  }
+  // loaded before the app is mounted
+  const { examples, filenames } = examplesByName()
 
   /** The example that the address asks for: `#bach`. */
   const wanted = () => decodeURIComponent(location.hash.slice(1))
@@ -772,7 +764,7 @@
     if (hello) say(hello)
     document.addEventListener('fullscreenchange', onfullscreen)
     addEventListener('hashchange', onhash)
-    openLinked()
+    if (!openShared()) openLinked()
     return () => {
       clearTimeout(sleep)
       document.removeEventListener('fullscreenchange', onfullscreen)
@@ -782,16 +774,26 @@
 
   const onfullscreen = () => (fullscreen = !!document.fullscreenElement)
 
+  /** The address of what is open, in place of a link that was read. */
+  const addressOpen = () => address(slot === undefined ? name || undefined : slotHash(slot))
+
   /** A scenario of a link goes in the panel, and the address is that of the document again. */
   function openLinked() {
     if (!scenarios?.openLinked()) return false
-    address(slot === undefined ? name || undefined : `local-${slot}`)
+    addressOpen()
     return true
   }
 
+  const openShared = () =>
+    openScriptLink({
+      openSlot: (n) => (n === slot ? addressOpen() : openSlot(n)),
+      keep: (code) => begin(code, 'shared.js', 'file', 'Shared script kept'),
+      failed: (message) => (addressOpen(), say(message)),
+    })
+
   /** The user typed another address, or went back. */
   function onhash() {
-    if (openLinked()) return
+    if (openShared() || openLinked()) return
     const to = wanted()
     const n = slotOfHash(to)
     if (n !== undefined) openSlot(n)
@@ -805,6 +807,7 @@
     create,
     openFile: () => fileInput?.click(),
     save: () => downloadText(filename, workspace.code),
+    share: () => void shareScript(workspace.code).then(say),
     openSlot,
     deleteSlot,
     pick,

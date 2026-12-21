@@ -66,6 +66,7 @@ export interface MenuActions {
   create: () => void
   openFile: () => void
   save: () => void
+  share: () => void
   openSlot: (n: number) => void
   deleteSlot: (n: number) => void
   pick: (example: string) => void
@@ -146,6 +147,8 @@ function fileMenu(a: MenuActions): MenuItem {
       { kind: 'action', label: 'New file', run: a.create },
       { kind: 'action', label: 'Open file…', run: a.openFile },
       { kind: 'action', label: 'Save file', run: a.save },
+      { kind: 'rule' },
+      { kind: 'action', label: 'Share', run: a.share },
     ],
   }
 }

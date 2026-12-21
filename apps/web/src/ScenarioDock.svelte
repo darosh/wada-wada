@@ -1,8 +1,9 @@
 <script lang="ts">
   // The scenario panel, and what is there while it is closed: the run of a scenario, and the recorder.
-  import { packScenario, parse, unpackScenario } from '@wada-wada/scenario'
+  import { packText, parse, unpackText } from '@wada-wada/scenario'
   import { onDestroy, untrack } from 'svelte'
   import ScenarioPanel, { SPEEDS } from './ScenarioPanel.svelte'
+  import { copyLink } from './browser.ts'
   import type { ScenarioConsole } from './agent/index.ts'
   import { createPlayer, type PlayerPage } from './scenario/play.ts'
   import type { Recorder } from './scenario/recorder.ts'
@@ -48,24 +49,9 @@
 
   /** Copies a link that opens the app with this text in the panel. */
   async function share() {
-    const url = packScenario(text).then(
-      (packed) => `${location.origin}${location.pathname}${location.search}#scenario=${packed}`,
-    )
-    try {
-      // the clipboard is asked at once, with a promise: Safari allows it only in the click itself
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          'text/plain': url.then((u) => new Blob([u], { type: 'text/plain' })),
-        }),
-      ])
-      link = await url
-      say('Scenario link copied')
-    } catch {
-      // no clipboard, as over http: the address bar has it, to be copied from there
-      link = await url
-      history.replaceState(null, '', link)
-      say('The scenario link is in the address bar')
-    }
+    const made = await copyLink(packText(text).then((packed) => `scenario=${packed}`))
+    link = made.link
+    say(made.copied ? 'Scenario link copied' : 'The scenario link is in the address bar')
   }
 
   /** The note of the page while a scenario runs or is recorded: one, or none. */
@@ -121,7 +107,7 @@
   export function openLinked() {
     const packed = /^#scenario=(.*)$/.exec(location.hash)?.[1]
     if (packed === undefined) return false
-    unpackScenario(packed).then(open, () => say('This scenario link cannot be read'))
+    unpackText(packed).then(open, () => say('This scenario link cannot be read'))
     return true
   }
 

@@ -54,3 +54,20 @@ export async function loadExamples(): Promise<void> {
     if (code !== undefined) files[`examples/${path}`] = code
   }
 }
+
+/**
+ * The examples and their file names, by name: `example-drone.js` is "drone", `play-kick.js` is
+ * "play-kick", and `dev/a.js` is "dev/a". The ones in `dev/` and `test/` are only there in
+ * development.
+ */
+export function examplesByName() {
+  const examples: Record<string, string> = {}
+  const filenames: Record<string, string> = {}
+  for (const [path, code] of Object.entries(files)) {
+    const [, folder = '', file] = /examples\/(?:(.*)\/)?([^/]+)$/.exec(path) ?? []
+    const name = `${folder ? `${folder}/` : ''}${file!.replace(/^example-|\.js$/g, '')}`
+    examples[name] = code
+    filenames[name] = file!
+  }
+  return { examples, filenames }
+}

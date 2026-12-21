@@ -73,7 +73,7 @@
 - [x] update scenario speeds: .25, .5, 1, 2, 4, 8, FULL
 - [x] r should also hide scenario
 - [x] add scenario sharing (GZIP, base64url) #scenario=... (record, share, {space}, speed, run)
-- [ ] add script sharing
+- [x] add script sharing
 
 ## Missing visuals
 
