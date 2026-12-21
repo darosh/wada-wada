@@ -28,6 +28,13 @@ interface Statement {
   sets?: { name: string; key: string; param: boolean }
   /** For a node that it declares: what its constructor is given by name. */
   given?: Given
+  /** `const x = new C(…)`: the name and the class, which may be of the document. */
+  instance?: { name: string; of: string }
+  /**
+   * For a class whose nodes can all be taken out, as it goes on by itself in no way: the names
+   * that it uses and does not bind.
+   */
+  outside?: string[]
   /** The names it reads when it runs, and not only in a function. */
   uses: Set<string>
   /** The member it sets, as `gain.gain` of `gain.gain.value = 1`. */
@@ -155,6 +162,35 @@ function about(expression: AnyNode): string | undefined {
   return SCHEDULES.test(property.name) ? path(object)?.split('.')[0] : undefined
 }
 
+/** What makes a class go on after it has run, so that taking out its nodes is not all. */
+const GOES_ON =
+  /^(setTimeout|setInterval|requestAnimationFrame|addEventListener|then|AudioWorklet\w*|MediaStream\w*)$/
+
+function goesOn(node: AnyNode): boolean {
+  if (node.type === 'Identifier') return GOES_ON.test(node.name)
+  if (/^(Await|Import)Expression$/.test(node.type)) return true
+  if (node.type === 'AssignmentExpression' && node.left.property?.name?.startsWith('on'))
+    return true
+  return children(node).some(goesOn)
+}
+
+/** The names that are bound somewhere inside `node`: parameters, variables, functions. */
+function bound(node: AnyNode, found = new Set<string>()) {
+  const patterns: (AnyNode | null)[] =
+    node.type === 'VariableDeclarator' || node.type === 'FunctionDeclaration' ? [node.id] : []
+  if (/Function/.test(node.type)) patterns.push(...node.params)
+  for (const name of patterns.flatMap(names)) found.add(name)
+  for (const child of children(node)) bound(child, found)
+  return found
+}
+
+/** `const x = new C(…)`. */
+function instanceOf({ declarations }: AnyNode): Statement['instance'] {
+  const [{ id, init }, second] = declarations as AnyNode[]
+  if (second || id.type !== 'Identifier' || init?.type !== 'NewExpression') return undefined
+  return init.callee.type === 'Identifier' ? { name: id.name, of: init.callee.name } : undefined
+}
+
 /** What a constructor is given, or nothing when its options can't be told. */
 function givenTo({ init }: AnyNode, source: string): Given | undefined {
   const by = init.callee.name ?? init.callee.property?.name
@@ -212,6 +248,7 @@ function statement(node: AnyNode, source: string): Statement {
   if (node.type === 'VariableDeclaration') {
     found.declares = node.declarations.flatMap((d: AnyNode) => names(d.id))
     for (const { init } of node.declarations) if (init) read(init, uses, mentions)
+    found.instance = instanceOf(node)
     found.node = madeNode(node)
     if (found.node) found.given = givenTo(node.declarations[0], source)
     found.movable = true
@@ -220,6 +257,11 @@ function statement(node: AnyNode, source: string): Statement {
   if (node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration') {
     found.declares = [node.id.name]
     found.movable = true
+    if (node.type === 'ClassDeclaration' && !goesOn(node)) {
+      // what it uses of what is around it
+      const own = bound(node)
+      found.outside = [...found.names].filter((name) => !own.has(name))
+    }
     return found
   }
   const expression: AnyNode | undefined =
@@ -266,22 +308,35 @@ function statementsOf(source: string) {
  * The code that takes back what the statements that are gone did, or why that can't be done.
  * `kept` are the statements that are still there, `next` all of the new text.
  */
-function takenBack(gone: Statement[], kept: Statement[], next: Statement[], classes: Set<string>) {
+function takenBack(gone: Statement[], kept: Statement[], next: Statement[], old: Statement[]) {
   const refused = (s: Statement) => ({
     reason: `a statement was changed or removed: ${s.text.split('\n')[0]}`,
   })
-  const own = (s: Statement) => classes.has(s.given?.by ?? '')
-  const nodes = gone.flatMap((s) => (s.node && !own(s) ? [s.node] : []))
+  const classes = new Set(old.flatMap((s) => (/^class\b/.test(s.text) ? s.declares : [])))
+  const own = (s: Statement) => classes.has(s.instance?.of ?? '')
+  // a class that uses nothing else of the document: what it makes is its own
+  const top = new Set(old.flatMap((s) => s.declares))
+  const apart = new Set(
+    old.flatMap((s) =>
+      s.outside?.every((name) => s.declares.includes(name) || !top.has(name)) ? s.declares : [],
+    ),
+  )
+  const browsers = gone.flatMap((s) => (s.node && !own(s) ? [s.node] : []))
+  const instances = gone.flatMap((s) =>
+    own(s) && apart.has(s.instance!.of) ? [s.instance!.name] : [],
+  )
+  const dropped = gone.flatMap((s) => (/^class\b/.test(s.text) ? s.declares : []))
+  const nodes = [...browsers, ...instances]
   // nothing may name a node that goes, unless the new text makes another of that name
   const declared = new Set(next.flatMap((s) => s.declares))
-  for (const name of nodes) {
+  for (const name of [...nodes, ...dropped]) {
     const used = (statements: Statement[]) => statements.some((s) => s.names.has(name))
     if (used(kept) || (!declared.has(name) && used(next)))
       return { reason: `a statement was changed or removed, and '${name}' is still used` }
   }
   const undo: string[] = []
   for (const s of gone) {
-    if (s.node && nodes.includes(s.node)) continue
+    if (s.declares.some((name) => nodes.includes(name) || dropped.includes(name))) continue
     if (s.of && nodes.includes(s.of)) continue
     if (!s.links) {
       const back =
@@ -310,7 +365,8 @@ function takenBack(gone: Statement[], kept: Statement[], next: Statement[], clas
       undo.push(`${from}.disconnect(${args})`)
     }
   }
-  for (const name of nodes) undo.push(`${name}.stop?.()`, `${name}.disconnect()`)
+  for (const name of browsers) undo.push(`${name}.stop?.()`, `${name}.disconnect()`)
+  for (const name of instances) undo.push(`__w.unmake(${name})`)
   return { undo: [...new Set(undo)] }
 }
 
@@ -382,8 +438,7 @@ export function planExtension(
   const from = match(old, next)
   const kept = next.filter((_, i) => from[i] !== undefined)
   const gone = old.filter((_, i) => !from.includes(i))
-  const classes = new Set(old.flatMap((s) => (/^class\b/.test(s.text) ? s.declares : [])))
-  const back = takenBack(gone, kept, next, classes)
+  const back = takenBack(gone, kept, next, old)
   if ('reason' in back) return back
   const added = next.filter((_, i) => from[i] === undefined)
   if (added.some((s) => s.module)) return { reason: 'an import or export was added' }

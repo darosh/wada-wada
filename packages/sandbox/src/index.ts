@@ -449,7 +449,10 @@ function extension(old: Prepared, document: string) {
  */
 function present(report: Report, sites: SourceSite[]): Report {
   const has = (site: number) => sites[site] !== undefined
-  const nodes = report.nodes.filter((n) => n.site === undefined || has(n.site))
+  // also what a call that is gone made, as the nodes of a class
+  const nodes = report.nodes.filter(
+    (n) => (n.site === undefined || has(n.site)) && (n.nest ?? []).every(has),
+  )
   const gone = new Set(report.nodes.filter((n) => !nodes.includes(n)).map((n) => n.key))
   // nor what a line that is gone did to a node that stays
   const values = nodes.map((node) => {

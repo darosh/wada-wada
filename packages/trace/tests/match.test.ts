@@ -127,11 +127,27 @@ describe('planExtension', () => {
     expect(refusal(twice.replace('osc.connect(gain)\nga', 'ga'), twice)).toContain(
       'changed or removed',
     )
-    // a node of a class of the document may make more than it lets go of
-    const own = `${BASE}class VoiceNode extends GainNode {}\nconst v = new VoiceNode(ctx)\n`
-    expect(refusal(own.replace('const v = new VoiceNode(ctx)\n', ''), own)).toContain(
-      'changed or removed',
-    )
+  })
+
+  it('takes out a node of a class of the document, and the class with it', () => {
+    const own = `${BASE}class Voice extends GainNode {}\nconst v = new Voice(ctx)\n`
+    const undo = ['__w.unmake(v)']
+    expect(plan(`${BASE}class Voice extends GainNode {}\n`, own)).toMatchObject({ undo })
+    expect(plan(BASE, own)).toMatchObject({ undo })
+  })
+
+  it('does not take apart a class that goes on by itself, or uses the document', () => {
+    for (const body of [
+      'constructor(c) { super(c); setInterval(() => {}, 100) }',
+      'constructor(c) { super(c); this.onended = () => {} }',
+      'constructor(c) { super(c); gain.connect(this) }',
+    ]) {
+      const own = `${BASE}class Voice extends GainNode { ${body} }\nconst v = new Voice(ctx)\n`
+      expect(refusal(BASE, own)).toContain('changed or removed')
+    }
+    // a class that something still uses stays needed
+    const two = `${BASE}class Voice extends GainNode {}\nconst v = new Voice(ctx)\n`
+    expect(refusal(`${BASE}const v = new Voice(ctx)\n`, two)).toContain('still used')
   })
 
   it('refuses a name used above the line that declares it', () => {

@@ -118,18 +118,14 @@ reset restart
 undo
 expect restart 1
 
-# gap: undo takes out the class with the node: what a class makes is not taken apart on what plays
+# a composite: its class and all that the class made go again
 reset restart
 add CompositeSource
 expect restart 0
-reset restart
 undo
-expect restart 1
+expect restart 0
 
-# gap: as CompositeSource
-reset restart
 add CompositeFX
 expect restart 0
-reset restart
 undo
-expect restart 1
+expect restart 0

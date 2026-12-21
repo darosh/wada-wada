@@ -101,7 +101,27 @@ export function frame(
   const reads: number[] = []
   // what the top level of the code declares, for code that is added to it while it plays
   const scope: Record<string, unknown> = {}
+  // the nodes that setup made, by the site of the top level that was running
+  const madeBy = new Map<number, WeakRef<AudioNode>[]>()
+  const rootOf = new WeakMap<AudioNode, number>()
   global.__w = {
+    // ends a node of a class of the document, with all that the class made
+    unmake: (made: AudioNode) => {
+      const root = rootOf.get(made)
+      if (root === undefined) return
+      for (const ref of madeBy.get(root) ?? []) {
+        const node = ref.deref() as (AudioNode & { stop?: () => void }) | undefined
+        if (!node) continue
+        try {
+          node.stop?.()
+        } catch {
+          // never started
+        }
+        // all of it, also when the class has a `disconnect` of its own
+        ;(AudioNode.prototype.disconnect as () => void).call(node)
+      }
+      madeBy.delete(root)
+    },
     scope: (names: Record<string, unknown>) => void Object.assign(scope, names),
     scopeNow: () => scope,
     n: (id: number, value: number) => {
@@ -422,6 +442,13 @@ export function frame(
     }
     if (voice) node.voiced = true
     node.created++
+    const root = loading && !inTimer ? stack[0]?.id : undefined
+    if (root !== undefined) {
+      rootOf.set(audioNode, root)
+      const list = madeBy.get(root) ?? []
+      madeBy.set(root, list)
+      list.push(new WeakRef(audioNode))
+    }
     const instance: Instance = { id: ++nextId, node, outs: [], tally: { node, edges: [] } }
     instances.set(audioNode, instance)
     collected.register(audioNode, instance.tally)
@@ -1425,7 +1452,7 @@ export function frame(
     for (const { context } of contexts)
       if (context.state !== 'closed') void nativeClose.call(context).catch(() => {})
     for (const map of [nodes, edges, homes, latest, kept, meters, scopes, ears, pairs]) map.clear()
-    for (const map of [instruments, voices, clips, voiced, firstCalled, files]) map.clear()
+    for (const map of [instruments, voices, clips, voiced, firstCalled, files, madeBy]) map.clear()
     clipNotes.length = 0
     reached.clear()
     for (const list of [contexts, errors, stack, changed, reads]) list.length = 0
