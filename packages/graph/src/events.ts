@@ -12,6 +12,7 @@ import {
   TIP_TEXT,
   playedBy,
   readMeta,
+  sliderRange,
 } from './meta.ts'
 import {
   isEventNode,
@@ -32,6 +33,7 @@ export const midiId = (name: string) => `midi:${name}`
 export const midiOutId = (name: string) => `midiout:${name}`
 export const monitorId = (name: string) => `monitor:${name}`
 export const tipId = (name: string) => `tip:${name}`
+export const sliderId = (name: string) => `slider:${name}`
 
 /** One entry of the voices of a pattern: `{ kick: playKick }` or `{ playKick }`. */
 export interface Voice {
@@ -225,7 +227,7 @@ const make = (id: string, type: string, inputs: number, outputs: number): GraphN
   props: {},
 })
 
-type MetaList = 'keyboards' | 'pads' | 'midi' | 'midiOut' | 'monitors'
+type MetaList = 'keyboards' | 'pads' | 'midi' | 'midiOut' | 'monitors' | 'sliders'
 
 type Sender = {
   id: string
@@ -347,12 +349,53 @@ function tipCables(document: string, nodes: readonly GraphNode[]): GraphEdge[] {
   )
 }
 
-/** These cables, with those of the tips as the document has them now. */
+/** The Parameter sliders of the metadata block. */
+function sliderNodes(document: string): GraphNode[] {
+  return Object.entries(readMeta(document).meta?.sliders ?? {}).map(([name, slider]) => {
+    const at = metaEntry(document, 'sliders', name)
+    const { to, param } = slider
+    return {
+      ...make(sliderId(name), 'Slider', 0, 1),
+      ...(at ? { source: site(document, at.start, at.end, 'declare') } : {}),
+      event: { kind: 'slider', ...sliderRange(slider), to, param },
+    }
+  })
+}
+
+/** The cables of Parameter sliders to the parameters that they control. */
+function sliderCables(document: string, nodes: readonly GraphNode[]): GraphEdge[] {
+  const ids = new Set(nodes.map((n) => n.id))
+  return Object.entries(readMeta(document).meta?.sliders ?? {}).flatMap(
+    ([name, { to, param }]): GraphEdge[] => {
+      if (!to || !param || !ids.has(to) || !ids.has(sliderId(name))) return []
+      return [
+        {
+          id: `${sliderId(name)}>${to}.${param}`,
+          from: sliderId(name),
+          to,
+          kind: 'control',
+          param,
+          output: 0,
+          input: 0,
+          sources: [],
+          live: 0,
+          total: 0,
+        },
+      ]
+    },
+  )
+}
+
+/** These cables, with those of the tips and sliders as the document has them now. */
 export const withTipCables = (
   document: string,
   nodes: readonly GraphNode[],
   edges: readonly GraphEdge[],
-) => [...edges.filter((e) => e.kind !== 'tip'), ...tipCables(document, nodes)]
+) => [
+  ...edges.filter((e) => e.kind !== 'tip' && e.kind !== 'control'),
+  ...tipCables(document, nodes),
+  ...sliderCables(document, nodes),
+]
 
 /** The MIDI outputs of the metadata block. */
 function midiOutNodes(document: string): GraphNode[] {
@@ -491,7 +534,7 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
         cable(sender.id, instrument, [])
   }
   clipCables(readMeta(document).meta, nodes, outs, (from, to) => cable(from, to, []))
-  nodes.push(...tipsOf(document))
+  nodes.push(...tipsOf(document), ...sliderNodes(document))
   return { nodes, edges }
 }
 

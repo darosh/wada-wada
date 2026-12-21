@@ -24,7 +24,7 @@ export interface SourceSite extends SourceRange {
 }
 
 /** Kinds of connection between nodes, see doc/concept/graph-model.md. */
-export type EdgeKind = 'audio' | 'modulation' | 'event' | 'tip'
+export type EdgeKind = 'audio' | 'modulation' | 'event' | 'tip' | 'control'
 
 export interface ParamUse {
   /** How often each method, or `value`, was used. */
@@ -48,6 +48,7 @@ export const eventTypes = [
   'MidiOut',
   'MidiMonitor',
   'Tip',
+  'Slider',
 ] as const
 export type EventType = (typeof eventTypes)[number]
 export const isEventNode = (node: { type: string }) =>
@@ -84,6 +85,20 @@ export type EventInfo =
   | { kind: 'monitor'; mode: 'roll' | 'info' }
   /** A tip says its text. It sends and takes nothing. */
   | { kind: 'tip'; text: string }
+  /**
+   * A slider. A Parameter slider controls the parameter `param` of the node `to`; a
+   * Variable slider the `const` `variable`, whose number is `value`.
+   */
+  | {
+      kind: 'slider'
+      min: number
+      max: number
+      step: number
+      to?: string
+      param?: string
+      variable?: string
+      value?: number
+    }
 
 /** A node is a creation site in the source, not a live Web Audio instance. */
 export interface GraphNode {

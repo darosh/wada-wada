@@ -133,6 +133,31 @@ export function forgetTips(tips: Record<string, MetaTip>, id: string) {
   }
 }
 
+/** A Parameter slider of the graph: it controls one parameter of a node. */
+export interface MetaSlider {
+  /** The id of the node, and the name of its parameter. */
+  to?: string
+  param?: string
+  min?: number
+  max?: number
+  /** A hundredth of the range when it is missing. */
+  step?: number
+}
+
+export const SLIDER_PREFIX = 'slider:'
+
+/** The range and step of a slider: 0 to 1 for a range that is none. */
+export function sliderRange({ min = 0, max = 1, step }: Omit<MetaSlider, 'to' | 'param'>) {
+  if (!(min < max)) [min, max] = [0, 1]
+  return { min, max, step: step !== undefined && step > 0 ? step : (max - min) / 100 }
+}
+
+/** Takes the target from the sliders that control this node. */
+export function forgetSliders(sliders: Record<string, MetaSlider>, id: string) {
+  for (const [name, { to, param: _, ...rest }] of Object.entries(sliders))
+    if (to === id) sliders[name] = rest
+}
+
 export interface Meta {
   version: number
   /** The places of a former 2D debug view, by node id. Kept, not used. */
@@ -157,6 +182,8 @@ export interface Meta {
   clips?: Record<string, MetaClip>
   /** By name, the node is `tip:<name>`. */
   tips?: Record<string, MetaTip>
+  /** By name, the node is `slider:<name>`. */
+  sliders?: Record<string, MetaSlider>
   /** Anything else is kept as it is. */
   [key: string]: unknown
 }
@@ -184,6 +211,19 @@ function checkTips(tips: unknown) {
     )
   )
     throw new Error(`"tips" must give a text and nodes for each name`)
+}
+
+function checkSliders(sliders: unknown) {
+  if (
+    !isRecord(sliders) ||
+    !Object.values(sliders).every(
+      (s) =>
+        isRecord(s) &&
+        ['to', 'param'].every((k) => s[k] === undefined || typeof s[k] === 'string') &&
+        ['min', 'max', 'step'].every((k) => s[k] === undefined || Number.isFinite(s[k])),
+    )
+  )
+    throw new Error(`"sliders" must give an object for each name`)
 }
 
 /** A cell of the honeycomb, `[q, r]`, and for a floor other than the first `[q, r, floor]`. */
@@ -279,6 +319,7 @@ function check(meta: unknown): asserts meta is Meta {
     throw new Error(`"keyboards" must give an object for each name`)
   checkNodes(meta)
   checkTips(tips)
+  checkSliders(meta.sliders ?? {})
 }
 
 /** One `@wada` comment. */

@@ -2,7 +2,14 @@
 // can't be done safely is refused with the reason, never guessed.
 import { applyChanges, type Change } from './changes.ts'
 import { eventChanges } from './event-edits.ts'
-import { readMeta, forgetTips, tipsPointAt, type NodeCell, type Position } from './meta.ts'
+import {
+  readMeta,
+  forgetSliders,
+  forgetTips,
+  tipsPointAt,
+  type NodeCell,
+  type Position,
+} from './meta.ts'
 import type { Graph, GraphNode, Primitive } from './model.ts'
 import { constructorProps, declarationOf, paramEditing, propEditing, type Field } from './params.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
@@ -35,7 +42,8 @@ export type Edit =
    * A pattern is a string, or an array of strings for voices that play at once.
    */
   | { type: 'importClips'; cps: number; clips: { name: string; pattern: string | string[] }[] }
-  | { type: 'connect'; from: string; to: string; param?: string }
+  /** `range` is what a slider gets when it is connected. */
+  | { type: 'connect'; from: string; to: string; param?: string; range?: [number, number] }
   | { type: 'disconnect'; edge: string }
   | { type: 'delete'; node: string }
   | { type: 'move'; positions: Record<string, Position> }
@@ -666,13 +674,15 @@ function removeAndForget(document: string, program: Program, graph: Graph, node:
   const { meta } = readMeta(document)
   const listed =
     tipsPointAt(meta, node) ||
+    Object.values(meta?.sliders ?? {}).some((s) => s.to === node) ||
     meta?.nodes?.[node] ||
     meta?.cells?.[node] ||
     meta?.collapsed?.[node] ||
     Object.values(meta?.groups ?? {}).some((g) => g.members.includes(node))
   if (!listed) return removed
-  const forget = arrange(document, ({ nodes, cells, groups, collapsed, tips }) => {
+  const forget = arrange(document, ({ nodes, cells, groups, collapsed, tips, sliders }) => {
     forgetTips(tips, node)
+    forgetSliders(sliders, node)
     delete collapsed[node]
     delete nodes[node]
     delete cells[node]

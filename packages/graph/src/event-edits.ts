@@ -19,6 +19,8 @@ import {
   tipsPointAt,
   playedBy,
   readMeta,
+  SLIDER_PREFIX,
+  sliderRange,
   type Meta,
   type MetaClip,
   type MetaKeyboard,
@@ -46,7 +48,8 @@ export function isMetaEdit(edit: Edit): boolean {
         edit.nodeType === 'MidiIn' ||
         edit.nodeType === 'MidiOut' ||
         edit.nodeType === 'MidiMonitor' ||
-        edit.nodeType === 'Tip'
+        edit.nodeType === 'Tip' ||
+        edit.nodeType === 'Slider'
       )
     case 'connect':
       return sends(edit.from)
@@ -55,6 +58,9 @@ export function isMetaEdit(edit: Edit): boolean {
     case 'delete':
       return sends(edit.node)
     case 'setParam':
+      // the value of a slider is in the code, its range in the block
+      if (edit.node.startsWith(SLIDER_PREFIX)) return edit.param !== 'value'
+      return sends(edit.node)
     case 'setProp':
       return sends(edit.node)
     default:
@@ -69,7 +75,8 @@ const sends = (id: string) =>
   id.startsWith('midi:') ||
   id.startsWith('midiout:') ||
   id.startsWith('monitor:') ||
-  id.startsWith('tip:')
+  id.startsWith('tip:') ||
+  id.startsWith(SLIDER_PREFIX)
 
 /** A keyboard that plays these, with nothing written for none. */
 const playing = (instruments: string[]) => (instruments.length ? { instruments } : {})
@@ -324,6 +331,46 @@ function addTip(document: string): Change[] {
   })
 }
 
+function addSlider(document: string): Change[] {
+  return arrange(document, ({ sliders }) => {
+    let name = 'slider'
+    for (let i = 2; name in sliders; i++) name = `slider${i}`
+    sliders[name] = {}
+  })
+}
+
+/** An end of the range of a slider. */
+function setSlider(document: string, id: string, param: string, value: number): Change[] {
+  if (param !== 'min' && param !== 'max') refuse(`a slider without a target has no ${param}`)
+  if (!Number.isFinite(value)) refuse('not a number')
+  return arrange(document, ({ sliders }) => {
+    const was = sliders[nameOf(id)] ?? refuse(`there is no node ${id}`)
+    const next = { ...was, [param]: value }
+    const { min, max } = sliderRange(was)
+    const ends = { min, max, [param as 'min' | 'max']: value }
+    if (!(ends.min < ends.max)) refuse('the minimum must be below the maximum')
+    sliders[nameOf(id)] = { ...next, ...ends }
+  })
+}
+
+/** A slider controls one parameter: the one that it is connected to last. */
+function connectSlider(
+  document: string,
+  source: GraphNode,
+  target: GraphNode,
+  { param, range }: Extract<Edit, { type: 'connect' }>,
+): Change[] {
+  if (source.type !== 'Slider' || isEventNode(target) || !param)
+    refuse('a connection goes from a slider to a parameter')
+  return arrange(document, ({ sliders }) => {
+    const [min, max] = range ?? [undefined, undefined]
+    const { step } = sliders[nameOf(source.id)] ?? {}
+    sliders[nameOf(source.id)] = JSON.parse(
+      JSON.stringify({ to: target.id, param, min, max, step }),
+    )
+  })
+}
+
 /** The note of a pad, or the lowest key and the semitones of a keyboard: whole numbers. */
 function setPitch(document: string, id: string, param: string, value: number): Change[] {
   if (id.startsWith(MIDI_OUT_PREFIX)) {
@@ -561,11 +608,14 @@ function connectEvent(
   program: () => Program,
   graph: Graph,
   instruments: Instrument[],
-  { from, to }: Extract<Edit, { type: 'connect' }>,
+  edit: Extract<Edit, { type: 'connect' }>,
 ): Change[] {
+  const { from, to } = edit
   const source = graph.nodes.find((n) => n.id === from)
   const target = graph.nodes.find((n) => n.id === to)
   if (!source || !target) refuse(`there is no node ${source ? to : from}`)
+  if (source!.type === 'Slider' || target!.type === 'Slider')
+    return connectSlider(document, source!, target!, edit)
   if (source!.type === 'Tip' || target!.type === 'Tip')
     return connectTip(document, source!, target!)
   const sender = checkConnect(graph, source!, target!)
@@ -650,6 +700,12 @@ function disconnectEvent(
       const { to = [], ...rest } = tips[nameOf(edge!.from)] ?? {}
       const left = to.filter((id) => id !== edge!.to)
       tips[nameOf(edge!.from)] = left.length ? { ...rest, to: left } : rest
+    })
+
+  if (edge!.kind === 'control')
+    return arrange(document, ({ sliders }) => {
+      const { to: _, param: __, ...rest } = sliders[nameOf(edge!.from)] ?? {}
+      sliders[nameOf(edge!.from)] = rest
     })
 
   if (edge!.from.startsWith('keyboard:'))
@@ -834,6 +890,15 @@ function deleteEvent(
       without(groups, [id])
     })
 
+  if (node!.type === 'Slider')
+    return arrange(document, ({ sliders, tips, nodes, cells, groups }) => {
+      delete sliders[name]
+      forgetTips(tips, id)
+      delete nodes[id]
+      delete cells[id]
+      without(groups, [id])
+    })
+
   if (node!.type === 'Tip')
     return arrange(document, ({ tips, nodes, cells, groups }) => {
       delete tips[name]
@@ -879,7 +944,7 @@ function isEventEdit(graph: Graph, edit: Edit): boolean {
       return isEvent(edit.from) || isEvent(edit.to)
     case 'disconnect': {
       const kind = graph.edges.find((e) => e.id === edit.edge)?.kind
-      return kind === 'event' || kind === 'tip'
+      return kind === 'event' || kind === 'tip' || kind === 'control'
     }
     case 'delete':
       return isEvent(edit.node)
@@ -911,6 +976,7 @@ export function eventChanges(document: string, graph: Graph, edit: Edit): Change
       if (edit.nodeType === 'MidiOut') return addMidiOut(document)
       if (edit.nodeType === 'MidiMonitor') return addMonitor(document)
       if (edit.nodeType === 'Tip') return addTip(document)
+      if (edit.nodeType === 'Slider') return addSlider(document)
       return edit.nodeType === 'Instrument'
         ? addInstrument(document, program())
         : addClip(document, program())
@@ -921,7 +987,9 @@ export function eventChanges(document: string, graph: Graph, edit: Edit): Change
     case 'delete':
       return deleteEvent(document, program, graph, instruments, edit.node)
     case 'setParam':
-      return setPitch(document, edit.node, edit.param, edit.value)
+      return edit.node.startsWith(SLIDER_PREFIX)
+        ? setSlider(document, edit.node, edit.param, edit.value)
+        : setPitch(document, edit.node, edit.param, edit.value)
     case 'setProp':
       return edit.node.startsWith('clip:')
         ? setAutostart(program(), edit.node, edit.prop, edit.value)

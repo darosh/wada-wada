@@ -9,6 +9,7 @@ export {
   instrumentId,
   keyboardId,
   tipId,
+  sliderId,
   tipsOf,
   withTipCables,
 } from './events.ts'
@@ -22,4 +23,5 @@ export * from './model.ts'
 export { numberOf, syntaxError } from './program.ts'
 export * from './report.ts'
 export * from './skeleton.ts'
+export * from './sliders.ts'
 export { pasteSnippet, snippetOf, type Pasted, type Snippet } from './snippet.ts'
