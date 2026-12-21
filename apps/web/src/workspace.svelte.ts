@@ -81,7 +81,9 @@ export class Workspace {
     if (!this.edited) return
     const why = syntaxError(this.code)
     this.refused = why ? `the code does not parse: ${why}` : ''
-    if (!why) this.#follow(this.code)
+    if (why) return
+    this.journal?.edit(undefined, this.session.source!, this.code)
+    this.#follow(this.code)
   }
 
   toggleFold() {

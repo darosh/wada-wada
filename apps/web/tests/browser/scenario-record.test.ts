@@ -56,6 +56,18 @@ async function replay(text: string) {
   return run(parsed.scenario, scenarioTarget(w))
 }
 
+test('typed code that was applied is in the recording, with no edit after it too', async () => {
+  const { session, w, recorder } = await playing()
+  recorder.record()
+  w.code = w.code.replace('220', '330')
+  w.applyTyped()
+  await ready(session)
+  const text = recorder.stop()
+  expect(text).toContain('frequency: 330')
+  const result = await replay(text)
+  expect(result).toEqual({ ok: true })
+}, 60_000)
+
 test('a recording replays on a fresh workspace', async () => {
   const { session, w, recorder } = await playing()
   recorder.record()

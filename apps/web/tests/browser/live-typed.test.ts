@@ -67,3 +67,29 @@ test('typed code that needs a new run gets one, and says why', async () => {
   await ready()
   expect(made.restartReason).toContain('osc.start()')
 }, 60_000)
+
+test('the graph is not edited while typed code waits', async () => {
+  const { made, w, ready, param } = await playing()
+  const typed = code.replace('frequency: 220', 'frequency: 330')
+  w.code = typed
+  const set = { type: 'setParam', node: 'gain', param: 'gain', value: 0.4 } as const
+  expect(w.apply(set)).toBe(false)
+  expect(w.apply({ type: 'add', nodeType: 'GainNode' })).toBe(false)
+  expect(w.code).toBe(typed)
+  w.applyTyped()
+  await ready()
+  expect(w.apply(set)).toBe(true)
+  await param('gain', 'gain', 0.4)
+  expect(made.errors).toEqual([])
+}, 60_000)
+
+test('typed code is applied to the graph while nothing plays too', async () => {
+  const { made, w, ready } = await playing()
+  made.stop()
+  w.code = `${code}const pan = new StereoPannerNode(ctx);\n`
+  w.applyTyped()
+  await ready()
+  expect(w.edited).toBe(false)
+  expect(made.playing).toBe(false)
+  await vi.waitFor(() => expect(made.graph.nodes.map((n) => n.id)).toContain('pan'), 5000)
+}, 60_000)

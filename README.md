@@ -33,7 +33,8 @@ What happens to a patch that **plays** when you change it. ✅ is heard at once,
 Live means an edit made in the graph, its panels and menus, with undo, by an [agent](#for-agents),
 or typed in the editor. **Typed code is not applied as you type**: press <kbd>Ctrl/Cmd + Enter</kbd>
 in the editor, and the same rules hold for it. Code that does not parse is left alone, and what plays
-goes on. An edit of the graph takes typed text along too.
+goes on. While typed code waits, edits in the graph wait too (moving nodes still works): apply it, or
+run it.
 
 | Change                                                     | Add / change | Undo |
 | ---------------------------------------------------------- | :----------: | :--: |
