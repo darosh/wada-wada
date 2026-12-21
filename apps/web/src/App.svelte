@@ -57,6 +57,8 @@
   import { DropImport } from './drop-import.svelte.ts'
   import Info from './Info.svelte'
   import Optimizer from './Optimizer.svelte'
+  import ScenarioDock from './ScenarioDock.svelte'
+  import { Recorder } from './scenario/recorder.ts'
   import { LayoutSearch } from './layout-search.svelte.ts'
   import Scopes from './Scopes.svelte'
   import { files } from './examples.ts'
@@ -425,8 +427,10 @@
   /** Adds a node, in the cell last clicked or the first free one to its right. */
   const addNode = (type: NodeType | EventType | CompositeType) => void workspace.addNode(type)
   $effect(() => workspace.place())
+  const recorder = (workspace.journal = session.journal = new Recorder(workspace))
   $effect(() =>
     installAgent(workspace, {
+      scenario: scenarios?.scenarioConsole(),
       silent: () => agentSilent,
       examples: () => Object.keys(examples),
       busy: (delta) => (agentBusy += delta),
@@ -700,6 +704,7 @@
     bypass,
     mute,
     solo,
+    scenario: () => scenarios?.open(),
   }
 
   function toggleRun() {
@@ -761,6 +766,7 @@
     session.forgetMix()
     pristine = next
     workspace.code = next
+    recorder.loaded(next)
     workspace.history = []
     filename = file
     generation++
@@ -795,6 +801,8 @@
     else if (to in examples && to !== name) pick(to)
   }
 
+  let scenarios = $state<ScenarioDock>()
+
   /** What the lines of the menu do. */
   const menuActions: MenuActions = {
     create,
@@ -804,6 +812,7 @@
     deleteSlot,
     pick,
     toggleRun,
+    scenario: () => scenarios?.open(),
     bypass,
     mute,
     solo,
@@ -1116,6 +1125,21 @@
   onchange={(e) => open(e.currentTarget)}
 />
 
+<ScenarioDock
+  bind:this={scenarios}
+  {recorder}
+  {editing}
+  error={themeOf(theme).error}
+  {say}
+  page={{
+    workspace,
+    slot: () => slot,
+    create,
+    reload: () => load(fresh, 'new.js'),
+    ui: (action) => (editing = action === 'open editor'),
+  }}
+/>
+
 {#if search.run}
   <Optimizer
     run={search.run}
@@ -1198,6 +1222,7 @@
   {#if session.errors.length && !editing}<span class="note">
       {session.errors.length} error{session.errors.length > 1 ? 's' : ''}: press Esc
     </span>{/if}
+  {#each scenarios?.notes() ?? [] as n}<span class="note" data-note="scenario">{n}</span>{/each}
   {#if notice}<span class="note" data-note="notice">{notice}</span>{/if}
   {#if workspace.refused}<span class="note" data-note="refused">Not done: {workspace.refused}</span>
   {:else if block.error}<span class="note">{block.error}</span>
@@ -1290,6 +1315,11 @@
     background: color-mix(in srgb, var(--back) 85%, transparent);
     color: var(--warn);
     line-height: 1.4;
+    /* a long one, such as why a scenario failed, goes over more lines */
+    width: max-content;
+    max-width: min(640px, calc(100vw - 64px));
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   main {
     position: relative;

@@ -68,7 +68,7 @@ A `run` is started from a click, as a browser wants; it is silent.
 
 - `open editor`, `close editor`: show or hide the code over the view, as Escape does. Only for the whole app (`apps/web/tests/browser/scenarios-app.test.ts`); the bare-workspace harness skips a scenario that has them.
 - `wait <ms>`: waits. With `speed` it is shorter or longer.
-- `speed <factor>`: from here on `wait` lasts `ms / factor`. For a demo.
+- `speed <factor>`: from here on `wait` lasts `ms / factor`, on top of the speed that the player has. For a demo.
 - `reset restart`: counts restarts from here.
 
 ## Expectations

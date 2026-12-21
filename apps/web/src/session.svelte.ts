@@ -88,6 +88,9 @@ export class Session {
   ready = $state(false)
   /** How far a warm-up is. The graph is only shown when it is done. */
   loading = $state.raw<Progress>()
+  /** Is told of what the user or an agent starts, stops and mixes, to record it. */
+  journal?: { transport(step: { action: string; [field: string]: unknown }): void }
+
   /** The run that plays is a silent one: measured, and not sent to the output. */
   silent = $state(false)
   /** The browser has not let audio start: it needs a tap or a click of the user. */
@@ -189,6 +192,20 @@ export class Session {
     soloed: ReadonlySet<string>,
     bypassed: ReadonlySet<string> = this.bypassed,
   ) {
+    this.#tellMix('mute', this.muted, muted)
+    this.#tellMix('solo', this.soloed, soloed)
+    this.#tellMix('bypass', this.bypassed, bypassed)
+    this.#mixAs(muted, soloed, bypassed)
+  }
+
+  #tellMix(action: string, was: ReadonlySet<string>, now: ReadonlySet<string>) {
+    for (const node of new Set([...was, ...now]))
+      if (was.has(node) !== now.has(node))
+        this.journal?.transport({ action, node, on: now.has(node) })
+  }
+
+  /** A mix that nobody chose, as when a node is gone: it is not recorded. */
+  #mixAs(muted: ReadonlySet<string>, soloed: ReadonlySet<string>, bypassed: ReadonlySet<string>) {
     this.muted = muted
     this.soloed = soloed
     this.bypassed = bypassed
@@ -198,16 +215,22 @@ export class Session {
   /** Forgets that a node was muted, soloed or bypassed. */
   unmix(id: string) {
     const without = (set: ReadonlySet<string>) => new Set([...set].filter((one) => one !== id))
-    this.setMix(without(this.muted), without(this.soloed), without(this.bypassed))
+    this.#mixAs(without(this.muted), without(this.soloed), without(this.bypassed))
   }
 
   /** For another document: nothing is muted, and its ids are its own. */
   forgetMix() {
     this.#seen = { source: '', nodes: new Map() }
-    this.setMix(new Set(), new Set(), new Set())
+    this.#mixAs(new Set(), new Set(), new Set())
   }
 
   stop() {
+    if (this.playing) this.journal?.transport({ action: 'stop' })
+    this.#halt()
+  }
+
+  /** Ends what plays and what warms up, as before another run. */
+  #halt() {
     this.#warming?.dispose()
     this.#warming = undefined
     this.loading = undefined
@@ -291,6 +314,8 @@ export class Session {
 
   /** Starts or stops a clip on the next cycle of its clock. */
   clip(id: number, action: 'start' | 'stop') {
+    const node = clipsOf(this.graph, this.clips).find(([clip]) => clip.id === id)?.[1]
+    if (node) this.journal?.transport({ action: 'clip', node, state: action })
     this.#sandbox?.clip(id, action).catch(() => {})
   }
 
@@ -346,7 +371,7 @@ export class Session {
    * for `run`.
    */
   async warmup(source: string, keep = false) {
-    this.stop()
+    this.#halt()
     this.#skeleton = this.#over = undefined
     this.#reset(source, keep)
     let sandbox: Sandbox | undefined
@@ -389,12 +414,14 @@ export class Session {
    * nothing to the output; it is for the agent, and a run is heard unless it is asked.
    */
   async run(source: string, keep = false, silent = false) {
+    // one that keeps the graph is made by the app after an edit: nobody asked for it
+    if (!keep) this.journal?.transport({ action: 'run' })
     this.restarts++
     this.restartReason = this.#why
     this.#why = ''
     // the graph on screen is of this very text: it stays until the run has its own
     keep ||= this.ready && this.source === source
-    this.stop()
+    this.#halt()
     // of the graph on screen, so that a run is muted from its first sound
     const mix = this.#mix(source)
     this.#over = this.#skeleton?.source === source ? this.#skeleton : undefined
@@ -433,7 +460,7 @@ export class Session {
       // a disposed sandbox that was replaced is not a failure
       if (sandbox && this.#sandbox !== sandbox) return
       this.errors = [...this.errors, String(error)]
-      this.stop()
+      this.#halt()
     }
   }
 }

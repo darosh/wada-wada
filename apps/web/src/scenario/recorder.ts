@@ -1,0 +1,257 @@
+// What is done to a patch, written as a scenario. The workspace tells of the edits and the session
+// of what starts, stops and is muted, whoever did them: the user or an agent.
+import type { Edit } from '@wada-wada/graph'
+import { formatStep, type Step, type UiAction } from '@wada-wada/scenario'
+import { codeOf } from '../agent/layout.ts'
+import type { Workspace } from '../workspace.svelte.ts'
+
+/** The newest entry: it may still change, and what it restarted is read when the next one comes. */
+interface Pending {
+  step: Step
+  as?: string
+  /** It is an edit made while the patch plays: `expect restart` follows it. */
+  counted: boolean
+}
+
+/** The code without the layout blocks, and the blank space that they leave at its end. */
+const plain = (code: string) => codeOf(code).trimEnd()
+
+type Fields = Extract<Edit, { type: 'setParam' }>
+
+export class Recorder {
+  #recording = false
+  /** Is told when a recording starts and ends, whoever asked for it. */
+  changed?: (recording: boolean) => void
+  #lines: string[] = []
+  #pending: Pending | undefined
+  /** The code as the lines so far make it, without the layout blocks. */
+  #last = ''
+  /** The code before each recorded edit, for `undo`. */
+  #before: string[] = []
+  /** The restarts of the session when the last `run` step was. */
+  #baseline = 0
+  /** The count of the last `expect restart`, to say why when it grew. */
+  #counted = 0
+  /** The alias of each node that the recording added. */
+  #aliases = new Map<string, string>()
+  #used = new Set<string>()
+  /** Whether the code is shown: known also while nothing is recorded. */
+  #editor = false
+
+  readonly #w: Workspace
+
+  constructor(w: Workspace) {
+    this.#w = w
+  }
+
+  /** Starts a new recording, from what is there now. */
+  record() {
+    const { session, code } = this.#w
+    this.#recording = true
+    this.changed?.(true)
+    this.#lines = []
+    this.#pending = undefined
+    this.#before = []
+    this.#counted = 0
+    this.#aliases.clear()
+    this.#used.clear()
+    this.#last = plain(code)
+    this.#push({ action: 'setSource', code })
+    if (session.playing) {
+      this.#baseline = session.restarts
+      this.#push({ action: 'run' })
+    }
+    for (const node of session.muted) this.#push({ action: 'mute', node, on: true })
+    for (const node of session.soloed) this.#push({ action: 'solo', node, on: true })
+    for (const node of session.bypassed) this.#push({ action: 'bypass', node, on: true })
+    if (this.#editor) this.#line('open editor')
+  }
+
+  /** Ends the recording, and gives its text. */
+  stop() {
+    this.#flush()
+    this.#recording = false
+    this.changed?.(false)
+    return this.view()
+  }
+
+  /** The text of the recording that goes on, or of the last one. */
+  view() {
+    const lines = [...this.#lines, ...this.#render()]
+    return lines.length ? `${lines.join('\n')}\n` : ''
+  }
+
+  edit(edit: Edit | undefined, before: string, after: string, added?: string) {
+    if (!this.#recording) return
+    this.#catchUp(before)
+    const step = this.#stepOf(edit, before, after, added)
+    if (!step) return
+    if (this.#merges(step)) this.#pending!.step = step
+    else {
+      this.#before.push(plain(before))
+      this.#push(step, {
+        as: step.action === 'add' ? this.#aliases.get(added!) : undefined,
+        counted: this.#w.session.playing,
+      })
+    }
+    this.#last = plain(after)
+  }
+
+  undo(before: string, after: string) {
+    if (!this.#recording) return
+    this.#catchUp(before)
+    const to = plain(after)
+    if (plain(before) === to) return
+    const counted = this.#w.session.playing
+    if (this.#before.at(-1) === to) {
+      this.#before.pop()
+      this.#push({ action: 'undo' }, { counted })
+    } else this.#push({ action: 'setSource', code: after }, { counted })
+    this.#last = to
+  }
+
+  /** Another document was opened. */
+  loaded(code: string) {
+    if (!this.#recording) return
+    this.#push({ action: 'newFile' })
+    this.#push({ action: 'setSource', code })
+    this.#last = plain(code)
+    this.#before = []
+    this.#aliases.clear()
+  }
+
+  /** What starts, stops or is mixed. Called before a run is counted. */
+  transport(step: Step) {
+    if (!this.#recording) return
+    if (step.action === 'run') {
+      this.#catchUp(this.#w.code)
+      this.#push(step)
+      this.#baseline = this.#w.session.restarts + 1
+      this.#counted = 0
+      return
+    }
+    this.#push({ ...step, ...(typeof step.node === 'string' && { node: this.#ref(step.node) }) })
+  }
+
+  /** The code was shown or hidden. */
+  ui(action: UiAction) {
+    const open = action === 'open editor'
+    if (open === this.#editor) return
+    this.#editor = open
+    if (this.#recording) this.#line(action)
+  }
+
+  /** Writes what was typed since the last entry, which no edit told of. */
+  #catchUp(code: string) {
+    if (plain(code) === this.#last) return
+    this.#before.push(this.#last)
+    this.#push({ action: 'setSource', code })
+    this.#last = plain(code)
+  }
+
+  /** How a later line names a node: by its alias, if the recording added it. */
+  #ref(id: string) {
+    return this.#aliases.get(id) ?? id
+  }
+
+  #alias(id: string) {
+    let alias = `$${id}`
+    for (let n = 2; this.#used.has(alias); n++) alias = `$${id}_${n}`
+    this.#used.add(alias)
+    this.#aliases.set(id, alias)
+  }
+
+  /** The step that replays an edit, or nothing when the edit is not one to record. */
+  #stepOf(edit: Edit | undefined, before: string, after: string, added?: string): Step | undefined {
+    const whole = () =>
+      plain(before) === plain(after) ? undefined : { action: 'setSource', code: after }
+    if (!edit) return whole()
+    switch (edit.type) {
+      case 'place':
+      case 'move':
+        return undefined
+      case 'add':
+        this.#alias(added!)
+        return { action: 'add', nodeType: edit.nodeType }
+      case 'connect':
+        return {
+          action: 'connect',
+          from: this.#ref(edit.from),
+          to: this.#ref(edit.to),
+          ...(edit.param ? { param: edit.param } : {}),
+        }
+      case 'disconnect':
+        return {
+          action: 'disconnect',
+          edge: edit.edge
+            .split('>')
+            .map((e) => this.#ref(e))
+            .join('>'),
+        }
+      case 'delete': {
+        const node = this.#ref(edit.node)
+        this.#aliases.delete(edit.node)
+        return { action: 'delete', node }
+      }
+      case 'setParam':
+      case 'setProp': {
+        const { type, node, ...rest } = edit as Fields
+        return { action: type, node: this.#ref(node), ...rest }
+      }
+      case 'group':
+        return { action: 'group', name: edit.name, members: edit.members.map((m) => this.#ref(m)) }
+      case 'ungroup':
+        return { action: 'ungroup', name: edit.name }
+      default:
+        return whole()
+    }
+  }
+
+  /** A drag of one param is one step. */
+  #merges(step: Step) {
+    const last = this.#pending?.step
+    return (
+      step.action === 'setParam' &&
+      last?.action === 'setParam' &&
+      last.node === step.node &&
+      last.param === step.param
+    )
+  }
+
+  #push(step: Step, { as, counted = false }: { as?: string; counted?: boolean } = {}) {
+    this.#flush()
+    this.#pending = { step, as, counted }
+  }
+
+  /** A line that is no step: what is pending goes before it. */
+  #line(line: string) {
+    this.#flush()
+    this.#lines.push(line)
+  }
+
+  #flush() {
+    this.#lines.push(...this.#render())
+    if (this.#pending?.counted) this.#counted = this.#restarted()
+    this.#pending = undefined
+  }
+
+  #restarted() {
+    return this.#w.session.restarts - this.#baseline
+  }
+
+  /** The lines of the pending entry. */
+  #render(): string[] {
+    const pending = this.#pending
+    if (!pending) return []
+    let text: string
+    try {
+      text = formatStep(pending.step, pending.as)
+    } catch (error) {
+      return [`# not recorded: ${pending.step.action}: ${(error as Error).message}`]
+    }
+    if (!pending.counted) return [text]
+    const count = this.#restarted()
+    const why = count > this.#counted ? this.#w.session.restartReason.replace(/\s+/g, ' ') : ''
+    return [text, `expect restart ${count}${why ? ` # ${why}` : ''}`]
+  }
+}

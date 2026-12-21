@@ -303,11 +303,20 @@ function bypassStep(w: Workspace, step: Extract<Step, { action: 'bypass' }>, id:
   return { ok: true, changed: [id] } satisfies StepResult
 }
 
+/** The user is listening: a run of theirs is not started over or stopped by an agent. */
+const takenByUser = (session: Workspace['session'], step: Control) =>
+  (step.action === 'run' || step.action === 'stop') && session.playing && !session.silent
+
 /** What starts and stops the sound, and what is done to it while it plays. */
-async function controlStep(w: Workspace, step: Control, ids: Record<string, string>) {
+async function controlStep(
+  w: Workspace,
+  step: Control,
+  ids: Record<string, string>,
+  /** The user is the one who takes the step. */
+  user = false,
+) {
   const { session } = w
-  // the user is listening: a run of theirs is not started over or stopped by an agent
-  if ((step.action === 'run' || step.action === 'stop') && session.playing && !session.silent)
+  if (!user && takenByUser(session, step))
     return stepFail(
       'user-playing',
       'the user is playing: it is not for an agent to restart or stop that',
@@ -395,7 +404,7 @@ async function takeStep(w: Workspace, step: Step, hooks: Hooks): Promise<StepRes
   const prepared = prepare(w, step)
   if ('error' in prepared) return { ok: false, error: prepared.error }
   const { ids } = prepared
-  if (isControl(step)) return controlStep(w, step, ids)
+  if (isControl(step)) return controlStep(w, step, ids, hooks.user)
   switch (step.action) {
     case 'add':
       return addStep(w, step)
@@ -445,6 +454,8 @@ function moveStep(w: Workspace, wanted: unknown, node: string): StepResult {
 export interface Hooks {
   /** Opens a new file, as the menu does. */
   newFile?(): void
+  /** The user drives, as in the scenario panel: what they play may be stopped and run again. */
+  user?: boolean
 }
 
 /** A new file, as the menu makes it: the document that was open stays in its slot, and `undo` does not come back to it. */

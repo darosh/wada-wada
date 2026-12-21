@@ -70,6 +70,7 @@ export interface MenuActions {
   deleteSlot: (n: number) => void
   pick: (example: string) => void
   toggleRun: () => void
+  scenario: () => void
   bypass: () => void
   mute: () => void
   solo: () => void
@@ -217,6 +218,8 @@ function runMenu(s: MenuState, a: MenuActions): MenuItem {
         run: a.solo,
       },
       check(s, a, 'exclusiveSolo', 'Exclusive solo'),
+      { kind: 'rule' },
+      { kind: 'action', label: 'Scenario…', hint: 'R', run: a.scenario },
     ],
   }
 }

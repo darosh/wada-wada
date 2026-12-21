@@ -30,14 +30,21 @@ export interface Target {
 }
 
 export interface RunOptions {
-  /** Starting speed: a `wait` of 100 ms lasts 100 / speed. */
-  speed?: number
+  /**
+   * A `wait` of 100 ms lasts 100 / speed. A function is asked at each wait, for a slider. A `speed`
+   * line of the scenario multiplies it.
+   */
+  speed?: number | (() => number)
+  /** How long to wait before each step, in ms at speed 1: none unless given. */
+  pause?: number
+  /** Stops the run: before the next command, and in the middle of a wait. */
+  signal?: AbortSignal
   sleep?: (ms: number) => Promise<void>
   /** Called before each command, for a player to show it. */
   onLine?: (command: Command) => void
 }
 
-export type RunResult = { ok: true } | { ok: false; line: number; message: string }
+export type RunResult = { ok: true } | { ok: false; line: number; message: string; aborted?: true }
 
 const compare = (op: '=' | '<' | '>', actual: number, value: number) =>
   op === '=' ? actual === value : op === '<' ? actual < value : actual > value
@@ -112,12 +119,26 @@ const JUDGES: { [K in Expectation['kind']]: Judge<K> } = {
 const judge = (e: Expectation, target: Target, state: State) =>
   (JUDGES[e.kind] as Judge<Expectation['kind']>)(e, target, state)
 
+/** An edge id with the aliases replaced on either side of its `>`. */
+const edgeId = (edge: string, aliases: Map<string, string>) =>
+  edge
+    .split('>')
+    .map((end) => aliases.get(end) ?? end)
+    .join('>')
+
 /** Replaces the aliases that `add ... as` bound by the ids that the app made. */
 function resolve(step: Step, aliases: Map<string, string>): Step {
   const swap = (v: unknown): unknown =>
     typeof v === 'string' ? (aliases.get(v) ?? v) : Array.isArray(v) ? v.map(swap) : v
   return Object.fromEntries(
-    Object.entries(step).map(([k, v]) => [k, k === 'code' || k === 'action' ? v : swap(v)]),
+    Object.entries(step).map(([k, v]) => [
+      k,
+      k === 'code' || k === 'action'
+        ? v
+        : k === 'edge' && typeof v === 'string'
+          ? edgeId(v, aliases)
+          : swap(v),
+    ]),
   ) as Step
 }
 
@@ -126,7 +147,7 @@ function resolveExpectation(e: Expectation, aliases: Map<string, string>): Expec
   const id = (v: string) => aliases.get(v) ?? v
   if (e.kind === 'node') return { ...e, id: id(e.id) }
   if (e.kind === 'param') return { ...e, node: id(e.node) }
-  if (e.kind === 'edge') return { ...e, id: e.id.split('>').map(id).join('>') }
+  if (e.kind === 'edge') return { ...e, id: edgeId(e.id, aliases) }
   return e
 }
 
@@ -161,25 +182,60 @@ async function takeStep(
   return undefined
 }
 
+const timeout = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+/** Sleeps, or ends at once when the run is aborted. */
+function nap(ms: number, sleep: (ms: number) => Promise<void>, signal?: AbortSignal) {
+  if (!signal) return sleep(ms)
+  return new Promise<void>((resolve, reject) => {
+    const done = () => resolve()
+    if (signal.aborted) return done()
+    signal.addEventListener('abort', done, { once: true })
+    sleep(ms).then(() => {
+      signal.removeEventListener('abort', done)
+      resolve()
+    }, reject)
+  })
+}
+
+const stopped = (line: number) => ({ ok: false, line, message: 'stopped', aborted: true }) as const
+
+/** Does what a command asks of the target: why the run ends, if it does. */
+async function perform(
+  command: Command,
+  target: Target,
+  aliases: Map<string, string>,
+  state: State,
+) {
+  if (command.kind === 'reset') state.baseline = await target.restarts()
+  else if (command.kind === 'ui') return doUi(command.action, target)
+  else if (command.kind === 'step') return takeStep(command, target, aliases, state)
+  else if (command.kind === 'expect')
+    return judge(resolveExpectation(command.expect, aliases), target, state)
+  return undefined
+}
+
 /** Runs the commands in order. Stops at the first step that fails or expectation that does not hold. */
 export async function run(
   scenario: Scenario,
   target: Target,
   options: RunOptions = {},
 ): Promise<RunResult> {
-  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+  const { sleep = timeout, speed = 1, pause = 0, signal } = options
   const aliases = new Map<string, string>()
   const state: State = { baseline: await target.restarts() }
-  let speed = options.speed ?? 1
+  /** What the `speed` lines of the scenario say, on top of what the caller says. */
+  let own = 1
+  const rest = (ms: number) =>
+    nap(ms / (own * (typeof speed === 'function' ? speed() : speed)), sleep, signal)
   for (const command of scenario.commands) {
+    if (signal?.aborted) return stopped(command.line)
     options.onLine?.(command)
-    let why: string | undefined
-    if (command.kind === 'wait') await sleep(command.ms / speed)
-    else if (command.kind === 'speed') speed = command.factor
-    else if (command.kind === 'reset') state.baseline = await target.restarts()
-    else if (command.kind === 'ui') why = await doUi(command.action, target)
-    else if (command.kind === 'step') why = await takeStep(command, target, aliases, state)
-    else why = await judge(resolveExpectation(command.expect, aliases), target, state)
+    if (pause && (command.kind === 'step' || command.kind === 'ui')) await rest(pause)
+    if (command.kind === 'wait') await rest(command.ms)
+    if (signal?.aborted) return stopped(command.line)
+    if (command.kind === 'speed') own = command.factor
+    const why = await perform(command, target, aliases, state)
     if (why) return { ok: false, line: command.line, message: why }
   }
   return { ok: true }

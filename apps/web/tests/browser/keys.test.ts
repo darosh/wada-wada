@@ -95,3 +95,8 @@ test('Shift+Enter runs and stops, but not in the code or with other modifiers', 
   expect(key({ shiftKey: true, ctrlKey: true })).toBeUndefined()
   expect(key({ shiftKey: true, altKey: true })).toBeUndefined()
 })
+
+test('r shows the scenario panel, unless it is a note', () => {
+  expect(press('r', 'KeyR')).toBe('scenario')
+  expect(keyAction(new KeyboardEvent('keydown', { key: 'r' }), true)).toBeUndefined()
+})

@@ -319,6 +319,9 @@ importers:
       '@wada-wada/sandbox':
         specifier: workspace:*
         version: link:../../packages/sandbox
+      '@wada-wada/scenario':
+        specifier: workspace:*
+        version: link:../../packages/scenario
       '@wada-wada/ui-3d':
         specifier: workspace:*
         version: link:../ui-3d
@@ -335,9 +338,6 @@ importers:
       '@vitest/browser-playwright':
         specifier: 'catalog:'
         version: 5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.11)(typescript@6.0.3))(playwright@1.65.2)(vitest@5.1.2)
-      '@wada-wada/scenario':
-        specifier: workspace:*
-        version: link:../../packages/scenario
       playwright:
         specifier: 'catalog:'
         version: 1.65.2

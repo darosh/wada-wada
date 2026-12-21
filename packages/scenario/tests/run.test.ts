@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test'
-import { parse, run, type Target } from '../src/index.ts'
+import { parse, run, type Command, type Target } from '../src/index.ts'
 
 type Peek = Awaited<ReturnType<Target['snapshot']>>
 
@@ -250,4 +250,49 @@ test('restarts and code may come from a promise, and the reason is in the messag
     message: expect.stringContaining('near line 4'),
   })
   expect(await go('expect code contains "const a"', f.target)).toEqual({ ok: true })
+})
+
+test('speed is read at each sleep and multiplied by the speed line', async () => {
+  const slept: number[] = []
+  let now = 1
+  const f = fake()
+  const result = await go('run\nspeed 2\nwait 100\nstop', f.target, {
+    pause: 600,
+    speed: () => now,
+    sleep: async (ms: number) => void slept.push(ms),
+    onLine: (c: Command) => {
+      if (c.line === 4) now = 3
+    },
+  })
+  expect(result).toEqual({ ok: true })
+  expect(slept).toEqual([600, 50, 100])
+})
+
+test('no pause before expect', async () => {
+  const slept: number[] = []
+  const f = fake()
+  await go('expect restart 0', f.target, {
+    pause: 600,
+    sleep: async (ms: number) => void slept.push(ms),
+  })
+  expect(slept).toEqual([])
+})
+
+test('abort ends a long wait', async () => {
+  const controller = new AbortController()
+  setTimeout(() => controller.abort(), 10)
+  const result = await go('wait 60000', fake().target, { signal: controller.signal })
+  expect(result).toEqual({ ok: false, line: 1, message: 'stopped', aborted: true })
+})
+
+test('aliases are replaced inside an edge of disconnect', async () => {
+  const seen: unknown[] = []
+  const f = fake({
+    async act({ steps }) {
+      seen.push(...steps)
+      return { ok: true, steps: steps.map(() => ({ ok: true, created: 'gain' })) }
+    },
+  })
+  await go('add GainNode as $g\ndisconnect osc>$g', f.target)
+  expect(seen[1]).toEqual({ action: 'disconnect', edge: 'osc>gain' })
 })

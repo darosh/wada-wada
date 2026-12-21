@@ -1,0 +1,57 @@
+import { expect, test } from 'vite-plus/test'
+import { formatStep, parse, type Step } from '../src/index.ts'
+
+const samples: [Step, string?][] = [
+  [{ action: 'add', nodeType: 'GainNode' }],
+  [{ action: 'add', nodeType: 'GainNode' }, '$g'],
+  [{ action: 'connect', from: 'osc', to: '$g' }],
+  [{ action: 'connect', from: 'lfo', to: 'osc', param: 'frequency' }],
+  [{ action: 'disconnect', edge: 'osc>destination' }],
+  [{ action: 'delete', node: 'clip:my clip' }],
+  [{ action: 'group', name: 'a b', members: ['x', 'y'] }],
+  [{ action: 'ungroup', name: 'a b' }],
+  [{ action: 'newFile' }],
+  [{ action: 'undo' }],
+  [{ action: 'run' }],
+  [{ action: 'stop' }],
+  [{ action: 'setParam', node: 'osc', param: 'frequency', value: 330 }],
+  [{ action: 'setParam', node: 'osc', param: 'detune', value: -0.5 }],
+  [{ action: 'setProp', node: 'osc', prop: 'type', value: 'square' }],
+  [{ action: 'setParam', node: 'osc', param: 'detune', value: 1e-7 }],
+  [{ action: 'setParam', node: 'osc', param: 'detune', value: -2.5e-8 }],
+  [{ action: 'setProp', node: 'osc', prop: 'a', value: 1e-7 }],
+  [{ action: 'setProp', node: 'osc', prop: 'a', value: '3' }],
+  [{ action: 'setProp', node: 'osc', prop: 'a', value: 'true' }],
+  [{ action: 'setProp', node: 'osc', prop: 'a', value: 'a b' }],
+  [{ action: 'setProp', node: 'osc', prop: 'a', value: '#x' }],
+  [{ action: 'setProp', node: 'osc', prop: 'a', value: true }],
+  [{ action: 'move', node: 'osc', cell: [1, -2] }],
+  [{ action: 'move', node: 'osc', cell: [1, -2, 1] }],
+  [{ action: 'mute', node: 'osc', on: true }],
+  [{ action: 'bypass', node: 'f', on: false }],
+  [{ action: 'solo', node: 'osc', on: true }],
+  [{ action: 'clip', node: 'clip:a', state: 'start' }],
+  [{ action: 'play', instrument: 'pluck' }],
+  [{ action: 'play', instrument: 'pluck', note: 60 }],
+  [{ action: 'setLines', from: 1, to: 2, code: 'a\n' }],
+  [{ action: 'setSource', code: 'class A { #x = 1 }\n\n  b()\n' }],
+  [{ action: 'setSource', code: '' }],
+]
+
+test('formatStep is the inverse of parse', () => {
+  for (const [step, as] of samples) {
+    const text = formatStep(step, as)
+    const parsed = parse(text)
+    expect(parsed, text).toMatchObject({ ok: true })
+    if (!parsed.ok) continue
+    expect(parsed.scenario.commands, text).toHaveLength(1)
+    const [command] = parsed.scenario.commands
+    expect(command, text).toMatchObject({ kind: 'step', ...(as ? { as } : {}) })
+    expect(command!.kind === 'step' && command!.step, text).toEqual(step)
+  }
+})
+
+test('formatStep refuses what a file cannot hold', () => {
+  expect(() => formatStep({ action: 'setSource', code: 'a\n  end \n' })).toThrow(/end/)
+  expect(() => formatStep({ action: 'ungroup', name: 'a"b' })).toThrow(/"/)
+})

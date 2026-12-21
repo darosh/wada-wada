@@ -21,6 +21,16 @@ export interface AgentOptions {
   busy(delta: 1 | -1): void
   /** Opens a new file, as the menu does: the document that was open stays in its slot. */
   newFile?(): void
+  /** `window.wada.scenario`: recording what is done. For the user in the console, not a tool. */
+  scenario?: ScenarioConsole
+}
+
+export interface ScenarioConsole {
+  record(): void
+  stop(): string
+  view(): string
+  /** Shows the scenario panel, with what was recorded. */
+  open(): void
 }
 
 /** The tools of the API, as `window.wada` has them. */
@@ -83,13 +93,14 @@ function makeApi(
 export function installAgent(w: Workspace, options: AgentOptions) {
   const idle: { timer?: ReturnType<typeof setTimeout> } = {}
   const api = makeApi(w, options, idle)
-  const target = window as unknown as { wada?: AgentApi }
-  target.wada = api
+  const target = window as unknown as { wada?: AgentApi & { scenario?: ScenarioConsole } }
+  const offered = { ...api, ...(options.scenario && { scenario: options.scenario }) }
+  target.wada = offered
   // the browsers that have WebMCP offer the same tools to their own agents
   const unregister = registerWebMcp(api)
   return () => {
     clearTimeout(idle.timer)
     unregister?.()
-    if (target.wada === api) delete target.wada
+    if (target.wada === offered) delete target.wada
   }
 }

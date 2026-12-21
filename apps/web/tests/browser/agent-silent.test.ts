@@ -2,6 +2,7 @@
 // while the agent edits.
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { fromClick } from '../../../../packages/sandbox/tests/browser/click.ts'
+import { act } from '../../src/agent/act.ts'
 import { Session } from '../../src/session.svelte.ts'
 import { Workspace } from '../../src/workspace.svelte.ts'
 
@@ -159,3 +160,14 @@ test('a number that a param was put in place from is heard; one that is only com
   expect(second).toMatchObject({ ok: true, steps: [{ ok: true }] })
   await vi.waitFor(() => expect(session!.pending).toBe(true), 5_000)
 }, 60_000)
+
+test('a run by the user is not refused while they play', async () => {
+  session = new Session()
+  const w = new Workspace(session, code)
+  await fromClick(() => void session!.run(code))
+  await vi.waitFor(() => expect(session!.ready).toBe(true), 10_000)
+  const refused = await act(w, { steps: [{ action: 'stop' }] })
+  expect(refused.ok && refused.steps[0]!.error?.code).toBe('user-playing')
+  const taken = await act(w, { steps: [{ action: 'stop' }] }, { user: true })
+  expect(taken.ok && taken.steps[0]!.ok).toBe(true)
+}, 30_000)

@@ -1,0 +1,122 @@
+<script lang="ts">
+  // The scenario panel, and what is there while it is closed: the run of a scenario, and the recorder.
+  import { parse } from '@wada-wada/scenario'
+  import { onDestroy, untrack } from 'svelte'
+  import ScenarioPanel from './ScenarioPanel.svelte'
+  import type { ScenarioConsole } from './agent/index.ts'
+  import { createPlayer, type PlayerPage } from './scenario/play.ts'
+  import type { Recorder } from './scenario/recorder.ts'
+
+  interface Props {
+    page: PlayerPage
+    recorder: Recorder
+    /** The code is shown: the recorder is told of it. */
+    editing: boolean
+    /** The colour of an error, of the theme. */
+    error: string
+    /** Puts a message on the page, or takes it away when empty: how a run ended. */
+    say: (message: string) => void
+  }
+  let { page, recorder, editing, error, say }: Props = $props()
+
+  $effect(() => {
+    const action = editing ? 'open editor' : 'close editor'
+    untrack(() => recorder.ui(action))
+  })
+
+  let shown = $state(false)
+  /** The text of the panel: kept while it is closed. */
+  let text = $state('')
+  // the page is the same one for as long as it is there
+  const play = createPlayer(untrack(() => page))
+
+  let power = $state(0)
+  let running = $state.raw<AbortController>()
+  /** The line that runs now. */
+  let line = $state('')
+  let problem = $state('')
+  let recorded = $state(false)
+  untrack(() => recorder).changed = (on) => (recorded = on)
+
+  /** The button of the panel: a recording that ends is put in its text. */
+  function record() {
+    if (!recorded) return recorder.record()
+    text = recorder.stop()
+    problem = ''
+  }
+
+  /** The note of the page while a scenario runs or is recorded: one, or none. */
+  export function notes() {
+    return running ? [line] : recorded ? ['Recording a scenario'] : []
+  }
+
+  async function start() {
+    const parsed = parse(text)
+    problem = parsed.ok ? '' : parsed.errors.map((e) => `line ${e.line}: ${e.message}`).join('\n')
+    if (!parsed.ok) return
+    const lines = text.split(/\r?\n/)
+    const controller = (running = new AbortController())
+    line = 'Scenario'
+    say('')
+    try {
+      const result = await play(parsed.scenario, {
+        speed: () => 2 ** power,
+        signal: controller.signal,
+        onLine: (c) => (line = `line ${c.line}: ${lines[c.line - 1]!.trim()}`),
+      })
+      say(
+        result.ok
+          ? 'Scenario passed'
+          : result.aborted
+            ? 'Scenario stopped'
+            : `Scenario, line ${result.line}: ${result.message}`,
+      )
+    } catch (thrown) {
+      say(`Scenario: ${String(thrown)}`)
+    } finally {
+      running = undefined
+    }
+  }
+
+  onDestroy(() => running?.abort())
+
+  /** Shows the panel, with a text when one is given. */
+  export function open(next?: string) {
+    if (next) text = next
+    shown = true
+  }
+
+  /** A text of the console, printed and given back, to be read or copied. */
+  const print = (out: string) => {
+    console.log(out || 'nothing is recorded: wada.scenario.record()')
+    return out
+  }
+
+  /** What `window.wada.scenario` offers. */
+  export function scenarioConsole(): ScenarioConsole {
+    return {
+      record() {
+        recorder.record()
+        console.log('recording: wada.scenario.stop() ends it')
+      },
+      stop: () => print(recorder.stop()),
+      view: () => print(recorder.view()),
+      open: () => open(recorder.view()),
+    }
+  }
+</script>
+
+{#if shown}
+  <ScenarioPanel
+    bind:text
+    bind:power
+    running={!!running}
+    recording={recorded}
+    {problem}
+    {error}
+    onrun={start}
+    onrecord={record}
+    onstop={() => running?.abort()}
+    onclose={() => (shown = false)}
+  />
+{/if}

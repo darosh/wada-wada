@@ -1,0 +1,159 @@
+// A recording of what is done to a patch is a scenario that replays.
+import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { parse, run } from '@wada-wada/scenario'
+import { fromClick } from '../../../../packages/sandbox/tests/browser/click.ts'
+import { Recorder } from '../../src/scenario/recorder.ts'
+import { Session } from '../../src/session.svelte.ts'
+import { Workspace } from '../../src/workspace.svelte.ts'
+import { scenarioTarget } from './support/scenario-target.ts'
+
+const CODE = `const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+osc.connect(ctx.destination);
+osc.start();
+`
+
+const sessions: Session[] = []
+afterEach(() => {
+  for (const session of sessions.splice(0)) session.stop()
+})
+
+function make(code = CODE) {
+  const session = new Session()
+  sessions.push(session)
+  const w = new Workspace(session, code)
+  const recorder = new Recorder(w)
+  w.journal = session.journal = recorder
+  return { session, w, recorder }
+}
+
+async function ready(session: Session) {
+  await vi.waitFor(
+    () => {
+      expect(session.ready).toBe(true)
+      expect(session.loading).toBeFalsy()
+    },
+    { timeout: 10_000 },
+  )
+}
+
+async function playing(code = CODE) {
+  const made = make(code)
+  await fromClick(() => void made.session.run(made.w.code, false, true))
+  await ready(made.session)
+  return made
+}
+
+const lines = (text: string) => text.split('\n')
+const starting = (text: string, start: string) => lines(text).filter((l) => l.startsWith(start))
+
+async function replay(text: string) {
+  const parsed = parse(text)
+  if (!parsed.ok) throw new Error(parsed.errors.map((e) => `${e.line} ${e.message}`).join('\n'))
+  const { w } = make()
+  w.silentAgent = true
+  return run(parsed.scenario, scenarioTarget(w))
+}
+
+test('a recording replays on a fresh workspace', async () => {
+  const { session, w, recorder } = await playing()
+  recorder.record()
+  const gain = w.addNode('GainNode')!
+  await ready(session)
+  expect(w.apply({ type: 'connect', from: 'osc', to: gain })).toBe(true)
+  await ready(session)
+  for (const value of [0.4, 0.6]) {
+    expect(w.apply({ type: 'setParam', node: gain, param: 'gain', value })).toBe(true)
+    await ready(session)
+  }
+  expect(w.setSource(w.code.replace('220', '330'))).toEqual({ ok: true })
+  await ready(session)
+  const text = recorder.stop()
+  expect(starting(text, 'add ')).toEqual([`add GainNode as $${gain}`])
+  expect(starting(text, 'connect ')).toEqual([`connect osc $${gain}`])
+  expect(starting(text, 'setParam ')).toEqual([`setParam $${gain} gain 0.6`])
+  expect(await replay(text)).toEqual({ ok: true })
+}, 60_000)
+
+test('restarts are written with their reason, and are no run steps', async () => {
+  const { session, w, recorder } = await playing()
+  recorder.record()
+  expect(w.apply({ type: 'disconnect', edge: 'osc>destination' })).toBe(true)
+  await ready(session)
+  const text = recorder.stop()
+  expect(text).toMatch(/disconnect osc>destination\nexpect restart 1 # .+/)
+  expect(starting(text, 'run')).toEqual(['run'])
+  expect(await replay(text)).toEqual({ ok: true })
+}, 60_000)
+
+test('typed text is recorded when it is run', async () => {
+  const { session, w, recorder } = make()
+  recorder.record()
+  w.code = w.code.replace('220', '330')
+  await fromClick(() => void session.run(w.code, false, true))
+  await ready(session)
+  const text = recorder.stop()
+  expect(starting(text, 'setSource')).toHaveLength(2)
+  expect(text.indexOf('frequency: 330')).toBeLessThan(text.indexOf('\nrun'))
+  expect(text).not.toContain('expect restart')
+}, 30_000)
+
+test('undo of a recorded edit is undo, and undo of a move is nothing', () => {
+  const { w, recorder } = make()
+  recorder.record()
+  expect(w.setSource(w.code.replace('220', '330'))).toEqual({ ok: true })
+  expect(w.apply({ type: 'place', cells: { osc: [2, 2] } })).toBe(true)
+  w.undo()
+  w.undo()
+  const text = recorder.stop()
+  expect(starting(text, 'undo')).toEqual(['undo'])
+  expect(starting(text, 'move')).toEqual([])
+  expect(starting(text, 'setSource')).toHaveLength(2)
+})
+
+test('transport and mix are recorded, but not what the app does by itself', async () => {
+  const { session, w, recorder } = await playing()
+  void session.warmup(w.code)
+  recorder.record()
+  session.setMix(new Set(['osc']), new Set())
+  session.unmix('osc')
+  session.setMix(new Set(), new Set(['osc']))
+  session.stop()
+  await session.warmup(w.code)
+  const text = recorder.stop()
+  expect(starting(text, 'mute ')).toEqual(['mute osc on'])
+  expect(starting(text, 'solo ')).toEqual(['solo osc on'])
+  expect(starting(text, 'stop')).toEqual([])
+}, 30_000)
+
+test('a stop of what plays is recorded', async () => {
+  const { session, recorder } = await playing()
+  recorder.record()
+  session.stop()
+  expect(starting(recorder.stop(), 'stop')).toEqual(['stop'])
+}, 30_000)
+
+test('the editor is recorded, and a body keeps the layout block', () => {
+  const { w, recorder } = make()
+  expect(w.apply({ type: 'place', cells: { osc: [2, 2] } })).toBe(true)
+  recorder.ui('open editor')
+  recorder.record()
+  recorder.ui('open editor')
+  recorder.ui('close editor')
+  const text = recorder.stop()
+  expect(starting(text, 'open ')).toEqual(['open editor'])
+  expect(starting(text, 'close ')).toEqual(['close editor'])
+  expect(text.indexOf('end\n')).toBeLessThan(text.indexOf('open editor'))
+  expect(text).toContain(w.code.slice(w.code.indexOf('//')).trimEnd())
+})
+
+test('nothing is recorded before record, and view gives the last recording', () => {
+  const { w, recorder } = make()
+  expect(recorder.view()).toBe('')
+  w.addNode('GainNode')
+  expect(recorder.view()).toBe('')
+  recorder.record()
+  const text = recorder.stop()
+  w.addNode('GainNode')
+  expect(recorder.view()).toBe(text)
+})

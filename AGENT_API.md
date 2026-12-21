@@ -168,6 +168,19 @@ What it cannot do: choose the output device, grant the permission for MIDI, or s
 
 A script of steps and expectations, such as `expect restart 0`, can drive this API and be kept as a test: [packages/scenario](./packages/scenario/README.md).
 
+### Running and recording one
+
+In the app, Run, "Scenario…" takes a script and runs it, at a speed of choice, in a file of its own. A script can also be recorded from what is done to a patch, by the user or an agent, in the console:
+
+```js
+wada.scenario.record() // from the code that is there, and `run` if it plays
+wada.scenario.stop() // ends it; prints and returns the script
+wada.scenario.view() // the script so far, or the last one
+wada.scenario.open() // the panel, with that script
+```
+
+While the patch plays, each edit is followed by `expect restart <n>`, with the reason as a comment where the document was run again. A recording is lost when the page is reloaded. In the DevTools, `copy(wada.scenario.view())` puts it on the clipboard.
+
 ## What the user can read afterwards
 
 Every call of the latest session is kept in the browser, under `wada-wada:agent-session`: the time, the tool, what was asked, whether it worked, how long it took in ms, the code of an error, and for `act` what became of each step. A session is a run of calls with no gap of more than 15 minutes; the first call after a longer gap drops the old session and begins a new one. Code is not kept, only what it was: for `setSource`, `setLines` and the like `code` becomes `{ lines, first }` (the number of lines and the first one with something in it, cut at 80 characters), and `base64` of `importMidi` becomes `bytes`. Other texts over 300 characters are cut, with how many were left out. A read (`snapshot`, `query`, `observe`…) keeps what it asked and not its answer. At most 500 calls are kept, within about 200 KB. The user reads it in the app under View, Panels, "Show agent session", or in the console with `JSON.parse(localStorage.getItem('wada-wada:agent-session'))`. It stays in the browser of the user, and nothing sends it anywhere.

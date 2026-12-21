@@ -11,6 +11,7 @@ import {
 } from '@wada-wada/graph'
 import { applyEdit } from './apply.ts'
 import { changedParams, type ParamChange } from './live-params.ts'
+import type { Recorder } from './scenario/recorder.ts'
 import type { Session } from './session.svelte.ts'
 
 /** Who made a change. */
@@ -46,6 +47,8 @@ export class Workspace {
   /** The text before each change, the last one last. */
   history = $state.raw<{ code: string; source: ChangeSource }[]>([])
   view?: WorkspaceView
+  /** Is told of the changes of the text, to record them. */
+  journal?: Recorder
   /** The agent runs patches with no output: it measures and nobody hears. */
   silentAgent = $state(true)
 
@@ -148,6 +151,11 @@ export class Workspace {
     return done
   }
 
+  /** Tells the journal of an edit: the placing that goes with another one is no step of its own. */
+  #tell(edit: Edit, before: string, record: boolean | undefined) {
+    if (!this.#pinning && record !== false) this.journal?.edit(edit, before, this.code, this.#added)
+  }
+
   /** Makes an edit of the graph on the text. False when it was not made, and `refused` says why. */
   apply(
     edit: Edit,
@@ -170,7 +178,9 @@ export class Workspace {
     const { next, ramped } = applied
     this.#added = applied.added
     this.#remember(source, record)
+    const before = this.code
     this.code = next
+    this.#tell(edit, before, record)
     this.#after = next
     if (this.#added) this.selected = [this.#added]
     if (stale || session.source === undefined) return true
@@ -238,8 +248,10 @@ export class Workspace {
     const reason = syntaxError(next)
     if (reason) return { ok: false, reason }
     this.#remember(source)
+    const before = this.code
     this.code = next
     this.#after = next
+    this.journal?.edit(undefined, before, next)
     this.#follow(next)
     return { ok: true }
   }
@@ -252,6 +264,7 @@ export class Workspace {
     const last = this.history.at(-1)
     if (!last || this.code !== this.#after) return false
     this.history = this.history.slice(0, -1)
+    this.journal?.undo(this.code, last.code)
     this.code = last.code
     this.#after = last.code
     this.selected = []

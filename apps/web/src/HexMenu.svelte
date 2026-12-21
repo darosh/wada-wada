@@ -3,6 +3,7 @@
   // What is under the pointer when the key or the button comes up is chosen.
   // First prototype: in the DOM, in one SVG. Meant to move to the scene later.
   import { abbreviate, HEX_MENU, type Cell, type HexItem } from './hexmenu-config.ts'
+  import { typed } from './keys.ts'
 
   interface Props {
     /** The node types that can be added now: what is not here is left out of the menu. */
@@ -377,7 +378,8 @@
       if (event.key === 'Escape') close(false)
       return
     }
-    if (event.key !== 'Alt' || event.repeat || !last.over || disabled) return
+    // a field keeps its keys: Alt is how some layouts type a bracket
+    if (event.key !== 'Alt' || event.repeat || !last.over || disabled || typed(event)) return
     openAt('alt', last.x, last.y)
   }
   function keyup(event: KeyboardEvent) {
