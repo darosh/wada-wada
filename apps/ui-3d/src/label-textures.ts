@@ -55,6 +55,34 @@ export class LabelTextures {
     return texture
   }
 
+  /** A number on a slider: of one size, however long it is, which is a few characters. */
+  figure(text: string, fill: string) {
+    const key = `figure ${text} ${fill}`
+    let texture = this.#textures.get(key)
+    if (texture) return texture
+    const tag = new Container()
+    const letters = new Text({
+      text,
+      style: {
+        fontFamily: LABEL.fontFamily,
+        fontSize: LABEL.longFont,
+        fontWeight: LABEL.fontWeight,
+        fill,
+      },
+    })
+    letters.anchor.set(0.5)
+    letters.position.set(LABEL.texture / 2, LABEL.texture / 2)
+    tag.addChild(letters)
+    texture = this.#renderer.generateTexture({
+      target: tag,
+      frame: new Rectangle(0, 0, LABEL.texture, LABEL.texture),
+      antialias: true,
+    })
+    tag.destroy({ children: true })
+    this.#textures.set(key, texture)
+    return texture
+  }
+
   /** The text of a tip, in the rectangle between two sides of its cell, drawn once for each. */
   said(text: string, fill: string) {
     const key = `tip\n${fill}\n${text}`

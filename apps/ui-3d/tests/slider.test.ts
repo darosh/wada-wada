@@ -20,9 +20,13 @@ test('a value outside the range stays until it is dragged', () => {
   expect(slider.anchors({ ...at, value: 3 }).map((a) => a.text)).toContain('value 3')
 })
 
-test('it is named by its variable, or by what it controls', () => {
-  expect(slider.say!({ ...at, variable: 'root' })).toBe('root 0.5')
-  expect(slider.say!({ ...at, to: 'width', param: 'offset' })).toBe('width 0.5')
+test('its face shows only the number, the name is in the legend', () => {
+  expect(slider.say!({ ...at, variable: 'root' })).toBe('0.5')
+  const names = slider.anchors!({ ...at, variable: 'root' }).map((a) => a.text)
+  expect(names).toContain('root 0.5')
+  expect(slider.anchors!({ ...at, to: 'width', param: 'offset' }).map((a) => a.text)).toContain(
+    'width offset 0.5',
+  )
 })
 
 test('a drag to the right raises it', () => {

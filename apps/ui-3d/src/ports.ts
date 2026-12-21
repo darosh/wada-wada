@@ -184,6 +184,10 @@ function toward(here: Point, there: Point, view?: Basis): [number, number] {
 const isNoteTaker = (node: GraphNode) =>
   isNoteSink(node) || node.event?.kind === 'keyboard' || node.event?.kind === 'pad'
 
+/** A Variable slider is a number of the code: no cable goes from it. */
+const isVariable = (node: GraphNode) =>
+  node.event?.kind === 'slider' && node.event.variable !== undefined
+
 /** Notes go into it and nowhere out of it. */
 const isNoteSink = (node: GraphNode) =>
   node.event?.kind === 'instrument' ||
@@ -221,7 +225,11 @@ function portsFor(
   // what a composite sends out leaves by a node inside it, which is in sight: its own outlet
   // is where nothing can be connected from, and is not offered
   const opened = node.members?.some((member) => centers.has(member)) ?? false
-  if (((node.outputs ?? 0) > 0 || (node.event && !isNoteSink(node))) && !outgoing.length && !opened)
+  if (
+    ((node.outputs ?? 0) > 0 || (node.event && !isNoteSink(node) && !isVariable(node))) &&
+    !outgoing.length &&
+    !opened
+  )
     add('out:0', 'out')
 
   const here = centers.get(node.id)!

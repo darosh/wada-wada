@@ -16,6 +16,7 @@ import { centerOf } from './footprint.ts'
 import { BALL, GRID, NODE, TIP } from './config.ts'
 import { placeAt, type Port } from './ports.ts'
 import { iconOf } from './nodes/icons.ts'
+import { NUMBER } from './nodes/slider.ts'
 import { TIP_BOX } from './nodes/tip.ts'
 import type { Shape } from './nodes/shape.ts'
 import type { Palette } from './theme.ts'
@@ -221,7 +222,7 @@ export function createNode(
     label = new Sprite3D({
       texture: kit.text.label(labelOf(type), palette.name),
       height: 2 * NODE.radius,
-      position: { x: 0, y: slider ? 0.3 * NODE.radius : 0, z: NODE.depth / 2 + NODE.above },
+      position: { x: 0, y: slider ? NUMBER * NODE.radius : 0, z: NODE.depth / 2 + NODE.above },
       alphaMode: 'mask',
       billboardMode: 'none',
     })

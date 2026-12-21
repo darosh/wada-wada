@@ -353,7 +353,7 @@ function tipCables(document: string, nodes: readonly GraphNode[]): GraphEdge[] {
 /** The Variable sliders of the code. */
 function variableNodes(document: string): GraphNode[] {
   return variableSlidersOf(document).map(({ name, min, max, step, value, statement }) => ({
-    ...make(sliderId(name), 'Slider', 0, 1),
+    ...make(sliderId(name), 'Slider', 0, 0),
     source: site(document, statement.start, statement.end, 'declare', name),
     event: { kind: 'slider', min, max, step, value, variable: name },
   }))

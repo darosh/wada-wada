@@ -21,8 +21,10 @@ export interface Slider {
 
 /** From the middle of a slider to its end, in discs: as of any node two cells wide. */
 const REACH = (centerOf({ q: 0, r: 0 }, 2).x + NODE.radius) / NODE.radius
-/** How high the track is, in discs, y up: below the name. */
-const TRACK = -0.3
+/** How high the track is, in discs, y up: in the middle. */
+const TRACK = 0
+/** Where the number is shown, above the track and its pointer. */
+export const NUMBER = 0.55
 /** How far above and below the middle the face takes a drag, in discs. */
 const FACE = Math.min(0.8, GRID.cell / 2 / NODE.radius)
 
@@ -92,37 +94,35 @@ export const slider: NodeKind<Slider> = {
   props: [],
   // it has no live values of its own: the scene takes them from the graph
   read: () => undefined,
-  say: (values) => {
-    const name = values.variable ?? values.to
-    return name === undefined || values.value === undefined
-      ? 'SLIDE'
-      : `${name} ${shown(values.value)}`
-  },
+  // only the number, of one size: the name is in the legend of a selected node
+  say: ({ value }) => (value === undefined ? undefined : String(rounded(value))),
   shapes,
+  // the ends of the range touch the ends of the track from outside, on its line
   anchors: (values, half = 0) => {
     const { value, min, max } = values
     const name = nameOf(values) ?? 'value'
+    const end = half + 1 - KEYS.inset
     return [
       {
         param: 'value',
         text: value === undefined ? name : `${name} ${shown(value)}`,
         x: 0,
-        y: -TRACK,
+        y: -TRACK - PICTURE.bar,
         slot: { side: 'right', level: -0.9 },
       },
       {
         param: 'min',
         text: `min ${shown(min)}`,
-        x: -half,
+        x: -end,
         y: -TRACK,
-        slot: { side: 'left', level: 0.9 },
+        slot: { side: 'left', level: -TRACK },
       },
       {
         param: 'max',
         text: `max ${shown(max)}`,
-        x: half,
+        x: end,
         y: -TRACK,
-        slot: { side: 'right', level: 0.9 },
+        slot: { side: 'right', level: -TRACK },
       },
     ]
   },

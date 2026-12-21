@@ -80,7 +80,7 @@
   import { installAgent } from './agent/index.ts'
   import { isInMeta } from './apply.ts'
   import { variableParams } from './live-params.ts'
-  import { sliderRangeFor } from './slider-range.ts'
+  import { rangeOfParam } from './slider-range.ts'
   import { Session } from './session.svelte.ts'
   import { Workspace } from './workspace.svelte.ts'
   import View3d from './View3d.svelte'
@@ -531,8 +531,8 @@
   /** The range that a Parameter slider takes from what it is connected to. */
   function rangeFor(from: string, to: string, param: string | undefined) {
     const isSlider = session.graph.nodes.some((n) => n.id === from && n.type === 'Slider')
-    const target = param ? session.live[to]?.params[param] : undefined
-    return isSlider && target ? sliderRangeFor(target) : undefined
+    if (!isSlider || !param) return undefined
+    return rangeOfParam(param, session.live[to]?.params[param])
   }
 
   /** The values of nodes in 3D that can't be changed, by node. */

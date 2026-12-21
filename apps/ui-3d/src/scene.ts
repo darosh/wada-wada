@@ -484,6 +484,7 @@ export class Scene {
       chosen,
       time,
       hover,
+      this.#hovered.node === id,
       this.#named[node.type],
     ])
     if (node.drawn === drawn) return
@@ -499,8 +500,13 @@ export class Scene {
     // a type that has a text of its own, as its name is on the face of a node without a picture
     const say = kind.say?.(values)
     if (node.label && say) {
-      node.label.texture = this.#kit.text.label(say, this.#kit.theme.palette(node.type).text)
-      node.label.visible = true
+      const fill = this.#kit.theme.palette(node.type).text
+      // the number of a slider shows when the pointer is over it or it is selected
+      const slider = node.type === 'Slider'
+      node.label.texture = slider
+        ? this.#kit.text.figure(say, fill)
+        : this.#kit.text.label(say, fill)
+      node.label.visible = !slider || chosen || this.#hovered.node === id
     }
     if (node.type === 'Tip') this.#say(node, (values as { text: string }).text)
     this.#sketch(
