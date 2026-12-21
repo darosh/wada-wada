@@ -130,9 +130,15 @@ expect restart 0
 undo
 expect restart 0
 
-# gap: a value of a node that a class of the document made is not set back on what plays
+# a value of a composite is set back to what its constructor left
 add CompositeSource as cs
 reset restart
 setParam cs frequency 330
+expect param cs frequency = 330
 undo
-expect restart 1
+expect restart 0
+expect param cs frequency = 220
+setParam cs spread 20
+undo
+expect restart 0
+expect param cs spread = 8

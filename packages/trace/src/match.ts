@@ -233,6 +233,26 @@ function setBack({ name, key, param }: NonNullable<Statement['sets']>, kept: Sta
   return type && `${member} = ${type}`
 }
 
+/**
+ * The same for a param of a node that a class of the document made: what the constructor left is
+ * not in the text, so what runs keeps it.
+ */
+function asMade(
+  { name, key, param }: NonNullable<Statement['sets']>,
+  kept: Statement[],
+  old: Statement[],
+) {
+  const of = kept.find((s) => s.instance?.name === name)?.instance!.of
+  // only of a node is it kept
+  const node = old.some(
+    (s) => s.declares.includes(of ?? '') && /^class \w+ extends \w+Node\b/.test(s.text),
+  )
+  const member = `${name}.${key}`
+  if (!param || !node || kept.some((s) => s.writes === member || s.mentions.has(member)))
+    return undefined
+  return `__w.setBack(${name}, '${key}')`
+}
+
 function statement(node: AnyNode, source: string): Statement {
   const uses = new Set<string>()
   const mentions = new Set<string>()
@@ -339,12 +359,7 @@ function takenBack(gone: Statement[], kept: Statement[], next: Statement[], old:
     if (s.declares.some((name) => nodes.includes(name) || dropped.includes(name))) continue
     if (s.of && nodes.includes(s.of)) continue
     if (!s.links) {
-      const back =
-        s.sets &&
-        setBack(
-          s.sets,
-          kept.filter((k) => !own(k)),
-        )
+      const back = s.sets && (setBack(s.sets, kept) ?? asMade(s.sets, kept, old))
       if (!back) return refused(s)
       undo.push(back)
       continue

@@ -136,6 +136,16 @@ describe('planExtension', () => {
     expect(plan(BASE, own)).toMatchObject({ undo })
   })
 
+  it('sets back a param of a node of a class to what its constructor left', () => {
+    const own = `${BASE}class Voice extends GainNode {}\nconst v = new Voice(ctx)\n`
+    expect(plan(own, `${own}v.gain.value = 0.5\n`)).toMatchObject({
+      undo: ["__w.setBack(v, 'gain')"],
+    })
+    // not what is not a node: nothing would keep its value
+    const bag = `${BASE}class Bag {}\nconst b = new Bag()\n`
+    expect(refusal(bag, `${bag}b.level.value = 0.5\n`)).toContain('changed or removed')
+  })
+
   it('does not take apart a class that goes on by itself, or uses the document', () => {
     for (const body of [
       'constructor(c) { super(c); setInterval(() => {}, 100) }',

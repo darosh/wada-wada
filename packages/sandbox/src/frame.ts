@@ -101,7 +101,26 @@ export function frame(
   const reads: number[] = []
   // what the top level of the code declares, for code that is added to it while it plays
   const scope: Record<string, unknown> = {}
+  // the params of a node of a class of the document, as its constructor left them
+  const asMade = new WeakMap<AudioNode, Map<string, number>>()
+  function remember(made: unknown) {
+    // the classes of the browser have a tag of their own, those of a document don't
+    if (!(made instanceof AudioNode)) return
+    if (Object.hasOwn(Object.getPrototypeOf(made), Symbol.toStringTag)) return
+    const values = new Map<string, number>()
+    for (const key in made) {
+      const param = (made as unknown as Record<string, unknown>)[key]
+      if (param instanceof AudioParam) values.set(key, param.value)
+    }
+    asMade.set(made, values)
+  }
+
   global.__w = {
+    setBack: (node: AudioNode, key: string) => {
+      const value = asMade.get(node)?.get(key)
+      const param = (node as unknown as Record<string, AudioParam>)[key]
+      if (value !== undefined) param!.value = value
+    },
     // ends a node of a class of the document, with all that the class made
     unmake: (made: AudioNode) => {
       const root = rootOf.get(made)
@@ -157,6 +176,7 @@ export function frame(
     },
     exit: (depth: number, value: unknown) => {
       adapt((l) => l.result(value, stack[depth]?.id))
+      if (!depth) remember(value)
       stack.length = depth
       return value
     },

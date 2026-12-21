@@ -21,6 +21,50 @@ Live demo: https://darosh.github.io/wada-wada
 - Drop a `.js` file on the 3D view to replace the code with it. Drop a text file (`.js`, `.json`, `.txt`) on the code to put it in at the line under the pointer
 - Drop a `.mid` file on the page: every track and channel becomes a clip, written as short mini-notation (repeats found, small human noise smoothed away), played by one placeholder instrument through a gain (`voiceGain`, 0.5) that you can turn down. How much of the notes must stay is in the hex menu. See [`@wada-wada/mini-midi`](./packages/mini-midi/)
 
+## Features
+
+TBT
+
+## Live edit support
+
+What happens to a patch that **plays** when you change it. ✅ is heard at once, with no restart.
+❌ runs the patch again (or waits for your next Run), so sequences, envelopes and tails start over.
+
+Live means an edit made in the graph, its panels and menus, with undo, or by an
+[agent](#for-agents). **Code that you type in the editor is not applied as you type**: it is taken at
+the next Run, or with your next edit of the graph.
+
+| Change                                      | Add / change | Undo |
+| ------------------------------------------- | :----------: | :--: |
+| A parameter (gain, frequency, …)            |      ✅      |  ✅  |
+| A property (`type`, …) set at the top level |      ✅      |  ✅  |
+| Connect a cable, also into a parameter      |      ✅      |  ✅  |
+| Disconnect a cable                          |      ✅      |  ✅  |
+| Add an audio node                           |      ✅      |  ✅  |
+| Delete an audio node                        |      ✅      |  ✅  |
+| Keyboard, Pad, MIDI in / out / monitor, Tip |      ✅      |  ✅  |
+| CompositeSource, CompositeFX                |      ✅      |  ✅  |
+| A parameter of a composite                  |      ✅      |  ✅  |
+| Instrument                                  |      ❌      |  ❌  |
+| Clip                                        |      ❌      |  ❌  |
+| Layout, groups                              |      ✅      |  ✅  |
+
+It can still run again for code that the app did not write itself:
+
+- ❌ a statement was changed: a constructor option, a condition, a loop
+- ❌ a timer or another call that is not wiring was added anywhere but at the end
+- ❌ a node of your own class is removed, and the class uses other names of the file or goes on by
+  itself (timers, `on…` handlers, `await`, worklets, media streams)
+- ❌ a removed value that another line sets or reads, or that the constructor computes
+- ❌ a change of an import, a file or an instrument, or code imported from a URL
+- ❌ a property that is set inside a function
+
+A **number** inside a function is read at its next call. A number at the top level that is read only
+once, and is not a parameter, is heard after the next Run, and the app says so.
+
+The [scenarios](./apps/web/tests/scenarios/) check this: `expect restart 0` fails when a step runs
+the patch again.
+
 ## Hotkeys
 
 Keys of the page work when no field has the focus. The code editor keeps its own keys, except for the ones marked.
@@ -163,10 +207,12 @@ flowchart TD
   kind -->|"number inside a function"| live2["__w.n returns the new value<br/>at the next call"]
   kind -->|"layout, groups, keyboards"| meta["write the @wada block"]
   kind -->|"number at top level,<br/>or read only once"| src1["write the source"]
-  kind -->|"connect, disconnect,<br/>add, delete, other code"| src2["write the source"]
+  kind -->|"connect, disconnect,<br/>add, delete"| live3["write the source, and<br/>apply the difference"]
+  kind -->|"other code"| src2["write the source"]
 
   live1 --> now(["heard now"])
   live2 --> now
+  live3 --> now
   meta --> nothing(["no new run needed"])
   src1 --> restart(["heard after restart"])
   src2 --> rerun(["run again, new graph"])
@@ -177,15 +223,7 @@ flowchart TD
   class restart,rerun slow
 ```
 
-| Change                                                        | Effect                                                                                                                                                                |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A parameter in the graph                                      | If it can be applied to what is playing: ramped over 30 ms on the newest instance, and the number in the source is written as well. Otherwise only the source changes |
-| A property in the graph (`type`, …)                           | Tried on the newest instance first, and refused if the browser does not take it. Then the source is written                                                           |
-| A number inside a function, from the graph or from the editor | Read by the running code at its next call, so a drum sounds different at its next hit                                                                                 |
-| A number at the top level, or one that was read only once     | Written to the source, heard after a **restart**. The UI says so                                                                                                      |
-| Layout, groups, keyboard setup (the `@wada` blocks)           | Applied at once, no new run                                                                                                                                           |
-| Connect, disconnect, add or delete a node                     | Changes the source text, and the code is run again                                                                                                                    |
-| Any other edit of the code                                    | Run again. Only edits of numbers and the metadata block are taken over without                                                                                        |
+What is applied live and what runs again is listed in [Live edit support](#live-edit-support).
 
 Only the newest instance of a node is changed, because an instance made for a note is gone in a moment.
 
