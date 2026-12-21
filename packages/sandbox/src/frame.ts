@@ -128,7 +128,30 @@ export function frame(
     if (!kept.has(prop)) kept.set(prop, (node as unknown as Record<string, unknown>)[prop])
   }
 
+  // before it is patched
+  const nativeValue = Object.getOwnPropertyDescriptor(AudioParam.prototype, 'value')!.set!
+
   global.__w = {
+    // an option that a declaration has now, given to the node that its old one made
+    assign: (node: AudioNode, key: string, value: unknown) => {
+      const param = (node as unknown as Record<string, unknown>)[key]
+      // by the browser's own setters: this is no line of the code that sets it
+      try {
+        if (param instanceof AudioParam) nativeValue.call(param, value)
+        else
+          settersOf(node)
+            .find(([name]) => name === key)?.[1]
+            .call(node, value)
+      } catch (error) {
+        fail(error)
+      }
+      // as if constructed with it: a line that sets it later is taken back to this
+      firsts.get(node)?.delete(key)
+    },
+    unassign: (node: AudioNode, key: string) => {
+      const param = (node as unknown as Record<string, AudioParam>)[key]!
+      nativeValue.call(param, param.defaultValue)
+    },
     setBack: (node: AudioNode, key: string) => {
       const first = firsts.get(node)
       if (first?.has(key)) {

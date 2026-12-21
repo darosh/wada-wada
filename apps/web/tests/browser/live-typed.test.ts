@@ -93,3 +93,39 @@ test('typed code is applied to the graph while nothing plays too', async () => {
   expect(made.playing).toBe(false)
   await vi.waitFor(() => expect(made.graph.nodes.map((n) => n.id)).toContain('pan'), 5000)
 }, 60_000)
+
+test('an option that is typed in, or out, is given to the node that plays', async () => {
+  const { made, w, ready, param } = await playing()
+  const runs = made.restarts
+  const type = async (text: string) => {
+    w.code = text
+    w.applyTyped()
+    await ready()
+  }
+  await type(code.replace('frequency: 220', "frequency: 110 * 3, type: 'square', detune: 5"))
+  await param('osc', 'frequency', 330)
+  await param('osc', 'detune', 5)
+  await vi.waitFor(() => expect(made.live.osc!.settings.type?.value).toBe('square'), 5000)
+  // a number typed over afterwards is still heard
+  await type(w.code.replace('detune: 5', 'detune: 7'))
+  await param('osc', 'detune', 7)
+  await type(w.code.replace(', detune: 7', ''))
+  await param('osc', 'detune', 0)
+  expect(made.restarts).toBe(runs)
+  expect(made.pending).toBe(false)
+  expect(made.graph.nodes.map((n) => n.id)).toContain('osc')
+  expect(made.errors).toEqual([])
+}, 60_000)
+
+test('an option that the browser rejects shows its error, and a text it does not know runs again', async () => {
+  const { made, w, ready } = await playing()
+  const runs = made.restarts
+  w.code = code.replace('{ gain: 0.2 }', '{ gain: 0.2, channelCount: 99 }')
+  w.applyTyped()
+  await vi.waitFor(() => expect(made.errors.join()).toContain('99'), 5000)
+  expect(made.restarts).toBe(runs)
+  await ready()
+  w.code = w.code.replace('frequency: 220', "frequency: 220, type: 'sinx'")
+  w.applyTyped()
+  await vi.waitFor(() => expect(made.restarts).toBe(runs + 1), 10_000)
+}, 60_000)

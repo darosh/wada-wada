@@ -122,8 +122,8 @@ test('restarts counts the runs of the session: a live value, a new node and its 
   const deleted = await act(w, { steps: [{ action: 'delete', node: 'gain' }] })
   expect(deleted).toMatchObject({ ok: true, steps: [{ ok: true }] })
   expect(restarts()).toBe(1)
-  // an option of a node that cables name can't be given to what plays
-  const code = w.code.replace('{ gain: 0.2 }', "{ gain: 0.2, channelCountMode: 'explicit' }")
+  // a start that is changed can't be given to what plays
+  const code = w.code.replace('source.start();', 'source.start(0);')
   const changed = await act(w, { steps: [{ action: 'setSource', code }] })
   expect(changed).toMatchObject({ ok: true, steps: [{ ok: true }] })
   expect(restarts()).toBe(2)

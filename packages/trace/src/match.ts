@@ -2,6 +2,7 @@
 // statements of the top level are matched by their text, and those left over are the additions.
 // They run after all that ran before, so the edit is refused where that order would tell. Of the
 // statements that are gone, a cable and a node can be taken back: the rest refuses the edit.
+import { choicesOf } from '@wada-wada/graph'
 import { parse, type Node } from 'acorn'
 
 // acorn's node union is awkward to walk generically
@@ -58,6 +59,10 @@ interface Link {
 }
 
 interface Given {
+  /** The declaration without its options. */
+  shell: string
+  /** Each option as written, or nothing when running it again may do more than give a value. */
+  written: Map<string, string | undefined>
   /** The options of the constructor, as written; none for one that is not a literal. */
   options: Map<string, string | undefined>
 }
@@ -186,20 +191,39 @@ function instanceOf({ declarations }: AnyNode): Statement['instance'] {
 }
 
 /** What a constructor is given, or nothing when its options can't be told. */
-function givenTo({ init }: AnyNode, source: string): Given | undefined {
+function givenTo({ init }: AnyNode, source: string, whole: AnyNode): Given | undefined {
   const options = new Map<string, string | undefined>()
-  const [, found] = init.type === 'NewExpression' ? (init.arguments as AnyNode[]) : []
-  if (!found) return { options }
+  const written = new Map<string, string | undefined>()
+  const [first, found] = init.type === 'NewExpression' ? (init.arguments as AnyNode[]) : []
+  const by: string = init.callee.name ?? ''
+  const shell = found
+    ? source.slice(whole.start, first!.end) + source.slice(found.end, whole.end)
+    : source.slice(whole.start, whole.end)
+  const given = { shell: shell.replace(/;$/, ''), options, written }
+  if (!found) return given
   if (found.type !== 'ObjectExpression') return undefined
   for (const property of found.properties as AnyNode[]) {
     if (property.type !== 'Property' || property.computed) return undefined
     const { key, value } = property
+    const name = key.name ?? key.value
+    const text = source.slice(value.start, value.end)
     const literal =
       value.type === 'Literal' ||
       (value.type === 'UnaryExpression' && value.argument.type === 'Literal')
-    options.set(key.name ?? key.value, literal ? source.slice(value.start, value.end) : undefined)
+    options.set(name, literal ? text : undefined)
+    // what calls something may do more than give a value when it runs again. A text that the
+    // browser does not know would be ignored without a word, where a run says so.
+    const known = typeof value.value !== 'string' || choicesOf(by, name)?.includes(value.value)
+    written.set(name, plain(value) && known ? text : undefined)
   }
-  return { options }
+  return given
+}
+
+/** Whether an expression only reads names and calculates with them. */
+function plain(node: AnyNode): boolean {
+  if (node.type === 'Literal' || node.type === 'Identifier') return true
+  if (node.type === 'UnaryExpression') return plain(node.argument)
+  return node.type === 'BinaryExpression' && plain(node.left) && plain(node.right)
 }
 
 /** `gain.gain.value = …` or `osc.type = …`. */
@@ -289,7 +313,7 @@ function statement(node: AnyNode, source: string): Statement {
     for (const { init } of node.declarations) if (init) read(init, uses, mentions)
     found.instance = instanceOf(node)
     found.node = madeNode(node)
-    if (found.node) found.given = givenTo(node.declarations[0], source)
+    if (found.node) found.given = givenTo(node.declarations[0], source, node)
     found.movable = true
     return found
   }
@@ -460,6 +484,8 @@ export interface Extension {
   undo: string[]
   /** The names that the added statements declare. */
   declares: string[]
+  /** Statements that are kept with other options: their numbers are not those they had. */
+  reshaped: number[]
   /** Those of the instruments to let go whose declaration is gone, and so is taken back. */
   dropped: string[]
 }
@@ -497,6 +523,57 @@ function misordered(next: Statement[], ranks: number[]) {
   return undefined
 }
 
+/** The params that a node of the browser can have as an option, and that have a default. */
+const PARAMS = new Set(
+  'frequency detune gain Q delayTime pan offset threshold knee ratio attack release playbackRate positionX positionY positionZ orientationX orientationY orientationZ'.split(
+    ' ',
+  ),
+)
+
+/** The code that gives a node that plays the options that its declaration has now. */
+function reoption(was: Given, now: Given, name: string, kept: Statement[], known: Set<string>) {
+  const code: string[] = []
+  for (const key of new Set([...was.written.keys(), ...now.written.keys()])) {
+    const value = now.written.get(key)
+    if (now.written.has(key) && value === was.written.get(key) && value !== undefined) continue
+    const member = `${name}.${key}`
+    // a line that sets it runs after the constructor, and has the last word
+    if (kept.some((s) => s.writes === member || s.mentions.has(member))) return undefined
+    if (now.written.has(key)) {
+      // a name that only the new text declares is not there yet
+      const names = value?.match(/(?<![\w$.'"])[A-Za-z_$][\w$]*(?![\w$'"])/g) ?? []
+      if (value === undefined || !names.every((n) => known.has(n))) return undefined
+      code.push(`__w.assign(${name}, ${JSON.stringify(key)}, ${value})`)
+    } else if (PARAMS.has(key)) code.push(`__w.unassign(${name}, ${JSON.stringify(key)})`)
+    else return undefined
+  }
+  return code
+}
+
+/**
+ * Takes a node whose options are all that changed as the same one, which is given them. `from` gets
+ * the old statement for it.
+ */
+function reoptioned(old: Statement[], next: Statement[], from: (number | undefined)[]) {
+  const known = new Set(old.flatMap((s) => s.declares))
+  const code: string[] = []
+  const reshaped: number[] = []
+  for (const [j, now] of next.entries()) {
+    if (from[j] !== undefined || !now.node || !now.given) continue
+    const i = old.findIndex(
+      (s, i) => s.node === now.node && s.given?.shell === now.given!.shell && !from.includes(i),
+    )
+    if (i < 0) continue
+    const kept = next.filter((s) => s !== now)
+    const found = reoption(old[i]!.given!, now.given, now.node, kept, known)
+    if (!found) continue
+    from[j] = i
+    reshaped.push(j)
+    code.push(...found)
+  }
+  return { code, reshaped }
+}
+
 /**
  * `ranks` is the order that the statements of `before` ran in, which is not that of its text once
  * something was added in the middle. `leaving` are the instruments that the new text does not
@@ -517,6 +594,7 @@ export function planExtension(
     return { reason: `the new text does not parse: ${(error as Error).message}` }
   }
   const from = match(old, next)
+  const options = reoptioned(old, next, from)
   const kept = next.filter((_, i) => from[i] !== undefined)
   const gone = old.filter((_, i) => !from.includes(i))
   const back = takenBack(gone, kept, next, old, leaving)
@@ -535,5 +613,7 @@ export function planExtension(
   const member = misordered(next, order)
   if (member) return { reason: `the text sets '${member}' in another order than it would run` }
   const declares = added.flatMap((s) => s.declares)
-  return { from, ranks: order, undo: back.undo, declares, dropped: back.dropped }
+  const { code, reshaped } = options
+  const { undo, dropped } = back
+  return { from, ranks: order, undo: [...undo, ...code], reshaped, declares, dropped }
 }

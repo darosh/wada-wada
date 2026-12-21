@@ -56,7 +56,8 @@ the next boundary, also when you had stopped it.
 
 It can still run again for code that the app did not write itself:
 
-- ❌ a statement was changed: a constructor option, a condition, a loop
+- ❌ a statement was changed: a condition, a loop, a constructor option that calls something
+- ❌ an option that is not a parameter is taken out of a constructor (`type`, `fftSize`, …)
 - ❌ a timer or another call that is not wiring was added anywhere but at the end
 - ❌ a node of your own class is removed, and the class uses other names of the file or goes on by
   itself (timers, `on…` handlers, `await`, worklets, media streams)
@@ -65,6 +66,9 @@ It can still run again for code that the app did not write itself:
 - ❌ a change of a file, of the code or `@param` tags of an instrument, or of an import other than of
   `@wada-wada/runtime`
 - ❌ a property that is set inside a function
+
+Other edits of the options of a constructor are live, typed in or out. An option that only the
+constructor takes, such as `maxDelayTime`, is heard after the next Run.
 
 A **number** inside a function is read at its next call. A number at the top level that is read only
 once, and is not a parameter, is heard after the next Run, and the app says so.

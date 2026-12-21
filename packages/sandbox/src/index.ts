@@ -398,12 +398,13 @@ function instrumentSites({ instruments, sites }: Prepared) {
 }
 
 /** The ids for the text of `next`: a statement that `old` has keeps its own, the rest get new. */
-function idsFor(old: Prepared, next: Prepared, from: (number | undefined)[]) {
+function idsFor(old: Prepared, next: Prepared, from: (number | undefined)[], reshaped: number[]) {
   const free = { ...old.free }
   const fill = (kind: 'sites' | 'numbers') => {
     const ids: number[] = []
     for (const [i, statement] of next.statements.entries()) {
-      const was = from[i] === undefined ? undefined : old.statements[from[i]]![kind][0]
+      const fresh = from[i] === undefined || (kind === 'numbers' && reshaped.includes(i))
+      const was = fresh ? undefined : old.statements[from[i]!]![kind][0]
       const [start, end] = statement[kind]
       for (let at = start; at < end; at++)
         ids[at] = was === undefined ? free[kind]++ : old.ids[kind][was + at - start]!
@@ -435,6 +436,9 @@ function codeOfUndo(undo: string[], scope: string[]) {
   return `{ const { ${scope.join(', ')} } = __w.scopeNow(); ${tried} }`
 }
 
+/** How many sites a statement has. */
+const siteCount = ({ sites }: TracedStatement) => sites[1] - sites[0]
+
 /**
  * The new text of a document that plays, named as what runs names it, and the code that the text
  * has more. A string says why the document is to be run again.
@@ -460,7 +464,11 @@ function extension(old: Prepared, document: string) {
     [...now.keys()].find((name) => !was.has(name) && !plan.declares.includes(name)) ??
     leaving.find((name) => !plan.dropped.includes(name))
   if (marked) return `'${marked}' became an instrument, or is one no more`
-  const { ids, free } = idsFor(old, next, plan.from)
+  const uneven = plan.reshaped.find(
+    (i) => siteCount(next.statements[i]!) !== siteCount(old.statements[plan.from[i]!]!),
+  )
+  if (uneven !== undefined) return 'the options of a node call something'
+  const { ids, free } = idsFor(old, next, plan.from, plan.reshaped)
   const named = prepare(document, ids)
   named.ranks = plan.ranks
   named.free = free

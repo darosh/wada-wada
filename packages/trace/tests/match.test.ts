@@ -27,6 +27,7 @@ describe('planExtension', () => {
       ranks: [0, 1, 2, 3, 6, 4, 5],
       undo: [],
       declares: ['level'],
+      reshaped: [],
       dropped: [],
     })
   })
@@ -42,12 +43,13 @@ describe('planExtension', () => {
       ranks: ranksOf(6),
       undo: [],
       declares: [],
+      reshaped: [],
       dropped: [],
     })
   })
 
   it('refuses a statement that changed while others use what it declares', () => {
-    expect(refusal(BASE.replace('gain: 0.2', 'gain: 0.3'))).toContain('changed or removed')
+    expect(refusal(BASE.replace('gain: 0.2', 'gain: level()'))).toContain('changed or removed')
   })
 
   it('takes a cable that is gone: it is cut on what plays', () => {
@@ -196,6 +198,28 @@ describe('planExtension', () => {
     expect(planExtension(played, [], `${BASE}beep(0)\n`, ['beep'])).toHaveProperty('reason')
     // a function that is no instrument stays
     expect(planExtension(made, [], BASE)).toHaveProperty('reason')
+  })
+
+  it('gives a node the options that its declaration has now', () => {
+    const was = `${BASE}const s = new WaveShaperNode(ctx)\n`
+    expect(
+      plan(`${BASE}const s = new WaveShaperNode(ctx, { oversample: '2x' })\n`, was),
+    ).toMatchObject({ undo: [`__w.assign(s, "oversample", '2x')`], declares: [] })
+    const two = `${BASE}const d = new DelayNode(ctx, { delayTime: 0.1 })\n`
+    expect(plan(`${BASE}const d = new DelayNode(ctx)\n`, two)).toMatchObject({
+      undo: ['__w.unassign(d, "delayTime")'],
+    })
+    // a call, a property that is gone, and a value that a line sets afterwards: not taken as the
+    // same node, which others use
+    const used = (line: string, use: string) => `${BASE}${line}\n${use}\n`
+    const delay = 'const d = new DelayNode(ctx, { delayTime: 0.1 })'
+    const shaper = "const s = new WaveShaperNode(ctx, { oversample: '2x' })"
+    for (const [now, was, use] of [
+      ['const d = new DelayNode(ctx, { delayTime: Math.random() })', delay, 'gain.connect(d)'],
+      ['const s = new WaveShaperNode(ctx)', shaper, 'gain.connect(s)'],
+      ['const d = new DelayNode(ctx)', delay, 'd.delayTime.value = 0.3'],
+    ] as const)
+      expect(refusal(used(now, use), used(was, use))).toContain('still used')
   })
 
   it('does not take apart a class that goes on by itself, or uses the document', () => {
