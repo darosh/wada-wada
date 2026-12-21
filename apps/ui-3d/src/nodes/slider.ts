@@ -98,7 +98,7 @@ export const slider: NodeKind<Slider> = {
   // only the number, of one size: the name is in the legend of a selected node
   say: ({ value }) => (value === undefined ? undefined : String(rounded(value))),
   shapes,
-  // the ends of the range touch the ends of the track from outside, their lines slanting down
+  // the ends of the range touch the ends of the track from outside, the slant of the line taking up the distance to the column
   anchors: (values, half = 0) => {
     const { value, min, max } = values
     const name = nameOf(values) ?? 'value'
@@ -112,21 +112,24 @@ export const slider: NodeKind<Slider> = {
         text: value === undefined ? name : `${name} ${shown(value)}`,
         x: -end + 2 * end * frac,
         y: -TRACK + bar + pointer / 3 + pointer / 2,
-        slot: { side: 'right', level: -0.9 },
+        slot: { side: 'right', level: 0.9 },
+        flat: true,
       },
       {
         param: 'min',
         text: `min ${shown(min)}`,
         x: -end,
         y: -TRACK,
-        slot: { side: 'left', level: 0.9 },
+        slot: { side: 'left', level: -0.9 },
+        flat: true,
       },
       {
         param: 'max',
         text: `max ${shown(max)}`,
         x: end,
         y: -TRACK,
-        slot: { side: 'right', level: 0.9 },
+        slot: { side: 'right', level: -0.9 },
+        flat: true,
       },
     ]
   },

@@ -17,6 +17,8 @@ export interface Anchor {
   x: number
   y: number
   slot: Slot
+  /** The level line starts at the column, outside the node: the slant takes up the rest. */
+  flat?: boolean
 }
 
 /** What a picture is drawn with, besides the values. */

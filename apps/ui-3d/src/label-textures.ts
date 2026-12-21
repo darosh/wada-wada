@@ -9,7 +9,7 @@ import {
   type Renderer,
   type Texture,
 } from 'pixi.js'
-import { LABEL, TIP } from './config.ts'
+import { LABEL, SLIDER, TIP } from './config.ts'
 import { lettering, TIP_PIXELS } from './nodes/tip.ts'
 
 export class LabelTextures {
@@ -64,18 +64,18 @@ export class LabelTextures {
     const letters = new Text({
       text,
       style: {
-        fontFamily: LABEL.fontFamily,
-        fontSize: LABEL.longFont,
-        fontWeight: LABEL.fontWeight,
+        fontFamily: SLIDER.fontFamily,
+        fontSize: SLIDER.font,
+        fontWeight: SLIDER.fontWeight,
         fill,
       },
     })
-    letters.anchor.set(0.5)
-    letters.position.set(LABEL.texture / 2, LABEL.texture / 2)
+    letters.anchor.set(0.5, 0.4)
+    letters.position.set(SLIDER.texture / 2, SLIDER.texture / 2)
     tag.addChild(letters)
     texture = this.#renderer.generateTexture({
       target: tag,
-      frame: new Rectangle(0, 0, LABEL.texture, LABEL.texture),
+      frame: new Rectangle(0, 0, SLIDER.texture, SLIDER.texture),
       antialias: true,
     })
     tag.destroy({ children: true })

@@ -51,10 +51,11 @@ export function createLabels({
       const { middle, radius } = disc
       const anchors = face.kind
         .anchors(face.values, scene.halfOf(id!) / NODE.radius)
-        .map(({ param, text, x, y, slot }) => ({
+        .map(({ param, text, x, y, slot, flat }) => ({
           param,
           text,
           slot,
+          flat,
           disabled: face.off.has(param),
           x: middle.x + x * radius,
           y: middle.y + y * radius,

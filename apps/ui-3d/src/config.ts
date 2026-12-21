@@ -302,6 +302,13 @@ export const LABEL = {
   minFont: TIP.minFont,
 }
 
+export const SLIDER = {
+  fontFamily: '"Noto Sans", system-ui, sans-serif',
+  fontWeight: '400' as const,
+  font: 58,
+  texture: 256,
+}
+
 /** Taking hold of the picture of a node and of the arcs around it. */
 /** The top-down map of a spatial panner. */
 export const MAP = {

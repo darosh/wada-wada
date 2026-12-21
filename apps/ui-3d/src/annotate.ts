@@ -25,6 +25,7 @@ interface Named extends Point {
   text: string
   disabled: boolean
   slot: Slot
+  flat?: boolean
 }
 
 /**
@@ -48,12 +49,12 @@ export function annotate(
     for (const anchor of anchors
       .filter((a) => a.slot.side === align)
       .toSorted((a, b) => a.slot.level - b.slot.level)) {
-      const { param, x, y, disabled, slot } = anchor
+      const { param, x, y, disabled, slot, flat } = anchor
       const level = Math.max(center.y + slot.level * radius, above + LEGEND.apart)
       above = level
       // from the dot at the least angle, and steeper rather than past the column
       const reach = x + (way * Math.abs(level - y)) / slope
-      const turn = way > 0 ? Math.min(column, reach) : Math.max(column, reach)
+      const turn = flat ? column : way > 0 ? Math.min(column, reach) : Math.max(column, reach)
       placed.set(anchor, {
         param,
         text: anchor.text,
