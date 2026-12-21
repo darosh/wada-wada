@@ -67,7 +67,8 @@ function shapes(values: Slider, { palette, off, hover, reach = REACH }: Look): S
   }
   if (value === undefined) return [track]
   const at = -half + 2 * half * Math.max(0, Math.min(1, (value - min) / (max - min)))
-  const tip = TRACK + bar + pointer / 3
+  // the pointer is below the track, its tip up
+  const tip = TRACK - bar - pointer / 3
   return [
     track,
     {
@@ -82,8 +83,8 @@ function shapes(values: Slider, { palette, off, hover, reach = REACH }: Look): S
       layer: 2,
       ...polygonData([
         [at, tip],
-        [at + pointer / 2, tip + pointer],
-        [at - pointer / 2, tip + pointer],
+        [at - pointer / 2, tip - pointer],
+        [at + pointer / 2, tip - pointer],
       ]),
     },
   ]
@@ -97,17 +98,20 @@ export const slider: NodeKind<Slider> = {
   // only the number, of one size: the name is in the legend of a selected node
   say: ({ value }) => (value === undefined ? undefined : String(rounded(value))),
   shapes,
-  // the ends of the range touch the ends of the track from outside, on its line
+  // the ends of the range touch the ends of the track from outside, their lines slanting down
   anchors: (values, half = 0) => {
     const { value, min, max } = values
     const name = nameOf(values) ?? 'value'
     const end = half + 1 - KEYS.inset
+    const { bar, pointer } = PICTURE
+    const frac = value === undefined ? 0.5 : Math.max(0, Math.min(1, (value - min) / (max - min)))
     return [
       {
+        // the dot is on the pointer
         param: 'value',
         text: value === undefined ? name : `${name} ${shown(value)}`,
-        x: 0,
-        y: -TRACK - PICTURE.bar,
+        x: -end + 2 * end * frac,
+        y: -TRACK + bar + pointer / 3 + pointer / 2,
         slot: { side: 'right', level: -0.9 },
       },
       {
@@ -115,14 +119,14 @@ export const slider: NodeKind<Slider> = {
         text: `min ${shown(min)}`,
         x: -end,
         y: -TRACK,
-        slot: { side: 'left', level: -TRACK },
+        slot: { side: 'left', level: 0.9 },
       },
       {
         param: 'max',
         text: `max ${shown(max)}`,
         x: end,
         y: -TRACK,
-        slot: { side: 'right', level: -TRACK },
+        slot: { side: 'right', level: 0.9 },
       },
     ]
   },
