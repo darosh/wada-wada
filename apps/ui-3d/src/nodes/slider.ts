@@ -57,8 +57,10 @@ function step(param: string, from: Slider, pixels: number): Slider {
 
 function shapes(values: Slider, { palette, off, hover, reach = REACH }: Look): Shape[] {
   const { value, min, max } = values
-  const half = reach - KEYS.inset
-  const { bar, pointer } = PICTURE
+  const half = reach - KEYS.inset * 1.333
+  const { pointer } = PICTURE
+  let { bar } = PICTURE
+  bar /= 2
   const track: Shape = {
     key: 'track',
     color: hover ? palette.off : palette.track,
