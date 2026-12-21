@@ -660,9 +660,12 @@ export function createSandbox(
     if (typeof found === 'string') return found
     const { next, code: added, imports, names } = found
     current = next
-    const answer = extending.then(() =>
-      ask<FrameState>({ type: 'extend', code: added, imports, names }),
-    )
+    const answer = extending.then(async () => {
+      const runtime = added.includes(RUNTIME)
+        ? (await import('virtual:wada-runtime')).default
+        : undefined
+      return ask<FrameState>({ type: 'extend', code: added, imports, names, runtime })
+    })
     extending = answer.catch(() => {})
     return answer.then(
       (state) => ({ graph: toSnapshot(state).graph, heard: Promise.resolve(true) }),

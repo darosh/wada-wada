@@ -169,6 +169,21 @@ describe('planExtension', () => {
     expect(refusal(bag, `${bag}b.level.value = 0.5\n`)).toContain('changed or removed')
   })
 
+  it('adds and takes out a clip, with the import of the runtime', () => {
+    const imported = `import { play } from '@wada-wada/runtime'\n`
+    const made = `${imported}${BASE}const sequence = play('~', null, { ctx })\n`
+    expect(plan(made, BASE)).toMatchObject({ undo: [], declares: ['play', 'sequence'] })
+    expect(plan(BASE, made)).toMatchObject({ undo: ['__w.unclip(sequence)'] })
+    // taken out before another line: undo puts it back there
+    const after = `${made}const other = new GainNode(ctx)\n`
+    expect(plan(after, `${imported}${BASE}const other = new GainNode(ctx)\n`)).toHaveProperty(
+      'ranks',
+    )
+    // an import goes only when nothing needs it, and others are not for a playing text
+    expect(refusal(made.replace(imported, ''), made)).toContain("'play' is still used")
+    expect(refusal(`import x from './x'\n${BASE}`, BASE)).toContain('import or export')
+  })
+
   it('does not take apart a class that goes on by itself, or uses the document', () => {
     for (const body of [
       'constructor(c) { super(c); setInterval(() => {}, 100) }',

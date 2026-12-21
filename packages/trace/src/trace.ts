@@ -130,11 +130,13 @@ function bindingNames(pattern: AnyNode | null): string[] {
 /** The names that the top level of a module declares: what a later piece of code may use. */
 function topLevelNames(ast: AnyNode): string[] {
   return (ast.body as AnyNode[]).flatMap((n) =>
-    n.type === 'VariableDeclaration'
-      ? n.declarations.flatMap((d: AnyNode) => bindingNames(d.id))
-      : (n.type === 'FunctionDeclaration' || n.type === 'ClassDeclaration') && n.id
-        ? [n.id.name]
-        : [],
+    n.type === 'ImportDeclaration'
+      ? n.specifiers.map((s: AnyNode) => s.local.name)
+      : n.type === 'VariableDeclaration'
+        ? n.declarations.flatMap((d: AnyNode) => bindingNames(d.id))
+        : (n.type === 'FunctionDeclaration' || n.type === 'ClassDeclaration') && n.id
+          ? [n.id.name]
+          : [],
   )
 }
 

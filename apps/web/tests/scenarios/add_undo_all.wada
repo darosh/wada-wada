@@ -110,13 +110,21 @@ reset restart
 undo
 expect restart 1
 
-# gap: a clip brings an import with it, and takes it along
+# a clip brings an import with it, and takes it along
 reset restart
-add Clip
-expect restart 1
-reset restart
+add Clip as seq
+expect restart 0
+expect node clip:sequence
 undo
-expect restart 1
+expect restart 0
+expect no node clip:sequence
+expect code lacks "@wada-wada/runtime"
+# a second one uses the import that is there, and so does one added after that
+add Clip
+add Clip
+delete clip:sequence
+undo
+expect restart 0
 
 # a composite: its class and all that the class made go again
 reset restart

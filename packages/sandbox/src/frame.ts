@@ -75,6 +75,9 @@ export function frame(
     stop(): void
   }
   const clips = new Map<number, ClipLike>()
+  let lastClip = 0
+  // of the runtime module, when the run has one: what is added imports the same
+  let runtimeUrl = ''
   // the notes that clips made, until the app asks for them
   const clipNotes: ClipNote[] = []
   const MAX_NOTES = 4000 // nobody asks while the app is hidden, say
@@ -164,7 +167,12 @@ export function frame(
       // what the runtime reads, see `TAG` in `@wada-wada/runtime/roles`
       Object.defineProperty(fn, Symbol.for('wada.instrument'), { value: { roles, gate } })
     },
-    clip: (clip: ClipLike) => void clips.set(clips.size + 1, clip),
+    clip: (clip: ClipLike) => void clips.set(++lastClip, clip),
+    // a clip whose line is gone
+    unclip: (made: ClipLike & { clock?: { _forget: (clip: unknown) => void } }) => {
+      for (const [id, clip] of clips) if (clip === made) clips.delete(id)
+      made.clock?._forget(made)
+    },
     note: (
       clip: ClipLike & { clock?: { context: { currentTime: number } } },
       {
@@ -1496,6 +1504,8 @@ export function frame(
     for (const map of [nodes, edges, homes, latest, kept, meters, scopes, ears, pairs]) map.clear()
     for (const map of [instruments, voices, clips, voiced, firstCalled, files, madeBy]) map.clear()
     clipNotes.length = 0
+    lastClip = 0
+    runtimeUrl = ''
     reached.clear()
     for (const list of [contexts, errors, stack, changed, reads]) list.length = 0
     gated.clear()
@@ -1525,18 +1535,23 @@ export function frame(
     for (const [name, source] of Object.entries(request.files)) files.set(name, blobUrl(source))
     // no import map: a frame that has loaded modules may not take one any more
     let { code } = request
-    if (request.runtime) {
-      const url = blobUrl(request.runtime)
-      code = code.replace(RUNTIME_IMPORT, (_, before, quote) => `${before}${quote}${url}${quote}`)
-    }
+    if (request.runtime) code = withRuntime(code, request.runtime)
     loading = true
     await load(blobUrl(code)).catch(fail)
     loading = false
     return state()
   }
 
+  /** The code with the imports of the runtime pointed at the one module of it that there is. */
+  function withRuntime(code: string, source: string) {
+    const url = (runtimeUrl ||= blobUrl(source))
+    return code.replace(RUNTIME_IMPORT, (_, before, quote) => `${before}${quote}${url}${quote}`)
+  }
+
   /** Runs what the document got at its end, in a module that has the names of the first one. */
-  const extend = async ({ code, imports, names }: Extract<Request, { type: 'extend' }>) => {
+  const extend = async (request: Extract<Request, { type: 'extend' }>) => {
+    const { imports, names, runtime } = request
+    const code = runtime ? withRuntime(request.code, runtime) : request.code
     // on the line of the code: line numbers stay
     const before = imports.length ? `const { ${imports.join(', ')} } = __w.scopeNow();` : ''
     const after = names.length ? `\n;__w.scope?.({ ${names.join(', ')} });` : ''

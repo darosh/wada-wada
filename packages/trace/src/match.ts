@@ -28,6 +28,10 @@ interface Statement {
   sets?: { name: string; key: string; param: boolean }
   /** For a node that it declares: what its constructor is given by name. */
   given?: Given
+  /** An import of the runtime, which a text that plays can get or lose. */
+  runtime?: boolean
+  /** `const x = f(…)`: the name and the function. */
+  called?: { name: string; by: string }
   /** `const x = new C(…)`: the name and the class, which may be of the document. */
   instance?: { name: string; of: string }
   /**
@@ -246,6 +250,18 @@ function asMade(
   return `__w.setBack(${name}, '${key}')`
 }
 
+const RUNTIME = '@wada-wada/runtime'
+
+/** What of the runtime makes a clip. */
+const MAKES_CLIPS = new Set(['play', 'clip'])
+
+/** `const x = f(…)`. */
+function calledBy({ declarations }: AnyNode): Statement['called'] {
+  const [{ id, init }, second] = declarations as AnyNode[]
+  if (second || id.type !== 'Identifier' || init?.type !== 'CallExpression') return undefined
+  return init.callee.type === 'Identifier' ? { name: id.name, by: init.callee.name } : undefined
+}
+
 function statement(node: AnyNode, source: string): Statement {
   const uses = new Set<string>()
   const mentions = new Set<string>()
@@ -258,7 +274,17 @@ function statement(node: AnyNode, source: string): Statement {
     movable: false,
     module: /^(Import|Export)/.test(node.type),
   }
+  if (node.type === 'ImportDeclaration' && node.source.value === RUNTIME) {
+    found.runtime = true
+    found.module = false
+    found.movable = true
+    found.declares = node.specifiers.map((s: AnyNode) => s.local.name)
+    // what it imports are not uses of what it declares
+    found.names = new Set()
+    return found
+  }
   if (node.type === 'VariableDeclaration') {
+    found.called = calledBy(node)
     found.declares = node.declarations.flatMap((d: AnyNode) => names(d.id))
     for (const { init } of node.declarations) if (init) read(init, uses, mentions)
     found.instance = instanceOf(node)
@@ -321,6 +347,37 @@ function statementsOf(source: string) {
  * The code that takes back what the statements that are gone did, or why that can't be done.
  * `kept` are the statements that are still there, `next` all of the new text.
  */
+/** The names of the runtime that make a clip, as the text has them. */
+const clipMakers = (statements: Statement[]) =>
+  new Set(
+    statements.flatMap((s) => (s.runtime ? s.declares.filter((n) => MAKES_CLIPS.has(n)) : [])),
+  )
+
+const clipsGone = (gone: Statement[], old: Statement[]) => {
+  const makers = clipMakers(old)
+  return gone.flatMap((s) => (s.called && makers.has(s.called.by) ? [s.called.name] : []))
+}
+
+/** A name of an import that is gone, which the text still uses and no other import brings. */
+function lostImport(gone: Statement[], next: Statement[]) {
+  const imported = new Set(next.flatMap((s) => (s.runtime ? s.declares : [])))
+  const lost = gone.flatMap((s) => (s.runtime ? s.declares : []))
+  return lost.find((name) => !imported.has(name) && next.some((s) => s.names.has(name)))
+}
+
+/**
+ * Why what goes can't: nothing may name a node or class that goes, unless the new text makes
+ * another of that name, nor an import.
+ */
+function blocked(leaving: string[], gone: Statement[], kept: Statement[], next: Statement[]) {
+  const unmet = lostImport(gone, next)
+  if (unmet) return `an import was removed, and '${unmet}' is still used`
+  const declared = new Set(next.flatMap((s) => s.declares))
+  const used = (statements: Statement[], name: string) => statements.some((s) => s.names.has(name))
+  const name = leaving.find((n) => used(kept, n) || (!declared.has(n) && used(next, n)))
+  return name && `a statement was changed or removed, and '${name}' is still used`
+}
+
 function takenBack(gone: Statement[], kept: Statement[], next: Statement[], old: Statement[]) {
   const refused = (s: Statement) => ({
     reason: `a statement was changed or removed: ${s.text.split('\n')[0]}`,
@@ -339,16 +396,13 @@ function takenBack(gone: Statement[], kept: Statement[], next: Statement[], old:
     own(s) && apart.has(s.instance!.of) ? [s.instance!.name] : [],
   )
   const dropped = gone.flatMap((s) => (/^class\b/.test(s.text) ? s.declares : []))
-  const nodes = [...browsers, ...instances]
-  // nothing may name a node that goes, unless the new text makes another of that name
-  const declared = new Set(next.flatMap((s) => s.declares))
-  for (const name of [...nodes, ...dropped]) {
-    const used = (statements: Statement[]) => statements.some((s) => s.names.has(name))
-    if (used(kept) || (!declared.has(name) && used(next)))
-      return { reason: `a statement was changed or removed, and '${name}' is still used` }
-  }
+  const clips = clipsGone(gone, old)
+  const nodes = [...browsers, ...instances, ...clips]
+  const why = blocked([...nodes, ...dropped], gone, kept, next)
+  if (why) return { reason: why }
   const undo: string[] = []
   for (const s of gone) {
+    if (s.runtime) continue
     if (s.declares.some((name) => nodes.includes(name) || dropped.includes(name))) continue
     if (s.of && nodes.includes(s.of)) continue
     if (!s.links) {
@@ -381,6 +435,7 @@ function takenBack(gone: Statement[], kept: Statement[], next: Statement[], old:
   }
   for (const name of browsers) undo.push(`${name}.stop?.()`, `${name}.disconnect()`)
   for (const name of instances) undo.push(`__w.unmake(${name})`)
+  for (const name of clips) undo.push(`__w.unclip(${name})`)
   return { undo: [...new Set(undo)] }
 }
 
@@ -455,6 +510,8 @@ export function planExtension(
   const back = takenBack(gone, kept, next, old)
   if ('reason' in back) return back
   const added = next.filter((_, i) => from[i] === undefined)
+  const makers = clipMakers(next)
+  for (const s of next) if (s.called && makers.has(s.called.by)) s.movable = true
   if (added.some((s) => s.module)) return { reason: 'an import or export was added' }
   const end = from.findLastIndex((i) => i !== undefined)
   if (next.some((s, i) => from[i] === undefined && !s.movable && i < end))
