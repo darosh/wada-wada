@@ -65,3 +65,61 @@ ${block}`
   expect(session.restarts).toBe(runs)
   expect(session.graph.edges.some((e) => e.id === 'delay>gain')).toBe(true)
 }, 60_000)
+
+test('after a statement added in the middle, numbers, cables and a new run still go where they should', async () => {
+  const code = `const ctx = new AudioContext()
+const osc = new OscillatorNode(ctx, { frequency: 220 })
+const gain = new GainNode(ctx, { gain: 0.2 })
+osc.connect(gain)
+gain.connect(ctx.destination)
+setInterval(() => gain.gain.setValueAtTime(0.25, ctx.currentTime), 30)
+osc.start()
+`
+  const made = (session = new Session())
+  const w = new Workspace(made, code)
+  // as the app: what the warm-up found is under the graph of the run, and has to follow
+  await made.warmup(code)
+  await fromClick(() => void made.run(code, false, true))
+  await vi.waitFor(() => expect(made.ready).toBe(true), 15_000)
+  const runs = made.restarts
+  const ready = () => vi.waitFor(() => expect(made.ready).toBe(true), 10_000)
+  // above the timer, whose numbers are then not the first of their kind any more
+  const added = code.replace(
+    'osc.connect(gain)\n',
+    `const low = new OscillatorNode(ctx, { frequency: 55 })
+setInterval(() => low.detune.setValueAtTime(100, ctx.currentTime), 30)
+low.start()
+low.connect(gain)
+osc.connect(gain)
+`,
+  )
+  // a timer is not a statement that can go anywhere: it runs it again
+  expect(w.setSource(added)).toEqual({ ok: true })
+  await vi.waitFor(() => expect(made.restarts).toBe(runs + 1), 5000)
+  await ready()
+  const restarts = made.restarts
+  const between = w.code.replace(
+    'osc.connect(gain)\n',
+    'const third = new OscillatorNode(ctx, { frequency: 330 })\nthird.connect(gain)\nthird.start()\nosc.connect(gain)\n',
+  )
+  expect(w.setSource(between)).toEqual({ ok: true })
+  await ready()
+  await vi.waitFor(() => expect(made.live.third?.params.frequency?.value).toBe(330), 5000)
+  // the timer of the gain reads its number from the new text, though it was added above it
+  expect(w.setSource(w.code.replace('0.25', '0.5'))).toEqual({ ok: true })
+  await vi.waitFor(() => expect(made.live.gain?.params.gain?.value).toBe(0.5), 5000)
+  expect(made.live.low?.params.detune?.value).toBe(100)
+  // a number of an added statement
+  expect(w.apply({ type: 'setParam', node: 'third', param: 'frequency', value: 440 })).toBe(true)
+  await vi.waitFor(() => expect(made.live.third?.params.frequency?.value).toBe(440), 5000)
+  expect(made.restarts).toBe(restarts)
+  expect(made.errors).toEqual([])
+  // a run from there numbers everything anew, and has the same graph
+  const keys = () => [...made.graph.nodes, ...made.graph.edges].map((x) => x.id).toSorted()
+  const before = keys()
+  expect(new Set(before).size).toBe(before.length)
+  made.stop()
+  await fromClick(() => void made.run(w.code, false, true))
+  await ready()
+  expect(keys()).toEqual(before)
+}, 60_000)

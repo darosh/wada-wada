@@ -1,6 +1,5 @@
 # two nodes that were there from the start, wired together: the line goes after their declarations and
-# their other connections, which is in the middle of the text, not at its end
-# gap: that is a run again; it should be restart 0 (the sites after the new line change their numbers)
+# their other connections, in the middle of the text: it runs beside what plays
 setSource
 const ctx = new AudioContext();
 const osc = new OscillatorNode(ctx, { frequency: 220 });
@@ -12,5 +11,5 @@ osc.start();
 end
 run
 connect level boost
-expect restart 1
+expect restart 0
 expect edge level>boost

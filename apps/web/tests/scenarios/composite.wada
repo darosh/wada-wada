@@ -1,7 +1,6 @@
 # a composite added to a running patch and wired in, then one of its params changed: the param is a
 # line below the node (a later setParam changes that line)
 # the composite is the last node of the text, so adding and wiring it play without a run
-# gap: the param runs the document again; it should be restart 0
 setSource
 const ctx = new AudioContext();
 const level = new GainNode(ctx, { gain: 0.2 });
@@ -15,6 +14,6 @@ connect c level
 expect restart 0
 reset restart
 setParam c spread 20
-expect restart 1
+expect restart 0
 expect param c spread = 20
 expect code contains 20

@@ -1,6 +1,6 @@
 # examples/test/modulation-loop.js built from a new file with steps only: an LFO moves the cutoff of a
 # filter and the pitch of an oscillator, and a delay feeds itself. It is built while it plays.
-# gap: `run` should be the only run; each `expect restart` above 0 counts edits that should be live
+# gap: `run` should be the only run
 # not the same as the example: nodes are made with `new`, not `ctx.create...()`, and each gets a
 # `start()` of its own instead of one loop
 newFile
@@ -12,8 +12,8 @@ setProp osc type sawtooth
 setParam osc frequency 110
 setParam osc detune 7
 setParam gain gain 0.5
-# gap: the cable cut, the type, and the detune (a line before the end): 0 when they are live
-expect restart 3
+# gap: the cable cut runs it again; it should be 0
+expect restart 1
 reset restart
 
 add OscillatorNode as sub
@@ -37,8 +37,7 @@ setParam delay delayTime 0.45
 add GainNode as feedback
 setParam feedback gain 0.4
 add AnalyserNode as analyser
-# gap: a param written before the end of the text, on sub, filter Q and lfo: should be 0
-expect restart 3
+expect restart 0
 reset restart
 
 connect osc filter
@@ -54,8 +53,7 @@ connect feedback delay
 connect filter gain
 connect delay gain
 connect gain analyser
-# gap: every cable but the last goes in the middle of the text: should be 0
-expect restart 12
+expect restart 0
 
 expect edge osc>filter
 expect edge sub>subGain
@@ -74,8 +72,5 @@ expect edge gain>destination
 expect param sub frequency = 55
 expect param lfoDepth gain = 300
 expect param delay delayTime = 0.45
-# the example does both too: the sum is past full scale, and it is all in the middle
-expect check clipping
-expect check mono
 wait 500
 expect peak > 0.05

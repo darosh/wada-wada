@@ -1,6 +1,6 @@
 # a node that was just added has no line for its params yet: the first value written adds one, right
-# after the node's declaration, which is not the end of the text
-# gap: that is a run again; it should be restart 0. The second value is a number in the code: live.
+# after the node's declaration, in the middle of the text: it runs beside what plays. The second
+# value is a number in the code.
 setSource
 const ctx = new AudioContext();
 const osc = new OscillatorNode(ctx, { frequency: 220 });
@@ -13,8 +13,8 @@ run
 add OscillatorNode as o2
 expect restart 0
 setParam o2 frequency 330
-expect restart 1
-reset restart
+expect restart 0
+expect param o2 frequency = 330
 setParam o2 frequency 440
 expect restart 0
 expect param o2 frequency = 440

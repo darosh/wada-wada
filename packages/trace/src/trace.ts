@@ -88,6 +88,8 @@ function wrappedAt(
 
 /** A number in the source, `-8` as one. Its index is its id in the rewritten code. */
 export interface SourceNumber {
+  /** As the running code names it. */
+  id: number
   start: number
   end: number
   value: number
@@ -136,9 +138,30 @@ function topLevelNames(ast: AnyNode): string[] {
   )
 }
 
-export function trace({ file, source, offset, lineOffset }: Section) {
+/**
+ * The ids of the sites and numbers, by their place in the text: for a text whose running code
+ * named them when it was in another order. Those not given are their place.
+ */
+export interface TraceIds {
+  sites: readonly number[]
+  numbers: readonly number[]
+}
+
+/** A statement of the top level, traced, and which of the sites and numbers of the text are its. */
+export interface TracedStatement {
+  code: string
+  /** Its line in the text, from 0. */
+  line: number
+  /** Places in the text, from and to, of the sites and of the numbers in it. */
+  sites: [number, number]
+  numbers: [number, number]
+}
+
+export function trace({ file, source, offset, lineOffset }: Section, ids?: TraceIds) {
   const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true })
   const sites: SourceSite[] = []
+  /** How many sites there are so far: their places in the text. */
+  let count = 0
   const inserts: [position: number, group: number, order: number, text: string][] = []
   const numbers: SourceNumber[] = []
   const strings: SourceString[] = []
@@ -147,8 +170,8 @@ export function trace({ file, source, offset, lineOffset }: Section) {
   const connects: number[] = []
 
   const number = (node: AnyNode, value: number, live: boolean) => {
-    const id = numbers.length
-    numbers.push({ start: node.start + offset, end: node.end + offset, value, live })
+    const id = ids?.numbers[numbers.length] ?? numbers.length
+    numbers.push({ id, start: node.start + offset, end: node.end + offset, value, live })
     if (!live) return
     // a number is always innermost: opened last and closed first
     inserts.push([node.start, 1, Infinity, `__w.n(${id}, `])
@@ -168,9 +191,10 @@ export function trace({ file, source, offset, lineOffset }: Section) {
   /** Notes the next site when it will report something. */
   const note = (maker?: AnyNode) => {
     if (!maker) return
-    if (makesNode(maker)) makes.push(sites.length)
+    const next = ids?.sites[count] ?? count
+    if (makesNode(maker)) makes.push(next)
     // a method of a class runs when something calls it: not to be waited for
-    else if (calledName(maker) === 'connect' && !methods) connects.push(sites.length)
+    else if (calledName(maker) === 'connect' && !methods) connects.push(next)
   }
   let methods = 0
 
@@ -179,22 +203,23 @@ export function trace({ file, source, offset, lineOffset }: Section) {
     site: Pick<SourceSite, 'kind' | 'variable' | 'fn' | 'literals'>,
     around?: number,
   ) => {
-    const id = sites.length
-    sites.push({
+    const place = count++
+    const id = ids?.sites[place] ?? place
+    sites[id] = {
       file,
       start: node.start + offset,
       end: node.end + offset,
       line: node.loc!.start.line + lineOffset,
       ...site,
-    })
+    }
     // same start: outer first. same end: inner first.
     inserts.push([
       node.start,
       1,
-      id,
+      place,
       `__w.exit(__w.enter(${around === undefined ? id : `${id}, ${around}`}), `,
     ])
-    inserts.push([node.end, 0, -id, ')'])
+    inserts.push([node.end, 0, -place, ')'])
   }
 
   // A function that is stringified, as `${worklet}` in a template, runs in another
@@ -248,7 +273,20 @@ export function trace({ file, source, offset, lineOffset }: Section) {
     }
     if (method) methods--
   }
-  visit(ast as unknown as AnyNode)
+  // the top level one statement at a time: which sites and numbers are in each
+  const ranges = (ast.body as unknown as AnyNode[]).flatMap((node) => {
+    const [sitesFrom, numbersFrom] = [count, numbers.length]
+    visit(node)
+    if (node.type === 'EmptyStatement') return []
+    const found: Omit<TracedStatement, 'code'> & { from: number; to: number } = {
+      from: node.start,
+      to: node.end,
+      line: node.loc!.start.line - 1 + lineOffset,
+      sites: [sitesFrom, count],
+      numbers: [numbersFrom, numbers.length],
+    }
+    return [found]
+  })
 
   // after an instrument is declared, it is made known by name. Not a site, and no newline.
   for (const { name, end, params, gate } of instrumentsIn(source)) {
@@ -262,15 +300,27 @@ export function trace({ file, source, offset, lineOffset }: Section) {
   }
 
   inserts.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])
-  let code = ''
-  let at = 0
-  for (const [position, , , text] of inserts) {
-    code += source.slice(at, position) + text
-    at = position
+  /** The source from `from` to `to` with what is put into it, and not what goes around it. */
+  const rewritten = (from: number, to: number) => {
+    let code = ''
+    let at = from
+    for (const [position, group, , text] of inserts) {
+      // at its start only what opens, at its end only what closes
+      if (position < from || position > to) continue
+      if ((position === from && group === 0) || (position === to && group === 1)) continue
+      code += source.slice(at, position) + text
+      at = position
+    }
+    return code + source.slice(at, to)
   }
+  const statements: TracedStatement[] = ranges.map(({ from, to, ...rest }) => ({
+    ...rest,
+    code: rewritten(from, to),
+  }))
   // `scope`: what the top level declares. `tail` makes it known when the file has run, for code that
   // is added to it while it plays: put after `code` by whoever runs it, on a line of its own.
   const scope = topLevelNames(ast as unknown as AnyNode)
   const tail = scope.length ? `\n;__w.scope?.({ ${scope.join(', ')} });` : ''
-  return { code: code + source.slice(at), scope, tail, sites, numbers, strings, makes, connects }
+  const code = rewritten(0, source.length)
+  return { code, scope, tail, sites, numbers, strings, makes, connects, statements }
 }

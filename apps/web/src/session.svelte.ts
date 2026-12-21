@@ -71,6 +71,8 @@ interface Skeleton {
   sandbox: Sandbox
   source: string
   graph: Graph
+  /** Its sites are no longer numbered as a run of the text numbers them. */
+  renamed?: boolean
 }
 
 export class Session {
@@ -277,9 +279,14 @@ export class Session {
     if (!sandbox || !this.playing) return 'nothing plays'
     const adding = sandbox.extend(source)
     if (typeof adding === 'string') return adding
-    // what the warm-up found stays as it is: nothing it found moved, and it has no new nodes to
-    // show, which the run has. It follows the text, so that it is still the one of this document.
-    if (this.#skeleton) this.#skeleton.source = source
+    // what the warm-up found has no new nodes to show, which the run has: only its links move
+    const skeleton = this.#skeleton
+    if (skeleton) {
+      const graph = skeleton.sandbox.relink(source)
+      // it names things as they were: a later run of this text does not
+      if (graph) Object.assign(skeleton, { source, graph, renamed: true })
+      else this.#skeleton = this.#over = undefined
+    }
     if (this.#seen.source === this.source) this.#seen.source = source
     this.source = source
     this.ready = false
@@ -426,7 +433,8 @@ export class Session {
     this.#halt()
     // of the graph on screen, so that a run is muted from its first sound
     const mix = this.#mix(source)
-    this.#over = this.#skeleton?.source === source ? this.#skeleton : undefined
+    this.#over =
+      this.#skeleton?.source === source && !this.#skeleton.renamed ? this.#skeleton : undefined
     this.#reset(source, keep, this.#merged(emptyGraph()))
     let sandbox: Sandbox | undefined
     try {

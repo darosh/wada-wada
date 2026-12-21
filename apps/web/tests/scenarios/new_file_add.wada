@@ -16,8 +16,7 @@ add OscillatorNode as o2
 expect restart 0
 expect node o2 type OscillatorNode
 reset restart
-# gap: the line that wires it goes right after its declaration, before its own o2.start(): that is
-# the middle of the text, so it runs again. It should be restart 0.
+# the line that wires it goes right after its declaration, before its own o2.start()
 connect o2 gain
-expect restart 1
+expect restart 0
 expect edge o2>gain

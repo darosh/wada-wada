@@ -17,7 +17,15 @@ import {
   type SourceSite,
 } from '@wada-wada/graph'
 import { argumentsFor, type Note } from '@wada-wada/runtime/roles'
-import { splitFiles, trace, type SourceNumber, type SourceString } from '@wada-wada/trace'
+import {
+  planExtension,
+  splitFiles,
+  trace,
+  type SourceNumber,
+  type SourceString,
+  type TracedStatement,
+  type TraceIds,
+} from '@wada-wada/trace'
 import { frame } from './frame.ts'
 import { readings } from './frame-readings.ts'
 import { taps } from './frame-taps.ts'
@@ -119,8 +127,13 @@ export interface Sandbox {
    */
   update(document: string, applied?: (graph: Graph) => Iterable<number>): Update | undefined
   /**
-   * Takes over a document that is the one that plays with more statements at its end, without
-   * running it again: they run in a module of their own that has the names of the first.
+   * As `extend` for a sandbox that is not heard from: the source links of its graph go to the new
+   * text, and nothing runs. `undefined` when the text is not one that only has more.
+   */
+  relink(document: string): Graph | undefined
+  /**
+   * Takes over a document that is the one that plays with more statements, without running it
+   * again: they run in a module of their own that has the names of the first.
    * A string at once when the edit is more than that, saying why: nothing was run, and the
    * document is to be run again. Else a promise of the update, which rejects when the new code
    * could not run.
@@ -206,8 +219,11 @@ const text = (fn: unknown) => String(fn).replaceAll('</script', '<\\/script')
 const page = () => `<!doctype html><meta http-equiv="Content-Security-Policy" content="${CSP}">
 <script>(${text(frame)})((url) => import(url), ${text(libraries)}, ${text(mixOf)}, ${text(readings)}, ${text(taps)})</script>`
 
-/** The code of a document traced, with what is known of it before it runs. */
-function prepare(document: string) {
+/**
+ * The code of a document traced, with what is known of it before it runs. `ids` for a text
+ * whose code already runs, with sites and numbers in another order than the text has them.
+ */
+function prepare(document: string, ids?: TraceIds) {
   let code = ''
   let scope: string[] = []
   let tail = ''
@@ -216,6 +232,8 @@ function prepare(document: string) {
   let strings: SourceString[] = []
   let makes: number[] = []
   let connects: number[] = []
+  let source = ''
+  let statements: TracedStatement[] = []
   /** index.js with its numbers and strings blanked out. */
   let shape = ''
   const files: Record<string, string> = {}
@@ -224,7 +242,11 @@ function prepare(document: string) {
       files[section.file] = section.source.trimEnd()
       continue
     }
-    ;({ code, scope, tail, sites, numbers, strings, makes, connects } = trace(section))
+    ;({ code, scope, tail, sites, numbers, strings, makes, connects, statements } = trace(
+      section,
+      ids,
+    ))
+    source = section.source
     let at = 0
     const blanks = [
       ...numbers.map((n) => ({ ...n, mark: '#' })),
@@ -250,6 +272,14 @@ function prepare(document: string) {
     shape,
     files,
     document,
+    source,
+    statements,
+    ids: {
+      sites: ids?.sites ?? sites.map((_, i) => i),
+      numbers: numbers.map((n) => n.id),
+    },
+    /** The place of each statement in the order that they ran in. */
+    ranks: statements.map((_, i) => i),
     instruments: instrumentsOf(document),
   }
 }
@@ -338,36 +368,60 @@ function createFrame(sink?: string): Frame {
   return frame
 }
 
-/**
- * The traced code of a document that plays, without the blank space after its last statement:
- * what is added at the end of the text goes right after that statement, before the blank lines
- * and the layout block that follow it. The blank space changes nothing that ran.
- */
-const playedCode = (played: { code: string }) => played.code.trimEnd()
+type Prepared = ReturnType<typeof prepare>
 
-/** Why a document is not the one that plays with statements added at its end, or nothing when it is. */
-function notExtendable(old: ReturnType<typeof prepare>, next: ReturnType<typeof prepare>) {
-  const was = playedCode(old)
+/** What of an instrument the app goes by: where it is in the text may change. */
+const signatures = ({ instruments }: Prepared) =>
+  JSON.stringify(instruments.map(({ name, params, gate, pitch }) => [name, params, gate, pitch]))
+
+/** The ids for the text of `next`: a statement that `old` has keeps its own, the rest get new. */
+function idsFor(old: Prepared, next: Prepared, from: (number | undefined)[]): TraceIds {
+  const fill = (kind: 'sites' | 'numbers') => {
+    const ids: number[] = []
+    let free = old.ids[kind].length
+    for (const [i, statement] of next.statements.entries()) {
+      const was = from[i] === undefined ? undefined : old.statements[from[i]]![kind][0]
+      const [start, end] = statement[kind]
+      for (let at = start; at < end; at++)
+        ids[at] = was === undefined ? free++ : old.ids[kind][was + at - start]!
+    }
+    return ids
+  }
+  return { sites: fill('sites'), numbers: fill('numbers') }
+}
+
+/** The code of the added statements, each on the line that it has in the text. */
+function codeOfAdded(statements: TracedStatement[]) {
+  let code = ''
+  let line = 0
+  for (const statement of statements) {
+    code += `${'\n'.repeat(Math.max(0, statement.line - line))}${statement.code};`
+    line = statement.line + statement.code.split('\n').length - 1
+  }
+  return code
+}
+
+/**
+ * The new text of a document that plays, named as what runs names it, and the code that the text
+ * has more. A string says why the document is to be run again.
+ */
+function extension(old: Prepared, document: string) {
+  let next: Prepared
+  try {
+    next = prepare(document)
+  } catch (error) {
+    return `the new text does not parse: ${(error as Error).message}`
+  }
   if (JSON.stringify(next.files) !== JSON.stringify(old.files))
     return 'a file of the document changed'
   if (next.foreign) return 'the document imports code from a URL'
-  if (next.instruments.length !== old.instruments.length)
-    return 'an instrument was added or removed'
-  if (playedCode(next) === was) return 'nothing was added at the end of the text'
-  if (!next.code.startsWith(was)) {
-    // the first place where they differ, as a line of the text
-    let at = 0
-    while (at < was.length && was[at] === next.code[at]) at++
-    const line = was.slice(0, at).split('\n').length
-    return `the text changed before its end, near line ${line}: only statements added at the end play without a run`
-  }
-  if (next.sites.length < old.sites.length || next.numbers.length < old.numbers.length)
-    return 'the traced code does not extend the old one'
-  if (old.numbers.some((n, i) => n.value !== next.numbers[i]!.value))
-    return 'a number that was there changed together with the added statements'
-  if (/^\s*(import|export)\b/m.test(next.code.slice(was.length)))
-    return 'the added statements have an import or export'
-  return undefined
+  if (signatures(next) !== signatures(old)) return 'an instrument was added, removed or changed'
+  const plan = planExtension(old.source, old.ranks, next.source)
+  if ('reason' in plan) return plan.reason
+  const named = prepare(document, idsFor(old, next, plan.from))
+  named.ranks = plan.ranks
+  const added = named.statements.filter((_, i) => plan.from[i] === undefined)
+  return { next: named, code: codeOfAdded(added) }
 }
 
 /**
@@ -512,18 +566,17 @@ export function createSandbox(
   ): Update | undefined => {
     let next: ReturnType<typeof prepare>
     try {
-      next = prepare(document)
+      next = prepare(document, current.ids)
     } catch {
       return undefined
     }
+    next.ranks = current.ranks
     const same =
       next.shape === current.shape &&
       next.strings.length === current.strings.length &&
       JSON.stringify(next.files) === JSON.stringify(current.files)
     if (!same) return undefined
-    const differing = next.numbers.flatMap((n, id) =>
-      n.value === current.numbers[id]!.value ? [] : { id, ...n },
-    )
+    const differing = next.numbers.filter((n, i) => n.value !== current.numbers[i]!.value)
     // a string that changed is taken only when the caller puts it in place
     const retyped = next.strings.filter((s, i) => s.value !== current.strings[i]!.value)
     const nextGraph = withEvents(buildGraph(report, next.sites), next.document)
@@ -545,17 +598,11 @@ export function createSandbox(
   }
 
   const extend = (document: string): Promise<Update> | string => {
-    let next: ReturnType<typeof prepare>
-    try {
-      next = prepare(document)
-    } catch (error) {
-      return `the new text does not parse: ${(error as Error).message}`
-    }
     const old = current
-    const why = notExtendable(old, next)
-    if (why) return why
+    const found = extension(old, document)
+    if (typeof found === 'string') return found
+    const { next, code: added } = found
     current = next
-    const added = next.code.slice(playedCode(old).length)
     const names = next.scope.filter((n) => !old.scope.includes(n))
     return ask<FrameState>({ type: 'extend', code: added, imports: old.scope, names }).then(
       (state) => ({ graph: toSnapshot(state).graph, heard: Promise.resolve(true) }),
@@ -564,6 +611,14 @@ export function createSandbox(
         throw error
       },
     )
+  }
+
+  const relink = (document: string): Graph | undefined => {
+    const found = extension(current, document)
+    if (typeof found === 'string') return undefined
+    current = found.next
+    graph = withEvents(buildGraph(report, current.sites), current.document)
+    return graph
   }
 
   const run = async () => {
@@ -680,9 +735,10 @@ export function createSandbox(
     },
     update,
     extend,
+    relink,
     preview: async (start, value) => {
-      const id = current.numbers.findIndex((n) => n.start === start && n.live)
-      if (id >= 0) await change([[id, value]])
+      const found = current.numbers.find((n) => n.start === start && n.live)
+      if (found) await change([[found.id, value]])
     },
     run,
     snapshot,

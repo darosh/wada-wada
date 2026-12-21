@@ -1,5 +1,5 @@
 # the waveform of a running oscillator, when no line of the code names it yet
-# gap: it runs the document again; it could be set on what plays
+# the line that is added runs beside what plays
 setSource
 const ctx = new AudioContext();
 const osc = new OscillatorNode(ctx, { frequency: 220 });
@@ -10,5 +10,5 @@ osc.start();
 end
 run
 setProp osc type sawtooth
-expect restart 1
+expect restart 0
 expect code contains sawtooth
