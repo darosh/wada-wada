@@ -413,7 +413,7 @@ function takenBack(
   next: Statement[],
   old: Statement[],
   leaving: readonly string[],
-) {
+): { reason: string } | Pick<Extension, 'undo' | 'after' | 'dropped'> {
   const refused = (s: Statement) => ({
     reason: `a statement was changed or removed: ${s.text.split('\n')[0]}`,
   })
