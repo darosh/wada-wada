@@ -59,6 +59,8 @@ interface Link {
 }
 
 interface Given {
+  /** The class or factory, as `OscillatorNode`. */
+  by: string
   /** The declaration without its options. */
   shell: string
   /** Each option as written, or nothing when running it again may do more than give a value. */
@@ -199,7 +201,7 @@ function givenTo({ init }: AnyNode, source: string, whole: AnyNode): Given | und
   const shell = found
     ? source.slice(whole.start, first!.end) + source.slice(found.end, whole.end)
     : source.slice(whole.start, whole.end)
-  const given = { shell: shell.replace(/;$/, ''), options, written }
+  const given = { by, shell: shell.replace(/;$/, ''), options, written }
   if (!found) return given
   if (found.type !== 'ObjectExpression') return undefined
   for (const property of found.properties as AnyNode[]) {
@@ -389,6 +391,9 @@ function lostImport(gone: Statement[], next: Statement[]) {
   return lost.find((name) => !imported.has(name) && next.some((s) => s.names.has(name)))
 }
 
+/** The names that statements declare. */
+const declared = (statements: Statement[]) => new Set(statements.flatMap((s) => s.declares))
+
 /**
  * Why what goes can't: nothing may name a node or class that goes, unless the new text makes
  * another of that name, nor an import.
@@ -396,9 +401,9 @@ function lostImport(gone: Statement[], next: Statement[]) {
 function blocked(leaving: string[], gone: Statement[], kept: Statement[], next: Statement[]) {
   const unmet = lostImport(gone, next)
   if (unmet) return `an import was removed, and '${unmet}' is still used`
-  const declared = new Set(next.flatMap((s) => s.declares))
+  const brought = declared(next)
   const used = (statements: Statement[], name: string) => statements.some((s) => s.names.has(name))
-  const name = leaving.find((n) => used(kept, n) || (!declared.has(n) && used(next, n)))
+  const name = leaving.find((n) => used(kept, n) || (!brought.has(n) && used(next, n)))
   return name && `a statement was changed or removed, and '${name}' is still used`
 }
 
@@ -466,9 +471,12 @@ function takenBack(
   }
   for (const name of browsers) undo.push(`${name}.stop?.()`, `${name}.disconnect()`)
   for (const name of instances) undo.push(`__w.unmake(${name})`)
-  for (const name of clips) undo.push(`__w.unclip(${name})`)
+  for (const name of clips) undo.push(`__w.unclip(${name}, ${JSON.stringify(name)})`)
   for (const name of instruments) undo.push(`__w.uninstrument(${JSON.stringify(name)})`)
-  return { undo: [...new Set(undo)], dropped: instruments }
+  const after = clips
+    .filter((name) => declared(next).has(name))
+    .map((name) => `__w.restop(${JSON.stringify(name)}, ${name})`)
+  return { undo: [...new Set(undo)], after, dropped: instruments }
 }
 
 /** A statement whose cables are all known, and none of them between the two. */
@@ -484,6 +492,8 @@ export interface Extension {
   undo: string[]
   /** The names that the added statements declare. */
   declares: string[]
+  /** Statements to run after the added ones. */
+  after: string[]
   /** Statements that are kept with other options: their numbers are not those they had. */
   reshaped: number[]
   /** Those of the instruments to let go whose declaration is gone, and so is taken back. */
@@ -540,6 +550,32 @@ const PROPS = new Set(
   ),
 )
 
+/**
+ * What a property is when the constructor is not given it, as code. Those of the channels are not
+ * here, as they differ from node to node.
+ */
+const DEFAULTS: Record<string, string> = {
+  'OscillatorNode.type': "'sine'",
+  'BiquadFilterNode.type': "'lowpass'",
+  oversample: "'none'",
+  curve: 'null',
+  fftSize: '2048',
+  smoothingTimeConstant: '0.8',
+  minDecibels: '-100',
+  maxDecibels: '-30',
+  loop: 'false',
+  loopStart: '0',
+  loopEnd: '0',
+  panningModel: "'equalpower'",
+  distanceModel: "'inverse'",
+  refDistance: '1',
+  maxDistance: '10000',
+  rolloffFactor: '1',
+  coneInnerAngle: '360',
+  coneOuterAngle: '360',
+  coneOuterGain: '0',
+}
+
 /** The code that gives a node that plays the options that its declaration has now. */
 function reoption(was: Given, now: Given, name: string, kept: Statement[], known: Set<string>) {
   const code: string[] = []
@@ -556,7 +592,11 @@ function reoption(was: Given, now: Given, name: string, kept: Statement[], known
       if (value === undefined || !names.every((n) => known.has(n))) return undefined
       code.push(`__w.assign(${name}, ${JSON.stringify(key)}, ${value})`)
     } else if (PARAMS.has(key)) code.push(`__w.unassign(${name}, ${JSON.stringify(key)})`)
-    else return undefined
+    else {
+      const back = DEFAULTS[`${now.by}.${key}`] ?? DEFAULTS[key]
+      if (back === undefined) return undefined
+      code.push(`__w.assign(${name}, ${JSON.stringify(key)}, ${back})`)
+    }
   }
   return code
 }
@@ -628,6 +668,6 @@ export function planExtension(
   if (member) return { reason: `the text sets '${member}' in another order than it would run` }
   const declares = added.flatMap((s) => s.declares)
   const { code, reshaped } = options
-  const { undo, dropped } = back
-  return { from, ranks: order, undo: [...undo, ...code], reshaped, declares, dropped }
+  const { undo, after: then, dropped } = back
+  return { from, ranks: order, undo: [...undo, ...code], after: then, reshaped, declares, dropped }
 }

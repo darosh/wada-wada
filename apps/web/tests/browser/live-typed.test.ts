@@ -111,6 +111,9 @@ test('an option that is typed in, or out, is given to the node that plays', asyn
   await param('osc', 'detune', 7)
   await type(w.code.replace(', detune: 7', ''))
   await param('osc', 'detune', 0)
+  // a property goes to its default with its option
+  await type(w.code.replace(", type: 'square'", ''))
+  await vi.waitFor(() => expect(made.live.osc!.settings.type?.value).toBe('sine'), 5000)
   expect(made.restarts).toBe(runs)
   expect(made.pending).toBe(false)
   expect(made.graph.nodes.map((n) => n.id)).toContain('osc')

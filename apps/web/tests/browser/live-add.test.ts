@@ -391,6 +391,9 @@ gain.connect(ctx.destination)
   await ready()
   // the line that was rewritten made the newest clip
   await vi.waitFor(() => expect(id('clip:sequence')).toBeGreaterThan(id('clip:sequence2')), 5000)
-  await vi.waitFor(() => expect(made.live['clip:sequence']!.clip!.state).toBe('playing'), 5000)
+  // it was stopped, and stays so, past the cycle that a start would wait for
+  await new Promise((r) => setTimeout(r, 2500))
+  expect(made.live['clip:sequence']!.clip!.state).toBe('stopped')
+  expect(made.live['clip:sequence2']!.clip!.state).toBe('playing')
   expect(made.errors).toEqual([])
 }, 60_000)

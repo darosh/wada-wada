@@ -76,6 +76,7 @@ export function frame(
   }
   const clips = new Map<number, ClipLike>()
   let lastClip = 0
+  const wasStopped = new Set<string>()
   const clipSites = new WeakMap<ClipLike, number>()
   // of the runtime module, when the run has one: what is added imports the same
   let runtimeUrl = ''
@@ -198,9 +199,15 @@ export function frame(
       if (loading && !inTimer && stack[0]) clipSites.set(clip, stack[0].id)
     },
     // a clip whose line is gone
-    unclip: (made: ClipLike & { clock?: { _forget: (clip: unknown) => void } }) => {
+    unclip: (made: ClipLike & { clock?: { _forget: (clip: unknown) => void } }, name: string) => {
+      if (made.state === 'stopped' || made.state === 'stopping') wasStopped.add(name)
+      else wasStopped.delete(name)
       for (const [id, clip] of clips) if (clip === made) clips.delete(id)
       made.clock?._forget(made)
+    },
+    // the one that is made in its place starts by itself: not one that was stopped
+    restop: (name: string, made: ClipLike) => {
+      if (wasStopped.delete(name)) made.stop()
     },
     note: (
       clip: ClipLike & { clock?: { context: { currentTime: number } } },
@@ -1538,6 +1545,7 @@ export function frame(
     for (const map of [instruments, voices, clips, voiced, firstCalled, files, madeBy]) map.clear()
     clipNotes.length = 0
     lastClip = 0
+    wasStopped.clear()
     runtimeUrl = ''
     reached.clear()
     for (const list of [contexts, errors, stack, changed, reads]) list.length = 0

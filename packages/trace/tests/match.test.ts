@@ -27,6 +27,7 @@ describe('planExtension', () => {
       ranks: [0, 1, 2, 3, 6, 4, 5],
       undo: [],
       declares: ['level'],
+      after: [],
       reshaped: [],
       dropped: [],
     })
@@ -43,6 +44,7 @@ describe('planExtension', () => {
       ranks: ranksOf(6),
       undo: [],
       declares: [],
+      after: [],
       reshaped: [],
       dropped: [],
     })
@@ -177,7 +179,14 @@ describe('planExtension', () => {
     const imported = `import { play } from '@wada-wada/runtime'\n`
     const made = `${imported}${BASE}const sequence = play('~', null, { ctx })\n`
     expect(plan(made, BASE)).toMatchObject({ undo: [], declares: ['play', 'sequence'] })
-    expect(plan(BASE, made)).toMatchObject({ undo: ['__w.unclip(sequence)'] })
+    expect(plan(BASE, made)).toMatchObject({
+      undo: ['__w.unclip(sequence, "sequence")'],
+      after: [],
+    })
+    // made anew under its name, as when its line changes
+    expect(plan(made.replace("'~'", "'x'"), made)).toMatchObject({
+      after: ['__w.restop("sequence", sequence)'],
+    })
     // taken out before another line: undo puts it back there
     const after = `${made}const other = new GainNode(ctx)\n`
     expect(plan(after, `${imported}${BASE}const other = new GainNode(ctx)\n`)).toHaveProperty(
@@ -213,13 +222,23 @@ describe('planExtension', () => {
     // same node, which others use
     const used = (line: string, use: string) => `${BASE}${line}\n${use}\n`
     const delay = 'const d = new DelayNode(ctx, { delayTime: 0.1 })'
-    const shaper = "const s = new WaveShaperNode(ctx, { oversample: '2x' })"
     for (const [now, was, use] of [
       ['const d = new DelayNode(ctx, { delayTime: Math.random() })', delay, 'gain.connect(d)'],
-      ['const s = new WaveShaperNode(ctx)', shaper, 'gain.connect(s)'],
+      [
+        'const s = new ConvolverNode(ctx)',
+        'const s = new ConvolverNode(ctx, { channelCount: 1 })',
+        'gain.connect(s)',
+      ],
       ['const d = new DelayNode(ctx)', delay, 'd.delayTime.value = 0.3'],
     ] as const)
       expect(refusal(used(now, use), used(was, use))).toContain('still used')
+  })
+
+  it('gives the default of a property whose option is taken out', () => {
+    const was = `${BASE}const s = new WaveShaperNode(ctx, { oversample: '2x' })\ngain.connect(s)\n`
+    expect(plan(`${BASE}const s = new WaveShaperNode(ctx)\ngain.connect(s)\n`, was)).toMatchObject({
+      undo: [`__w.assign(s, "oversample", 'none')`],
+    })
   })
 
   it('does not take apart a class that goes on by itself, or uses the document', () => {

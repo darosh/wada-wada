@@ -51,13 +51,14 @@ run it.
 | Add or delete a clip, or connect it to an instrument       |      ✅      |  ✅  |
 | Layout, groups                                             |      ✅      |  ✅  |
 
-A clip whose line changes, as when it is connected or its pattern is typed over, is made anew: it starts from its first cycle at
-the next boundary, also when you had stopped it.
+A clip whose line changes, as when it is connected or its pattern is typed over, is made anew: it
+starts from its first cycle at the next boundary, and one that you had stopped stays stopped.
 
 It can still run again for code that the app did not write itself:
 
 - ❌ a statement was changed: a condition, a loop, a constructor option that calls something
-- ❌ an option that is not a parameter is taken out of a constructor (`type`, `fftSize`, …)
+- ❌ an option of the channels (`channelCount`, …), or one that only the constructor takes, is taken
+  out of a constructor
 - ❌ an option that only the constructor takes is added, or an option of a node of your own class
 - ❌ a timer or another call that is not wiring was added anywhere but at the end
 - ❌ a node of your own class is removed, and the class uses other names of the file or goes on by
@@ -68,7 +69,7 @@ It can still run again for code that the app did not write itself:
   `@wada-wada/runtime`
 - ❌ a property that is set inside a function
 
-In the options of a constructor, a changed value, an added option and a removed parameter are live.
+In the options of a constructor, a changed value, an added option and a removed one are live.
 A changed value of one that only the constructor takes, such as `maxDelayTime`, is heard after the
 next Run.
 

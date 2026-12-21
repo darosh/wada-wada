@@ -476,7 +476,8 @@ function extension(old: Prepared, document: string) {
   // the names that stay: those that the added statements declare are theirs
   const declared = new Set(plan.declares)
   const imports = old.scope.filter((n) => named.scope.includes(n) && !declared.has(n))
-  const code = codeOfUndo(plan.undo, old.scope) + codeOfAdded(added)
+  const last = plan.after.map((statement) => `\n;${statement};`).join('')
+  const code = codeOfUndo(plan.undo, old.scope) + codeOfAdded(added) + last
   return { next: named, code, imports, names: named.scope.filter((n) => !imports.includes(n)) }
 }
 
