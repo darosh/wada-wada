@@ -141,6 +141,11 @@ describe('planExtension', () => {
     expect(plan(own, `${own}v.gain.value = 0.5\n`)).toMatchObject({
       undo: ["__w.setBack(v, 'gain')"],
     })
+    // also one whose class is named as those of the browser are
+    const pad = `${BASE}class PadNode extends GainNode {}\nconst p = new PadNode(ctx)\n`
+    expect(plan(pad, `${pad}p.gain.value = 0.5\n`)).toMatchObject({
+      undo: ["__w.setBack(p, 'gain')"],
+    })
     // not what is not a node: nothing would keep its value
     const bag = `${BASE}class Bag {}\nconst b = new Bag()\n`
     expect(refusal(bag, `${bag}b.level.value = 0.5\n`)).toContain('changed or removed')

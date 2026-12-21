@@ -105,7 +105,8 @@ export function frame(
   const asMade = new WeakMap<AudioNode, Map<string, number>>()
   function remember(made: unknown) {
     // the classes of the browser have a tag of their own, those of a document don't
-    if (!(made instanceof AudioNode)) return
+    // the first time: a later call may return the node too, as `connect` does, when it is changed
+    if (!(made instanceof AudioNode) || asMade.has(made)) return
     if (Object.hasOwn(Object.getPrototypeOf(made), Symbol.toStringTag)) return
     const values = new Map<string, number>()
     for (const key in made) {

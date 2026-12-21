@@ -142,3 +142,23 @@ setParam cs spread 20
 undo
 expect restart 0
 expect param cs spread = 8
+
+# also after a run, in which `connect` hands the composite on with the value already set
+add CompositeFX as fx
+add OscillatorNode as into
+connect into fx
+setParam fx cutoff 500
+run
+expect param fx cutoff = 500
+reset restart
+undo
+expect restart 0
+expect param fx cutoff = 1000
+
+# gap: undo of a property other than `type`
+add WaveShaperNode as shaper
+reset restart
+setProp shaper oversample 4x
+expect restart 0
+undo
+expect restart 1

@@ -32,22 +32,24 @@ What happens to a patch that **plays** when you change it. ✅ is heard at once,
 
 Live means an edit made in the graph, its panels and menus, with undo, or by an
 [agent](#for-agents). **Code that you type in the editor is not applied as you type**: it is taken at
-the next Run, or with your next edit of the graph.
+the next Run, or with your next edit of the graph. That edit then takes the typed text along, so it
+runs the patch again when what you typed needs it.
 
-| Change                                      | Add / change | Undo |
-| ------------------------------------------- | :----------: | :--: |
-| A parameter (gain, frequency, …)            |      ✅      |  ✅  |
-| A property (`type`, …) set at the top level |      ✅      |  ✅  |
-| Connect a cable, also into a parameter      |      ✅      |  ✅  |
-| Disconnect a cable                          |      ✅      |  ✅  |
-| Add an audio node                           |      ✅      |  ✅  |
-| Delete an audio node                        |      ✅      |  ✅  |
-| Keyboard, Pad, MIDI in / out / monitor, Tip |      ✅      |  ✅  |
-| CompositeSource, CompositeFX                |      ✅      |  ✅  |
-| A parameter of a composite                  |      ✅      |  ✅  |
-| Instrument                                  |      ❌      |  ❌  |
-| Clip                                        |      ❌      |  ❌  |
-| Layout, groups                              |      ✅      |  ✅  |
+| Change                                                   | Add / change | Undo |
+| -------------------------------------------------------- | :----------: | :--: |
+| A parameter (gain, frequency, …)                         |      ✅      |  ✅  |
+| The `type` of an oscillator or filter                    |      ✅      |  ✅  |
+| Another property (`oversample`, …), set at the top level |      ✅      |  ❌  |
+| Connect a cable, also into a parameter                   |      ✅      |  ✅  |
+| Disconnect a cable                                       |      ✅      |  ✅  |
+| Add an audio node                                        |      ✅      |  ✅  |
+| Delete an audio node                                     |      ✅      |  ✅  |
+| Keyboard, Pad, MIDI in / out / monitor, Tip              |      ✅      |  ✅  |
+| CompositeSource, CompositeFX                             |      ✅      |  ✅  |
+| A parameter of a composite                               |      ✅      |  ✅  |
+| Instrument                                               |      ❌      |  ❌  |
+| Clip                                                     |      ❌      |  ❌  |
+| Layout, groups                                           |      ✅      |  ✅  |
 
 It can still run again for code that the app did not write itself:
 

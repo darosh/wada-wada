@@ -359,7 +359,13 @@ function takenBack(gone: Statement[], kept: Statement[], next: Statement[], old:
     if (s.declares.some((name) => nodes.includes(name) || dropped.includes(name))) continue
     if (s.of && nodes.includes(s.of)) continue
     if (!s.links) {
-      const back = s.sets && (setBack(s.sets, kept) ?? asMade(s.sets, kept, old))
+      const back =
+        s.sets &&
+        (setBack(
+          s.sets,
+          kept.filter((k) => !own(k)),
+        ) ??
+          asMade(s.sets, kept, old))
       if (!back) return refused(s)
       undo.push(back)
       continue
