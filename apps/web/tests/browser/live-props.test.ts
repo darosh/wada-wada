@@ -94,3 +94,32 @@ osc.start();
   expect(made.graph.nodes.find((n) => n.id === 'osc')!.props).toEqual({})
   expect(made.errors).toEqual([])
 }, 60_000)
+
+test('a property goes back to what it was: from the constructor, or the default', async () => {
+  const code = `const ctx = new AudioContext();
+const shaper = new WaveShaperNode(ctx);
+const given = new WaveShaperNode(ctx, { oversample: '2x' });
+shaper.connect(given).connect(ctx.destination);
+`
+  const made = (session = new Session())
+  const w = new Workspace(made, code)
+  await fromClick(() => void made.run(code, false, true))
+  const is = (node: string, value: string) =>
+    vi.waitFor(() => expect(made.live[node]?.settings.oversample?.value).toBe(value), 5000)
+  await vi.waitFor(() => expect(made.ready).toBe(true), 10_000)
+  const restarts = made.restarts
+  for (const [node, was] of [
+    ['shaper', 'none'],
+    ['given', '2x'],
+  ] as const) {
+    await is(node, was)
+    expect(w.apply({ type: 'setProp', node, prop: 'oversample', value: '4x' })).toBe(true)
+    await is(node, '4x')
+    await vi.waitFor(() => expect(made.ready).toBe(true), 5000)
+    expect(w.undo()).toBe(true)
+    await is(node, was)
+    await vi.waitFor(() => expect(made.ready).toBe(true), 5000)
+  }
+  expect(made.restarts).toBe(restarts)
+  expect(made.errors).toEqual([])
+}, 60_000)

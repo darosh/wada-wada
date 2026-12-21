@@ -84,11 +84,15 @@ describe('planExtension', () => {
     expect(plan(BASE, was)).toMatchObject({
       undo: ['gain.gain.value = 0.2', 'osc.detune.value = osc.detune.defaultValue'],
     })
+    const shaper = `${BASE}const s = new WaveShaperNode(ctx)\n`
+    expect(plan(shaper, `${shaper}s.oversample = '4x'\n`)).toMatchObject({
+      undo: ["__w.setBack(s, 'oversample')"],
+    })
     expect(plan(BASE, `${BASE}osc.type = 'square'\n`)).toMatchObject({
-      undo: ["osc.type = 'sine'"],
+      undo: ["__w.setBack(osc, 'type')"],
     })
     const b = `${BASE}const f = ctx.createBiquadFilter()\n`
-    expect(plan(b, `${b}f.type = 'notch'\n`)).toMatchObject({ undo: ["f.type = 'lowpass'"] })
+    expect(plan(b, `${b}f.type = 'notch'\n`)).toMatchObject({ undo: ["__w.setBack(f, 'type')"] })
   })
 
   it('does not set back what it can not know', () => {
@@ -100,9 +104,23 @@ describe('planExtension', () => {
     // computed in the constructor
     const was = BASE.replace('gain: 0.2', 'gain: 1 / 5')
     expect(refusal(was, `${was}gain.gain.value = 0.5\n`)).toContain(changed)
-    // a property without a known default, and a node that is not declared by name
-    const d = `${BASE}const d = new DelayNode(ctx)\n`
-    expect(refusal(d, `${d}d.channelCountMode = 'max'\n`)).toContain(changed)
+    // a handler, a wave, and a node that is not declared by name
+    expect(
+      refusal(
+        BASE,
+        `${BASE}osc.onended = () => {}
+`,
+      ),
+    ).toContain(changed)
+    const wave = `${BASE}osc.setPeriodicWave(ctx.createPeriodicWave([0, 1], [0, 0]))
+`
+    expect(
+      refusal(
+        wave,
+        `${wave}osc.type = 'square'
+`,
+      ),
+    ).toContain(changed)
     expect(refusal(BASE, `${BASE}ctx.destination.channelCount.value = 1\n`)).toContain(changed)
   })
 

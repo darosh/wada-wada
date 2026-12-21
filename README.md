@@ -35,21 +35,20 @@ Live means an edit made in the graph, its panels and menus, with undo, or by an
 the next Run, or with your next edit of the graph. That edit then takes the typed text along, so it
 runs the patch again when what you typed needs it.
 
-| Change                                                   | Add / change | Undo |
-| -------------------------------------------------------- | :----------: | :--: |
-| A parameter (gain, frequency, …)                         |      ✅      |  ✅  |
-| The `type` of an oscillator or filter                    |      ✅      |  ✅  |
-| Another property (`oversample`, …), set at the top level |      ✅      |  ❌  |
-| Connect a cable, also into a parameter                   |      ✅      |  ✅  |
-| Disconnect a cable                                       |      ✅      |  ✅  |
-| Add an audio node                                        |      ✅      |  ✅  |
-| Delete an audio node                                     |      ✅      |  ✅  |
-| Keyboard, Pad, MIDI in / out / monitor, Tip              |      ✅      |  ✅  |
-| CompositeSource, CompositeFX                             |      ✅      |  ✅  |
-| A parameter of a composite                               |      ✅      |  ✅  |
-| Instrument                                               |      ❌      |  ❌  |
-| Clip                                                     |      ❌      |  ❌  |
-| Layout, groups                                           |      ✅      |  ✅  |
+| Change                                                     | Add / change | Undo |
+| ---------------------------------------------------------- | :----------: | :--: |
+| A parameter (gain, frequency, …)                           |      ✅      |  ✅  |
+| A property (`type`, `oversample`, …), set at the top level |      ✅      |  ✅  |
+| Connect a cable, also into a parameter                     |      ✅      |  ✅  |
+| Disconnect a cable                                         |      ✅      |  ✅  |
+| Add an audio node                                          |      ✅      |  ✅  |
+| Delete an audio node                                       |      ✅      |  ✅  |
+| Keyboard, Pad, MIDI in / out / monitor, Tip                |      ✅      |  ✅  |
+| CompositeSource, CompositeFX                               |      ✅      |  ✅  |
+| A parameter of a composite                                 |      ✅      |  ✅  |
+| Instrument                                                 |      ❌      |  ❌  |
+| Clip                                                       |      ❌      |  ❌  |
+| Layout, groups                                             |      ✅      |  ✅  |
 
 It can still run again for code that the app did not write itself:
 
@@ -57,7 +56,8 @@ It can still run again for code that the app did not write itself:
 - ❌ a timer or another call that is not wiring was added anywhere but at the end
 - ❌ a node of your own class is removed, and the class uses other names of the file or goes on by
   itself (timers, `on…` handlers, `await`, worklets, media streams)
-- ❌ a removed value that another line sets or reads, or that the constructor computes
+- ❌ a removed value that another line sets or reads, a parameter whose value the constructor computes,
+  an `on…` handler, or a property of a node of your own class
 - ❌ a change of an import, a file or an instrument, or code imported from a URL
 - ❌ a property that is set inside a function
 

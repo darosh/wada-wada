@@ -54,18 +54,8 @@ interface Link {
 }
 
 interface Given {
-  /** The class or factory, as `OscillatorNode` or `createOscillator`. */
-  by: string
   /** The options of the constructor, as written; none for one that is not a literal. */
   options: Map<string, string | undefined>
-}
-
-/** The type of a node that has been given none. */
-const TYPES: Record<string, string> = {
-  OscillatorNode: "'sine'",
-  createOscillator: "'sine'",
-  BiquadFilterNode: "'lowpass'",
-  createBiquadFilter: "'lowpass'",
 }
 
 /** Methods of a param that set its value over time. */
@@ -193,10 +183,9 @@ function instanceOf({ declarations }: AnyNode): Statement['instance'] {
 
 /** What a constructor is given, or nothing when its options can't be told. */
 function givenTo({ init }: AnyNode, source: string): Given | undefined {
-  const by = init.callee.name ?? init.callee.property?.name
   const options = new Map<string, string | undefined>()
   const [, found] = init.type === 'NewExpression' ? (init.arguments as AnyNode[]) : []
-  if (!found) return { by, options }
+  if (!found) return { options }
   if (found.type !== 'ObjectExpression') return undefined
   for (const property of found.properties as AnyNode[]) {
     if (property.type !== 'Property' || property.computed) return undefined
@@ -206,7 +195,7 @@ function givenTo({ init }: AnyNode, source: string): Given | undefined {
       (value.type === 'UnaryExpression' && value.argument.type === 'Literal')
     options.set(key.name ?? key.value, literal ? source.slice(value.start, value.end) : undefined)
   }
-  return { by, options }
+  return { options }
 }
 
 /** `gain.gain.value = …` or `osc.type = …`. */
@@ -215,22 +204,26 @@ function assigned(expression: AnyNode): Statement['sets'] {
   const [name, key, value, more] = path(expression.left)?.split('.') ?? []
   if (!name || !key || more) return undefined
   if (value === 'value') return { name, key, param: true }
-  return key === 'type' && !value ? { name, key, param: false } : undefined
+  // what a handler does is not undone by taking it off
+  return !value && !key.startsWith('on') ? { name, key, param: false } : undefined
 }
 
-/** The code that gives a param or type the value that it has without the line that is gone. */
+/** The code that gives a param or property the value that it has without the line that is gone. */
 function setBack({ name, key, param }: NonNullable<Statement['sets']>, kept: Statement[]) {
   const made = kept.find((s) => s.node === name)?.given
   const member = `${name}.${key}`
   // another line sets or reads it: what it should be now is not for one assignment to tell
   if (!made || kept.some((s) => s.writes === member || s.mentions.has(member))) return undefined
-  const { by, options } = made
-  if (options.has(key) && options.get(key) === undefined) return undefined
-  if (param) return `${member}.value = ${options.get(key) ?? `${member}.defaultValue`}`
-  // a wave given to the constructor makes the type `custom`, which can't be assigned
-  if (options.has('periodicWave')) return undefined
-  const type = options.get(key) ?? TYPES[by]
-  return type && `${member} = ${type}`
+  const { options } = made
+  if (param) {
+    if (options.has(key) && options.get(key) === undefined) return undefined
+    return `${member}.value = ${options.get(key) ?? `${member}.defaultValue`}`
+  }
+  // a wave makes the type `custom`, which can't be assigned
+  const wave =
+    options.has('periodicWave') || kept.some((s) => s.mentions.has(`${name}.setPeriodicWave`))
+  // what a property was before it was first assigned is kept by what runs
+  return key === 'type' && wave ? undefined : `__w.setBack(${name}, '${key}')`
 }
 
 /**

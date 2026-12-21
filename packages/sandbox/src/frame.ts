@@ -116,8 +116,21 @@ export function frame(
     asMade.set(made, values)
   }
 
+  // what a property was before it was first assigned
+  const firsts = new WeakMap<AudioNode, Map<string, unknown>>()
+  function keepFirst(node: AudioNode, prop: string) {
+    const kept = firsts.get(node) ?? new Map<string, unknown>()
+    firsts.set(node, kept)
+    if (!kept.has(prop)) kept.set(prop, (node as unknown as Record<string, unknown>)[prop])
+  }
+
   global.__w = {
     setBack: (node: AudioNode, key: string) => {
+      const first = firsts.get(node)
+      if (first?.has(key)) {
+        ;(node as unknown as Record<string, unknown>)[key] = first.get(key)
+        return
+      }
       const value = asMade.get(node)?.get(key)
       const param = (node as unknown as Record<string, AudioParam>)[key]
       if (value !== undefined) param!.value = value
@@ -534,7 +547,10 @@ export function frame(
           ...descriptor,
           set(this: AudioNode, next: unknown) {
             const instance = instances.get(this)
-            if (instance) addSite((instance.node.props[prop] ??= []))
+            if (instance) {
+              addSite((instance.node.props[prop] ??= []))
+              keepFirst(this, prop)
+            }
             set.call(this, next)
           },
         })
@@ -1030,6 +1046,7 @@ export function frame(
     const setter = audioNode && settersOf(audioNode).find(([n]) => n === name)?.[1]
     if (!setter) return 'no node is there to try it on'
     const before = (audioNode as any)[name]
+    if (keep) keepFirst(audioNode!, name)
     try {
       setter.call(audioNode, value)
       if (!keep) setter.call(audioNode, before)

@@ -155,10 +155,10 @@ undo
 expect restart 0
 expect param fx cutoff = 1000
 
-# gap: undo of a property other than `type`
+# a property goes back to what it was before it was first set
 add WaveShaperNode as shaper
 reset restart
 setProp shaper oversample 4x
-expect restart 0
 undo
-expect restart 1
+expect restart 0
+expect code lacks "oversample"
