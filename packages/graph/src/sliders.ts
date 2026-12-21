@@ -104,8 +104,8 @@ function givesParam(program: Program, node: AnyNode) {
 }
 
 /**
- * How the code reads a variable: the reads that give a param its value, and whether there
- * is another that runs only once, so that a new value is not seen without a new run.
+ * How the code reads a variable where it runs only once: the reads that give a param its
+ * value, and whether there is another, so that a new value is not seen without a new run.
  */
 export function sliderReads(document: string, name: string) {
   const program = parseProgram(document)
@@ -116,14 +116,13 @@ export function sliderReads(document: string, name: string) {
     // the declaration itself
     if (program.parent(node)?.type === 'VariableDeclarator' && program.parent(node)!.id === node)
       continue
-    if (givesParam(program, node)) {
-      params++
-      continue
-    }
     let later = false
     for (let at = program.parent(node); at; at = program.parent(at))
       if (at.type.includes('Function') && runsLater(program, at)) later = true
-    once ||= !later
+    // what runs later reads the value that the variable has then
+    if (later) continue
+    if (givesParam(program, node)) params++
+    else once = true
   }
   return { params, once }
 }

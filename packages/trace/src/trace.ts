@@ -12,6 +12,7 @@ import {
   type Section,
   type SourceLiteral,
   type SourceSite,
+  variableSlidersIn,
 } from '@wada-wada/graph'
 import { parse, type Node } from 'acorn'
 
@@ -301,19 +302,29 @@ export function trace({ file, source, offset, lineOffset }: Section, ids?: Trace
     ])
   }
 
+  // a slider variable can be assigned, and is given a setter: `let  ` is as long as `const`,
+  // so columns stay
+  let text = source
+  for (const { name, statement } of variableSlidersIn(source)) {
+    text = `${text.slice(0, statement.start)}let  ${text.slice(statement.start + 5)}`
+    const setter = `__w.variable(${JSON.stringify(name)}, (v) => (${name} = v));`
+    const closed = source[statement.end - 1] === ';'
+    inserts.push([statement.end, 2, 0, closed ? setter : `;${setter}`])
+  }
+
   inserts.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])
   /** The source from `from` to `to` with what is put into it, and not what goes around it. */
   const rewritten = (from: number, to: number) => {
     let code = ''
     let at = from
-    for (const [position, group, , text] of inserts) {
+    for (const [position, group, , insert] of inserts) {
       // at its start only what opens, at its end only what closes
       if (position < from || position > to) continue
       if ((position === from && group === 0) || (position === to && group === 1)) continue
-      code += source.slice(at, position) + text
+      code += text.slice(at, position) + insert
       at = position
     }
-    return code + source.slice(at, to)
+    return code + text.slice(at, to)
   }
   const statements: TracedStatement[] = ranges.map(({ from, to, ...rest }) => ({
     ...rest,

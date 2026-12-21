@@ -160,3 +160,22 @@ test('a function that is stringified into a template is not instrumented', () =>
   expect(sites).toHaveLength(1)
   expect(numbers.map((n) => n.value)).toEqual([3]) // not the 2 inside
 })
+
+test('a slider variable can be assigned, and is given a setter', () => {
+  const source = '/** @slider 24 60 1 */\nconst root = 40\nout.push(() => root)\n'
+  const { code, statements } = trace(section(source))
+  expect(code).toContain('let   root = 40;__w.variable("root", (v) => (root = v));')
+  expect(statements[0]!.code).toContain('__w.variable("root"')
+  expect(code.split('\n')).toHaveLength(source.split('\n').length)
+  let set: (v: number) => void = () => {}
+  const out: (() => number)[] = []
+  const __w = {
+    enter: () => 0,
+    exit: (_: number, value: unknown) => value,
+    variable: (_: string, setter: (v: number) => void) => (set = setter),
+  }
+  // eslint-disable-next-line typescript/no-implied-eval
+  new Function('__w', 'out', code)(__w, out)
+  set(50)
+  expect(out[0]!()).toBe(50)
+})

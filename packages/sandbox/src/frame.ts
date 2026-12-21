@@ -106,6 +106,8 @@ export function frame(
   const reads: number[] = []
   // what the top level of the code declares, for code that is added to it while it plays
   const scope: Record<string, unknown> = {}
+  // the setters of the slider variables, by name: the declaration and each module that reads it
+  const variables = new Map<string, ((value: number) => void)[]>()
   // the params of a node of a class of the document, as its constructor left them
   const asMade = new WeakMap<AudioNode, Map<string, number>>()
   function remember(made: unknown) {
@@ -182,6 +184,11 @@ export function frame(
     },
     scope: (names: Record<string, unknown>) => void Object.assign(scope, names),
     scopeNow: () => scope,
+    variable: (name: string, set: (value: number) => void) => {
+      const setters = variables.get(name)
+      if (setters) setters.push(set)
+      else variables.set(name, [set])
+    },
     n: (id: number, value: number) => {
       reads[id] = (reads[id] ?? 0) + 1
       return changed[id] ?? value
@@ -1541,7 +1548,8 @@ export function frame(
     global.speechSynthesis?.cancel()
     for (const { context } of contexts)
       if (context.state !== 'closed') void nativeClose.call(context).catch(() => {})
-    for (const map of [nodes, edges, homes, latest, kept, meters, scopes, ears, pairs]) map.clear()
+    for (const map of [variables, nodes, edges, homes, latest, kept, meters, scopes, ears, pairs])
+      map.clear()
     for (const map of [instruments, voices, clips, voiced, firstCalled, files, madeBy]) map.clear()
     clipNotes.length = 0
     lastClip = 0
@@ -1595,7 +1603,13 @@ export function frame(
     const code = runtime ? withRuntime(request.code, runtime) : request.code
     instrumentSites = new Set(request.instrumentSites)
     // on the line of the code: line numbers stay
-    const before = imports.length ? `const { ${imports.join(', ')} } = __w.scopeNow();` : ''
+    // a slider variable is taken to be assigned, and follows what it is set to later
+    const held = imports.filter((name) => variables.has(name))
+    const fixed = imports.filter((name) => !variables.has(name))
+    const before =
+      (fixed.length ? `const { ${fixed.join(', ')} } = __w.scopeNow();` : '') +
+      (held.length ? `let { ${held.join(', ')} } = __w.scopeNow();` : '') +
+      held.map((name) => `__w.variable('${name}', (v) => (${name} = v));`).join('')
     const after = names.length ? `\n;__w.scope?.({ ${names.join(', ')} });` : ''
     loading = true
     await load(blobUrl(before + code + after)).catch(fail)
@@ -1610,6 +1624,12 @@ export function frame(
     if (request.type === 'set') return set(request.key, request.param, request.value)
     if (request.type === 'setProp')
       return setProp(request.key, request.prop, request.value, request.keep)
+    if (request.type === 'variable') {
+      const { name, value } = request
+      if (name in scope) scope[name] = value
+      for (const set of variables.get(name) ?? []) set(value)
+      return
+    }
     if (request.type === 'numbers') {
       for (const [id, value] of request.values) changed[id] = value
       // read just once: likely set up at the start, and not to be read again

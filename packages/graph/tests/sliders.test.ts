@@ -6,6 +6,7 @@ import {
   isMetaEdit,
   readMeta,
   sliderEdit,
+  sliderReads,
   sliderUse,
   withEvents,
   type Edit,
@@ -197,3 +198,12 @@ test.each([
   ['amp.gain.value = root', 'live'],
   ['amp.gain.value = root / 2', 'once'],
 ])('%s is %s', (line, use) => expect(sliderUse(rooted + line, 'root')).toBe(use))
+
+test('a read that runs later is no param that has to be set', () => {
+  const later = `${rooted}setInterval(() => { amp.gain.value = root }, 1)\n`
+  expect(sliderReads(later, 'root')).toEqual({ params: 0, once: false })
+  expect(sliderReads(`${rooted}amp.gain.value = root\n`, 'root')).toEqual({
+    params: 1,
+    once: false,
+  })
+})

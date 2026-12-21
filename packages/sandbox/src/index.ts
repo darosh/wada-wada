@@ -15,6 +15,8 @@ import {
   type Report,
   type ScopeData,
   type SourceSite,
+  sliderReads,
+  variableSlidersOf,
 } from '@wada-wada/graph'
 import { argumentsFor, type Note } from '@wada-wada/runtime/roles'
 import {
@@ -144,6 +146,8 @@ export interface Sandbox {
    * document, without changing the document. Only does something inside functions.
    */
   preview(start: number, value: number): Promise<void>
+  /** Gives a slider variable of the running code another value. */
+  setVariable(name: string, value: number): Promise<void>
   /** The instruments of the document the sandbox was made for. */
   readonly instruments: readonly Instrument[]
   /**
@@ -649,6 +653,7 @@ export function createSandbox(
   }
 
   const change = (values: [number, number][]) => ask<number[]>({ type: 'numbers', values })
+  const setVariable = (name: string, value: number) => ask<void>({ type: 'variable', name, value })
 
   // sites and numbers are known by index, so all but the numbers must be as it was
   const update = (
@@ -679,7 +684,16 @@ export function createSandbox(
     if (retyped.some((s) => s.repeats || !covered.has(s.start))) return undefined
     current = next
     graph = nextGraph
-    const unheard = rest.filter((n) => !covered.has(n.start))
+    // the number of a slider is given to its variable; what ran once, or a param that the
+    // caller did not set, does not hear it
+    const sliders = new Map(variableSlidersOf(next.document).map((s) => [s.start, s.name]))
+    const unheard = rest.filter((n) => {
+      const name = sliders.get(n.start)
+      if (name === undefined) return !covered.has(n.start)
+      void setVariable(name, n.value).catch(() => {})
+      const { params, once } = sliderReads(next.document, name)
+      return once || (params > 0 && !covered.has(n.start))
+    })
     const heard = !live.length
       ? Promise.resolve(true)
       : change(live.map((n) => [n.id, n.value])).then(
@@ -843,6 +857,7 @@ export function createSandbox(
     update,
     extend,
     relink,
+    setVariable: (name, value) => setVariable(name, value).catch(() => {}),
     preview: async (start, value) => {
       const found = current.numbers.find((n) => n.start === start && n.live)
       if (found) await change([[found.id, value]])

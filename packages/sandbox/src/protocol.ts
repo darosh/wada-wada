@@ -54,6 +54,8 @@ export type Request =
   | { type: 'setProp'; key: string; prop: string; value: Primitive; keep: boolean }
   /** New values for numbers of the code, by id. Answered with the ids read only once. */
   | { type: 'numbers'; values: [id: number, value: number][] }
+  /** Another value for a slider variable. */
+  | { type: 'variable'; name: string; value: number }
   /** The given scopes are opened, all others are closed. */
   | { type: 'live'; scopes: ScopeRequest[] }
   /**
