@@ -367,3 +367,30 @@ gain.connect(ctx.destination)
   expect(made.restarts).toBe(runs)
   expect(made.errors).toEqual([])
 }, 60_000)
+
+test('a clip made anew by an edit of its line keeps its own button', async () => {
+  const code = `const ctx = new AudioContext()
+const gain = new GainNode(ctx, { gain: 0.2 })
+gain.connect(ctx.destination)
+`
+  const made = (session = new Session())
+  const w = new Workspace(made, code)
+  await made.warmup(code)
+  await fromClick(() => void made.run(code, false, true))
+  const ready = () => vi.waitFor(() => expect(made.ready).toBe(true), 10_000)
+  await ready()
+  for (const type of ['Instrument', 'Clip', 'Clip'] as const) {
+    w.addNode(type, 'user')
+    await ready()
+  }
+  const id = (node: string) => made.live[node]!.clip!.id
+  await vi.waitFor(() => expect(id('clip:sequence2')).toBeGreaterThan(id('clip:sequence')), 5000)
+  made.clip(id('clip:sequence'), 'stop')
+  await vi.waitFor(() => expect(made.live['clip:sequence']!.clip!.state).toBe('stopped'), 5000)
+  expect(w.apply({ type: 'connect', from: 'clip:sequence', to: 'instrument:playVoice' })).toBe(true)
+  await ready()
+  // the line that was rewritten made the newest clip
+  await vi.waitFor(() => expect(id('clip:sequence')).toBeGreaterThan(id('clip:sequence2')), 5000)
+  await vi.waitFor(() => expect(made.live['clip:sequence']!.clip!.state).toBe('playing'), 5000)
+  expect(made.errors).toEqual([])
+}, 60_000)

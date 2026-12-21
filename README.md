@@ -46,9 +46,12 @@ runs the patch again when what you typed needs it.
 | Keyboard, Pad, MIDI in / out / monitor, Tip                |      ✅      |  ✅  |
 | CompositeSource, CompositeFX                               |      ✅      |  ✅  |
 | A parameter of a composite                                 |      ✅      |  ✅  |
-| Instrument                                                 |      ✅      |  ✅  |
-| Clip                                                       |      ✅      |  ✅  |
+| Add or delete an instrument                                |      ✅      |  ✅  |
+| Add or delete a clip, or connect it to an instrument       |      ✅      |  ✅  |
 | Layout, groups                                             |      ✅      |  ✅  |
+
+A clip whose line changes, as when it is connected, is made anew: it starts from its first cycle at
+the next boundary, also when you had stopped it.
 
 It can still run again for code that the app did not write itself:
 

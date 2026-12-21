@@ -381,6 +381,16 @@ const signatures = ({ instruments }: Prepared) =>
     ]),
   )
 
+/**
+ * Clips in the order that the text makes them, which is how the graph counts those of one name:
+ * one that was made anew while playing is the last to run, and not the last in the text.
+ */
+const inTextOrder = (clips: ClipLive[], { sites }: Prepared) => {
+  const place = (clip: ClipLive) => sites[clip.site!]?.start ?? Infinity
+  const ordered = clips.toSorted((a, b) => place(a) - place(b) || a.id - b.id)
+  return ordered.map(({ id, name, state, cycle }) => ({ id, name, state, cycle }))
+}
+
 /** The sites in the code of an instrument, which makes voices wherever it is called from. */
 function instrumentSites({ instruments, sites }: Prepared) {
   const names = new Set(instruments.map((i) => i.name))
@@ -626,7 +636,7 @@ export function createSandbox(
       const data = answer.scopes[`${key}|${output}`]
       if (data) scopes[scopeId(target)] = data
     }
-    return { ...answer, nodes, scopes }
+    return { ...answer, clips: inTextOrder(answer.clips, current), nodes, scopes }
   }
 
   const change = (values: [number, number][]) => ask<number[]>({ type: 'numbers', values })

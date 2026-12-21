@@ -76,6 +76,7 @@ export function frame(
   }
   const clips = new Map<number, ClipLike>()
   let lastClip = 0
+  const clipSites = new WeakMap<ClipLike, number>()
   // of the runtime module, when the run has one: what is added imports the same
   let runtimeUrl = ''
   // the notes that clips made, until the app asks for them
@@ -169,7 +170,10 @@ export function frame(
     },
     // an instrument whose declaration is gone
     uninstrument: (name: string) => void instruments.delete(name),
-    clip: (clip: ClipLike) => void clips.set(++lastClip, clip),
+    clip: (clip: ClipLike) => {
+      clips.set(++lastClip, clip)
+      if (loading && !inTimer && stack[0]) clipSites.set(clip, stack[0].id)
+    },
     // a clip whose line is gone
     unclip: (made: ClipLike & { clock?: { _forget: (clip: unknown) => void } }) => {
       for (const [id, clip] of clips) if (clip === made) clips.delete(id)
@@ -1428,13 +1432,17 @@ export function frame(
         engine: { ...counts, ...clockOf(entry) },
       }
     }
-    const clipList = [...clips].map(([id, { name, state, clock }]) => ({
-      id,
-      name,
-      state,
-      // the clock makes events a little ahead of what is heard
-      cycle: clock?.running ? Math.max(0, clock.cycle - clock.lookahead * clock.cps) : 0,
-    }))
+    const clipList = [...clips].map(([id, clip]) => {
+      const { name, state, clock } = clip
+      return {
+        id,
+        name,
+        site: clipSites.get(clip),
+        state,
+        // the clock makes events a little ahead of what is heard
+        cycle: clock?.running ? Math.max(0, clock.cycle - clock.lookahead * clock.cps) : 0,
+      }
+    })
     return { ...status(), clips: clipList, notes: clipNotes.splice(0), nodes: all, scopes: found }
   }
 

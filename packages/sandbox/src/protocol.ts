@@ -95,6 +95,8 @@ export interface ClipLive {
   id: number
   /** For display: what the code named it, or else its pattern. */
   name: string
+  /** The call of the top level that made it, for the sandbox to order clips by. */
+  site?: number
   state: 'stopped' | 'queued' | 'playing' | 'stopping'
   /** Where its clock is, in cycles, as it is heard. 0 while the clock does not run. */
   cycle: number
