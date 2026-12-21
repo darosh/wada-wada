@@ -340,6 +340,35 @@ export function frame(
    * its smoothing. As with meters, only of one with a single instance.
    */
   const ears = new Map<string, Tap>()
+  /**
+   * What reaches a param by connections, which its `value` leaves out: an analyser behind each
+   * gate that goes into it. As short as an analyser can be, since only the last sample is read.
+   * Not for voices, which are many and short: they show the value they were set to.
+   */
+  interface ParamTap {
+    analyser: AnalyserNode
+    gates: Set<GainNode>
+  }
+  const paramTaps = new WeakMap<AudioParam, ParamTap>()
+  /** To count them, and to let them go with the param. */
+  const paramTapRefs = new Set<WeakRef<AnalyserNode>>()
+  const PARAM_TAP_SAMPLES = 32
+  const tapParam = (gate: GainNode, param: AudioParam) => {
+    let tap = paramTaps.get(param)
+    if (!tap) {
+      const analyser = createAnalyser.call(gate.context)
+      analyser.fftSize = PARAM_TAP_SAMPLES
+      tap = { analyser, gates: new Set() }
+      paramTaps.set(param, tap)
+      paramTapRefs.add(new WeakRef(analyser))
+    }
+    nativeConnect.call(gate, tap.analyser)
+    tap.gates.add(gate)
+    tapOfGate.set(gate, tap)
+  }
+  const tapOfGate = new WeakMap<GainNode, ParamTap>()
+  /** The gate is taken off its param, which takes its connection to the analyser with it. */
+  const untapParam = (gate: GainNode) => tapOfGate.get(gate)?.gates.delete(gate)
 
   const attach = (tap: Tap, audioNode: AudioNode) => {
     tap.analyser ??= createAnalyser.call(audioNode.context)
@@ -1019,6 +1048,8 @@ export function frame(
     if (warmup) connect.apply(this, args)
     else if (!found) made.gate = through(this, args[0], output, input)
     if (made.gate && args[0] instanceof ConvolverNode) count(args[0], made.gate)
+    if (made.gate && args[0] instanceof AudioParam && !instance.node.voiced)
+      tapParam(made.gate, args[0])
     const edge = edgeOf(from, made, to.key)
     addSite(edge.sites)
     retap(this, from)
@@ -1068,6 +1099,7 @@ export function frame(
       if (at >= 0) instance.tally.edges.splice(at, 1)
       if (!out.gate) continue
       disconnect.call(out.gate)
+      untapParam(out.gate)
       if (out.ref) gated.delete(out.ref)
     }
     if (mix.bypassed.length) rebypass()
@@ -1301,6 +1333,7 @@ export function frame(
       result.curve = curveOf(audioNode.curve)
   }
 
+  const lastOf = (data: Float32Array) => data[data.length - 1]!
   const liveNode = (node: ReportNode): NodeLive => {
     const { key, created, started, ended } = node
     const result: NodeLive = { created, started, ended, params: {}, settings: {} }
@@ -1311,7 +1344,12 @@ export function frame(
         const next = scheduled.get(param)
         const waiting =
           next && next.time > audioNode.context.currentTime && param.value === param.defaultValue
-        const value = waiting ? next.value : param.value
+        const own = waiting ? next.value : param.value
+        // what is connected to it is added to what it is set to, and it is held to its range
+        const tap = paramTaps.get(param)
+        const value = tap?.gates.size
+          ? Math.min(param.maxValue, Math.max(param.minValue, own + lastOf(samples(tap.analyser))))
+          : own
         result.params[name] = {
           value,
           default: param.defaultValue,
@@ -1373,6 +1411,9 @@ export function frame(
       for (const tap of map.values()) if (tap.analyser) taps++
     // each has a gain, a splitter and two analysers
     taps += pairs.size * 4
+    for (const ref of paramTapRefs)
+      if (ref.deref()) taps++
+      else paramTapRefs.delete(ref)
     // a worklet and a source
     for (const meter of loudness.values()) if (meter.node) taps += 2
     return { created, held: created - collectedCount, connections, gates, taps }

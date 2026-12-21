@@ -102,6 +102,4 @@ Types of node the browser has (see the list in the README) that show only a labe
 ## ?
 
 - [ ] connection mode?
-
 - [ ] bug: a node id that comes back with another type through a graph that lacks it keeps the old scene values (`scene.ts` `#outdate` compares only with the last graph), so an analyser was drawn with a gain's values and threw
-- [ ] bug?: all stereo panners in `formant-sliders.js` show pan 0 while the patch plays, though `width` feeds each `pan.pan` through a gain: the live param value (and its dial) may not follow audio-rate input into an AudioParam

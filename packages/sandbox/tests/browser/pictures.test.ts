@@ -246,3 +246,18 @@ osc.start();`)
   expect(after.taps).toBeGreaterThan(before.taps)
   expect(after.created).toBe(2)
 })
+
+test('a param that is only driven by a connection shows what it is driven to', async () => {
+  const nodes = await play(`const ctx = new AudioContext();
+const width = new ConstantSourceNode(ctx, { offset: 1 });
+width.start();
+const pan = new StereoPannerNode(ctx);
+width.connect(new GainNode(ctx, { gain: 0.5 })).connect(pan.pan);
+const osc = new OscillatorNode(ctx);
+osc.connect(pan).connect(ctx.destination);
+osc.start();`)
+  const pan = Object.values(nodes).find((n) => 'pan' in n.params)!
+  expect(pan.params.pan!.value).toBeCloseTo(0.5, 2)
+  // an analyser of the app behind the gate counts with the others
+  expect(nodes['destination']!.engine!.taps).toBeGreaterThanOrEqual(1)
+})

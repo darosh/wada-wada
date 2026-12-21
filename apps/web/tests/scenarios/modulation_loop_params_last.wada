@@ -61,10 +61,14 @@ expect edge delay>gain
 expect edge gain>analyser
 expect edge gain>destination
 expect param osc frequency = 110
-expect param osc detune = 7
+# set to 7, and moved by the vibrato of 6
+expect param osc detune > 0.9
+expect param osc detune < 13.1
 expect param gain gain = 0.5
 expect param sub frequency = 55
-expect param filter frequency = 600
+# set to 600, and moved by the lfo of 300
+expect param filter frequency > 299
+expect param filter frequency < 901
 expect param filter Q = 6
 expect param lfoDepth gain = 300
 expect param delay delayTime > 0.44
