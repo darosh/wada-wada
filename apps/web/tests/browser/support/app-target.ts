@@ -24,7 +24,8 @@ export function appTarget(): Target {
       const go = () => api().act!(input)
       return input.steps.some((s) => s.action === 'run') ? await fromClick(go) : await go()
     },
-    snapshot: async () => call('snapshot'),
+    // all the nodes, as in the workspace target
+    snapshot: async () => call('snapshot', { limit: 100_000 }),
     observe: async () => call('observe', { seconds: 0.3 }),
     check: async () => call('check'),
     restarts: async () => (await call('snapshot', { document: false })).run.restarts,

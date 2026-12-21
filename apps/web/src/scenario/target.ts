@@ -29,7 +29,8 @@ export function workspaceTarget(
       const steps = input.steps as Step[]
       return around(steps, () => act(w, { steps }, hooks))
     },
-    snapshot: async () => unwrap(snapshot(w)),
+    // all the nodes: an expect may name one past the number that an agent is given
+    snapshot: async () => unwrap(snapshot(w, Infinity)),
     observe: async () => unwrap(await observe(w, { seconds: 0.3 })),
     check: async () => unwrap(await check(w)),
     restarts: () => w.session.restarts,

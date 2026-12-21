@@ -76,6 +76,7 @@ A `run` is started from a click, as a browser wants; it is silent.
 | Line                                                      | Holds when                                                                        |
 | --------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `expect restart <n>`                                      | the document was run again `n` times since the last `run` step or `reset restart` |
+| `expect pending true\|false`                              | the text has a value that only the next run takes (`true`), or none (`false`)     |
 | `expect node <id> [type <T>]`, `expect no node <id>`      | the node is there (of that type), or is not                                       |
 | `expect edge <from>><to>`, `expect no edge <from>><to>`   | the cable is there, or is not                                                     |
 | `expect param <node> <param> =\|<\|> <number>`            | the param says so: what plays while it plays, else what the code says             |
@@ -97,6 +98,10 @@ written today with `expect restart 1` after an `add` carries a `# gap:` comment,
 `expect restart 0` when the edit is live.
 
 The first `run` step is not a restart. Counting starts after it.
+
+No restart does not say that an edit is heard: a value that other code reads, such as a `const` of a timer, is
+only in the text until the next `run`. `expect pending` tells the two apart. It stays `true` until that run,
+and it turns a moment after the edit, so put `wait 1000` before `expect pending false`.
 
 ## Writing one from a patch
 

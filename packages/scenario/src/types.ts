@@ -3,6 +3,7 @@ export type Step = { action: string; [field: string]: unknown }
 
 export type Expectation =
   | { kind: 'restart'; n: number }
+  | { kind: 'pending'; pending: boolean }
   | { kind: 'node'; id: string; type?: string; absent?: boolean }
   | { kind: 'edge'; id: string; absent?: boolean }
   | { kind: 'param'; node: string; param: string; op: '=' | '<' | '>'; value: number }

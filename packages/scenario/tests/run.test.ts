@@ -296,3 +296,16 @@ test('aliases are replaced inside an edge of disconnect', async () => {
   await go('add GainNode as $g\ndisconnect osc>$g', f.target)
   expect(seen[1]).toEqual({ action: 'disconnect', edge: 'osc>gain' })
 })
+
+test('expect pending looks again until the app says so', async () => {
+  let looks = 0
+  const f = fake()
+  const target: Target = {
+    ...f.target,
+    async snapshot() {
+      return { nodes: [], edges: [], run: { pending: ++looks > 2 } }
+    },
+  }
+  expect(await go('expect pending true', target, { sleep: async () => {} })).toEqual({ ok: true })
+  expect(await go('expect pending false', target)).toMatchObject({ ok: false, line: 1 })
+})

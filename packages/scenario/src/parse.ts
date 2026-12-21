@@ -162,6 +162,11 @@ const EXPECTATIONS: Record<string, ExpectParser> = {
     if (args.length !== 2) throw usage('restart <n>')
     return { kind: 'restart', n: number(args[1], 'n') }
   },
+  pending(args) {
+    const is = word(args, 1)
+    if (args.length !== 2 || (is !== 'true' && is !== 'false')) throw usage('pending true|false')
+    return { kind: 'pending', pending: is === 'true' }
+  },
   no(args) {
     const kind = word(args, 1)
     if ((kind !== 'node' && kind !== 'edge') || args.length !== 3)

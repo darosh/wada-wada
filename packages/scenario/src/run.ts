@@ -16,6 +16,8 @@ export interface Target {
   snapshot(): Promise<{
     nodes: { id: string; type: string; params: Record<string, number> }[]
     edges: { id: string }[]
+    /** `pending`: the text has a value that what plays does not have yet. */
+    run?: { pending: boolean }
   }>
   observe(): Promise<{ destinations: { peak: number; rms: number }[] }>
   check(): Promise<{ findings: { code: string }[] }>
@@ -70,6 +72,10 @@ const JUDGES: { [K in Expectation['kind']]: Judge<K> } = {
     if (got === e.n) return undefined
     const reason = (await target.restartReason?.()) ?? ''
     return `restart: expected ${e.n}, got ${got}${reason ? ` (the last run was made because: ${reason})` : ''}`
+  },
+  async pending(e, target) {
+    const pending = (await target.snapshot()).run?.pending ?? false
+    return pending === e.pending ? undefined : `pending is ${pending}, expected ${e.pending}`
   },
   async node(e, target) {
     const node = (await target.snapshot()).nodes.find((n) => n.id === e.id)
@@ -224,7 +230,11 @@ async function settled(
   sleep: (ms: number) => Promise<void>,
 ) {
   let why = await judge(expectation, target, state)
-  for (let tries = 0; why && expectation.kind === 'param' && tries < 10; tries++) {
+  for (
+    let tries = 0;
+    why && (expectation.kind === 'param' || expectation.kind === 'pending') && tries < 10;
+    tries++
+  ) {
     await sleep(100)
     why = await judge(expectation, target, state)
   }
