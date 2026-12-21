@@ -51,3 +51,20 @@ test('a value that the browser does not take runs the document again', async () 
   })
   await vi.waitFor(() => expect(made.restarts).toBe(restarts + 1), 5000)
 }, 60_000)
+
+test('a string that the code writes again and again runs the document again', async () => {
+  const code = `const ctx = new AudioContext();
+const filter = new BiquadFilterNode(ctx);
+setInterval(() => { filter.type = 'lowpass' }, 50);
+filter.connect(ctx.destination);
+`
+  const made = (session = new Session())
+  const w = new Workspace(made, code)
+  await fromClick(() => void made.run(code, false, true))
+  await vi.waitFor(() => expect(made.live.filter?.settings.type?.value).toBe('lowpass'), 10_000)
+  const restarts = made.restarts
+  expect(w.setSource(code.replace('lowpass', 'highpass'))).toEqual({ ok: true })
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  expect(made.restarts).toBe(restarts + 1)
+  expect(made.live.filter?.settings.type?.value).toBe('highpass')
+}, 60_000)

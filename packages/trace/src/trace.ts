@@ -100,6 +100,8 @@ export interface SourceString {
   start: number
   end: number
   value: string
+  /** Inside a function: the code may run it again, and write the old string back. */
+  repeats: boolean
 }
 
 /** The names that a binding pattern declares: `a`, `{ a, b: [c] }`. */
@@ -153,9 +155,14 @@ export function trace({ file, source, offset, lineOffset }: Section) {
     inserts.push([node.end, 0, -Infinity, ')'])
   }
 
-  const string = (node: AnyNode) => {
+  const string = (node: AnyNode, repeats: boolean) => {
     if (node.type === 'Literal' && typeof node.value === 'string')
-      strings.push({ start: node.start + offset, end: node.end + offset, value: node.value })
+      strings.push({
+        start: node.start + offset,
+        end: node.end + offset,
+        value: node.value,
+        repeats,
+      })
   }
 
   /** Notes the next site when it will report something. */
@@ -216,7 +223,7 @@ export function trace({ file, source, offset, lineOffset }: Section) {
     if (node.type === 'FunctionDeclaration' && stringified.has(node.id?.name)) return
     const value = numberOf(node)
     if (value !== undefined) return number(node, value, inside)
-    string(node)
+    string(node, inside)
     inside ||= isFunction(node)
     const method = node.type === 'MethodDefinition' && node.kind === 'method'
     if (method) methods++

@@ -531,7 +531,7 @@ export function createSandbox(
     // the others are not read again, unless the caller applied them
     const rest = live.length === differing.length ? [] : differing.filter((n) => !n.live)
     const covered = new Set(rest.length || retyped.length ? (applied?.(nextGraph) ?? []) : [])
-    if (retyped.some((s) => !covered.has(s.start))) return undefined
+    if (retyped.some((s) => s.repeats || !covered.has(s.start))) return undefined
     current = next
     graph = nextGraph
     const unheard = rest.filter((n) => !covered.has(n.start))
