@@ -46,7 +46,7 @@ runs the patch again when what you typed needs it.
 | Keyboard, Pad, MIDI in / out / monitor, Tip                |      ✅      |  ✅  |
 | CompositeSource, CompositeFX                               |      ✅      |  ✅  |
 | A parameter of a composite                                 |      ✅      |  ✅  |
-| Instrument                                                 |      ❌      |  ❌  |
+| Instrument                                                 |      ✅      |  ✅  |
 | Clip                                                       |      ✅      |  ✅  |
 | Layout, groups                                             |      ✅      |  ✅  |
 
@@ -58,7 +58,8 @@ It can still run again for code that the app did not write itself:
   itself (timers, `on…` handlers, `await`, worklets, media streams)
 - ❌ a removed value that another line sets or reads, a parameter whose value the constructor computes,
   an `on…` handler, or a property of a node of your own class
-- ❌ a change of a file or an instrument, or of an import other than of `@wada-wada/runtime`
+- ❌ a change of a file, of the code or `@param` tags of an instrument, or of an import other than of
+  `@wada-wada/runtime`
 - ❌ a property that is set inside a function
 
 A **number** inside a function is read at its next call. A number at the top level that is read only

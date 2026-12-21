@@ -37,7 +37,14 @@ export type Request =
    * Runs code that the document got at its end while it plays, as a module of its own: `imports`
    * are the names of the first module's top level that it may use, `names` those that it adds.
    */
-  | { type: 'extend'; code: string; imports: string[]; names: string[]; runtime?: string }
+  | {
+      type: 'extend'
+      code: string
+      imports: string[]
+      names: string[]
+      runtime?: string
+      instrumentSites: number[]
+    }
   /** What is muted and soloed now, by node key. */
   | { type: 'mix'; mix: Mix }
   /** Moves every context to the output device of this name. Answered with why it cannot. */

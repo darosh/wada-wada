@@ -27,6 +27,7 @@ describe('planExtension', () => {
       ranks: [0, 1, 2, 3, 6, 4, 5],
       undo: [],
       declares: ['level'],
+      dropped: [],
     })
   })
 
@@ -41,6 +42,7 @@ describe('planExtension', () => {
       ranks: ranksOf(6),
       undo: [],
       declares: [],
+      dropped: [],
     })
   })
 
@@ -182,6 +184,18 @@ describe('planExtension', () => {
     // an import goes only when nothing needs it, and others are not for a playing text
     expect(refusal(made.replace(imported, ''), made)).toContain("'play' is still used")
     expect(refusal(`import x from './x'\n${BASE}`, BASE)).toContain('import or export')
+  })
+
+  it('takes out an instrument that is let go, when nothing plays it', () => {
+    const made = `${BASE}const beep = (time) => time\n`
+    expect(planExtension(made, [], BASE, ['beep'])).toMatchObject({
+      undo: ['__w.uninstrument("beep")'],
+      dropped: ['beep'],
+    })
+    const played = `${made}beep(0)\n`
+    expect(planExtension(played, [], `${BASE}beep(0)\n`, ['beep'])).toHaveProperty('reason')
+    // a function that is no instrument stays
+    expect(planExtension(made, [], BASE)).toHaveProperty('reason')
   })
 
   it('does not take apart a class that goes on by itself, or uses the document', () => {

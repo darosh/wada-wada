@@ -372,9 +372,20 @@ function createFrame(sink?: string): Frame {
 
 type Prepared = ReturnType<typeof prepare>
 
-/** What of an instrument the app goes by: where it is in the text may change. */
+/** What of an instrument the app goes by, by its name: where it is in the text may change. */
 const signatures = ({ instruments }: Prepared) =>
-  JSON.stringify(instruments.map(({ name, params, gate, pitch }) => [name, params, gate, pitch]))
+  new Map(
+    instruments.map(({ name, params, gate, pitch }) => [
+      name,
+      JSON.stringify([params, gate, pitch]),
+    ]),
+  )
+
+/** The sites in the code of an instrument, which makes voices wherever it is called from. */
+function instrumentSites({ instruments, sites }: Prepared) {
+  const names = new Set(instruments.map((i) => i.name))
+  return sites.flatMap((s, i) => (s?.fn && names.has(s.fn) ? i : []))
+}
 
 /** The ids for the text of `next`: a statement that `old` has keeps its own, the rest get new. */
 function idsFor(old: Prepared, next: Prepared, from: (number | undefined)[]) {
@@ -428,9 +439,17 @@ function extension(old: Prepared, document: string) {
   if (JSON.stringify(next.files) !== JSON.stringify(old.files))
     return 'a file of the document changed'
   if (next.foreign) return 'the document imports code from a URL'
-  if (signatures(next) !== signatures(old)) return 'an instrument was added, removed or changed'
-  const plan = planExtension(old.source, old.ranks, next.source)
+  const [was, now] = [signatures(old), signatures(next)]
+  const changed = [...now].find(([name, sig]) => was.has(name) && was.get(name) !== sig)
+  if (changed) return `the instrument '${changed[0]}' was changed`
+  const leaving = [...was.keys()].filter((name) => !now.has(name))
+  const plan = planExtension(old.source, old.ranks, next.source, leaving)
   if ('reason' in plan) return plan.reason
+  // only a statement that comes or goes can bring an instrument or take one away
+  const marked =
+    [...now.keys()].find((name) => !was.has(name) && !plan.declares.includes(name)) ??
+    leaving.find((name) => !plan.dropped.includes(name))
+  if (marked) return `'${marked}' became an instrument, or is one no more`
   const { ids, free } = idsFor(old, next, plan.from)
   const named = prepare(document, ids)
   named.ranks = plan.ranks
@@ -664,7 +683,15 @@ export function createSandbox(
       const runtime = added.includes(RUNTIME)
         ? (await import('virtual:wada-runtime')).default
         : undefined
-      return ask<FrameState>({ type: 'extend', code: added, imports, names, runtime })
+      const voiced = instrumentSites(next)
+      return ask<FrameState>({
+        type: 'extend',
+        code: added,
+        imports,
+        names,
+        runtime,
+        instrumentSites: voiced,
+      })
     })
     extending = answer.catch(() => {})
     return answer.then(
@@ -691,8 +718,6 @@ export function createSandbox(
       ? (await import('virtual:wada-runtime')).default
       : undefined
     // what an instrument makes is a voice, also when setup plays it: as in a warm-up
-    const names = new Set(current.instruments.map((i) => i.name))
-    const instrumentSites = current.sites.flatMap((s, i) => (s.fn && names.has(s.fn) ? i : []))
     const meter = (await import('virtual:wada-loudness')).default
     return toSnapshot(
       await ask<FrameState>({
@@ -703,7 +728,7 @@ export function createSandbox(
         runtime,
         meter,
         warmup,
-        instrumentSites,
+        instrumentSites: instrumentSites(current),
         sink: silent ? '' : (sink ?? ''),
         silent,
         mix: mixed,

@@ -102,13 +102,32 @@ expect restart 0
 undo
 expect restart 0
 
-# gap: an instrument that comes or goes runs it again
+# an instrument, which the app can then play
 reset restart
 add Instrument
-expect restart 1
-reset restart
+expect restart 0
+expect node instrument:playVoice
 undo
-expect restart 1
+expect restart 0
+expect no node instrument:playVoice
+# and a clip that plays one, all taken back
+add Instrument
+add Clip as player
+connect player instrument:playVoice
+expect restart 0
+undo
+undo
+undo
+expect restart 0
+# and deleted, then brought back
+add Instrument
+delete instrument:playVoice
+expect restart 0
+expect no node instrument:playVoice
+undo
+expect restart 0
+expect node instrument:playVoice
+undo
 
 # a clip brings an import with it, and takes it along
 reset restart

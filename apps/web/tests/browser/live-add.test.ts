@@ -338,3 +338,32 @@ gain.connect(ctx.destination)
   expect(made.restarts).toBe(runs)
   expect(made.errors).toEqual([])
 }, 60_000)
+
+test('an instrument that is added can be played, shows what it makes, and goes again', async () => {
+  const code = `const ctx = new AudioContext()
+const gain = new GainNode(ctx, { gain: 0.2 })
+gain.connect(ctx.destination)
+`
+  const made = (session = new Session())
+  const w = new Workspace(made, code)
+  await made.warmup(code)
+  await fromClick(() => void made.run(code, false, true))
+  const ready = () => vi.waitFor(() => expect(made.ready).toBe(true), 10_000)
+  await ready()
+  const runs = made.restarts
+  const before = made.graph.nodes.length
+  for (let round = 0; round < 2; round++) {
+    expect(w.addNode('Instrument', 'user')).toBe('instrument:playVoice')
+    await ready()
+    expect(made.instruments.map((i) => i.name)).toEqual(['playVoice'])
+    // itself, its oscillator and its envelope
+    await vi.waitFor(() => expect(made.graph.nodes.length).toBe(before + 3), 10_000)
+    await made.play('playVoice', { note: 60 })
+    expect(w.undo()).toBe(true)
+    await ready()
+    expect(made.instruments).toEqual([])
+    await vi.waitFor(() => expect(made.graph.nodes.length).toBe(before), 10_000)
+  }
+  expect(made.restarts).toBe(runs)
+  expect(made.errors).toEqual([])
+}, 60_000)

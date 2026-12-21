@@ -279,6 +279,16 @@ export class Session {
     if (!sandbox || !this.playing) return 'nothing plays'
     const adding = sandbox.extend(source)
     if (typeof adding === 'string') return adding
+    const known = new Set(this.instruments.map((i) => i.name))
+    const found = [...sandbox.instruments]
+    // what a new one makes shows only once it has played, silently, beside the run
+    this.#unwarmed ||= found.some((i) => !known.has(i.name))
+    // one under way is of the text as it was: it would bring back what is gone
+    if (this.#warming) {
+      this.#warming.dispose()
+      this.#warming = undefined
+      this.#unwarmed = true
+    }
     // what the warm-up found has no new nodes to show, which the run has: only its links move
     const skeleton = this.#skeleton
     if (skeleton) {
@@ -295,8 +305,13 @@ export class Session {
       (updated) => {
         if (this.#last !== sandbox) return false
         this.graph = this.#merged(updated.graph)
+        this.instruments = found
         // not while a later one is under way
-        if (mine === this.#extensions) this.ready = true
+        if (mine === this.#extensions) {
+          this.ready = true
+          if (this.#unwarmed && found.length) void this.#warmBeside(this.source!, sandbox)
+          this.#unwarmed = false
+        }
         return true
       },
       () => false,
@@ -308,6 +323,9 @@ export class Session {
     this.#why = reason
   }
   #why = ''
+
+  /** A warm-up beside the run is still to be made. */
+  #unwarmed = false
 
   /** How many times `extend` has begun. */
   #extensions = 0

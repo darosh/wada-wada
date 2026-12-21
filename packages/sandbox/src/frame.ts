@@ -167,6 +167,8 @@ export function frame(
       // what the runtime reads, see `TAG` in `@wada-wada/runtime/roles`
       Object.defineProperty(fn, Symbol.for('wada.instrument'), { value: { roles, gate } })
     },
+    // an instrument whose declaration is gone
+    uninstrument: (name: string) => void instruments.delete(name),
     clip: (clip: ClipLike) => void clips.set(++lastClip, clip),
     // a clip whose line is gone
     unclip: (made: ClipLike & { clock?: { _forget: (clip: unknown) => void } }) => {
@@ -1552,6 +1554,7 @@ export function frame(
   const extend = async (request: Extract<Request, { type: 'extend' }>) => {
     const { imports, names, runtime } = request
     const code = runtime ? withRuntime(request.code, runtime) : request.code
+    instrumentSites = new Set(request.instrumentSites)
     // on the line of the code: line numbers stay
     const before = imports.length ? `const { ${imports.join(', ')} } = __w.scopeNow();` : ''
     const after = names.length ? `\n;__w.scope?.({ ${names.join(', ')} });` : ''

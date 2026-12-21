@@ -378,7 +378,13 @@ function blocked(leaving: string[], gone: Statement[], kept: Statement[], next: 
   return name && `a statement was changed or removed, and '${name}' is still used`
 }
 
-function takenBack(gone: Statement[], kept: Statement[], next: Statement[], old: Statement[]) {
+function takenBack(
+  gone: Statement[],
+  kept: Statement[],
+  next: Statement[],
+  old: Statement[],
+  leaving: readonly string[],
+) {
   const refused = (s: Statement) => ({
     reason: `a statement was changed or removed: ${s.text.split('\n')[0]}`,
   })
@@ -397,7 +403,8 @@ function takenBack(gone: Statement[], kept: Statement[], next: Statement[], old:
   )
   const dropped = gone.flatMap((s) => (/^class\b/.test(s.text) ? s.declares : []))
   const clips = clipsGone(gone, old)
-  const nodes = [...browsers, ...instances, ...clips]
+  const instruments = gone.flatMap((s) => s.declares.filter((name) => leaving.includes(name)))
+  const nodes = [...browsers, ...instances, ...clips, ...instruments]
   const why = blocked([...nodes, ...dropped], gone, kept, next)
   if (why) return { reason: why }
   const undo: string[] = []
@@ -436,7 +443,8 @@ function takenBack(gone: Statement[], kept: Statement[], next: Statement[], old:
   for (const name of browsers) undo.push(`${name}.stop?.()`, `${name}.disconnect()`)
   for (const name of instances) undo.push(`__w.unmake(${name})`)
   for (const name of clips) undo.push(`__w.unclip(${name})`)
-  return { undo: [...new Set(undo)] }
+  for (const name of instruments) undo.push(`__w.uninstrument(${JSON.stringify(name)})`)
+  return { undo: [...new Set(undo)], dropped: instruments }
 }
 
 /** A statement whose cables are all known, and none of them between the two. */
@@ -452,6 +460,8 @@ export interface Extension {
   undo: string[]
   /** The names that the added statements declare. */
   declares: string[]
+  /** Those of the instruments to let go whose declaration is gone, and so is taken back. */
+  dropped: string[]
 }
 
 /** The old statement that each new one is: the first of the same text that is not taken. */
@@ -489,12 +499,14 @@ function misordered(next: Statement[], ranks: number[]) {
 
 /**
  * `ranks` is the order that the statements of `before` ran in, which is not that of its text once
- * something was added in the middle. A string says why the document is to be run again.
+ * something was added in the middle. `leaving` are the instruments that the new text does not
+ * have. A string says why the document is to be run again.
  */
 export function planExtension(
   before: string,
   ranks: readonly number[],
   after: string,
+  leaving: readonly string[] = [],
 ): Extension | { reason: string } {
   let old: Statement[]
   let next: Statement[]
@@ -507,7 +519,7 @@ export function planExtension(
   const from = match(old, next)
   const kept = next.filter((_, i) => from[i] !== undefined)
   const gone = old.filter((_, i) => !from.includes(i))
-  const back = takenBack(gone, kept, next, old)
+  const back = takenBack(gone, kept, next, old, leaving)
   if ('reason' in back) return back
   const added = next.filter((_, i) => from[i] === undefined)
   const makers = clipMakers(next)
@@ -522,5 +534,6 @@ export function planExtension(
   const order = from.map((i) => (i === undefined ? ++rank : ranks[i]!))
   const member = misordered(next, order)
   if (member) return { reason: `the text sets '${member}' in another order than it would run` }
-  return { from, ranks: order, undo: back.undo, declares: added.flatMap((s) => s.declares) }
+  const declares = added.flatMap((s) => s.declares)
+  return { from, ranks: order, undo: back.undo, declares, dropped: back.dropped }
 }
