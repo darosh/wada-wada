@@ -24,6 +24,7 @@ export function scenarioTarget(w: Workspace): Target {
     observe: async () => unwrap(await observe(w, { seconds: 0.3 })),
     check: async () => unwrap(await check(w)),
     restarts: () => w.session.restarts,
+    restartReason: () => w.session.restartReason,
     code: () => w.code,
   }
 }

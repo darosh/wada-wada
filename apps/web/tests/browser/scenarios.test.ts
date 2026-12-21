@@ -1,4 +1,4 @@
-// The scenarios of tests/scenarios/*.wada, each run on a silent session. See docs/scenarios.md.
+// The scenarios of tests/scenarios/*.wada, each run on a silent session. See packages/scenario/README.md.
 import { afterEach, expect, test } from 'vite-plus/test'
 import { parse, run } from '@wada-wada/scenario'
 import { Session } from '../../src/session.svelte.ts'
@@ -27,7 +27,10 @@ test('there are scenarios', () => {
 
 for (const [path, text] of Object.entries(files)) {
   const name = path.split('/').pop()!
-  test(
+  // the code panel is the page's: those scenarios are for the whole app (scenarios-app.test.ts)
+  const wholeApp = /^\s*(open|close) editor\b/m.test(text)
+  const define = wholeApp ? test.skip : test
+  define(
     name,
     async () => {
       const parsed = parse(text)

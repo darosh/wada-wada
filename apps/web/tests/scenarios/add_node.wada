@@ -1,5 +1,4 @@
 # a node added to a running patch: not connected yet, so it sounds like nothing
-# gap: adding runs the document again; it should be restart 0
 setSource
 const ctx = new AudioContext();
 const osc = new OscillatorNode(ctx, { frequency: 220 });
@@ -10,6 +9,6 @@ osc.start();
 end
 run
 add DelayNode as d
-expect restart 1
+expect restart 0
 expect node d type DelayNode
 expect code contains "DelayNode"

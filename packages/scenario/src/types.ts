@@ -11,11 +11,15 @@ export type Expectation =
   | { kind: 'level'; what: 'peak' | 'rms'; op: '<' | '>'; value: number }
   | { kind: 'error'; code: string }
 
+/** What a scenario asks of the page itself, which only a target that is the whole app can do. */
+export type UiAction = 'open editor' | 'close editor'
+
 export type Command = { line: number } & (
   | { kind: 'step'; step: Step; as?: string; try: boolean }
   | { kind: 'wait'; ms: number }
   | { kind: 'speed'; factor: number }
   | { kind: 'reset' }
+  | { kind: 'ui'; action: UiAction }
   | { kind: 'expect'; expect: Expectation }
 )
 

@@ -241,6 +241,44 @@ export class Session {
   }
 
   /**
+   * Adds the statements that the text got at its end to what plays, without running it again.
+   * A string at once when the change is more than that, saying why, or nothing plays: then nothing
+   * was done. Else, as for a run, the text is the one that plays and the session is not ready
+   * until the graph has the new nodes; the promise says whether that worked, and if not, a run
+   * is to follow.
+   */
+  extend(source: string): Promise<boolean> | string {
+    const sandbox = this.#last
+    if (!sandbox || !this.playing) return 'nothing plays'
+    const adding = sandbox.extend(source)
+    if (typeof adding === 'string') return adding
+    // what the warm-up found stays as it is: nothing it found moved, and it has no new nodes to
+    // show, which the run has. It follows the text, so that it is still the one of this document.
+    if (this.#skeleton) this.#skeleton.source = source
+    if (this.#seen.source === this.source) this.#seen.source = source
+    this.source = source
+    this.ready = false
+    return adding.then(
+      (updated) => {
+        if (this.#last !== sandbox) return false
+        this.graph = this.#merged(updated.graph)
+        this.ready = true
+        return true
+      },
+      () => false,
+    )
+  }
+
+  /** Why the next run is made: of an edit that could not be put in place on what plays. */
+  because(reason: string) {
+    this.#why = reason
+  }
+  #why = ''
+
+  /** Why the last run was made, when an edit made it, and not a click on Run. */
+  restartReason = ''
+
+  /**
    * Plays an instrument. Resolves to a voice to hand to `release` for a note that
    * lasts until it is let go, and to nothing for a one-shot.
    */
@@ -352,6 +390,8 @@ export class Session {
    */
   async run(source: string, keep = false, silent = false) {
     this.restarts++
+    this.restartReason = this.#why
+    this.#why = ''
     // the graph on screen is of this very text: it stays until the run has its own
     keep ||= this.ready && this.source === source
     this.stop()

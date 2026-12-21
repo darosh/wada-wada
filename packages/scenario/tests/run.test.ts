@@ -216,3 +216,38 @@ test('an alias is replaced in expectations too, also inside an edge id', async (
     'add DelayNode as d\nexpect node d type DelayNode\nexpect edge d>destination\nexpect param d delayTime < 1'
   expect(await go(text, f.target)).toEqual({ ok: true })
 })
+
+test('a command of the page goes to the target, which may not have it', async () => {
+  const seen: string[] = []
+  const f = fake({
+    async ui(action) {
+      seen.push(action)
+    },
+  })
+  expect(await go('open editor\nclose editor', f.target)).toEqual({ ok: true })
+  expect(seen).toEqual(['open editor', 'close editor'])
+  expect(await go('open editor', fake().target)).toMatchObject({
+    ok: false,
+    line: 1,
+    message: expect.stringContaining('editor'),
+  })
+})
+
+test('restarts and code may come from a promise, and the reason is in the message', async () => {
+  let n = 0
+  const f = fake({
+    restarts: async () => n,
+    code: async () => 'const a = 1',
+    restartReason: async () => 'the text changed before its end, near line 4',
+    async act(input) {
+      n++
+      return { ok: true, steps: input.steps.map(() => ({ ok: true })) }
+    },
+  })
+  expect(await go('run\nadd GainNode\nexpect restart 0', f.target)).toMatchObject({
+    ok: false,
+    line: 3,
+    message: expect.stringContaining('near line 4'),
+  })
+  expect(await go('expect code contains "const a"', f.target)).toEqual({ ok: true })
+})

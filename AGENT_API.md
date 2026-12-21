@@ -45,7 +45,7 @@ The node of a composite is the one its `super()` makes. A `CompositeSource` is a
 
 A cable that starts at a node inside a composite has `leaves`: the composite that it leaves. The composite is what a `connect` step names, while `from` of the cable is the last node inside it.
 
-`run.restarts` is how many times the document was run on this session. An edit that is applied to what plays does not add to it; one that runs the document again does. A scenario can assert it (see `docs/scenarios.md`).
+`run.restarts` is how many times the document was run on this session; `run.restartReason` says why the last of them was made when an edit made it that could not be put in place on what plays (such as "the text changed before its end, near line 9"). An edit that is applied to what plays does not add to it; one that runs the document again does. A scenario can assert it (see [packages/scenario](./packages/scenario/README.md)).
 
 Values are those of what plays, or else those that the code sets. At most 100 nodes come; `more` says how many are left.
 
@@ -166,7 +166,7 @@ What it cannot do: choose the output device, grant the permission for MIDI, or s
 
 ## Scenarios
 
-A script of steps and expectations, such as `expect restart 0`, can drive this API and be kept as a test: [docs/scenarios.md](./docs/scenarios.md).
+A script of steps and expectations, such as `expect restart 0`, can drive this API and be kept as a test: [packages/scenario](./packages/scenario/README.md).
 
 ## What the user can read afterwards
 

@@ -125,7 +125,14 @@ export function snapshot(
   view: { collapsed: boolean; floor: number }
   nodes: NodeSnapshot[]
   edges: EdgeSnapshot[]
-  run: { playing: boolean; ready: boolean; pending: boolean; restarts: number }
+  run: {
+    playing: boolean
+    ready: boolean
+    pending: boolean
+    restarts: number
+    /** Why the last run was made, when an edit that could not be put in place on what plays made it. */
+    restartReason?: string
+  }
   errors: string[]
   selected: string[]
   /** How many nodes are left out. */
@@ -181,6 +188,7 @@ export function snapshot(
       ready: session.ready,
       pending: session.pending,
       restarts: session.restarts,
+      ...(session.restartReason ? { restartReason: session.restartReason } : {}),
     },
     errors: [...session.errors],
     selected: [...w.selected],

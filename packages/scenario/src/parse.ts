@@ -229,6 +229,30 @@ function expectation(args: Token[]): Expectation {
   return parser(args)
 }
 
+/** The commands that are no step: waiting, speed, the page, counting, expecting. */
+function control(line: number, verb: string, args: Token[]): Command | undefined {
+  if (verb === 'wait') {
+    if (args.length !== 1) throw new Error('wait takes a number of ms')
+    return { line, kind: 'wait', ms: positive(args[0], 'the time') }
+  }
+  if (verb === 'speed') {
+    if (args.length !== 1) throw new Error('speed takes a factor')
+    return { line, kind: 'speed', factor: positive(args[0], 'the factor') }
+  }
+  if (verb === 'open' || verb === 'close') {
+    const action = `${verb} ${args[0]?.text ?? ''}`
+    if (args.length !== 1 || (action !== 'open editor' && action !== 'close editor'))
+      throw new Error(`${verb} takes editor`)
+    return { line, kind: 'ui', action }
+  }
+  if (verb === 'reset') {
+    if (args.length !== 1 || args[0]!.text !== 'restart') throw new Error('reset takes restart')
+    return { line, kind: 'reset' }
+  }
+  if (verb === 'expect') return { line, kind: 'expect', expect: expectation(args) }
+  return undefined
+}
+
 function command(line: number, tokens: Token[]): Command {
   let [head, ...args] = tokens as [Token, ...Token[]]
   let trying = false
@@ -238,21 +262,8 @@ function command(line: number, tokens: Token[]): Command {
     if (!head) throw new Error('try what?')
   }
   const verb = head.text
-  if (!trying) {
-    if (verb === 'wait') {
-      if (args.length !== 1) throw new Error('wait takes a number of ms')
-      return { line, kind: 'wait', ms: positive(args[0], 'the time') }
-    }
-    if (verb === 'speed') {
-      if (args.length !== 1) throw new Error('speed takes a factor')
-      return { line, kind: 'speed', factor: positive(args[0], 'the factor') }
-    }
-    if (verb === 'reset') {
-      if (args.length !== 1 || args[0]!.text !== 'restart') throw new Error('reset takes restart')
-      return { line, kind: 'reset' }
-    }
-    if (verb === 'expect') return { line, kind: 'expect', expect: expectation(args) }
-  }
+  const other = trying ? undefined : control(line, verb, args)
+  if (other) return other
   let as: string | undefined
   if (verb === 'add' && args.length >= 2 && args.at(-2)!.text === 'as') {
     as = args.at(-1)!.text

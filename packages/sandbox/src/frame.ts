@@ -99,7 +99,11 @@ export function frame(
   // numbers changed while playing, and how often each has been read, by id
   const changed: number[] = []
   const reads: number[] = []
+  // what the top level of the code declares, for code that is added to it while it plays
+  const scope: Record<string, unknown> = {}
   global.__w = {
+    scope: (names: Record<string, unknown>) => void Object.assign(scope, names),
+    scopeNow: () => scope,
     n: (id: number, value: number) => {
       reads[id] = (reads[id] ?? 0) + 1
       return changed[id] ?? value
@@ -1462,8 +1466,20 @@ export function frame(
     return state()
   }
 
+  /** Runs what the document got at its end, in a module that has the names of the first one. */
+  const extend = async ({ code, imports, names }: Extract<Request, { type: 'extend' }>) => {
+    // on the line of the code: line numbers stay
+    const before = imports.length ? `const { ${imports.join(', ')} } = __w.scopeNow();` : ''
+    const after = names.length ? `\n;__w.scope?.({ ${names.join(', ')} });` : ''
+    loading = true
+    await load(blobUrl(before + code + after)).catch(fail)
+    loading = false
+    return state()
+  }
+
   const handle = async (request: Request) => {
     if (request.type === 'report') return state()
+    if (request.type === 'extend') return extend(request)
     if (request.type === 'reset') return reset()
     if (request.type === 'set') return set(request.key, request.param, request.value)
     if (request.type === 'setProp')

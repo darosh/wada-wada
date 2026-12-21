@@ -2,7 +2,7 @@
 .idea/
 
 # Docs
-doc/
+docs/
 
 # AI
 .superpowers/

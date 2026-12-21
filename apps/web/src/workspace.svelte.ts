@@ -105,8 +105,29 @@ export class Workspace {
       for (const c of changes) void session.setParam(c.node, c.param, c.value)
       return
     }
-    if (this.session.playing) void this.session.run(next, true, this.session.silent)
-    else void this.session.warmup(next, true)
+    this.#rerun(next)
+  }
+
+  /**
+   * Brings what runs to a text that needs more than numbers: what the text got at its end is added
+   * to what plays. Anything else runs the document again.
+   */
+  #rerun(next: string) {
+    const { session } = this
+    const adding = session.extend(next)
+    if (typeof adding === 'string') {
+      if (session.playing) {
+        session.because(adding)
+        void session.run(next, true, session.silent)
+      } else void session.warmup(next, true)
+      return
+    }
+    void adding.then((done) => {
+      // another change may have come meanwhile: it has its own say
+      if (done || this.code !== next) return
+      session.because('the added statements could not run')
+      void session.run(next, true, session.silent)
+    })
   }
 
   #pin(edit: Edit, source: ChangeSource) {
@@ -160,8 +181,7 @@ export class Workspace {
     }
     // lines came or went: only running tells what the graph is now
     if (edit.type === 'delete' || edit.type === 'disconnect') this.selected = []
-    if (session.playing) void session.run(next, true, session.silent)
-    else void session.warmup(next, true)
+    this.#rerun(next)
     return true
   }
 

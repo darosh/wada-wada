@@ -1,0 +1,25 @@
+# the same with the layout block (@wada) that the app writes once a node has a place: it is at the
+# end of the file, and what is added goes before it
+open editor
+setSource
+const ctx = new AudioContext()
+
+const osc = new OscillatorNode(ctx, { frequency: 220 })
+const gain = new GainNode(ctx, { gain: 0.2 })
+
+osc.connect(gain)
+gain.connect(ctx.destination)
+osc.start()
+end
+run
+move osc 6 2
+expect restart 0
+add OscillatorNode as o2
+expect restart 0
+expect node o2 type OscillatorNode
+reset restart
+# gap: the line that wires it goes right after its declaration, before its own o2.start(): that is
+# the middle of the text, so it runs again. It should be restart 0.
+connect o2 gain
+expect restart 1
+expect edge o2>gain

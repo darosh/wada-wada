@@ -1,4 +1,4 @@
-import type { Command, Expectation, Scenario, Step } from './types.ts'
+import type { Command, Expectation, Scenario, Step, UiAction } from './types.ts'
 
 interface Failure {
   code: string
@@ -20,9 +20,13 @@ export interface Target {
   observe(): Promise<{ destinations: { peak: number; rms: number }[] }>
   check(): Promise<{ findings: { code: string }[] }>
   /** How many times the document was run on the session so far. */
-  restarts(): number
+  restarts(): number | Promise<number>
   /** The text of the document. */
-  code(): string
+  code(): string | Promise<string>
+  /** Why the last run was made when an edit made it, to say it when `expect restart` is not met. */
+  restartReason?(): string | Promise<string>
+  /** Does something to the page itself. Only a target that is the whole app has it. */
+  ui?(action: UiAction): Promise<void>
 }
 
 export interface RunOptions {
@@ -54,9 +58,11 @@ const presence = (found: unknown, absent: boolean | undefined, what: string) =>
 
 /** How each kind of expectation is judged: why it does not hold, or nothing when it does. */
 const JUDGES: { [K in Expectation['kind']]: Judge<K> } = {
-  restart(e, target, state) {
-    const got = target.restarts() - state.baseline
-    return got === e.n ? undefined : `restart: expected ${e.n}, got ${got}`
+  async restart(e, target, state) {
+    const got = (await target.restarts()) - state.baseline
+    if (got === e.n) return undefined
+    const reason = (await target.restartReason?.()) ?? ''
+    return `restart: expected ${e.n}, got ${got}${reason ? ` (the last run was made because: ${reason})` : ''}`
   },
   async node(e, target) {
     const node = (await target.snapshot()).nodes.find((n) => n.id === e.id)
@@ -77,8 +83,8 @@ const JUDGES: { [K in Expectation['kind']]: Judge<K> } = {
       ? undefined
       : `${e.node}.${e.param} is ${actual}, expected ${e.op} ${e.value}`
   },
-  code(e, target) {
-    const has = target.code().includes(e.text)
+  async code(e, target) {
+    const has = (await target.code()).includes(e.text)
     if (e.absent) return has ? `the code has '${e.text}'` : undefined
     return has ? undefined : `the code does not have '${e.text}'`
   },
@@ -124,6 +130,13 @@ function resolveExpectation(e: Expectation, aliases: Map<string, string>): Expec
   return e
 }
 
+/** Asks the page to do something, or says why it cannot. */
+async function doUi(action: UiAction, target: Target): Promise<string | undefined> {
+  if (!target.ui) return `'${action}' needs the whole app: this target is only the document`
+  await target.ui(action)
+  return undefined
+}
+
 /** Takes a step. The failure it ends the run with, if it does not hold. */
 async function takeStep(
   command: Extract<Command, { kind: 'step' }>,
@@ -144,7 +157,7 @@ async function takeStep(
   }
   state.error = undefined
   if (command.as && step?.created) aliases.set(command.as, step.created)
-  if (command.step.action === 'run') state.baseline = target.restarts()
+  if (command.step.action === 'run') state.baseline = await target.restarts()
   return undefined
 }
 
@@ -156,14 +169,15 @@ export async function run(
 ): Promise<RunResult> {
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const aliases = new Map<string, string>()
-  const state: State = { baseline: target.restarts() }
+  const state: State = { baseline: await target.restarts() }
   let speed = options.speed ?? 1
   for (const command of scenario.commands) {
     options.onLine?.(command)
     let why: string | undefined
     if (command.kind === 'wait') await sleep(command.ms / speed)
     else if (command.kind === 'speed') speed = command.factor
-    else if (command.kind === 'reset') state.baseline = target.restarts()
+    else if (command.kind === 'reset') state.baseline = await target.restarts()
+    else if (command.kind === 'ui') why = await doUi(command.action, target)
     else if (command.kind === 'step') why = await takeStep(command, target, aliases, state)
     else why = await judge(resolveExpectation(command.expect, aliases), target, state)
     if (why) return { ok: false, line: command.line, message: why }

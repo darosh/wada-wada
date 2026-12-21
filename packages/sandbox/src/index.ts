@@ -118,6 +118,14 @@ export interface Sandbox {
    */
   update(document: string, applied?: (graph: Graph) => Iterable<number>): Update | undefined
   /**
+   * Takes over a document that is the one that plays with more statements at its end, without
+   * running it again: they run in a module of their own that has the names of the first.
+   * A string at once when the edit is more than that, saying why: nothing was run, and the
+   * document is to be run again. Else a promise of the update, which rejects when the new code
+   * could not run.
+   */
+  extend(document: string): Promise<Update> | string
+  /**
    * Gives the running code another value for the number at this place of the
    * document, without changing the document. Only does something inside functions.
    */
@@ -200,6 +208,8 @@ const page = () => `<!doctype html><meta http-equiv="Content-Security-Policy" co
 /** The code of a document traced, with what is known of it before it runs. */
 function prepare(document: string) {
   let code = ''
+  let scope: string[] = []
+  let tail = ''
   let sites: SourceSite[] = []
   let numbers: SourceNumber[] = []
   let makes: number[] = []
@@ -212,7 +222,7 @@ function prepare(document: string) {
       files[section.file] = section.source.trimEnd()
       continue
     }
-    ;({ code, sites, numbers, makes, connects } = trace(section))
+    ;({ code, scope, tail, sites, numbers, makes, connects } = trace(section))
     let at = 0
     for (const { start, end } of numbers) {
       shape += `${section.source.slice(at, start - section.offset)}#`
@@ -222,6 +232,8 @@ function prepare(document: string) {
   }
   return {
     code,
+    scope,
+    tail,
     sites,
     numbers,
     makes,
@@ -320,6 +332,38 @@ function createFrame(sink?: string): Frame {
 }
 
 /**
+ * The traced code of a document that plays, without the blank space after its last statement:
+ * what is added at the end of the text goes right after that statement, before the blank lines
+ * and the layout block that follow it. The blank space changes nothing that ran.
+ */
+const playedCode = (played: { code: string }) => played.code.trimEnd()
+
+/** Why a document is not the one that plays with statements added at its end, or nothing when it is. */
+function notExtendable(old: ReturnType<typeof prepare>, next: ReturnType<typeof prepare>) {
+  const was = playedCode(old)
+  if (JSON.stringify(next.files) !== JSON.stringify(old.files))
+    return 'a file of the document changed'
+  if (next.foreign) return 'the document imports code from a URL'
+  if (next.instruments.length !== old.instruments.length)
+    return 'an instrument was added or removed'
+  if (playedCode(next) === was) return 'nothing was added at the end of the text'
+  if (!next.code.startsWith(was)) {
+    // the first place where they differ, as a line of the text
+    let at = 0
+    while (at < was.length && was[at] === next.code[at]) at++
+    const line = was.slice(0, at).split('\n').length
+    return `the text changed before its end, near line ${line}: only statements added at the end play without a run`
+  }
+  if (next.sites.length < old.sites.length || next.numbers.length < old.numbers.length)
+    return 'the traced code does not extend the old one'
+  if (old.numbers.some((n, i) => n.value !== next.numbers[i]!.value))
+    return 'a number that was there changed together with the added statements'
+  if (/^\s*(import|export)\b/m.test(next.code.slice(was.length)))
+    return 'the added statements have an import or export'
+  return undefined
+}
+
+/**
  * One sandbox is one run of one document, in an iframe added to the page: a fresh one,
  * or one that an earlier sandbox needed a tap for, cleared of its run.
  * Throws a SyntaxError right away when the code can't be parsed.
@@ -340,7 +384,7 @@ export function createSandbox(
   let current = prepare(document_)
   let { code } = current
   // runs after the imports, before anything else. No newline: line numbers stay.
-  code = `__w.start();${code}`
+  code = `__w.start();${code}${current.tail}`
 
   const usable = !warmup && !sink ? spare : undefined
   if (usable) spare = undefined
@@ -487,6 +531,28 @@ export function createSandbox(
     return { graph, heard: heard.then((all) => all && !unheard.length) }
   }
 
+  const extend = (document: string): Promise<Update> | string => {
+    let next: ReturnType<typeof prepare>
+    try {
+      next = prepare(document)
+    } catch (error) {
+      return `the new text does not parse: ${(error as Error).message}`
+    }
+    const old = current
+    const why = notExtendable(old, next)
+    if (why) return why
+    current = next
+    const added = next.code.slice(playedCode(old).length)
+    const names = next.scope.filter((n) => !old.scope.includes(n))
+    return ask<FrameState>({ type: 'extend', code: added, imports: old.scope, names }).then(
+      (state) => ({ graph: toSnapshot(state).graph, heard: Promise.resolve(true) }),
+      (error) => {
+        current = old
+        throw error
+      },
+    )
+  }
+
   const run = async () => {
     const { files } = current
     // only code that imports it pays for sending it
@@ -600,6 +666,7 @@ export function createSandbox(
       return why
     },
     update,
+    extend,
     preview: async (start, value) => {
       const id = current.numbers.findIndex((n) => n.start === start && n.live)
       if (id >= 0) await change([[id, value]])

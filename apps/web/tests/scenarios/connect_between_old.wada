@@ -1,0 +1,16 @@
+# two nodes that were there from the start, wired together: the line goes after their declarations and
+# their other connections, which is in the middle of the text, not at its end
+# gap: that is a run again; it should be restart 0 (the sites after the new line change their numbers)
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+const boost = new GainNode(ctx, { gain: 1 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+run
+connect level boost
+expect restart 1
+expect edge level>boost

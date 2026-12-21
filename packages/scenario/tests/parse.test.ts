@@ -135,3 +135,12 @@ test('CRLF line endings parse like LF', () => {
     step: { code: 'x\n' },
   })
 })
+
+test('open editor and close editor are commands of the page', () => {
+  expect(commands('open editor\nclose editor').map((c) => c.kind === 'ui' && c.action)).toEqual([
+    'open editor',
+    'close editor',
+  ])
+  expect(errors('open window')).toHaveLength(1)
+  expect(errors('open')).toHaveLength(1)
+})

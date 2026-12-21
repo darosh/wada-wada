@@ -89,7 +89,7 @@ test('a value that a step set is what the next snapshot says, with no waiting by
   }
 }, 60_000)
 
-test('restarts counts the runs of the session: a live value is not one, a new node is', async () => {
+test('restarts counts the runs of the session: a live value and a new node are not one, a delete is', async () => {
   const { act } = await import('../../src/agent/act.ts')
   const { snapshot } = await import('../../src/agent/snapshot.ts')
   session = new Session()
@@ -116,6 +116,10 @@ test('restarts counts the runs of the session: a live value is not one, a new no
     ],
   })
   expect(added).toMatchObject({ ok: true })
+  // the node and its cable are added at the end of the text: they play without a run
+  expect(restarts()).toBe(1)
+  const deleted = await act(w, { steps: [{ action: 'delete', node: 'gain' }] })
+  expect(deleted).toMatchObject({ ok: true, steps: [{ ok: true }] })
   expect(restarts()).toBeGreaterThan(1)
 }, 40_000)
 

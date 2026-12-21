@@ -95,6 +95,38 @@ export interface SourceNumber {
   live: boolean
 }
 
+/** The names that a binding pattern declares: `a`, `{ a, b: [c] }`. */
+function bindingNames(pattern: AnyNode | null): string[] {
+  if (!pattern) return []
+  switch (pattern.type) {
+    case 'Identifier':
+      return [pattern.name]
+    case 'ObjectPattern':
+      return pattern.properties.flatMap((p: AnyNode) =>
+        bindingNames(p.type === 'RestElement' ? p.argument : p.value),
+      )
+    case 'ArrayPattern':
+      return pattern.elements.flatMap(bindingNames)
+    case 'RestElement':
+      return bindingNames(pattern.argument)
+    case 'AssignmentPattern':
+      return bindingNames(pattern.left)
+    default:
+      return []
+  }
+}
+
+/** The names that the top level of a module declares: what a later piece of code may use. */
+function topLevelNames(ast: AnyNode): string[] {
+  return (ast.body as AnyNode[]).flatMap((n) =>
+    n.type === 'VariableDeclaration'
+      ? n.declarations.flatMap((d: AnyNode) => bindingNames(d.id))
+      : (n.type === 'FunctionDeclaration' || n.type === 'ClassDeclaration') && n.id
+        ? [n.id.name]
+        : [],
+  )
+}
+
 export function trace({ file, source, offset, lineOffset }: Section) {
   const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true })
   const sites: SourceSite[] = []
@@ -215,5 +247,9 @@ export function trace({ file, source, offset, lineOffset }: Section) {
     code += source.slice(at, position) + text
     at = position
   }
-  return { code: code + source.slice(at), sites, numbers, makes, connects }
+  // `scope`: what the top level declares. `tail` makes it known when the file has run, for code that
+  // is added to it while it plays: put after `code` by whoever runs it, on a line of its own.
+  const scope = topLevelNames(ast as unknown as AnyNode)
+  const tail = scope.length ? `\n;__w.scope?.({ ${scope.join(', ')} });` : ''
+  return { code: code + source.slice(at), scope, tail, sites, numbers, makes, connects }
 }

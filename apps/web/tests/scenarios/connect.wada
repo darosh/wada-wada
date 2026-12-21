@@ -1,5 +1,5 @@
-# a delay wired into a running patch, osc to the delay and the delay to the level
-# gap: every step runs the document again; each should be restart 0
+# a delay wired into a running patch, osc to the delay and the delay to the level: the delay is the
+# last node of the text, so its lines are added at the end, which plays without a run
 setSource
 const ctx = new AudioContext();
 const osc = new OscillatorNode(ctx, { frequency: 220 });
@@ -10,13 +10,13 @@ osc.start();
 end
 run
 add DelayNode as d
-expect restart 1
-reset restart
+expect restart 0
 connect osc d
-expect restart 1
-reset restart
+expect restart 0
 connect d level
-expect restart 1
+expect restart 0
 expect edge osc>d
 expect edge d>level
 expect code contains "delay.connect(level)"
+wait 300
+expect peak > 0.05
