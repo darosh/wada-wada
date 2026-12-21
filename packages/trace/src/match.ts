@@ -24,6 +24,10 @@ interface Statement {
   node?: string
   /** It starts, or sets something of, the node of this name. */
   of?: string
+  /** The param or the type that it assigns. */
+  sets?: { name: string; key: string; param: boolean }
+  /** For a node that it declares: what its constructor is given by name. */
+  given?: Given
   /** The names it reads when it runs, and not only in a function. */
   uses: Set<string>
   /** The member it sets, as `gain.gain` of `gain.gain.value = 1`. */
@@ -40,6 +44,21 @@ interface Link {
   to: string
   /** `to`, and the output and input if given, as `connect` takes them. */
   args: string
+}
+
+interface Given {
+  /** The class or factory, as `OscillatorNode` or `createOscillator`. */
+  by: string
+  /** The options of the constructor, as written; none for one that is not a literal. */
+  options: Map<string, string | undefined>
+}
+
+/** The type of a node that has been given none. */
+const TYPES: Record<string, string> = {
+  OscillatorNode: "'sine'",
+  createOscillator: "'sine'",
+  BiquadFilterNode: "'lowpass'",
+  createBiquadFilter: "'lowpass'",
 }
 
 /** Methods of a param that set its value over time. */
@@ -136,6 +155,48 @@ function about(expression: AnyNode): string | undefined {
   return SCHEDULES.test(property.name) ? path(object)?.split('.')[0] : undefined
 }
 
+/** What a constructor is given, or nothing when its options can't be told. */
+function givenTo({ init }: AnyNode, source: string): Given | undefined {
+  const by = init.callee.name ?? init.callee.property?.name
+  const options = new Map<string, string | undefined>()
+  const [, found] = init.type === 'NewExpression' ? (init.arguments as AnyNode[]) : []
+  if (!found) return { by, options }
+  if (found.type !== 'ObjectExpression') return undefined
+  for (const property of found.properties as AnyNode[]) {
+    if (property.type !== 'Property' || property.computed) return undefined
+    const { key, value } = property
+    const literal =
+      value.type === 'Literal' ||
+      (value.type === 'UnaryExpression' && value.argument.type === 'Literal')
+    options.set(key.name ?? key.value, literal ? source.slice(value.start, value.end) : undefined)
+  }
+  return { by, options }
+}
+
+/** `gain.gain.value = …` or `osc.type = …`. */
+function assigned(expression: AnyNode): Statement['sets'] {
+  if (expression.type !== 'AssignmentExpression' || expression.operator !== '=') return undefined
+  const [name, key, value, more] = path(expression.left)?.split('.') ?? []
+  if (!name || !key || more) return undefined
+  if (value === 'value') return { name, key, param: true }
+  return key === 'type' && !value ? { name, key, param: false } : undefined
+}
+
+/** The code that gives a param or type the value that it has without the line that is gone. */
+function setBack({ name, key, param }: NonNullable<Statement['sets']>, kept: Statement[]) {
+  const made = kept.find((s) => s.node === name)?.given
+  const member = `${name}.${key}`
+  // another line sets or reads it: what it should be now is not for one assignment to tell
+  if (!made || kept.some((s) => s.writes === member || s.mentions.has(member))) return undefined
+  const { by, options } = made
+  if (options.has(key) && options.get(key) === undefined) return undefined
+  if (param) return `${member}.value = ${options.get(key) ?? `${member}.defaultValue`}`
+  // a wave given to the constructor makes the type `custom`, which can't be assigned
+  if (options.has('periodicWave')) return undefined
+  const type = options.get(key) ?? TYPES[by]
+  return type && `${member} = ${type}`
+}
+
 function statement(node: AnyNode, source: string): Statement {
   const uses = new Set<string>()
   const mentions = new Set<string>()
@@ -152,6 +213,7 @@ function statement(node: AnyNode, source: string): Statement {
     found.declares = node.declarations.flatMap((d: AnyNode) => names(d.id))
     for (const { init } of node.declarations) if (init) read(init, uses, mentions)
     found.node = madeNode(node)
+    if (found.node) found.given = givenTo(node.declarations[0], source)
     found.movable = true
     return found
   }
@@ -168,6 +230,7 @@ function statement(node: AnyNode, source: string): Statement {
   }
   found.links = linksOf(expression)
   found.of = about(expression)
+  found.sets = assigned(expression)
   if (patches(expression)) {
     // what a cable or a start reads does not change with a value
     read(expression, uses, new Set())
@@ -207,9 +270,8 @@ function takenBack(gone: Statement[], kept: Statement[], next: Statement[], clas
   const refused = (s: Statement) => ({
     reason: `a statement was changed or removed: ${s.text.split('\n')[0]}`,
   })
-  const nodes = gone.flatMap((s) =>
-    s.node && !classes.has(s.text.match(/\bnew (\w+)/)?.[1] ?? '') ? [s.node] : [],
-  )
+  const own = (s: Statement) => classes.has(s.given?.by ?? '')
+  const nodes = gone.flatMap((s) => (s.node && !own(s) ? [s.node] : []))
   // nothing may name a node that goes, unless the new text makes another of that name
   const declared = new Set(next.flatMap((s) => s.declares))
   for (const name of nodes) {
@@ -221,7 +283,17 @@ function takenBack(gone: Statement[], kept: Statement[], next: Statement[], clas
   for (const s of gone) {
     if (s.node && nodes.includes(s.node)) continue
     if (s.of && nodes.includes(s.of)) continue
-    if (!s.links) return refused(s)
+    if (!s.links) {
+      const back =
+        s.sets &&
+        setBack(
+          s.sets,
+          kept.filter((k) => !own(k)),
+        )
+      if (!back) return refused(s)
+      undo.push(back)
+      continue
+    }
     for (const { from, to, args } of s.links) {
       // cut off with its node
       if (nodes.includes(from)) {

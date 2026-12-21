@@ -452,12 +452,24 @@ function present(report: Report, sites: SourceSite[]): Report {
   const has = (site: number) => sites[site] !== undefined
   const nodes = report.nodes.filter((n) => n.site === undefined || has(n.site))
   const gone = new Set(report.nodes.filter((n) => !nodes.includes(n)).map((n) => n.key))
+  // nor what a line that is gone did to a node that stays
+  const values = nodes.map((node) => {
+    const params = Object.entries(node.params).flatMap(([name, use]) => {
+      const left = use.sites.filter(has)
+      return use.sites.length && !left.length ? [] : [[name, { ...use, sites: left }] as const]
+    })
+    const props = Object.entries(node.props).flatMap(([name, sites]) => {
+      const left = sites.filter(has)
+      return sites.length && !left.length ? [] : [[name, left] as const]
+    })
+    return { ...node, params: Object.fromEntries(params), props: Object.fromEntries(props) }
+  })
   const edges = report.edges.flatMap((edge) => {
     if (gone.has(edge.from) || gone.has(edge.to)) return []
     const left = edge.sites.filter(has)
     return edge.sites.length && !left.length ? [] : [{ ...edge, sites: left }]
   })
-  return { ...report, nodes, edges }
+  return { ...report, nodes: values, edges }
 }
 
 /**

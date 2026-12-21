@@ -1,0 +1,36 @@
+# the first value written for a node adds a line; undo takes it out again, and the value goes back to
+# what plays: to the default, or to what the constructor gives
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+run
+add OscillatorNode as o2
+setParam o2 frequency 330
+undo
+expect restart 0
+# the page reads what plays a moment later
+wait 300
+expect param o2 frequency = 440
+setParam o2 frequency 550
+expect param o2 frequency = 550
+setParam osc detune 100
+wait 300
+expect param osc detune = 100
+undo
+expect restart 0
+wait 300
+expect param osc detune = 0
+setProp osc type square
+undo
+expect restart 0
+wait 300
+expect code lacks "square"
+# the same param once more: it is not locked by what was there
+setParam osc detune 50
+expect restart 0
+expect param osc detune = 50

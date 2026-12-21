@@ -45,7 +45,7 @@ The node of a composite is the one its `super()` makes. A `CompositeSource` is a
 
 A cable that starts at a node inside a composite has `leaves`: the composite that it leaves. The composite is what a `connect` step names, while `from` of the cable is the last node inside it.
 
-`run.restarts` is how many times the document was run on this session; `run.restartReason` says why the last of them was made when an edit made it that could not be put in place on what plays (such as "a statement was changed or removed: …"). An edit that is applied to what plays does not add to it; one that runs the document again does. Applied to what plays are changed numbers and waveform or filter type strings, added top-level statements, and removed cables and nodes; a changed statement, or a removed param line of a node that stays, runs it again. A scenario can assert it (see [packages/scenario](./packages/scenario/README.md)).
+`run.restarts` is how many times the document was run on this session; `run.restartReason` says why the last of them was made when an edit made it that could not be put in place on what plays (such as "a statement was changed or removed: …"). An edit that is applied to what plays does not add to it; one that runs the document again does. Applied to what plays are changed numbers and waveform or filter type strings, added top-level statements, and removed cables and nodes; and removed param and type lines, which set back what the constructor gives or the default. A changed statement runs it again. A scenario can assert it (see [packages/scenario](./packages/scenario/README.md)).
 
 Values are those of what plays, or else those that the code sets. At most 100 nodes come; `more` says how many are left.
 

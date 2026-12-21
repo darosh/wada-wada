@@ -79,6 +79,33 @@ describe('planExtension', () => {
     expect(plan(BASE, was)).toMatchObject({ undo: ['lfo.stop?.()', 'lfo.disconnect()'] })
   })
 
+  it('sets back a param or type whose line is gone: to the constructor, or to the default', () => {
+    const was = `${BASE}gain.gain.value = 0.5\nosc.detune.value = 7\n`
+    expect(plan(BASE, was)).toMatchObject({
+      undo: ['gain.gain.value = 0.2', 'osc.detune.value = osc.detune.defaultValue'],
+    })
+    expect(plan(BASE, `${BASE}osc.type = 'square'\n`)).toMatchObject({
+      undo: ["osc.type = 'sine'"],
+    })
+    const b = `${BASE}const f = ctx.createBiquadFilter()\n`
+    expect(plan(b, `${b}f.type = 'notch'\n`)).toMatchObject({ undo: ["f.type = 'lowpass'"] })
+  })
+
+  it('does not set back what it can not know', () => {
+    const changed = 'changed or removed'
+    // set by another line too
+    expect(
+      refusal(`${BASE}gain.gain.value = 1\n`, `${BASE}gain.gain.value = 1\ngain.gain.value = 2\n`),
+    ).toContain(changed)
+    // computed in the constructor
+    const was = BASE.replace('gain: 0.2', 'gain: 1 / 5')
+    expect(refusal(was, `${was}gain.gain.value = 0.5\n`)).toContain(changed)
+    // a property without a known default, and a node that is not declared by name
+    const d = `${BASE}const d = new DelayNode(ctx)\n`
+    expect(refusal(d, `${d}d.channelCountMode = 'max'\n`)).toContain(changed)
+    expect(refusal(BASE, `${BASE}ctx.destination.channelCount.value = 1\n`)).toContain(changed)
+  })
+
   it('cuts a cable once, when two lines that are gone made it', () => {
     const was = `${BASE}osc.connect(gain)\n`
     const next = BASE.replace('osc.connect(gain)\n', '')
@@ -86,8 +113,6 @@ describe('planExtension', () => {
   })
 
   it('refuses what it can not take back', () => {
-    // the node stays: its value would have to go back to what it was
-    expect(refusal(BASE, `${BASE}gain.gain.value = 0.5\n`)).toContain('changed or removed')
     // a start of a node that stays
     expect(refusal(BASE.replace('osc.start()\n', ''))).toContain('changed or removed')
     // a node that something still names, also in a function

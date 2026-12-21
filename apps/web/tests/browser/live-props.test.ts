@@ -68,3 +68,29 @@ filter.connect(ctx.destination);
   expect(made.restarts).toBe(restarts + 1)
   expect(made.live.filter?.settings.type?.value).toBe('highpass')
 }, 60_000)
+
+test('a type line that undo takes out sets the type back, and it can be set again', async () => {
+  const code = `const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+osc.connect(ctx.destination);
+osc.start();
+`
+  const made = (session = new Session())
+  const w = new Workspace(made, code)
+  await fromClick(() => void made.run(code, false, true))
+  const type = (value: string) =>
+    vi.waitFor(() => expect(made.live.osc?.settings.type?.value).toBe(value), 5000)
+  await vi.waitFor(() => expect(made.ready).toBe(true), 10_000)
+  const restarts = made.restarts
+  for (const value of ['square', 'triangle']) {
+    expect(w.apply({ type: 'setProp', node: 'osc', prop: 'type', value })).toBe(true)
+    await type(value)
+    await vi.waitFor(() => expect(made.ready).toBe(true), 5000)
+    expect(w.undo()).toBe(true)
+    await type('sine')
+    await vi.waitFor(() => expect(made.ready).toBe(true), 5000)
+  }
+  expect(made.restarts).toBe(restarts)
+  expect(made.graph.nodes.find((n) => n.id === 'osc')!.props).toEqual({})
+  expect(made.errors).toEqual([])
+}, 60_000)
