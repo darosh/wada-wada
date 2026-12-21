@@ -31,7 +31,7 @@ await window.wada.snapshot()
 //   nodes: [{ id: "master", type: "GainNode", params: { gain: 3 }, props: {…}, line: 2,
 //             muted: false, soloed: false, position?: [q, r] or [q, r, floor], group?: "…" }, …],
 //   edges: [{ id: "osc>master", from: "osc", to: "master", kind: "audio" }, …],
-//   run: { playing: false, ready: true, pending: false }, errors: [], selected: [],
+//   run: { playing: false, ready: true, pending: false, restarts: 0 }, errors: [], selected: [],
 //   more?: <nodes left out> }
 ```
 
@@ -44,6 +44,8 @@ The nodes stand on floors, one above the other. A cell is `[q, r]` on the first 
 The node of a composite is the one its `super()` makes. A `CompositeSource` is a `ConstantSourceNode`: its own `offset` does nothing. The class of the menu hides it, one made otherwise lists it, as `offset: 1`; the params that count are those the class defines and `gain`. In a `CompositeFX` (a `GainNode`) the node is the input, and its `gain` is the level of the output. `members` lists the nodes inside.
 
 A cable that starts at a node inside a composite has `leaves`: the composite that it leaves. The composite is what a `connect` step names, while `from` of the cable is the last node inside it.
+
+`run.restarts` is how many times the document was run on this session. An edit that is applied to what plays does not add to it; one that runs the document again does. A scenario can assert it (see `docs/scenarios.md`).
 
 Values are those of what plays, or else those that the code sets. At most 100 nodes come; `more` says how many are left.
 
@@ -159,6 +161,10 @@ Codes: `clipping`, `silent`, `error` (what the code threw), `dc-offset`, `mono`.
 4. When something needs the user (`needsUserAction`), say so in plain words and wait.
 
 What it cannot do: choose the output device, grant the permission for MIDI, or start audio in a browser that wants a click. Those are the user's.
+
+## Scenarios
+
+A script of steps and expectations, such as `expect restart 0`, can drive this API and be kept as a test: [docs/scenarios.md](./docs/scenarios.md).
 
 ## What the user can read afterwards
 

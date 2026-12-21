@@ -125,7 +125,7 @@ export function snapshot(
   view: { collapsed: boolean; floor: number }
   nodes: NodeSnapshot[]
   edges: EdgeSnapshot[]
-  run: { playing: boolean; ready: boolean; pending: boolean }
+  run: { playing: boolean; ready: boolean; pending: boolean; restarts: number }
   errors: string[]
   selected: string[]
   /** How many nodes are left out. */
@@ -176,7 +176,12 @@ export function snapshot(
     view: { collapsed: w.folded, floor: w.view?.floor?.() ?? 0 },
     nodes,
     edges,
-    run: { playing: session.playing, ready: session.ready, pending: session.pending },
+    run: {
+      playing: session.playing,
+      ready: session.ready,
+      pending: session.pending,
+      restarts: session.restarts,
+    },
     errors: [...session.errors],
     selected: [...w.selected],
     ...(all.length > nodes.length ? { more: all.length - nodes.length } : {}),

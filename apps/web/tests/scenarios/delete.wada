@@ -1,0 +1,15 @@
+# a node deleted from a running patch, with its lines
+# gap: it runs the document again; it should be restart 0
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+run
+delete level
+expect restart 1
+expect no node level
+expect code lacks "level"

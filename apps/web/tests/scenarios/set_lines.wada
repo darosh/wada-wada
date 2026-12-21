@@ -1,0 +1,18 @@
+# a number changed in the code as text, as the editor does it: the line is replaced as a whole
+# gap: no restart, but the new number does not reach what plays (the app marks it pending until the
+# next run); it should be 330 at once
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+run
+setLines 2 2
+const osc = new OscillatorNode(ctx, { frequency: 330 });
+end
+expect restart 0
+expect code contains "frequency: 330"
+expect param osc frequency = 220

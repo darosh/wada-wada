@@ -1,0 +1,16 @@
+# a param that the code computes has no number to change: the edit is refused, and nothing restarts
+# gap: the refusal is the app's today ("computed"); a comfortable editor would write the number in
+setSource
+const ctx = new AudioContext();
+const base = 110;
+const osc = new OscillatorNode(ctx, { frequency: base * 2 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+run
+try setParam osc frequency 330
+expect error refused
+expect restart 0
+expect code contains "base * 2"

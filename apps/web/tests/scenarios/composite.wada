@@ -1,0 +1,19 @@
+# a composite added to a running patch and wired in, then one of its params changed: the param is a
+# line below the node (a later setParam changes that line)
+# gap: add, connect and the param each run the document again; all three should be restart 0
+setSource
+const ctx = new AudioContext();
+const level = new GainNode(ctx, { gain: 0.2 });
+level.connect(ctx.destination);
+end
+run
+add CompositeSource as c
+expect restart 1
+reset restart
+connect c level
+expect restart 1
+reset restart
+setParam c spread 20
+expect restart 1
+expect param c spread = 20
+expect code contains 20

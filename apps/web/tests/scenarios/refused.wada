@@ -1,0 +1,13 @@
+# a step that is refused changes nothing, and does not restart
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+run
+try connect nothing level
+expect error unknown
+expect restart 0

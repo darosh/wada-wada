@@ -1,0 +1,19 @@
+# a number that the code has, changed while the patch runs: it is applied to what plays, the code
+# follows, and nothing restarts
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+run
+expect restart 0
+setParam osc frequency 330
+expect restart 0
+expect param osc frequency = 330
+expect code contains "frequency: 330"
+setParam level gain 0.5
+expect restart 0
+expect code contains "gain: 0.5"

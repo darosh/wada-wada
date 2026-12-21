@@ -1,0 +1,137 @@
+import { expect, test } from 'vite-plus/test'
+import { parse, type Command } from '../src/index.ts'
+
+function commands(text: string): Command[] {
+  const result = parse(text)
+  if (!result.ok) throw new Error(result.errors.map((e) => `${e.line}: ${e.message}`).join('; '))
+  return result.scenario.commands
+}
+
+const errors = (text: string) => {
+  const result = parse(text)
+  if (result.ok) throw new Error('parsed')
+  return result.errors
+}
+
+test('a step with an alias', () => {
+  expect(commands('add DelayNode as d')).toEqual([
+    { line: 1, kind: 'step', step: { action: 'add', nodeType: 'DelayNode' }, as: 'd', try: false },
+  ])
+})
+
+test('comments, whole-line or trailing, and blank lines are dropped', () => {
+  expect(commands('# why\n\nrun  # now\n')).toEqual([
+    { line: 3, kind: 'step', step: { action: 'run' }, try: false },
+  ])
+})
+
+test('setLines takes its body up to end, and # inside the body stays', () => {
+  const [c] = commands('setLines 2 3\nclass A { #x = 1 }\nconst s = "a # b"\nend\n')
+  expect(c).toMatchObject({
+    kind: 'step',
+    step: { action: 'setLines', from: 2, to: 3, code: 'class A { #x = 1 }\nconst s = "a # b"\n' },
+  })
+})
+
+test('setSource takes a body, and the line after end is read again', () => {
+  const list = commands('setSource\nconst a = 1\nend\nrun\n')
+  expect(list).toHaveLength(2)
+  expect(list[1]).toMatchObject({ line: 4, step: { action: 'run' } })
+})
+
+test('values are numbers, booleans, quoted strings or bare words', () => {
+  const [a, b, c, d] = commands(
+    'setParam osc frequency 440\nsetProp osc type sawtooth\nsetProp osc loop true\nsetProp osc label "a b"',
+  ) as Extract<Command, { kind: 'step' }>[]
+  expect(a!.step).toEqual({ action: 'setParam', node: 'osc', param: 'frequency', value: 440 })
+  expect(b!.step).toMatchObject({ prop: 'type', value: 'sawtooth' })
+  expect(c!.step).toMatchObject({ value: true })
+  expect(d!.step).toMatchObject({ value: 'a b' })
+})
+
+test('on and off become a boolean, and a cell is made from numbers', () => {
+  const [m, mv, mf] = commands('mute osc on\nmove osc 2 3\nmove osc 2 3 1') as Extract<
+    Command,
+    { kind: 'step' }
+  >[]
+  expect(m!.step).toEqual({ action: 'mute', node: 'osc', on: true })
+  expect(mv!.step).toEqual({ action: 'move', node: 'osc', cell: [2, 3] })
+  expect(mf!.step).toMatchObject({ cell: [2, 3, 1] })
+})
+
+test('try marks a step that may be refused', () => {
+  expect(commands('try connect a b')[0]).toMatchObject({ kind: 'step', try: true })
+})
+
+test('the other steps: connect with a param, clip, play, group', () => {
+  const list = commands(
+    'connect a b frequency\nclip c1 start\nplay lead 60\ngroup g a b c',
+  ) as Extract<Command, { kind: 'step' }>[]
+  expect(list.map((c) => c.step)).toEqual([
+    { action: 'connect', from: 'a', to: 'b', param: 'frequency' },
+    { action: 'clip', node: 'c1', state: 'start' },
+    { action: 'play', instrument: 'lead', note: 60 },
+    { action: 'group', name: 'g', members: ['a', 'b', 'c'] },
+  ])
+})
+
+test('expect lines', () => {
+  const cases: [string, unknown][] = [
+    ['expect restart 0', { kind: 'restart', n: 0 }],
+    ['expect node osc type OscillatorNode', { kind: 'node', id: 'osc', type: 'OscillatorNode' }],
+    ['expect no node osc', { kind: 'node', id: 'osc', absent: true }],
+    ['expect edge a>b', { kind: 'edge', id: 'a>b' }],
+    ['expect no edge a>b', { kind: 'edge', id: 'a>b', absent: true }],
+    [
+      'expect param osc frequency = 220',
+      { kind: 'param', node: 'osc', param: 'frequency', op: '=', value: 220 },
+    ],
+    ['expect code contains "a b"', { kind: 'code', text: 'a b', absent: false }],
+    ['expect code lacks foo', { kind: 'code', text: 'foo', absent: true }],
+    ['expect check clean', { kind: 'check', clean: true }],
+    ['expect check clipping', { kind: 'check', clean: false, code: 'clipping' }],
+    ['expect peak < 0.5', { kind: 'level', what: 'peak', op: '<', value: 0.5 }],
+    ['expect error syntax', { kind: 'error', code: 'syntax' }],
+  ]
+  for (const [text, expected] of cases)
+    expect(commands(text)[0], text).toMatchObject({ kind: 'expect', expect: expected })
+})
+
+test('wait, speed and reset', () => {
+  expect(commands('wait 300\nspeed 2.5\nreset restart').map((c) => c.kind)).toEqual([
+    'wait',
+    'speed',
+    'reset',
+  ])
+  expect(commands('wait 300')[0]).toMatchObject({ ms: 300 })
+})
+
+test('errors are collected with their lines', () => {
+  expect(errors('run\nfly away\nrun\nconnect a')).toEqual([
+    { line: 2, message: expect.stringContaining('fly') },
+    { line: 4, message: expect.stringContaining('connect') },
+  ])
+})
+
+test('wait and speed must be a number above zero', () => {
+  for (const text of ['wait 0', 'wait -5', 'speed 0', 'speed fast', 'wait'])
+    expect(errors(text), text).toHaveLength(1)
+})
+
+test('an alias that is bound twice is an error', () => {
+  expect(errors('add GainNode as g\nadd GainNode as g')).toEqual([
+    { line: 2, message: expect.stringContaining('g') },
+  ])
+})
+
+test('a body that never ends is an error at the line it began', () => {
+  expect(errors('run\nsetSource\nconst a = 1\n')).toEqual([
+    { line: 2, message: expect.stringContaining('end') },
+  ])
+})
+
+test('CRLF line endings parse like LF', () => {
+  expect(commands('run\r\nsetLines 1 1\r\nx\r\nend\r\n')[1]).toMatchObject({
+    step: { code: 'x\n' },
+  })
+})

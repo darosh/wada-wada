@@ -88,3 +88,33 @@ test('a value that a step set is what the next snapshot says, with no waiting by
     expect(read(id, param)).toBe(value)
   }
 }, 60_000)
+
+test('restarts counts the runs of the session: a live value is not one, a new node is', async () => {
+  const { act } = await import('../../src/agent/act.ts')
+  const { snapshot } = await import('../../src/agent/snapshot.ts')
+  session = new Session()
+  const w = new Workspace(session, patch)
+  const restarts = () => {
+    const result = snapshot(w)
+    if (!result.ok) throw new Error(result.error.message)
+    return result.run.restarts
+  }
+  expect(restarts()).toBe(0)
+  await fromClick(() => void session!.run(patch, false, true))
+  await output(session)
+  await vi.waitFor(() => expect(session!.ready).toBe(true), 10_000)
+  expect(restarts()).toBe(1)
+  const live = await act(w, {
+    steps: [{ action: 'setParam', node: 'level', param: 'gain', value: 0.2 }],
+  })
+  expect(live).toMatchObject({ ok: true, steps: [{ ok: true }] })
+  expect(restarts()).toBe(1)
+  const added = await act(w, {
+    steps: [
+      { action: 'add', nodeType: 'GainNode' },
+      { action: 'connect', from: 'gain', to: 'destination' },
+    ],
+  })
+  expect(added).toMatchObject({ ok: true })
+  expect(restarts()).toBeGreaterThan(1)
+}, 40_000)

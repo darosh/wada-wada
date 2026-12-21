@@ -335,6 +335,9 @@ importers:
       '@vitest/browser-playwright':
         specifier: 'catalog:'
         version: 5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.11)(typescript@6.0.3))(playwright@1.65.2)(vitest@5.1.2)
+      '@wada-wada/scenario':
+        specifier: workspace:*
+        version: link:../../packages/scenario
       playwright:
         specifier: 'catalog:'
         version: 1.65.2
@@ -432,6 +435,12 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.11)(typescript@6.0.3))
+
+  packages/scenario:
+    devDependencies:
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.11.1(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(playwright@1.65.2)(svelte@5.60.2)(typescript@6.0.3)
 
   packages/trace:
     dependencies:

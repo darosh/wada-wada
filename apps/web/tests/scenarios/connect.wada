@@ -1,0 +1,22 @@
+# a delay wired into a running patch, osc to the delay and the delay to the level
+# gap: every step runs the document again; each should be restart 0
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+run
+add DelayNode as d
+expect restart 1
+reset restart
+connect osc d
+expect restart 1
+reset restart
+connect d level
+expect restart 1
+expect edge osc>d
+expect edge d>level
+expect code contains "delay.connect(level)"

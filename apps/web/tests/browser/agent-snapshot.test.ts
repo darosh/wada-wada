@@ -61,7 +61,7 @@ test('a snapshot has the text, the nodes and the cables', () => {
   expect(result.edges).toEqual([
     { id: 'osc>destination', from: 'osc', to: 'destination', kind: 'audio' },
   ])
-  expect(result.run).toEqual({ playing: false, ready: true, pending: false })
+  expect(result.run).toEqual({ playing: false, ready: true, pending: false, restarts: 0 })
 })
 
 test('the values of parameters are those of the code, or of what plays', () => {
@@ -200,4 +200,10 @@ test('a snapshot without the document says how many lines it has', () => {
   expect(light.ok && light.lines).toBe(4)
   expect(light.ok && light.document).toBeUndefined()
   expect(full.ok && full.document).toBe(code)
+})
+
+test('a session that was never run has no restarts', () => {
+  const result = snapshot(make())
+  if (!result.ok) throw new Error(result.error.message)
+  expect(result.run.restarts).toBe(0)
 })

@@ -79,6 +79,9 @@ export class Session {
   scopes = $state.raw<Record<string, ScopeData>>({})
   errors = $state.raw<string[]>([])
   playing = $state(false)
+
+  /** How many times a document was run on this session: a live edit is not one, a restart is. */
+  restarts = 0
   /** The document the graph belongs to. */
   source = $state.raw<string>()
   /** The graph is of `source`, not of what was there before it. */
@@ -347,6 +350,7 @@ export class Session {
    * nothing to the output; it is for the agent, and a run is heard unless it is asked.
    */
   async run(source: string, keep = false, silent = false) {
+    this.restarts++
     // the graph on screen is of this very text: it stays until the run has its own
     keep ||= this.ready && this.source === source
     this.stop()
