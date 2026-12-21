@@ -268,3 +268,35 @@ osc.start()
   expect(made.restarts).toBe(runs)
   expect(made.errors).toEqual([])
 }, 60_000)
+
+test('a composite that was there when the patch started is taken apart too', async () => {
+  const bare = `const ctx = new AudioContext()
+const gain = new GainNode(ctx, { gain: 0.2 })
+gain.connect(ctx.destination)
+`
+  const code = `${bare}class Voice extends GainNode {
+  constructor(context) {
+    super(context)
+    const osc = new OscillatorNode(context, { frequency: 220 })
+    const level = new GainNode(context, { gain: 0.5 })
+    osc.connect(level).connect(this)
+    osc.start()
+  }
+}
+const voice = new Voice(ctx)
+voice.connect(gain)
+`
+  const expected = await fresh(bare)
+  const made = (session = new Session())
+  const w = new Workspace(made, code)
+  await made.warmup(code)
+  await fromClick(() => void made.run(code, false, true))
+  await vi.waitFor(() => expect(made.ready).toBe(true), 10_000)
+  const runs = made.restarts
+  expect((await held(made)).connections).toBeGreaterThan(expected.connections)
+  expect(w.apply({ type: 'delete', node: 'voice' })).toBe(true)
+  await vi.waitFor(() => expect(made.ready).toBe(true), 10_000)
+  expect(await held(made)).toEqual(expected)
+  expect(made.restarts).toBe(runs)
+  expect(made.errors).toEqual([])
+}, 60_000)

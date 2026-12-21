@@ -129,3 +129,10 @@ add CompositeFX
 expect restart 0
 undo
 expect restart 0
+
+# gap: a value of a node that a class of the document made is not set back on what plays
+add CompositeSource as cs
+reset restart
+setParam cs frequency 330
+undo
+expect restart 1
