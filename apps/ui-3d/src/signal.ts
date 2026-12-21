@@ -6,7 +6,7 @@ const FALL = 150
 
 /** Audio peaks are near 1, modulation can be in the hundreds. Events carry no signal. */
 export function level(peak: number, kind: EdgeKind) {
-  if (!Number.isFinite(peak) || peak < 0 || kind === 'event') return 0
+  if (!Number.isFinite(peak) || peak < 0 || kind === 'event' || kind === 'tip') return 0
   const scaled = kind === 'audio' ? Math.log10(1 + 9 * peak) : Math.log10(1 + peak) / 3
   return Math.min(1, scaled)
 }

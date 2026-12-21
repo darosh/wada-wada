@@ -68,6 +68,7 @@
   import { downloadText, toggleFullscreen } from './browser.ts'
   import { createClipboard } from './clipboard.ts'
   import { lockedValues } from './locked-values.ts'
+  import { shownGraph } from './shown-graph'
   import { createNotePlayer, scheduleNotes } from './note-player.ts'
   import { createNoteLog } from './notelog.ts'
   import Loader from './Loader.svelte'
@@ -276,7 +277,8 @@
   const target = (id: string): ScopeTarget | undefined => {
     // a cable of the collapsed view is watched where the cable of the code comes from
     const edge = session.graph.edges.find((e) => e.id === (cablesOf(id)[0] ?? id))
-    if (edge) return edge.kind === 'event' ? undefined : { node: edge.from, output: edge.output }
+    if (edge)
+      return /event|tip/.test(edge.kind) ? undefined : { node: edge.from, output: edge.output }
     const node = session.graph.nodes.find((n) => n.id === id)
     // notes have no signal to look at
     return node && !isEventNode(node) ? { node: id, output: 0 } : undefined
@@ -379,15 +381,11 @@
   /** The tips are always those of the text, as they need no run. */
   const tips = $derived(tipsOf(workspace.code))
   const shown = $derived.by(() => {
-    const { nodes, edges } = session.graph
+    const { nodes } = session.graph
     // not before the graph is there: alone they would be laid out on a bare grid, under the loader
     const waiting = !!session.loading || (!session.ready && !nodes.length)
-    const all = [...nodes.filter((n) => n.type !== 'Tip'), ...(waiting ? [] : tips)]
     return collapseGraph(
-      {
-        nodes: all.filter((n) => !workspace.deleted.has(n.id)),
-        edges: edges.filter((e) => !workspace.deleted.has(e.from) && !workspace.deleted.has(e.to)),
-      },
+      shownGraph(session.graph, workspace.code, waiting ? [] : tips, workspace.deleted),
       workspace.folded ? session.graph.nodes.filter((n) => n.members).map((n) => n.id) : [],
     )
   })

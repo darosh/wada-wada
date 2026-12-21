@@ -110,7 +110,7 @@ export interface Finding {
 function loudestBeforeOutput(w: Workspace) {
   const { graph, live } = w.session
   const outputs = new Set(destinationsOf(w))
-  const into = graph.edges.filter((e) => outputs.has(e.to)).map((e) => e.from)
+  const into = graph.edges.filter((e) => e.kind !== 'tip' && outputs.has(e.to)).map((e) => e.from)
   const peak = (id: string) => live[id]?.signal?.peak ?? 0
   return into.find((id) => peak(id) >= 1) ?? into.find((id) => peak(id) > 0)
 }

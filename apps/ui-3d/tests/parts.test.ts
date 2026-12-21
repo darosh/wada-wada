@@ -1,10 +1,12 @@
+import type { GraphEdge } from '@wada-wada/graph'
+import { TIP_BOX } from '../src/nodes/tip.ts'
 import { emptyGraph, type Graph } from '@wada-wada/graph'
 import { expect, test } from 'vite-plus/test'
 import { hudLines, type ViewState } from '../src/hud-text.ts'
 import { labelOf, typeName } from '../src/labels.ts'
 import type { Basis } from '../src/basis.ts'
 import { LINK, NODE, PORT } from '../src/config.ts'
-import { endsOf, linkEnd, placeOf, portsOf, reachOf, type Port } from '../src/ports.ts'
+import { endsOf, linkEnd, placeOf, placeAt, portsOf, reachOf, type Port } from '../src/ports.ts'
 import { edgesOf } from '../src/line.ts'
 import { edge, node } from './graph.ts'
 
@@ -275,4 +277,36 @@ test('a type is written as words', () => {
       'AudioDestinationNode',
     ].map(typeName),
   ).toEqual(['Buffer Source', 'Biquad Filter', 'Gain', 'Instrument', 'Destination'])
+})
+
+const plain = (id: string, more: object = {}) => ({
+  id,
+  key: id,
+  type: 'GainNode',
+  inputs: 1,
+  outputs: 1,
+  instances: { created: 1, alive: 1, started: 0, ended: 0 },
+  params: {},
+  props: {},
+  ...more,
+})
+
+test('the cable of a tip leaves it at its rectangle and comes in beside the input for sound', () => {
+  const at = emptyGraph()
+  const tip = plain('tip:a', { type: 'Tip', inputs: 0, outputs: 0, event: { kind: 'tip' } })
+  const centers = new Map([
+    ['tip:a', { x: 0, y: 0 }],
+    ['g', { x: 0, y: -3 }],
+  ])
+  const cable: GraphEdge = { ...edge('tip:a', 'g'), kind: 'tip' }
+  const ports = portsOf({ ...at, nodes: [tip, plain('g')], edges: [cable] }, centers)
+  expect(ports.get('g')!.map((p) => p.id)).toEqual(['tip', 'in:0', 'out:0'])
+  const [out] = ports.get('tip:a')!
+  expect(out).toMatchObject({ id: 'out:0', tip: 'from', connected: true })
+  // below the middle, just past the side of the rectangle
+  expect(placeAt(out!)).toBeGreaterThan(TIP_BOX.height / 2)
+  expect(placeAt(out!)).toBeLessThan(TIP_BOX.width / 2)
+  // nothing connected: the port is there all the same, to take hold of
+  const alone = portsOf({ ...at, nodes: [tip], edges: [] }, centers)
+  expect(alone.get('tip:a')).toMatchObject([{ id: 'out:0', connected: false }])
 })

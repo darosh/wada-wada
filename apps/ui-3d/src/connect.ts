@@ -11,8 +11,9 @@ export const paramsOf = (node: GraphNode, known: readonly string[] = []): string
  */
 export function fits(from: GraphNode, to: GraphNode, kind: 'in' | 'param') {
   if (from.id === to.id) return false
-  // a tip says something, and is not wired
-  if (from.event?.kind === 'tip' || to.event?.kind === 'tip') return false
+  // a tip points at what it is about, and nothing goes into it
+  if (to.event?.kind === 'tip') return false
+  if (from.event?.kind === 'tip') return kind === 'in'
   if (from.event) {
     const [sends, takes] = [from.event.kind, to.event?.kind]
     const takesNotes =

@@ -24,7 +24,7 @@ export interface SourceSite extends SourceRange {
 }
 
 /** Kinds of connection between nodes, see doc/concept/graph-model.md. */
-export type EdgeKind = 'audio' | 'modulation' | 'event'
+export type EdgeKind = 'audio' | 'modulation' | 'event' | 'tip'
 
 export interface ParamUse {
   /** How often each method, or `value`, was used. */

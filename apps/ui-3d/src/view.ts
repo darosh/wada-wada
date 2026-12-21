@@ -778,13 +778,14 @@ export async function createView(
     const nodeOf = (id: string) => state?.graph.nodes.find((n) => n.id === id)
     let to = portNear(at!, (id, port) => {
       const node = nodeOf(id)
-      return !!node && port.kind !== 'out' && fits(from, node, port.kind)
+      return !!node && port.kind !== 'out' && !port.tip && fits(from, node, port.kind)
     })
     if (!to) {
       const id = nodeNear(at!)
       const node = id === undefined ? undefined : nodeOf(id)
-      if (node && !state?.unwired?.[node.id] && fits(from, node, 'in'))
-        to = { node: node.id, port: 'in:0' }
+      // a tip is not written in the code, so it can be about what no code can wire
+      const wirable = from.type === 'Tip' || !state?.unwired?.[id!]
+      if (node && wirable && fits(from, node, 'in')) to = { node: node.id, port: 'in:0' }
     }
     if (to)
       options.onconnect?.(

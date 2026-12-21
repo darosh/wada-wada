@@ -2,7 +2,7 @@
 // can't be done safely is refused with the reason, never guessed.
 import { applyChanges, type Change } from './changes.ts'
 import { eventChanges } from './event-edits.ts'
-import { readMeta, type NodeCell, type Position } from './meta.ts'
+import { readMeta, forgetTips, tipsPointAt, type NodeCell, type Position } from './meta.ts'
 import type { Graph, GraphNode, Primitive } from './model.ts'
 import { constructorProps, declarationOf, paramEditing, propEditing, type Field } from './params.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
@@ -665,12 +665,14 @@ function removeAndForget(document: string, program: Program, graph: Graph, node:
   const removed = removeNode(document, program, graph, node)
   const { meta } = readMeta(document)
   const listed =
+    tipsPointAt(meta, node) ||
     meta?.nodes?.[node] ||
     meta?.cells?.[node] ||
     meta?.collapsed?.[node] ||
     Object.values(meta?.groups ?? {}).some((g) => g.members.includes(node))
   if (!listed) return removed
-  const forget = arrange(document, ({ nodes, cells, groups, collapsed }) => {
+  const forget = arrange(document, ({ nodes, cells, groups, collapsed, tips }) => {
+    forgetTips(tips, node)
     delete collapsed[node]
     delete nodes[node]
     delete cells[node]

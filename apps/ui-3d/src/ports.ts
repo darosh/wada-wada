@@ -2,7 +2,8 @@
 import { centerOf, widthOf } from './footprint.ts'
 import type { Graph, GraphEdge, GraphNode } from '@wada-wada/graph'
 import type { Basis } from './basis.ts'
-import { NODE, PORT } from './config.ts'
+import { NODE, PORT, TIP } from './config.ts'
+import { TIP_BOX } from './nodes/tip.ts'
 import type { Vec3 } from './line.ts'
 
 export interface Port {
@@ -15,6 +16,8 @@ export interface Port {
   connected: boolean
   /** Notes go through it, not sound: the port of an event node. */
   note?: boolean
+  /** Of the cable of a tip: small, at the tip on its rectangle, and at what it is about. */
+  tip?: 'from' | 'to'
   /** The middle of the cell it is on: of a wide node, the one at the end of its side. */
   center: Point
 }
@@ -56,19 +59,39 @@ const TURN = 2 * Math.PI
 export const placeOf = (kind: Port['kind']) =>
   NODE.radius - PORT.sink + { in: PORT.ring, out: PORT.column, param: PORT.arrowLong / 2 }[kind]
 
+/** How far from the middle of a tip its rectangle is in a direction. */
+const toBox = (angle: number) =>
+  Math.min(
+    TIP_BOX.width / 2 / Math.abs(Math.cos(angle)),
+    TIP_BOX.height / 2 / Math.abs(Math.sin(angle)),
+  )
+
+/** From the middle of a node to that of this port. */
+export function placeAt({ kind, angle, tip }: Pick<Port, 'kind' | 'angle' | 'tip'>) {
+  if (tip === 'from') return toBox(angle) + PORT.column * TIP.link * 0.5
+  if (tip === 'to') return NODE.radius + PORT.ring * TIP.link * 0.5
+  return placeOf(kind)
+}
+
 /** How far from the centre a cable ends: inside the port, so that its end is not seen. */
 export const reachOf = (kind: Port['kind']) => placeOf(kind) + (kind === 'in' ? PORT.entry : 0)
 
+export function reachAt(port: Pick<Port, 'kind' | 'angle' | 'tip'>) {
+  if (!port.tip) return reachOf(port.kind)
+  return placeAt(port) + (port.tip === 'to' ? PORT.entry * TIP.link : 0)
+}
+
 /** Where a cable meets a port, with the camera head on. */
-export function linkEnd({ kind, angle, center }: Port): Vec3 {
-  const reach = reachOf(kind)
+export function linkEnd(port: Port): Vec3 {
+  const { angle, center } = port
+  const reach = reachAt(port)
   return [center.x + reach * Math.cos(angle), center.y + reach * Math.sin(angle), center.z ?? 0]
 }
 
 /** The ports that a link goes from and to. */
-export const endsOf = ({ output, input, param }: GraphEdge) => ({
+export const endsOf = ({ output, input, param, kind }: GraphEdge) => ({
   from: `out:${output}`,
-  to: param ? `param:${param}` : `in:${input}`,
+  to: kind === 'tip' ? 'tip' : param ? `param:${param}` : `in:${input}`,
 })
 
 /** Non-decreasing numbers closest to these (pool adjacent violators). */
@@ -167,6 +190,12 @@ const isNoteSink = (node: GraphNode) =>
   node.event?.kind === 'midiOut' ||
   node.event?.kind === 'monitor'
 
+/** How a port is drawn: small for the cable of a tip, and square for notes. */
+function styleOf(node: GraphNode, id: string): Pick<Port, 'tip' | 'note'> {
+  if (node.event?.kind === 'tip') return { tip: 'from' }
+  return id === 'tip' ? { tip: 'to' } : { note: !!node.event }
+}
+
 function portsFor(
   node: GraphNode,
   edges: Edges,
@@ -184,17 +213,15 @@ function portsFor(
   for (const e of incoming) if (!e.param) add(endsOf(e).to, 'in', e.from)
   // notes go into an instrument and come out of a keyboard or a sequence
   const takesNotes = isNoteTaker(node)
-  if (((node.inputs ?? 0) > 0 || takesNotes) && !found.size) add('in:0', 'in')
+  // the cables of tips come in at a point of their own, not at the input for sound
+  const fed = [...found.keys()].some((id) => id !== 'tip')
+  if (((node.inputs ?? 0) > 0 || takesNotes) && !fed) add('in:0', 'in')
   for (const e of incoming) if (e.param) add(endsOf(e).to, 'param', e.from)
   for (const e of outgoing) add(endsOf(e).from, 'out', e.to)
   // what a composite sends out leaves by a node inside it, which is in sight: its own outlet
   // is where nothing can be connected from, and is not offered
   const opened = node.members?.some((member) => centers.has(member)) ?? false
-  if (
-    ((node.outputs ?? 0) > 0 || (node.event && !isNoteSink(node) && node.event.kind !== 'tip')) &&
-    !outgoing.length &&
-    !opened
-  )
+  if (((node.outputs ?? 0) > 0 || (node.event && !isNoteSink(node))) && !outgoing.length && !opened)
     add('out:0', 'out')
 
   const here = centers.get(node.id)!
@@ -207,7 +234,7 @@ function portsFor(
       y += dy
     }
     const angle = Math.hypot(x, y) > 1e-6 ? Math.atan2(y, x) : kind === 'out' ? 0 : Math.PI
-    return { id, kind, angle, connected: peers.length > 0, note: !!node.event }
+    return { id, kind, angle, connected: peers.length > 0, ...styleOf(node, id) }
   })
 }
 

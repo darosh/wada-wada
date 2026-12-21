@@ -21,7 +21,7 @@ export interface Near {
 
 export type PortWanted = (
   node: string,
-  port: { id: string; kind: 'in' | 'param' | 'out' },
+  port: { id: string; kind: 'in' | 'param' | 'out'; tip?: 'from' | 'to' },
 ) => boolean
 
 /** The node whose middle is closest to a place, if it is within its ball: where a cable goes, though balls overlap. */

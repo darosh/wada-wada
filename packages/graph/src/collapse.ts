@@ -38,7 +38,8 @@ export function collapseGraph(graph: Graph, collapsed: readonly string[]): Graph
         from,
         to,
         param,
-        kind: param ? edge.kind : 'audio',
+        // a cable into a parameter that is out of sight is one of sound
+        kind: edge.param && !param ? 'audio' : edge.kind,
       })
   }
   return { nodes: graph.nodes.filter((n) => !into.has(n.id)), edges: [...edges.values()] }

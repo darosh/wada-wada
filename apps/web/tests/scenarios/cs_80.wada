@@ -1,6 +1,6 @@
 # examples/cs-80.js edited while it plays: a patch of two classes of its own (the pad voice and the
 # reverb), a timer that schedules the chords, and params the schedule automates. The code is the
-# example as it is. Params that the schedule moves (frequency, cutoff, gain of a voice) are not asserted
+# example as it is, with tips on the graph added in its metadata block. Params that the schedule moves (frequency, cutoff, gain of a voice) are not asserted
 setSource
 const ctx = new AudioContext()
 
@@ -254,10 +254,35 @@ voices.forEach((voice) => {
 })
 schedule()
 setInterval(schedule, 500)
+
+/* @wada
+{
+  "version": 2,
+  "tips": {
+    "voices": {"text":"Voices","to":["v1","v2","v3","v4"]},
+    "reverb": {"text":"Reverb","to":["reverb"]},
+    "main": {"text":"Main","to":["master"]},
+    "pan1": {"text":"Pan 1","to":["pan1"]},
+    "pan2": {"text":"Pan 2","to":["pan2"]},
+    "pan3": {"text":"Pan 3","to":["pan3"]},
+    "pan4": {"text":"Pan 4","to":["pan4"]}
+  }
+}
+*/
 end
 run
 expect node v1 type Cs80Pad
 expect node reverb type LongReverb
+expect edge tip:voices>v1
+expect edge tip:voices>v2
+expect edge tip:voices>v3
+expect edge tip:voices>v4
+expect edge tip:reverb>reverb
+expect edge tip:main>master
+expect edge tip:pan1>pan1
+expect edge tip:pan2>pan2
+expect edge tip:pan3>pan3
+expect edge tip:pan4>pan4
 expect edge v1/output>pan1
 expect edge pan1>padBus
 expect edge padBus>reverb
@@ -427,3 +452,12 @@ expect code contains "-t / 1.5)"
 wait 1000
 expect restart 0
 expect pending false
+
+
+# a tip only points: its cable is taken away and made again while the patch plays
+disconnect tip:main>master
+expect no edge tip:main>master
+expect restart 0
+connect tip:main master
+expect edge tip:main>master
+expect restart 0

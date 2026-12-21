@@ -284,6 +284,8 @@ export const TIP = {
   minFont: 30,
   /** From one line to the next, in letter sizes. */
   leading: 1.4,
+  /** The connection points and cables of a tip, as a part of the size of those of sound. */
+  link: 0.5,
 }
 
 /** The name on a node, drawn on a texture this big. */

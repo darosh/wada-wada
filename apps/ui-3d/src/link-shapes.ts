@@ -3,9 +3,9 @@
 import { Geometry3D, type FlatMaterial, type Material3D, type Mesh3D } from '@pixi/3d'
 import type { GraphEdge } from '@wada-wada/graph'
 import { type Basis } from './basis.ts'
-import { LINK, SEGMENTS } from './config.ts'
+import { LINK, SEGMENTS, TIP } from './config.ts'
 import { curveBetween, edgesOf, linkPieces, ribbonOf, type Vec3 } from './line.ts'
-import { endsOf, reachOf, type Port } from './ports.ts'
+import { endsOf, reachAt, type Port } from './ports.ts'
 import { shifted, type End } from './route.ts'
 import type { Part } from './scene-shapes.ts'
 
@@ -69,7 +69,7 @@ export function pointsOf(link: Link, ctx: PointsContext) {
       cos * right[1] + sin * up[1],
       cos * right[2] + sin * up[2],
     ]
-    const reach = reachOf(port.kind)
+    const reach = reachAt(port)
     const at: Vec3 = [
       x + swing[0] + reach * out[0],
       y + swing[1] + reach * out[1],
@@ -92,7 +92,9 @@ export function pointsOf(link: Link, ctx: PointsContext) {
 /** The ribbon of a link along its points, turned to the camera. */
 export function ribbonLink(link: Link, view: Basis, linkLine: FlatMaterial, wireframe: boolean) {
   const back = cross(view.right, view.up)
-  const data = ribbonOf(linkPieces(link.points, link.edge.kind), LINK.width, back)
+  const { kind } = link.edge
+  const width = kind === 'tip' ? LINK.width * TIP.link : LINK.width
+  const data = ribbonOf(linkPieces(link.points, kind), width, back)
   const { part } = link
   // the same number of points: only move them
   if (part && part.solid.geometry.positions.length === data.positions.length) {

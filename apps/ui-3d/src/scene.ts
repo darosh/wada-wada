@@ -9,7 +9,15 @@ import { basis, type Basis } from './basis.ts'
 import { BALL, FLOORS, MIX, MOTION, NODE, RING, SEGMENTS } from './config.ts'
 import { endsKey, LinkRoutes, ROUTE_BUDGET } from './link-routes.ts'
 import { eventReads, eventValues, midiRefreshes } from './scene-values.ts'
-import { applyPart, createNode, eraseDrawn, portPart, sketchNode, type Node } from './scene-node.ts'
+import {
+  applyPart,
+  createNode,
+  eraseDrawn,
+  keepPorts,
+  showPorts,
+  sketchNode,
+  type Node,
+} from './scene-node.ts'
 import { type Link, pointsOf, ribbonLink } from './link-shapes.ts'
 import { Kit } from './scene-kit.ts'
 import { Glide } from './ease.ts'
@@ -19,7 +27,7 @@ import {
   edgesIn,
   endsOf,
   linkEnd,
-  placeOf,
+  placeAt,
   portsOf,
   type Port,
 } from './ports.ts'
@@ -587,7 +595,7 @@ export class Scene {
       const node = this.#nodes.get(id)
       if (!node) continue
       this.#head.set(id, list)
-      this.#keepPorts(node, list)
+      keepPorts(this.#kit, node, list)
     }
     return near
   }
@@ -629,18 +637,6 @@ export class Scene {
     return ids
   }
 
-  /** A mesh for each port of a node, and none besides. */
-  #keepPorts(node: Node, ports: Port[]) {
-    const kept = new Map<string, Part>()
-    for (const port of ports) {
-      const part = node.ports.get(port.id) ?? portPart(this.#kit, port)
-      if (!node.ports.has(port.id)) node.face.addChild(part.mesh)
-      kept.set(port.id, part)
-    }
-    for (const [id, { mesh }] of node.ports) if (!kept.has(id)) mesh.destroy()
-    node.ports = kept
-  }
-
   /**
    * Places the ports and shapes the links for how the camera is turned. Ports stay
    * where they are head on, and only turn with the camera. With facing ports they
@@ -659,8 +655,8 @@ export class Scene {
       const mine = this.#basisOf(id)
       const mineBack = cross(mine.right, mine.up)
       for (const port of this.#seen.get(id)!) {
-        const x = placeOf(port.kind) * Math.cos(port.angle)
-        const y = placeOf(port.kind) * Math.sin(port.angle)
+        const x = placeAt(port) * Math.cos(port.angle)
+        const y = placeAt(port) * Math.sin(port.angle)
         const mesh = ports.get(port.id)!.mesh
         // from the middle of the node to that of the cell of the port
         const cell = port.center.x - this.centers.get(id)!.x
@@ -777,6 +773,7 @@ export class Scene {
       // one that is only under the pointer stands still
       if (!chosen && node.phase) this.#turnRing(node, 0)
       for (const port of ports.values()) paint(port)
+      showPorts(node, this.#seen.get(id), chosen || hovered)
     }
     for (const [id, { part }] of this.#links)
       paint(part!, this.#chosen.has(id) ? chosenLink : undefined)
@@ -985,7 +982,7 @@ export class Scene {
   }
 
   /** The ports of a node, as drawn. */
-  portsOf(id: string): readonly { id: string; kind: 'in' | 'param' | 'out'; connected: boolean }[] {
+  portsOf(id: string): readonly Pick<Port, 'id' | 'kind' | 'connected' | 'tip'>[] {
     return this.#seen.get(id) ?? []
   }
 

@@ -156,7 +156,7 @@ export function mixMarks(
   bypassed: ReadonlySet<string> = new Set(),
 ) {
   const mix = mixGroups(graph, muted, soloed, (n) => n.id, bypassed)
-  const cables = graph.edges.filter((e) => e.kind !== 'event')
+  const cables = graph.edges.filter((e) => e.kind !== 'event' && e.kind !== 'tip')
   const sinks = graph.nodes.filter((n) => n.type === 'AudioDestinationNode').map((n) => n.id)
   const { open, silenced } = mixOf(cables, mix, sinks)
   const out = new Set(mixable(graph).filter(silenced))

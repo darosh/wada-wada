@@ -183,8 +183,41 @@ function offsetFor(group: Hex[], placed: Hex[], blocked: ReadonlySet<string>, ar
   return best!.offset
 }
 
-/** An anchor for every node. The same graph always gives the same ones. */
+/**
+ * An anchor for every node. The same graph always gives the same ones. A tip does not
+ * shape the layout: it goes to the free cell closest to the middle of what it is about.
+ */
 export function layoutGraph(graph: Graph): Map<string, Hex> {
+  const known = new Set(graph.nodes.map((n) => n.id))
+  const tips = new Set(
+    graph.edges.filter((e) => e.kind === 'tip' && known.has(e.from)).map((e) => e.from),
+  )
+  if (!tips.size) return layoutNodes(graph)
+  const result = layoutNodes({
+    nodes: graph.nodes.filter((n) => !tips.has(n.id)),
+    edges: graph.edges.filter((e) => e.kind !== 'tip'),
+  })
+  const widths = new Map(graph.nodes.map((n) => [n.id, widthOf(n.type)]))
+  const taken = new Set(
+    [...result].flatMap(([id, cell]) => cellsOf(cell, widths.get(id)!).map(cellKey)),
+  )
+  for (const id of tips) {
+    const points = graph.edges.flatMap((e) => {
+      const cell = e.from === id ? result.get(e.to) : undefined
+      return cell ? [centerOf(cell, widths.get(e.to)!)] : []
+    })
+    const middle = {
+      x: points.reduce((sum, p) => sum + p.x, 0) / (points.length || 1),
+      y: points.reduce((sum, p) => sum + p.y, 0) / (points.length || 1),
+    }
+    const cell = nearestFree(middle, taken)
+    result.set(id, cell)
+    taken.add(cellKey(cell))
+  }
+  return result
+}
+
+function layoutNodes(graph: Graph): Map<string, Hex> {
   const widths = new Map(graph.nodes.map((n) => [n.id, widthOf(n.type)]))
   const types = new Map(graph.nodes.map((n) => [n.id, n.type]))
   // A constant and a gain feeding each other, as Tone.js makes them, in chains: the one

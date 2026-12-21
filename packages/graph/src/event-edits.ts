@@ -15,6 +15,8 @@ import {
   PAD_PREFIX,
   isNodeEntry,
   TIP_TEXT,
+  forgetTips,
+  tipsPointAt,
   playedBy,
   readMeta,
   type Meta,
@@ -543,6 +545,17 @@ function checkConnect(graph: Graph, source: GraphNode, target: GraphNode): boole
   return sender
 }
 
+/** A tip is about one node more. */
+function connectTip(document: string, source: GraphNode, target: GraphNode): Change[] {
+  if (source.type !== 'Tip' || target.type === 'Tip')
+    refuse('a connection goes from a tip to what it is about')
+  const name = nameOf(source.id)
+  if (readMeta(document).meta?.tips?.[name]?.to?.includes(target.id)) refuse('already connected')
+  return arrange(document, ({ tips }) => {
+    tips[name] = { ...tips[name], to: [...(tips[name]?.to ?? []), target.id] }
+  })
+}
+
 function connectEvent(
   document: string,
   program: () => Program,
@@ -553,6 +566,8 @@ function connectEvent(
   const source = graph.nodes.find((n) => n.id === from)
   const target = graph.nodes.find((n) => n.id === to)
   if (!source || !target) refuse(`there is no node ${source ? to : from}`)
+  if (source!.type === 'Tip' || target!.type === 'Tip')
+    return connectTip(document, source!, target!)
   const sender = checkConnect(graph, source!, target!)
 
   if (sender)
@@ -630,6 +645,13 @@ function disconnectEvent(
   id: string,
 ): Change[] {
   const edge = graph.edges.find((e) => e.id === id) ?? refuse(`there is no cable ${id}`)
+  if (edge!.kind === 'tip')
+    return arrange(document, ({ tips }) => {
+      const { to = [], ...rest } = tips[nameOf(edge!.from)] ?? {}
+      const left = to.filter((id) => id !== edge!.to)
+      tips[nameOf(edge!.from)] = left.length ? { ...rest, to: left } : rest
+    })
+
   if (edge!.from.startsWith('keyboard:'))
     return arrange(document, ({ keyboards }) => {
       const keyboard = keyboards[nameOf(edge!.from)]
@@ -749,13 +771,15 @@ function tidy(
   const listing = [meta?.pads, meta?.midi].some((list) => holds(list, instrument))
   const sent = clipsSending(meta, id, instrument)
   const listed =
+    tipsPointAt(meta, id) ||
     meta?.nodes?.[id] ||
     meta?.cells?.[id] ||
     Object.values(meta?.groups ?? {}).some((g) => g.members.includes(id))
   if (!drop && !listed && !played.length && !listing && !sent) return []
   return arrange(document, (meta) => {
-    const { nodes, cells, groups, keyboards, pads, midi, clips } = meta
+    const { nodes, cells, groups, keyboards, pads, midi, clips, tips } = meta
     drop?.(meta)
+    forgetTips(tips, id)
     forgetClips(clips, id, instrument)
     delete nodes[id]
     delete cells[id]
@@ -802,8 +826,9 @@ function deleteEvent(
     })
 
   if (node!.type === 'MidiIn')
-    return arrange(document, ({ midi, nodes, cells, groups }) => {
+    return arrange(document, ({ midi, nodes, cells, groups, tips }) => {
       delete midi[name]
+      forgetTips(tips, id)
       delete nodes[id]
       delete cells[id]
       without(groups, [id])
@@ -852,8 +877,10 @@ function isEventEdit(graph: Graph, edit: Edit): boolean {
       return true
     case 'connect':
       return isEvent(edit.from) || isEvent(edit.to)
-    case 'disconnect':
-      return graph.edges.find((e) => e.id === edit.edge)?.kind === 'event'
+    case 'disconnect': {
+      const kind = graph.edges.find((e) => e.id === edit.edge)?.kind
+      return kind === 'event' || kind === 'tip'
+    }
     case 'delete':
       return isEvent(edit.node)
     case 'setParam':

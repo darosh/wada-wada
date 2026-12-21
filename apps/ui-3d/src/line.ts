@@ -71,7 +71,7 @@ export function dashed(points: Vec3[], on: number, off: number, count: number): 
 
 /** What of a link is drawn: all of audio, dashes of modulation and dots of events. */
 export function linkPieces(points: Vec3[], kind: EdgeKind): Vec3[][] {
-  if (kind === 'audio') return [points]
+  if (kind === 'audio' || kind === 'tip') return [points]
   return kind === 'modulation'
     ? dashed(points, LINK.dash, LINK.dashGap, LINK.dashPoints)
     : dashed(points, LINK.width, LINK.dotGap, 2)

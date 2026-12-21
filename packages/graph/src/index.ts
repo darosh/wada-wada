@@ -3,7 +3,15 @@ export * from './choices.ts'
 export * from './collapse.ts'
 export * from './edit.ts'
 export { isMetaEdit } from './event-edits.ts'
-export { eventsOf, withEvents, instrumentId, keyboardId, tipId, tipsOf } from './events.ts'
+export {
+  eventsOf,
+  withEvents,
+  instrumentId,
+  keyboardId,
+  tipId,
+  tipsOf,
+  withTipCables,
+} from './events.ts'
 export * from './files.ts'
 export * from './instruments.ts'
 export * from './labels.ts'

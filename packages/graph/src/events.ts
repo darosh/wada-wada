@@ -326,6 +326,34 @@ export function tipsOf(document: string): GraphNode[] {
   })
 }
 
+/** The cables of tips to what they are about: of the tips and the nodes that there are. */
+function tipCables(document: string, nodes: readonly GraphNode[]): GraphEdge[] {
+  const ids = new Set(nodes.filter((n) => n.type !== 'Tip').map((n) => n.id))
+  const tips = new Set(nodes.filter((n) => n.type === 'Tip').map((n) => n.id))
+  return Object.entries(readMeta(document).meta?.tips ?? {}).flatMap(([name, { to = [] }]) =>
+    [...new Set(to)]
+      .filter((id) => tips.has(tipId(name)) && ids.has(id))
+      .map((id): GraphEdge => ({
+        id: `${tipId(name)}>${id}`,
+        from: tipId(name),
+        to: id,
+        kind: 'tip',
+        output: 0,
+        input: 0,
+        sources: [],
+        live: 0,
+        total: 0,
+      })),
+  )
+}
+
+/** These cables, with those of the tips as the document has them now. */
+export const withTipCables = (
+  document: string,
+  nodes: readonly GraphNode[],
+  edges: readonly GraphEdge[],
+) => [...edges.filter((e) => e.kind !== 'tip'), ...tipCables(document, nodes)]
+
 /** The MIDI outputs of the metadata block. */
 function midiOutNodes(document: string): GraphNode[] {
   return Object.entries(readMeta(document).meta?.midiOut ?? {}).map(([name, out]) => {
@@ -471,8 +499,13 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
 export function withEvents(graph: Graph, document: string): Graph {
   const events = eventsOf(document)
   const ids = new Set(graph.nodes.filter(isEventNode).map((n) => n.id))
+  const nodes = [...graph.nodes.filter((n) => !ids.has(n.id)), ...events.nodes]
   return {
-    nodes: [...graph.nodes.filter((n) => !ids.has(n.id)), ...events.nodes],
-    edges: [...graph.edges.filter((e) => e.kind !== 'event'), ...events.edges],
+    nodes,
+    // a tip can be about a node of the code, so its cables need them all
+    edges: withTipCables(document, nodes, [
+      ...graph.edges.filter((e) => e.kind !== 'event'),
+      ...events.edges,
+    ]),
   }
 }

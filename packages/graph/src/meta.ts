@@ -114,9 +114,24 @@ export const MIDI_CHANNELS = 16
 export interface MetaTip {
   /** What it says, `TIP_TEXT` when it is missing. */
   text?: string
+  /** The ids of the nodes that it is about: a cable to each, which carries nothing. */
+  to?: string[]
 }
 
 export const TIP_TEXT = '!'
+
+/** Whether a tip is about this node. */
+export const tipsPointAt = (meta: Pick<Meta, 'tips'> | undefined, id: string) =>
+  Object.values(meta?.tips ?? {}).some((tip) => tip.to?.includes(id))
+
+/** Takes a node out of what tips are about. */
+export function forgetTips(tips: Record<string, MetaTip>, id: string) {
+  for (const [name, { to, ...rest }] of Object.entries(tips)) {
+    if (!to?.includes(id)) continue
+    const left = to.filter((other) => other !== id)
+    tips[name] = left.length ? { ...rest, to: left } : rest
+  }
+}
 
 export interface Meta {
   version: number
@@ -162,10 +177,13 @@ function checkTips(tips: unknown) {
   if (
     !isRecord(tips) ||
     !Object.values(tips).every(
-      (t) => isRecord(t) && (t.text === undefined || typeof t.text === 'string'),
+      (t) =>
+        isRecord(t) &&
+        (t.text === undefined || typeof t.text === 'string') &&
+        (t.to === undefined || (Array.isArray(t.to) && t.to.every((id) => typeof id === 'string'))),
     )
   )
-    throw new Error(`"tips" must give a text for each name`)
+    throw new Error(`"tips" must give a text and nodes for each name`)
 }
 
 /** A cell of the honeycomb, `[q, r]`, and for a floor other than the first `[q, r, floor]`. */

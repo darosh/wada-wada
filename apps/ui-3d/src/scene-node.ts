@@ -13,8 +13,8 @@ import {
 } from '@pixi/3d'
 import { labelOf } from './labels.ts'
 import { centerOf } from './footprint.ts'
-import { BALL, GRID, NODE } from './config.ts'
-import { placeOf, type Port } from './ports.ts'
+import { BALL, GRID, NODE, TIP } from './config.ts'
+import { placeAt, type Port } from './ports.ts'
 import { iconOf } from './nodes/icons.ts'
 import { TIP_BOX } from './nodes/tip.ts'
 import type { Shape } from './nodes/shape.ts'
@@ -129,17 +129,36 @@ export const shapeOf = ({ kind, note }: Pick<Port, 'kind' | 'note'>) =>
 export function portPart(kit: Kit, port: Port): Part {
   const { port: material, portLine } = kit.looks
   const { solid: geometry, wire } = kit.portShapes[shapeOf(port)]
-  const place = placeOf(port.kind)
+  const place = placeAt(port)
   const mesh = new Mesh3D({
     geometry,
     material,
     position: { x: place * Math.cos(port.angle), y: place * Math.sin(port.angle), z: 0 },
   })
+  if (port.tip) mesh.scale.set(TIP.link, TIP.link, 1)
   return {
     mesh,
     solid: { geometry, material },
     wire: { geometry: wire, material: portLine },
   }
+}
+
+/** A mesh for each port of a node, and none besides. */
+export function keepPorts(kit: Kit, node: Node, ports: Port[]) {
+  const kept = new Map<string, Part>()
+  for (const port of ports) {
+    const part = node.ports.get(port.id) ?? portPart(kit, port)
+    if (!node.ports.has(port.id)) node.face.addChild(part.mesh)
+    kept.set(port.id, part)
+  }
+  for (const [id, { mesh }] of node.ports) if (!kept.has(id)) mesh.destroy()
+  node.ports = kept
+}
+
+/** A tip that is about nothing shows where to take hold only when it is under the pointer or chosen. */
+export function showPorts(node: Node, ports: readonly Port[] = [], reached: boolean) {
+  if (node.type !== 'Tip') return
+  for (const { id, connected } of ports) node.ports.get(id)!.mesh.visible = connected || reached
 }
 
 export function createNode(
