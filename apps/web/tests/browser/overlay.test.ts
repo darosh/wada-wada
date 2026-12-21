@@ -35,6 +35,8 @@ describe('overlay', () => {
 
   test('Monaco is only loaded when the editor is first shown', async () => {
     expect(editor()).toBeUndefined()
+    // what is shown until it is there. Looked at now: once asked for, it may be there at once
+    expect(one('[data-note="editor"]').getAttribute('aria-label')).toBe('Loading editor')
     // keys typed while it is on its way change nothing: all in one go, so that it cannot
     // have loaded in between
     const before = picked()
@@ -43,7 +45,6 @@ describe('overlay', () => {
     expect(picked()).toBe(before)
     dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await vi.waitFor(() => expect(hidden()).toBe(true))
-    expect(one('[data-note="editor"]').getAttribute('aria-label')).toBe('Loading editor')
     await userEvent.keyboard('{Escape}')
     await there()
     expect(document.querySelector('[data-note="editor"]')).toBeNull()

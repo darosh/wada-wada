@@ -386,6 +386,9 @@ const menuGroups = Object.fromEntries(
 const rootTypes = addable.filter((type) => ROOT_TYPES.has(type))
 const labelOf = (type: string) => type.replace(/Node$/, '')
 
+const byLabel = (types: readonly (NodeType | EventType | CompositeType)[]) =>
+  types.toSorted((x, y) => labelOf(x).localeCompare(labelOf(y)))
+
 /** The lines of the menu of the add button: the node types that can be added. */
 export function addMenu(add: (type: NodeType | EventType | CompositeType) => void): MenuItem[] {
   const line = (type: NodeType | EventType | CompositeType): MenuItem => ({
@@ -393,14 +396,12 @@ export function addMenu(add: (type: NodeType | EventType | CompositeType) => voi
     label: labelOf(type),
     run: () => add(type),
   })
-  const sorted = (types: readonly (NodeType | EventType | CompositeType)[]) =>
-    types.toSorted((x, y) => labelOf(x).localeCompare(labelOf(y)))
   return [
     ...Object.entries(menuGroups).map(([label, types]): MenuItem => ({
       kind: 'menu',
       label,
-      items: sorted(types).map(line),
+      items: byLabel(types).map(line),
     })),
-    ...(rootTypes.length ? [{ kind: 'rule' as const }, ...sorted(rootTypes).map(line)] : []),
+    ...(rootTypes.length ? [{ kind: 'rule' as const }, ...byLabel(rootTypes).map(line)] : []),
   ]
 }
