@@ -455,3 +455,31 @@ test('a pan, a constant and a compressor draw their values, and a keyboard has i
   expect(view.annotations()).toContain('pan -0.4')
   expect(errors).not.toHaveBeenCalled()
 })
+
+test('a playing slider two cells wide is dragged across, not played as keys', async () => {
+  const element = mount()
+  const on = { onselect: vi.fn(), onpreview: vi.fn(), onedit: vi.fn(), onplay: vi.fn() }
+  const view = await createView(element, on)
+  const graph: Graph = {
+    nodes: [
+      node('width', 'ConstantSourceNode', 0, 1),
+      {
+        ...node('slider:slider', 'Slider', 0, 1),
+        event: { kind: 'slider', min: 0, max: 1, step: 0.01, to: 'width', param: 'offset' },
+      },
+    ],
+    edges: [],
+  }
+  view.update({ ...idle, graph, playing: true })
+  view.live({ width: { ...live(1), params: { offset: param(0.5) } } })
+  await frames(3)
+  const canvas = element.querySelector('canvas')!
+  await drag(canvas, view.locate('slider:slider')!, [50, 0])
+  expect(on.onplay).not.toHaveBeenCalled()
+  expect(on.onpreview).toHaveBeenCalled()
+  expect(on.onedit).toHaveBeenCalledOnce()
+  const [id, name, value] = on.onedit.mock.calls[0]!
+  expect([id, name]).toEqual(['slider:slider', 'value'])
+  expect(value).toBeCloseTo(0.75, 1)
+  view.destroy()
+})

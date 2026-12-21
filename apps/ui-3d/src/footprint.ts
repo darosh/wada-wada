@@ -2,7 +2,7 @@
 // its anchor, which is the leftmost.
 import { cellKey, fromWorld, ring, toWorld, type Hex } from './hex.ts'
 
-const widths: Record<string, number> = { Keyboard: 2 }
+const widths: Record<string, number> = { Keyboard: 2, Slider: 2 }
 
 /** How many cells a node of this type takes. */
 export const widthOf = (type: string) => widths[type] ?? 1

@@ -1,6 +1,6 @@
 // The nodes and links of the graph as 3D objects.
 import { Container3D, Material3D, Mesh3D, Sprite3D, type Pointer3DEvent } from '@pixi/3d'
-import type { Graph, NodeLive } from '@wada-wada/graph'
+import type { Graph, GraphNode, NodeLive } from '@wada-wada/graph'
 import { type Renderer } from 'pixi.js'
 import { cellKey, type Hex, toWorld } from './hex.ts'
 import { cellsOf, centerOf, widthOf } from './footprint.ts'
@@ -238,14 +238,14 @@ export class Scene {
 
   /** The note of the key at a place of a node, in discs from its middle, y down. */
   keyOf(id: string, at: { x: number; y: number }) {
-    if (this.widthOf(id) > 1) {
+    const type = this.#graph?.nodes.find((n) => n.id === id)?.type
+    if (type === 'Keyboard') {
       const values = this.#values.get(id) as { pitch: number; range: number } | undefined
       return keyAt(at, this.#reach(id), values ?? KEYBOARD)
     }
     // a pad has one note, and all of its square plays it
     const values = this.#values.get(id) as { pitch: number } | undefined
-    if (this.#graph?.nodes.find((n) => n.id === id)?.type === 'Pad' && values && onPad(at))
-      return values.pitch
+    if (type === 'Pad' && values && onPad(at)) return values.pitch
   }
 
   /** A note starts or ends on a MIDI monitor, which shows it moving past. */
@@ -387,9 +387,26 @@ export class Scene {
           running: this.#running,
           down: this.#keys.get(id),
           heard: this.#heard.get(id),
+          target: this.#targetOf(event),
         }),
     ))
       this.#values.set(id, values)
+  }
+
+  /** The value that the parameter of a Parameter slider has now. */
+  #targetOf(event: GraphNode['event']) {
+    if (event?.kind !== 'slider' || !event.to || !event.param) return
+    return this.#signals[event.to]?.params[event.param]?.value
+  }
+
+  /** Parameter sliders follow what their targets have, except one that is held. */
+  #readSliders() {
+    for (const { id, event } of this.#graph?.nodes ?? []) {
+      const value = this.#targetOf(event)
+      const was = this.#values.get(id)
+      if (value !== undefined && was && id !== this.#holding)
+        this.#values.set(id, { ...was, value })
+    }
   }
 
   /** Forgets what is known of the nodes, which was of another document. */
@@ -871,6 +888,7 @@ export class Scene {
   live(nodes: Record<string, NodeLive>, playing: boolean) {
     this.#signals = nodes
     this.#read(nodes)
+    this.#readSliders()
     for (const id of this.#values.keys()) this.#draw(id)
     const before = this.#made
     this.#made = new Map(Object.entries(nodes).map(([id, node]) => [id, node.created]))

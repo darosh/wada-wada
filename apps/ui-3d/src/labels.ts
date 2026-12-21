@@ -30,6 +30,7 @@ const labels: Record<string, string> = {
   MidiOut: 'MOUT',
   MidiMonitor: 'MMON',
   Tip: 'TIP',
+  Slider: 'SLIDE',
 }
 
 /** 2 to 5 capital letters. */

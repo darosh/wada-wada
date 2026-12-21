@@ -18,18 +18,26 @@ export interface Kept {
   /** The keys that are held on it, and the notes that are sent to it. */
   down: number[] | undefined
   heard: number[] | undefined
+  /** For a Parameter slider: the value of the parameter that it controls. */
+  target?: number
 }
 
 /** The values of a node that is not in the code, from what the graph knows of it. */
 export function eventValues(
   type: string,
   event: GraphNode['event'],
-  { before, idle, running, down, heard }: Kept,
+  { before, idle, running, down, heard, target }: Kept,
 ): object | undefined {
   switch (event?.kind) {
     case 'clip':
       // what it does is live, and the look while the code does not run is its own
       return { ...(running ? before : idle), autostart: event.autostart }
+    case 'slider': {
+      const { kind: _, value, ...rest } = event
+      const was = (before as { value?: number } | undefined)?.value
+      // a Variable slider has its number in the code, a Parameter slider what plays
+      return { ...rest, value: event.variable ? value : event.to ? (target ?? was) : undefined }
+    }
     case 'tip':
       return { text: event.text }
     case 'midi':

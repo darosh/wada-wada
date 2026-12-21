@@ -193,7 +193,7 @@ const isNoteSink = (node: GraphNode) =>
 /** How a port is drawn: small for the cable of a tip, and square for notes. */
 function styleOf(node: GraphNode, id: string): Pick<Port, 'tip' | 'note'> {
   if (node.event?.kind === 'tip') return { tip: 'from' }
-  return id === 'tip' ? { tip: 'to' } : { note: !!node.event }
+  return id === 'tip' ? { tip: 'to' } : { note: !!node.event && node.event.kind !== 'slider' }
 }
 
 function portsFor(

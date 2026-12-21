@@ -14,6 +14,9 @@ export function fits(from: GraphNode, to: GraphNode, kind: 'in' | 'param') {
   // a tip points at what it is about, and nothing goes into it
   if (to.event?.kind === 'tip') return false
   if (from.event?.kind === 'tip') return kind === 'in'
+  // nothing goes into a slider, and it goes to a parameter alone
+  if (to.event?.kind === 'slider') return false
+  if (from.event?.kind === 'slider') return kind === 'param' && !to.event
   if (from.event) {
     const [sends, takes] = [from.event.kind, to.event?.kind]
     const takesNotes =

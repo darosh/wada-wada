@@ -215,11 +215,13 @@ export function createNode(
   // picture
   let label: Sprite3D | undefined
   const icon = iconOf(type, kit.theme)
-  if (width === 1 && !icon && !tip) {
+  // a slider says its name and value above its track
+  const slider = type === 'Slider'
+  if (slider || (width === 1 && !icon && !tip)) {
     label = new Sprite3D({
       texture: kit.text.label(labelOf(type), palette.name),
       height: 2 * NODE.radius,
-      position: { x: 0, y: 0, z: NODE.depth / 2 + NODE.above },
+      position: { x: 0, y: slider ? 0.3 * NODE.radius : 0, z: NODE.depth / 2 + NODE.above },
       alphaMode: 'mask',
       billboardMode: 'none',
     })

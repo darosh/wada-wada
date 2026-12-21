@@ -22,6 +22,7 @@ import { midi, midiOut } from './midi.ts'
 import { monitor } from './monitor.ts'
 import { panner } from './panner.ts'
 import { shaper } from './shaper.ts'
+import { slider } from './slider.ts'
 import { tip } from './tip.ts'
 import { worklet } from './worklet.ts'
 
@@ -38,6 +39,7 @@ export const kinds: Record<string, NodeKind> = {
   MidiOut: midiOut,
   MidiMonitor: monitor,
   Tip: tip,
+  Slider: slider,
   Keyboard: keyboard,
   ConstantSourceNode: constant,
   ConvolverNode: convolver,
