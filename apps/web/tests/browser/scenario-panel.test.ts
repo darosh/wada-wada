@@ -32,13 +32,18 @@ async function open() {
   await vi.waitFor(() => one('[data-scenario]'))
 }
 
+const slider = () => one<HTMLInputElement>('[data-scenario] input[type=range]')
+function setSpeed(position: number) {
+  slider().value = String(position)
+  slider().dispatchEvent(new Event('input', { bubbles: true }))
+}
+
 /** Puts a text in the panel and runs it, fast. */
 async function play(scenario: string, expected = 'Scenario passed', where = notice) {
   await open()
   await userEvent.fill(text(), scenario)
-  const slider = one<HTMLInputElement>('[data-scenario] input[type=range]')
-  slider.value = slider.max
-  slider.dispatchEvent(new Event('input', { bubbles: true }))
+  // 8×: not the full speed, or a long wait of a later test would end at once
+  setSpeed(5)
   await userEvent.click(one('[data-scenario-run]'))
   await vi.waitFor(() => expect(where()).toContain(expected), 30_000)
 }
@@ -191,5 +196,60 @@ describe('the scenario panel', () => {
     await vi.waitFor(() => expect(record().textContent?.trim()).toBe('Stop recording'))
     scenario.stop()
     await vi.waitFor(() => expect(record().textContent?.trim()).toBe('Record'))
+  })
+
+  test('the speeds double from .25× to 8×, then there is no waiting', async () => {
+    await open()
+    const shown: string[] = []
+    for (let i = 0; i <= Number(slider().max); i++) {
+      setSpeed(i)
+      await new Promise((r) => setTimeout(r))
+      shown.push(textOf('[data-scenario] .speed'))
+    }
+    expect(shown).toEqual(['.25×', '.5×', '1×', '2×', '4×', '8×', 'FULL'])
+    await userEvent.fill(text(), 'wait 600000')
+    await userEvent.click(one('[data-scenario-run]'))
+    await vi.waitFor(() => expect(notice()).toBe('Scenario passed'))
+    setSpeed(2)
+  })
+
+  test('r hides the panel that it shows', async () => {
+    await open()
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    await userEvent.keyboard('r')
+    await vi.waitFor(() => expect(document.querySelector('[data-scenario]')).toBeNull())
+    await userEvent.keyboard('r')
+    await vi.waitFor(() => one('[data-scenario]'))
+    // the slider keeps the focus after a drag, and takes no letters
+    await userEvent.click(slider())
+    await userEvent.keyboard('r')
+    await vi.waitFor(() => expect(document.querySelector('[data-scenario]')).toBeNull())
+    await open()
+    setSpeed(2)
+  })
+
+  test('Share makes a link that fills the panel, and runs nothing', async () => {
+    await open()
+    const shared = 'add GainNode as $g\n# ♫'
+    await userEvent.fill(text(), shared)
+    await userEvent.click(one('[data-scenario-share]'))
+    await vi.waitFor(() => expect(notice()).toContain('link'), 5000)
+    const link = one('[data-scenario]').dataset.link!
+    expect(link).toContain('#scenario=H4sI')
+    await userEvent.fill(text(), '')
+    await close()
+    const before = slots().length
+    location.hash = new URL(link).hash
+    await vi.waitFor(() => expect(text().value).toBe(shared))
+    // the address is that of the document again, so a reload does not lose it
+    expect(location.hash).not.toContain('scenario')
+    expect(progress()).toBe('')
+    expect(slots()).toHaveLength(before)
+  })
+
+  test('a link that cannot be read says so', async () => {
+    location.hash = '#scenario=nothing'
+    await vi.waitFor(() => expect(notice()).toBe('This scenario link cannot be read'))
+    expect(location.hash).not.toContain('scenario')
   })
 })

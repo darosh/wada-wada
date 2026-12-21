@@ -73,7 +73,7 @@
   import Loader from './Loader.svelte'
   import ImportCard from './midi-import/ImportCard.svelte'
   import AgentSession from './AgentSession.svelte'
-  import { isRunKey, keyAction, typed } from './keys.ts'
+  import { isRunKey, keyAction, isUndoKey } from './keys.ts'
   import { installAgent } from './agent/index.ts'
   import { isInMeta } from './apply.ts'
   import { Session } from './session.svelte.ts'
@@ -704,7 +704,7 @@
     bypass,
     mute,
     solo,
-    scenario: () => scenarios?.open(),
+    scenario: () => scenarios?.toggle(),
   }
 
   function toggleRun() {
@@ -712,14 +712,6 @@
     if (session.playing && !session.silent) session.stop()
     else void session.run(workspace.code)
   }
-
-  /** Mod+Z outside the fields, which keep their own undo. */
-  const isUndoKey = (event: KeyboardEvent) =>
-    (event.metaKey || event.ctrlKey) &&
-    !event.shiftKey &&
-    !event.altKey &&
-    event.key.toLowerCase() === 'z' &&
-    !typed(event)
 
   function onkeydown(event: KeyboardEvent) {
     // Shift holds the notes of the keyboards and pads of the 3D view
@@ -782,6 +774,7 @@
     if (hello) say(hello)
     document.addEventListener('fullscreenchange', onfullscreen)
     addEventListener('hashchange', onhash)
+    openLinked()
     return () => {
       clearTimeout(sleep)
       document.removeEventListener('fullscreenchange', onfullscreen)
@@ -789,12 +782,18 @@
     }
   })
 
-  function onfullscreen() {
-    fullscreen = !!document.fullscreenElement
+  const onfullscreen = () => (fullscreen = !!document.fullscreenElement)
+
+  /** A scenario of a link goes in the panel, and the address is that of the document again. */
+  function openLinked() {
+    if (!scenarios?.openLinked()) return false
+    address(slot === undefined ? name || undefined : `local-${slot}`)
+    return true
   }
 
   /** The user typed another address, or went back. */
   function onhash() {
+    if (openLinked()) return
     const to = wanted()
     const n = slotOfHash(to)
     if (n !== undefined) openSlot(n)

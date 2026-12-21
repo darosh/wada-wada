@@ -77,7 +77,7 @@ Live demo: https://darosh.github.io/wada-wada
 ### Agents and scenarios
 
 - An AI agent can build and check patches through `window.wada`. See [For agents](#for-agents)
-- Scenarios: scripts of edits that are run and recorded in the app
+- Scenarios: scripts of edits that are run, recorded and shared as links in the app
 
 ## Hotkeys
 

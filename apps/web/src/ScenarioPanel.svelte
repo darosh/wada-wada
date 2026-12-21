@@ -1,10 +1,17 @@
+<script module lang="ts">
+  /** What the slider goes through. At the last, there is no waiting at all. */
+  export const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, Infinity]
+</script>
+
 <script lang="ts">
   // Run > Scenario…: a scenario is pasted here, or recorded. It floats, so the patch is seen. Neither
   // the run nor the recording is its own: they go on when the panel is closed.
   interface Props {
     text: string
-    /** The speed as the slider has it: the power of two. */
-    power: number
+    /** The speed as the slider has it: a place in `SPEEDS`. */
+    speed: number
+    /** The link that Share made last, or empty. */
+    link: string
     running: boolean
     recording: boolean
     /** Why the text cannot be run, or empty. */
@@ -12,25 +19,28 @@
     /** The colour of an error, of the theme. */
     error: string
     onrun: () => void
+    onshare: () => void
     onrecord: () => void
     onstop: () => void
     onclose: () => void
   }
   let {
     text = $bindable(),
-    power = $bindable(),
+    speed = $bindable(),
+    link,
     running,
     recording,
     problem,
     error,
     onrun,
+    onshare,
     onrecord,
     onstop,
     onclose,
   }: Props = $props()
 </script>
 
-<aside data-scenario aria-label="Scenario" style:--error={error}>
+<aside data-scenario data-link={link || undefined} aria-label="Scenario" style:--error={error}>
   <header>
     <strong>Scenario</strong>
     <button onclick={onclose} aria-label="Close">✕</button>
@@ -44,10 +54,13 @@
     <button class="go" data-scenario-record disabled={running} onclick={onrecord}>
       {recording ? 'Stop recording' : 'Record'}
     </button>
+    <button class="go" data-scenario-share disabled={!text.trim()} onclick={onshare}>Share</button>
     <label>
       speed
-      <input type="range" min="-2" max="3" step="0.5" bind:value={power} />
-      <span class="speed">{Math.round(2 ** power * 100) / 100}×</span>
+      <input type="range" min="0" max={SPEEDS.length - 1} step="1" bind:value={speed} />
+      <span class="speed">
+        {SPEEDS[speed] === Infinity ? 'FULL' : `${String(SPEEDS[speed]).replace(/^0/, '')}×`}
+      </span>
     </label>
     {#if running}
       <button class="go" data-scenario-run onclick={onstop}>Stop</button>
@@ -87,6 +100,12 @@
     justify-content: space-between;
     gap: 8px;
   }
+  /* Record and Share to the left, the speed and Run to the right. The slider gives way. */
+  footer label {
+    flex: 1;
+    justify-content: flex-end;
+    min-width: 0;
+  }
   header strong {
     padding-left: 4px;
   }
@@ -116,10 +135,12 @@
     font-size: 11px;
   }
   input {
+    flex: 0 1 96px;
+    min-width: 0;
     accent-color: var(--text-dim);
   }
   .speed {
-    min-width: 40px;
+    min-width: 32px;
   }
   button {
     padding: 4px 8px;
@@ -129,10 +150,11 @@
     color: inherit;
     font: inherit;
     letter-spacing: inherit;
+    white-space: nowrap;
     cursor: pointer;
   }
   .go {
-    min-width: 72px;
+    min-width: 64px;
     border: 1px solid var(--menu-rule);
   }
   button:hover:not(:disabled) {

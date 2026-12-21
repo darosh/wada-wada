@@ -69,9 +69,9 @@
 - [ ] ~~add both types analyzer nodes to play-sample~~
 - [ ] ~~pad and keyboard rounded corners~~
 - [ ] allow tip connections
-- [ ] update scenario speeds, add full speed, style
-- [ ] r should also hide scenario
-- [ ] add scenario sharing
+- [x] update scenario speeds: .25, .5, 1, 2, 4, 8, FULL
+- [x] r should also hide scenario
+- [x] add scenario sharing (GZIP, base64url) #scenario=... (record, share, {space}, speed, run)
 
 ## Missing visuals
 
