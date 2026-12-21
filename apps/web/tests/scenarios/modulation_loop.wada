@@ -72,5 +72,7 @@ expect edge gain>destination
 expect param sub frequency = 55
 expect param lfoDepth gain = 300
 expect param delay delayTime = 0.45
+# no `expect check`: as in the example, the level swings with the phase of the slow LFO, so whether it
+# clips, or has a stereo difference to tell, changes from one look to the next
 wait 500
 expect peak > 0.05
