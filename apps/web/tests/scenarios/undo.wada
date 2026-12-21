@@ -1,5 +1,4 @@
-# a live change and its undo: the text goes back, with no restart
-# gap: what plays stays at 330, while the code says 220; the undo should reach what plays
+# a live change and its undo: the text goes back, what plays goes back with it, no restart
 setSource
 const ctx = new AudioContext();
 const osc = new OscillatorNode(ctx, { frequency: 220 });
@@ -13,4 +12,4 @@ setParam osc frequency 330
 undo
 expect restart 0
 expect code contains "frequency: 220"
-expect param osc frequency = 330
+expect param osc frequency = 220

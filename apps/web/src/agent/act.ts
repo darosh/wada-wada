@@ -489,7 +489,11 @@ export async function act(
     // a step may name what the one before it made
     if (steps.length && !(await settled(w)))
       return fail('timeout', 'the graph did not catch up with the last step')
-    const result = await takeStep(w, step, hooks)
+    w.applied = []
+    let result = await takeStep(w, step, hooks)
+    // numbers that a change of the text put in place on what plays: the step waits for them to show
+    for (const c of result.ok ? w.applied : [])
+      result = await seen(w, c.node, c.param, c.value, result)
     steps.push(result)
     if (!result.ok) break
   }

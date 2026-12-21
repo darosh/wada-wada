@@ -118,3 +118,40 @@ test('restarts counts the runs of the session: a live value is not one, a new no
   expect(added).toMatchObject({ ok: true })
   expect(restarts()).toBeGreaterThan(1)
 }, 40_000)
+
+const computed = `const ctx = new AudioContext();
+const base = 110;
+const osc = new OscillatorNode(ctx, { frequency: base * 2 });
+osc.connect(ctx.destination);
+osc.start();
+`
+
+test('a number that a param was put in place from is heard; one that is only computed with is pending', async () => {
+  const { act } = await import('../../src/agent/act.ts')
+  session = new Session()
+  const w = new Workspace(session, patch)
+  await fromClick(() => void session!.run(patch, false, true))
+  await output(session)
+  await vi.waitFor(() => expect(session!.ready).toBe(true), 10_000)
+  const lines = async (from: number, code: string) => {
+    const result = await act(w, { steps: [{ action: 'setLines', from, to: from, code }] })
+    if (result.ok) expect(result.steps[0]!.error).toBeUndefined()
+    expect(result).toMatchObject({ ok: true, steps: [{ ok: true }] })
+  }
+  // the number of the param is put in place on what plays, so nothing is waiting for a run
+  await lines(3, 'const level = new GainNode(ctx, { gain: 0.4 });\n')
+  await new Promise((r) => setTimeout(r, 300))
+  expect(session.pending).toBe(false)
+  // a number that nothing but code reads: nobody can put it in place
+  const other = new Session()
+  session.stop()
+  session = other
+  const w2 = new Workspace(session, computed)
+  await fromClick(() => void session!.run(computed, false, true))
+  await vi.waitFor(() => expect(session!.ready).toBe(true), 10_000)
+  const second = await act(w2, {
+    steps: [{ action: 'setLines', from: 2, to: 2, code: 'const base = 220;\n' }],
+  })
+  expect(second).toMatchObject({ ok: true, steps: [{ ok: true }] })
+  await vi.waitFor(() => expect(session!.pending).toBe(true), 5_000)
+}, 60_000)

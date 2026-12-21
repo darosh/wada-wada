@@ -112,9 +112,11 @@ export interface Sandbox {
    * Takes over an edited document without running it again: after changed numbers
    * or metadata block. Numbers inside functions are read by the running code from
    * then on. Returns `undefined` when the edit needs a new run. Works after
-   * `dispose` too.
+   * `dispose` too. A number that changed outside a function is not read again, so the edit
+   * is not `heard`, unless `applied` says that the caller put the new value in place itself:
+   * it is asked, with the new graph, for the start of each such number in the new document.
    */
-  update(document: string): Update | undefined
+  update(document: string, applied?: (graph: Graph) => Iterable<number>): Update | undefined
   /**
    * Gives the running code another value for the number at this place of the
    * document, without changing the document. Only does something inside functions.
@@ -453,7 +455,10 @@ export function createSandbox(
   const change = (values: [number, number][]) => ask<number[]>({ type: 'numbers', values })
 
   // sites and numbers are known by index, so all but the numbers must be as it was
-  const update = (document: string): Update | undefined => {
+  const update = (
+    document: string,
+    applied?: (graph: Graph) => Iterable<number>,
+  ): Update | undefined => {
     let next: ReturnType<typeof prepare>
     try {
       next = prepare(document)
@@ -469,13 +474,17 @@ export function createSandbox(
     current = next
     graph = withEvents(buildGraph(report, current.sites), current.document)
     const live = differing.filter((n) => n.live)
+    // the others are not read again, unless the caller applied them
+    const rest = live.length === differing.length ? [] : differing.filter((n) => !n.live)
+    const covered = new Set(rest.length ? (applied?.(graph) ?? []) : [])
+    const unheard = rest.filter((n) => !covered.has(n.start))
     const heard = !live.length
       ? Promise.resolve(true)
       : change(live.map((n) => [n.id, n.value])).then(
           (once) => !once.length,
           () => true, // stopped: the next run reads them
         )
-    return { graph, heard: heard.then((all) => all && live.length === differing.length) }
+    return { graph, heard: heard.then((all) => all && !unheard.length) }
   }
 
   const run = async () => {

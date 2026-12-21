@@ -222,9 +222,9 @@ export class Session {
    * Takes over an edit that needs no new run. `ramped` when what is playing
    * already got the new value.
    */
-  update(source: string, ramped = false) {
+  update(source: string, ramped = false, applied?: (graph: Graph) => Iterable<number>) {
     const sandbox = this.#last
-    const updated = sandbox?.update(source)
+    const updated = sandbox?.update(source, applied)
     if (!updated) return false
     const skeleton = this.#skeleton
     if (skeleton) {
@@ -265,9 +265,10 @@ export class Session {
     this.#sandbox?.preview(start, value).catch(() => {})
   }
 
+  /** Resolves when what plays has the value. */
   setParam(node: string, param: string, value: number) {
     // nothing to do when it was stopped meanwhile
-    this.#sandbox?.setParam(node, param, value).catch(() => {})
+    return this.#sandbox?.setParam(node, param, value).catch(() => {}) ?? Promise.resolve()
   }
 
   /** The name of the output device of what plays: the default one when empty. */
