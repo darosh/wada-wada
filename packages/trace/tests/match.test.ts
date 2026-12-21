@@ -187,6 +187,8 @@ describe('planExtension', () => {
     expect(plan(made.replace("'~'", "'x'"), made)).toMatchObject({
       after: ['__w.restop("sequence", sequence)'],
     })
+    const other = made.replace("play('~', null, { ctx })", 'new GainNode(ctx)')
+    expect(plan(other, made)).toMatchObject({ after: [] })
     // taken out before another line: undo puts it back there
     const after = `${made}const other = new GainNode(ctx)\n`
     expect(plan(after, `${imported}${BASE}const other = new GainNode(ctx)\n`)).toHaveProperty(

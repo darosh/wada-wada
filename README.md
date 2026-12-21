@@ -49,6 +49,8 @@ run it.
 | A parameter of a composite                                 |      ✅      |  ✅  |
 | Add or delete an instrument                                |      ✅      |  ✅  |
 | Add or delete a clip, or connect it to an instrument       |      ✅      |  ✅  |
+| An option in a constructor (exceptions below)              |      ✅      |  ✅  |
+| Code typed in the editor, applied with Ctrl/Cmd + Enter    |      ✅      |  —   |
 | Layout, groups                                             |      ✅      |  ✅  |
 
 A clip whose line changes, as when it is connected or its pattern is typed over, is made anew: it
@@ -76,7 +78,7 @@ next Run.
 A **number** inside a function is read at its next call. A number at the top level that is read only
 once, and is not a parameter, is heard after the next Run, and the app says so.
 
-The [scenarios](./apps/web/tests/scenarios/) check this: `expect restart 0` fails when a step runs
+Browser tests check the typed edits, and the [scenarios](./apps/web/tests/scenarios/) the rest: `expect restart 0` fails when a step runs
 the patch again.
 
 ## Hotkeys

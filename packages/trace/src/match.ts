@@ -473,8 +473,13 @@ function takenBack(
   for (const name of instances) undo.push(`__w.unmake(${name})`)
   for (const name of clips) undo.push(`__w.unclip(${name}, ${JSON.stringify(name)})`)
   for (const name of instruments) undo.push(`__w.uninstrument(${JSON.stringify(name)})`)
+  // not what else may have the name now, which has no such `stop`
+  const makers = clipMakers(next)
+  const again = new Set(
+    next.flatMap((s) => (s.called && makers.has(s.called.by) ? [s.called.name] : [])),
+  )
   const after = clips
-    .filter((name) => declared(next).has(name))
+    .filter((name) => again.has(name))
     .map((name) => `__w.restop(${JSON.stringify(name)}, ${name})`)
   return { undo: [...new Set(undo)], after, dropped: instruments }
 }
@@ -585,6 +590,9 @@ function reoption(was: Given, now: Given, name: string, kept: Statement[], known
     const member = `${name}.${key}`
     // a line that sets it runs after the constructor, and has the last word
     if (kept.some((s) => s.writes === member || s.mentions.has(member))) return undefined
+    // a wave that a line sets makes the type, too
+    if (key === 'type' && kept.some((s) => s.mentions.has(`${name}.setPeriodicWave`)))
+      return undefined
     if (now.written.has(key)) {
       if (!PARAMS.has(key) && !PROPS.has(key)) return undefined
       // a name that only the new text declares is not there yet
