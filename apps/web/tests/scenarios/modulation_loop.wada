@@ -1,6 +1,6 @@
 # examples/test/modulation-loop.js built from a new file with steps only: an LFO moves the cutoff of a
 # filter and the pitch of an oscillator, and a delay feeds itself. It is built while it plays.
-# gap: `run` should be the only run
+# `run` is the only run
 # not the same as the example: nodes are made with `new`, not `ctx.create...()`, and each gets a
 # `start()` of its own instead of one loop
 newFile

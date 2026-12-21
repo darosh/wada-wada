@@ -124,6 +124,24 @@ osc.connect(gain)
   expect(keys()).toEqual(before)
 }, 60_000)
 
+/** What the sandbox holds of the graph of the browser: the cables and the gates on them. */
+async function held(made: Session) {
+  // the counts come with the live values, a little after a change
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  const { connections, gates } = made.live.destination!.engine!
+  return { connections, gates }
+}
+
+/** The same of a fresh run of the text. */
+async function fresh(code: string) {
+  const other = new Session()
+  await fromClick(() => void other.run(code, false, true))
+  await vi.waitFor(() => expect(other.ready).toBe(true), 15_000)
+  const found = await held(other)
+  other.stop()
+  return found
+}
+
 test('a node taken out of what plays is gone from the graph, and comes back with undo', async () => {
   const code = `const ctx = new AudioContext()
 const osc = new OscillatorNode(ctx, { frequency: 220 })
@@ -148,9 +166,12 @@ osc.start()
   expect(w.apply({ type: 'delete', node: 'echo' })).toBe(true)
   await ready()
   expect(ids().filter((id) => id.includes('echo'))).toEqual([])
+  // what the page shows comes from the text: what plays has to have let go of the cables too
+  expect(await held(made)).toEqual(await fresh(w.code))
   expect(w.undo()).toBe(true)
   await ready()
   expect(ids()).toEqual(all)
+  expect(await held(made)).toEqual(await fresh(w.code))
   // an add and its undo, and the same again
   for (let i = 0; i < 2; i++) {
     const id = w.addNode('OscillatorNode', 'user')!
@@ -160,10 +181,44 @@ osc.start()
     await ready()
     expect(ids()).toEqual(all)
   }
+  expect(await held(made)).toEqual(await fresh(w.code))
   expect(made.restarts).toBe(runs)
   expect(made.errors).toEqual([])
   made.stop()
   await fromClick(() => void made.run(w.code, false, true))
   await ready()
   expect(ids()).toEqual(all)
+}, 60_000)
+
+test('undo held down, with no wait between, leaves what plays as the text says', async () => {
+  const code = `const ctx = new AudioContext()
+const osc = new OscillatorNode(ctx, { frequency: 220 })
+const gain = new GainNode(ctx, { gain: 0.2 })
+osc.connect(gain)
+gain.connect(ctx.destination)
+osc.start()
+`
+  const made = (session = new Session())
+  const w = new Workspace(made, code)
+  await fromClick(() => void made.run(code, false, true))
+  const ready = () => vi.waitFor(() => expect(made.ready).toBe(true), 10_000)
+  await ready()
+  const ids = () => [...made.graph.nodes, ...made.graph.edges].map((x) => x.id).toSorted()
+  const all = ids()
+  const id = w.addNode('OscillatorNode', 'user')!
+  await ready()
+  expect(w.apply({ type: 'connect', from: id, to: 'gain' })).toBe(true)
+  await ready()
+  expect(w.apply({ type: 'delete', node: id })).toBe(true)
+  await ready()
+  expect(w.undo()).toBe(true)
+  expect(w.undo()).toBe(true)
+  expect(w.undo()).toBe(true)
+  expect(w.code).toBe(code)
+  await new Promise((resolve) => setTimeout(resolve, 1500))
+  await ready()
+  expect(made.source).toBe(code)
+  expect(ids()).toEqual(all)
+  expect(await held(made)).toEqual(await fresh(code))
+  expect(made.errors).toEqual([])
 }, 60_000)

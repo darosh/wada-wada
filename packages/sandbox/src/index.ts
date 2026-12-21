@@ -637,13 +637,20 @@ export function createSandbox(
     return { graph, heard: heard.then((all) => all && !unheard.length) }
   }
 
+  // one after the other: the frame must have loaded one before it starts the next
+  let extending: Promise<unknown> = Promise.resolve()
+
   const extend = (document: string): Promise<Update> | string => {
     const old = current
     const found = extension(old, document)
     if (typeof found === 'string') return found
     const { next, code: added, imports, names } = found
     current = next
-    return ask<FrameState>({ type: 'extend', code: added, imports, names }).then(
+    const answer = extending.then(() =>
+      ask<FrameState>({ type: 'extend', code: added, imports, names }),
+    )
+    extending = answer.catch(() => {})
+    return answer.then(
       (state) => ({ graph: toSnapshot(state).graph, heard: Promise.resolve(true) }),
       (error) => {
         current = old

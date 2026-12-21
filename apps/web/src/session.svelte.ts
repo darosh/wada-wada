@@ -290,11 +290,13 @@ export class Session {
     if (this.#seen.source === this.source) this.#seen.source = source
     this.source = source
     this.ready = false
+    const mine = ++this.#extensions
     return adding.then(
       (updated) => {
         if (this.#last !== sandbox) return false
         this.graph = this.#merged(updated.graph)
-        this.ready = true
+        // not while a later one is under way
+        if (mine === this.#extensions) this.ready = true
         return true
       },
       () => false,
@@ -306,6 +308,9 @@ export class Session {
     this.#why = reason
   }
   #why = ''
+
+  /** How many times `extend` has begun. */
+  #extensions = 0
 
   /** Why the last run was made, when an edit made it, and not a click on Run. */
   restartReason = ''
