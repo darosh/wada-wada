@@ -1055,6 +1055,7 @@
         onchange={(next) => (workspace.code = next)}
         onescape={() => (editing = false)}
         onrun={toggleRun}
+        onapply={() => workspace.applyTyped()}
         oncursor={(position) => {
           if (linked) workspace.selected = findAt(session.graph, position)
         }}
@@ -1226,7 +1227,9 @@
   {#if notice}<span class="note" data-note="notice">{notice}</span>{/if}
   {#if workspace.refused}<span class="note" data-note="refused">Not done: {workspace.refused}</span>
   {:else if block.error}<span class="note">{block.error}</span>
-  {:else if edited}<span class="note">Code changed: run again to update the graph.</span>
+  {:else if edited}<span class="note">
+      Code changed: {hotkey('Mod+Enter')} in the code applies it.
+    </span>
   {:else if session.pending}<span class="note">Run again to hear all changes.</span>{/if}
 </div>
 

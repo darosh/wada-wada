@@ -66,6 +66,17 @@ describe('overlay', () => {
     await userEvent.keyboard('{Backspace}{Backspace}')
   })
 
+  test('Ctrl/Cmd+Enter applies what was typed, and adds no line', async () => {
+    if (hidden()) await userEvent.keyboard('{Escape}')
+    expect(hidden()).toBe(false)
+    await userEvent.click(one('.monaco-editor .view-lines'))
+    const before = code()
+    const mac = /mac/i.test(navigator.platform)
+    await userEvent.keyboard(mac ? '{Meta>}{Enter}{/Meta}' : '{Control>}{Enter}{/Control}')
+    await sleep(100)
+    expect(code()).toBe(before)
+  })
+
   test('Escape shows the editor alone over the 3D view, to type in, until Escape', async () => {
     // out of the editor, where the test before left the cursor
     if (!hidden()) await userEvent.keyboard('{Escape}')

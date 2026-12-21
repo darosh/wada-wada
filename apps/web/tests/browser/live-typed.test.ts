@@ -1,0 +1,69 @@
+import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { fromClick } from '../../../../packages/sandbox/tests/browser/click.ts'
+import { Session } from '../../src/session.svelte.ts'
+import { Workspace } from '../../src/workspace.svelte.ts'
+
+let session: Session | undefined
+afterEach(() => session?.stop())
+
+const code = `const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+const gain = new GainNode(ctx, { gain: 0.2 });
+osc.connect(gain);
+gain.connect(ctx.destination);
+osc.start();
+`
+
+async function playing() {
+  const made = (session = new Session())
+  const w = new Workspace(made, code)
+  await made.warmup(code)
+  await fromClick(() => void made.run(code, false, true))
+  const ready = () => vi.waitFor(() => expect(made.ready).toBe(true), 10_000)
+  await ready()
+  const param = (node: string, name: string, value: number) =>
+    vi.waitFor(() => expect(made.live[node]?.params[name]?.value).toBeCloseTo(value), 5000)
+  return { made, w, ready, param }
+}
+
+test('typed code is applied when asked, without a restart where it needs none', async () => {
+  const { made, w, ready, param } = await playing()
+  const runs = made.restarts
+  // as the editor does: nothing happens to what plays
+  w.code = code.replace('frequency: 220', 'frequency: 330')
+  await new Promise((r) => setTimeout(r, 300))
+  expect(made.source).toBe(code)
+  w.applyTyped()
+  await param('osc', 'frequency', 330)
+  w.code = `${w.code}const pan = new StereoPannerNode(ctx, { pan: 0.5 });\ngain.connect(pan).connect(ctx.destination);\n`
+  w.applyTyped()
+  await ready()
+  await param('pan', 'pan', 0.5)
+  expect(w.edited).toBe(false)
+  expect(made.restarts).toBe(runs)
+  expect(made.errors).toEqual([])
+}, 60_000)
+
+test('typed code that does not parse is not applied, and what plays goes on', async () => {
+  const { made, w } = await playing()
+  const runs = made.restarts
+  w.code = `${code}const more = new GainNode(ctx, {\n`
+  w.applyTyped()
+  expect(w.refused).toContain('does not parse')
+  expect(made.source).toBe(code)
+  expect(made.playing).toBe(true)
+  expect(made.restarts).toBe(runs)
+  w.code = code
+  w.applyTyped()
+  expect(w.edited).toBe(false)
+}, 60_000)
+
+test('typed code that needs a new run gets one, and says why', async () => {
+  const { made, w, ready } = await playing()
+  const runs = made.restarts
+  w.code = code.replace('osc.start();', 'osc.start(0);')
+  w.applyTyped()
+  await vi.waitFor(() => expect(made.restarts).toBe(runs + 1), 10_000)
+  await ready()
+  expect(made.restartReason).toContain('osc.start()')
+}, 60_000)

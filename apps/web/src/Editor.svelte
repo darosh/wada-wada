@@ -20,9 +20,21 @@
     onescape: () => void
     /** Shift+Enter: run, or stop what runs. */
     onrun: () => void
+    /** Put what was typed in place on what plays. */
+    onapply: () => void
   }
-  let { value, generation, marks, shown, theme, onchange, oncursor, onescape, onrun }: Props =
-    $props()
+  let {
+    value,
+    generation,
+    marks,
+    shown,
+    theme,
+    onchange,
+    oncursor,
+    onescape,
+    onrun,
+    onapply,
+  }: Props = $props()
 
   type Loaded = {
     library: typeof import('./monaco.ts')
@@ -105,13 +117,15 @@
       busy.map((context) => `!${context}`).join(' && '),
     )
     // Run and stop while typing, as Shift+Enter does outside the code. Space is a letter here,
-    // and Ctrl/Cmd+Enter (line below), Ctrl/Cmd+S (save page) and Ctrl/Cmd+. (quick fix) are
-    // taken. Monaco only uses Shift+Enter to take a suggestion the other way and in the find box.
+    // and Ctrl/Cmd+S (save page) and Ctrl/Cmd+. (quick fix) are taken. Monaco only uses
+    // Shift+Enter to take a suggestion the other way and in the find box.
     editor.addCommand(
       monaco.KeyMod.Shift | monaco.KeyCode.Enter,
       onrun,
       '!suggestWidgetVisible && !findInputFocussed',
     )
+    // applies what was typed, in place of Monaco's "insert line below"
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, onapply)
     // Files let go over the code are put in as text, at the line under the pointer. Monaco's
     // own way is the path of the file, or a blocked address: so the page takes files, and text
     // that is dragged is left to Monaco. Taken before Monaco sees it.

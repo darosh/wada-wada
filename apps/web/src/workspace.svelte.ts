@@ -73,6 +73,17 @@ export class Workspace {
     return this.session.source !== undefined && this.session.source !== this.code
   }
 
+  /**
+   * Brings what plays to the text as typed in the editor, which is not done as it is typed. Code
+   * that does not parse is left alone: a run of it would only end what plays.
+   */
+  applyTyped() {
+    if (!this.edited) return
+    const why = syntaxError(this.code)
+    this.refused = why ? `the code does not parse: ${why}` : ''
+    if (!why) this.#follow(this.code)
+  }
+
   toggleFold() {
     if (!this.folded) this.before = this.view?.cells() ?? {}
     this.folded = !this.folded

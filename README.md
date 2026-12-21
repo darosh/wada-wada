@@ -30,10 +30,10 @@ TBT
 What happens to a patch that **plays** when you change it. ✅ is heard at once, with no restart.
 ❌ runs the patch again (or waits for your next Run), so sequences, envelopes and tails start over.
 
-Live means an edit made in the graph, its panels and menus, with undo, or by an
-[agent](#for-agents). **Code that you type in the editor is not applied as you type**: it is taken at
-the next Run, or with your next edit of the graph. That edit then takes the typed text along, so it
-runs the patch again when what you typed needs it.
+Live means an edit made in the graph, its panels and menus, with undo, by an [agent](#for-agents),
+or typed in the editor. **Typed code is not applied as you type**: press <kbd>Ctrl/Cmd + Enter</kbd>
+in the editor, and the same rules hold for it. Code that does not parse is left alone, and what plays
+goes on. An edit of the graph takes typed text along too.
 
 | Change                                                     | Add / change | Undo |
 | ---------------------------------------------------------- | :----------: | :--: |
@@ -50,7 +50,7 @@ runs the patch again when what you typed needs it.
 | Add or delete a clip, or connect it to an instrument       |      ✅      |  ✅  |
 | Layout, groups                                             |      ✅      |  ✅  |
 
-A clip whose line changes, as when it is connected, is made anew: it starts from its first cycle at
+A clip whose line changes, as when it is connected or its pattern is typed over, is made anew: it starts from its first cycle at
 the next boundary, also when you had stopped it.
 
 It can still run again for code that the app did not write itself:
@@ -75,29 +75,30 @@ the patch again.
 
 Keys of the page work when no field has the focus. The code editor keeps its own keys, except for the ones marked.
 
-| Key                                       | Does                                                                                                                |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| <kbd>Space</kbd>                          | Play/Stop (not in the code, where it is a space)                                                                    |
-| <kbd>Shift + Enter</kbd>                  | Play/Stop, everywhere, **also in the code**                                                                         |
-| <kbd>Esc</kbd>                            | Show/hide the code over the 3D view. In the code, it first closes what is open there (suggestions, find, selection) |
-| <kbd>[</kbd> / <kbd>]</kbd>               | Load the example before / after (also with <kbd>Alt</kbd>)                                                          |
-| <kbd>Delete</kbd> / <kbd>Backspace</kbd>  | Remove the selected node or cable                                                                                   |
-| <kbd>M</kbd> / <kbd>S</kbd>               | Mute / solo the selected nodes, or all                                                                              |
-| <kbd>B</kbd>                              | Bypass                                                                                                              |
-| <kbd>O</kbd>                              | Balls                                                                                                               |
-| <kbd>W</kbd>                              | Wireframe                                                                                                           |
-| <kbd>G</kbd>                              | Grid                                                                                                                |
-| <kbd>L</kbd>                              | Labels of classes                                                                                                   |
-| <kbd>T</kbd>                              | Theme                                                                                                               |
-| <kbd>P</kbd>                              | Compare the places of ports                                                                                         |
-| <kbd>F</kbd>                              | Full screen                                                                                                         |
-| <kbd>C</kbd>                              | Collapse the nodes that are made of others                                                                          |
-| <kbd>Shift + click</kbd>                  | Select an additional node                                                                                           |
-| <kbd>Ctrl + Shift + click</kbd>           | Group nodes                                                                                                         |
-| <kbd>Ctrl + C</kbd> / <kbd>Ctrl + V</kbd> | Copy/paste the selected nodes to/from the clipboard                                                                 |
-| <kbd>-</kbd> / <kbd>+</kbd>               | Lower / Raise node floor                                                                                            |
-| <kbd>R</kbd>                              | Scenario                                                                                                            |
-| <kbd>Alt</kbd>                            | Add node menu                                                                                                       |
+| Key                                              | Does                                                                                                                |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| <kbd>Space</kbd>                                 | Play/Stop (not in the code, where it is a space)                                                                    |
+| <kbd>Shift + Enter</kbd>                         | Play/Stop, everywhere, **also in the code**                                                                         |
+| <kbd>Ctrl + Enter</kbd> / <kbd>Cmd + Enter</kbd> | In the code: apply what was typed to what plays                                                                     |
+| <kbd>Esc</kbd>                                   | Show/hide the code over the 3D view. In the code, it first closes what is open there (suggestions, find, selection) |
+| <kbd>[</kbd> / <kbd>]</kbd>                      | Load the example before / after (also with <kbd>Alt</kbd>)                                                          |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd>         | Remove the selected node or cable                                                                                   |
+| <kbd>M</kbd> / <kbd>S</kbd>                      | Mute / solo the selected nodes, or all                                                                              |
+| <kbd>B</kbd>                                     | Bypass                                                                                                              |
+| <kbd>O</kbd>                                     | Balls                                                                                                               |
+| <kbd>W</kbd>                                     | Wireframe                                                                                                           |
+| <kbd>G</kbd>                                     | Grid                                                                                                                |
+| <kbd>L</kbd>                                     | Labels of classes                                                                                                   |
+| <kbd>T</kbd>                                     | Theme                                                                                                               |
+| <kbd>P</kbd>                                     | Compare the places of ports                                                                                         |
+| <kbd>F</kbd>                                     | Full screen                                                                                                         |
+| <kbd>C</kbd>                                     | Collapse the nodes that are made of others                                                                          |
+| <kbd>Shift + click</kbd>                         | Select an additional node                                                                                           |
+| <kbd>Ctrl + Shift + click</kbd>                  | Group nodes                                                                                                         |
+| <kbd>Ctrl + C</kbd> / <kbd>Ctrl + V</kbd>        | Copy/paste the selected nodes to/from the clipboard                                                                 |
+| <kbd>-</kbd> / <kbd>+</kbd>                      | Lower / Raise node floor                                                                                            |
+| <kbd>R</kbd>                                     | Scenario                                                                                                            |
+| <kbd>Alt</kbd>                                   | Add node menu                                                                                                       |
 
 With a keyboard node selected, the letters play notes instead (`B W G L T P F C M S` and `[` `]` do nothing then, <kbd>Space</kbd>, <kbd>Shift + Enter</kbd>, <kbd>Esc</kbd> and <kbd>Delete</kbd> still work):
 
