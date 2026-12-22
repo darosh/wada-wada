@@ -141,6 +141,7 @@ describe('the scenario panel', () => {
         wada: { scenario: Record<'record' | 'stop' | 'view' | 'open', () => string> }
       }
     ).wada.scenario
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
     document.querySelector<HTMLElement>('[data-scenario] [aria-label="Close"]')?.click()
     scenario.record()
     await userEvent.keyboard('{Escape}')
@@ -154,6 +155,8 @@ describe('the scenario panel', () => {
     expect(text).toMatch(/add GainNode as \$\w+/)
     expect(text).toMatch(/newFile\n$/)
     expect(scenario.view()).toBe(text)
+    expect(log).toHaveBeenCalledWith(text)
+    log.mockRestore()
     scenario.open()
     await vi.waitFor(() =>
       expect(document.querySelector<HTMLTextAreaElement>('[data-scenario] textarea')?.value).toBe(
@@ -191,11 +194,17 @@ describe('the scenario panel', () => {
     const { scenario } = (
       window as unknown as { wada: { scenario: Record<'record' | 'stop', () => void> } }
     ).wada
-    await open()
-    scenario.record()
-    await vi.waitFor(() => expect(record().textContent?.trim()).toBe('Stop recording'))
-    scenario.stop()
-    await vi.waitFor(() => expect(record().textContent?.trim()).toBe('Record'))
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    try {
+      await open()
+      scenario.record()
+      expect(log).toHaveBeenCalledWith('recording: wada.scenario.stop() ends it')
+      await vi.waitFor(() => expect(record().textContent?.trim()).toBe('Stop recording'))
+      scenario.stop()
+      await vi.waitFor(() => expect(record().textContent?.trim()).toBe('Record'))
+    } finally {
+      log.mockRestore()
+    }
   })
 
   test('the speeds double from .25× to 8×, then there is no waiting', async () => {
