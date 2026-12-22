@@ -108,3 +108,9 @@ Types of node the browser has (see the list in the README) that show only a labe
 - [ ] connection mode?
 - [x] bug: a node id that comes back with another type through a graph that lacks it keeps the old scene values (`scene.ts` `#outdate` compares only with the last graph), so an analyser was drawn with a gain's values and threw
 - max ds // -------------------------------------------------------------------
+
+## Debug known leftovers:
+
+- [ ] The first d press after a page load sometimes doesn't toggle, and I never investigated it.
+- [ ] The debug view's framing clips boxes at the right edge, because it looks only at box centres.
+- [ ] Layout runs on the main thread and has no loader. It measured about 220 ms at 400 synthetic nodes.
