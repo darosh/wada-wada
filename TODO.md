@@ -69,6 +69,7 @@
 - [ ] ~~add both types analyzer nodes to play-sample~~
 - [ ] ~~pad and keyboard rounded corners~~
 - [x] allow tip connections
+- [ ] allow tip connection to slider
 - [x] macro slider
 - [ ] ~~macro knob~~
 - [ ] ~~macro fader~~
@@ -102,4 +103,4 @@ Types of node the browser has (see the list in the README) that show only a labe
 ## ?
 
 - [ ] connection mode?
-- [ ] bug: a node id that comes back with another type through a graph that lacks it keeps the old scene values (`scene.ts` `#outdate` compares only with the last graph), so an analyser was drawn with a gain's values and threw
+- [x] bug: a node id that comes back with another type through a graph that lacks it keeps the old scene values (`scene.ts` `#outdate` compares only with the last graph), so an analyser was drawn with a gain's values and threw

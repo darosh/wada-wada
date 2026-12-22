@@ -121,3 +121,17 @@ function refreshed(event: GraphNode['event'], was: Values | undefined): Values |
       return was && was.thru !== event.thru ? { ...was, thru: event.thru } : undefined
   }
 }
+
+/**
+ * The ids that came back as another type than the last time they were seen, and not only than in
+ * the graph before: a graph that lacks a node does not make it forgotten. Updates `types`.
+ */
+export function retyped(types: Map<string, string>, nodes: readonly GraphNode[]): string[] {
+  const changed: string[] = []
+  for (const { id, type } of nodes) {
+    const was = types.get(id)
+    if (was !== undefined && was !== type) changed.push(id)
+    types.set(id, type)
+  }
+  return changed
+}

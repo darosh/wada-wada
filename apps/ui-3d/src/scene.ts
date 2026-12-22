@@ -8,7 +8,7 @@ import { layoutGraph, pinned } from './layout.ts'
 import { basis, type Basis } from './basis.ts'
 import { BALL, FLOORS, MIX, MOTION, NODE, RING, SEGMENTS } from './config.ts'
 import { endsKey, LinkRoutes, ROUTE_BUDGET } from './link-routes.ts'
-import { eventReads, eventValues, midiRefreshes } from './scene-values.ts'
+import { eventReads, eventValues, midiRefreshes, retyped } from './scene-values.ts'
 import {
   applyPart,
   createNode,
@@ -81,6 +81,8 @@ export class Scene {
   #nodes = new Map<string, Node>()
   #links = new Map<string, Link>()
   #graph?: Graph
+  /** The type that each node id had when last seen, kept through graphs that lack it. */
+  #types = new Map<string, string>()
   /** How the camera is turned. */
   #turn = { x: 0, y: 0, z: 0, w: 1 }
   /** The floor of each node, 0 for those not in it. Kept while nodes are built again. */
@@ -413,15 +415,14 @@ export class Scene {
   forget() {
     this.#values.clear()
     this.#signals = {}
+    this.#types.clear()
     this.#floors.clear()
     this.#facing.clear()
   }
 
   /** Drops what is known of nodes that are of another type now. */
   #outdate({ nodes }: Graph) {
-    const types = new Map(this.#graph?.nodes.map((n) => [n.id, n.type]))
-    for (const { id, type } of nodes) {
-      if (!types.has(id) || types.get(id) === type) continue
+    for (const id of retyped(this.#types, nodes)) {
       this.#values.delete(id)
       const { [id]: _, ...rest } = this.#signals
       this.#signals = rest
