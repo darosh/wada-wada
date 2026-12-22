@@ -20,6 +20,7 @@ import {
 } from './scene-node.ts'
 import { type Link, pointsOf, ribbonLink } from './link-shapes.ts'
 import { Kit } from './scene-kit.ts'
+import type { ViewScene } from './view-scene.ts'
 import { Glide } from './ease.ts'
 import {
   type Edges,
@@ -58,7 +59,7 @@ const cross = (a: Vec3, b: Vec3): Vec3 => [
 /** How far along an axis a place in the plane is. */
 const along = (x: number, y: number, [a, b]: Vec3) => x * a + y * b
 
-export class Scene {
+export class Scene implements ViewScene {
   readonly root = new Container3D()
   #kit: Kit
   /** The last known values of nodes that show them, which outlive their instances. */

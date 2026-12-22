@@ -66,8 +66,7 @@ export function placeBoxes(
   const centres: Hex[] = destinations.length
     ? destinations.map((n) => cells.get(n.id)!)
     : [{ q: 0, r: 0 }]
-  const near = (cell: Hex) =>
-    centres.reduce((best, c) => (distance(cell, c) < distance(cell, best) ? c : best))
+  const near = (cell: Hex) => centres.toSorted((a, b) => distance(cell, a) - distance(cell, b))[0]!
   const order = (id: string) => {
     const cell = cells.get(id)!
     const centre = near(cell)
