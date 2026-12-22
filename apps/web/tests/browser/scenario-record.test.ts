@@ -255,21 +255,27 @@ test('typed code is recorded as the lines that changed', async () => {
   expect(await replay(text)).toEqual({ ok: true })
 }, 60_000)
 
+const setLines = (from: number, to: number, code: string) => ({
+  action: 'setLines',
+  from,
+  to,
+  code,
+})
+
 test('the lines that changed are told as setLines, or the whole text when they cannot be', () => {
   const was = 'a;\nb;\nc;\nd;\n'
-  const lines = (from: number, to: number, code: string) => ({ action: 'setLines', from, to, code })
-  expect(sourceStep(was, 'a;\nB;\nc;\nd;\n')).toEqual(lines(2, 2, 'B;\n'))
-  expect(sourceStep(was, 'a;\nb;\nx;\ny;\nc;\nd;\n')).toEqual(lines(3, 2, 'x;\ny;\n'))
-  expect(sourceStep(was, 'a;\nd;\n')).toEqual(lines(2, 3, ''))
-  expect(sourceStep(was, 'a;\nb;\nc;\nd;\ne;\n')).toEqual(lines(5, 4, 'e;\n'))
+  expect(sourceStep(was, 'a;\nB;\nc;\nd;\n')).toEqual(setLines(2, 2, 'B;\n'))
+  expect(sourceStep(was, 'a;\nb;\nx;\ny;\nc;\nd;\n')).toEqual(setLines(3, 2, 'x;\ny;\n'))
+  expect(sourceStep(was, 'a;\nd;\n')).toEqual(setLines(2, 3, ''))
+  expect(sourceStep(was, 'a;\nb;\nc;\nd;\ne;\n')).toEqual(setLines(5, 4, 'e;\n'))
   // a blank line alone is no body: the line before it comes along
-  expect(sourceStep(was, 'a;\nb;\n\nc;\nd;\n')).toEqual(lines(2, 2, 'b;\n\n'))
+  expect(sourceStep(was, 'a;\nb;\n\nc;\nd;\n')).toEqual(setLines(2, 2, 'b;\n\n'))
   // a line `end` would end the body
   expect(sourceStep(was, 'a;\nend\nc;\nd;\n')).toEqual({
     action: 'setSource',
     code: 'a;\nend\nc;\nd;\n',
   })
   // the end of the text without a line break
-  expect(sourceStep('a;\nb;', 'a;\nc;')).toEqual(lines(2, 2, 'c;\n'))
+  expect(sourceStep('a;\nb;', 'a;\nc;')).toEqual(setLines(2, 2, 'c;\n'))
   expect(sourceStep(was, was).action).toBe('setSource')
 })

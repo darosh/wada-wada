@@ -78,17 +78,18 @@ test('its values come from the graph, and the value of a target from what plays'
   })
 })
 
+const node = (extra: Partial<GraphNode>): GraphNode =>
+  ({
+    id: 'n',
+    key: 'k',
+    type: 'GainNode',
+    params: {},
+    props: {},
+    instances: {},
+    ...extra,
+  }) as GraphNode
+
 test('a slider goes to a parameter alone, and nothing into it', () => {
-  const node = (extra: Partial<GraphNode>): GraphNode =>
-    ({
-      id: 'n',
-      key: 'k',
-      type: 'GainNode',
-      params: {},
-      props: {},
-      instances: {},
-      ...extra,
-    }) as GraphNode
   const from = node({
     id: 's',
     type: 'Slider',

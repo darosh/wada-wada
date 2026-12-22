@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 import type * as Monaco from 'monaco-editor'
 import { page, userEvent } from 'vite-plus/test/browser/context'
+import { settled } from '../../../../vitest.wait.ts'
 
 const one = (selector: string) => {
   const element = document.querySelector<HTMLElement>(selector)
@@ -88,7 +89,7 @@ describe('adding a node', () => {
     const out = view().locatePort('delay', 'out:0')!
     pointer('pointerdown', out, 1)
     // the run of the new nodes settles, and the camera with it
-    await sleep(1500)
+    await settled(() => Object.keys(view().cells()).map((id) => view().locate(id)))
     const cellsBefore = view().cells()
     const gain = view().locate(gainId)
     pointer('pointermove', { x: gain.x + 20, y: gain.y }, 1)

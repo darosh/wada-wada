@@ -61,8 +61,10 @@ export function sourceStep(before: string, after: string): Step {
   while (tail < a.length - head && tail < b.length - head && a.at(-1 - tail) === b.at(-1 - tail))
     tail++
   // one blank line is no body: a line of the text around it goes with it
-  while (b.length - head - tail === 1 && b[head] === '' && (head > 0 || tail > 0))
-    head > 0 ? head-- : tail--
+  while (b.length - head - tail === 1 && b[head] === '' && (head > 0 || tail > 0)) {
+    if (head > 0) head--
+    else tail--
+  }
   const lines = b.slice(head, b.length - tail)
   if (lines.some((line) => line.trim() === 'end')) return whole
   const step: Step = {

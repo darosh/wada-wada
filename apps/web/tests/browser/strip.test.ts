@@ -1,6 +1,7 @@
 // The info panel and the pictures of the signal, for the selected node. Needs no examples.
 import { beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 import { page, userEvent } from 'vite-plus/test/browser/context'
+import { settled } from '../../../../vitest.wait.ts'
 import { reveal } from './menu.ts'
 import { ZOOMED_SCOPE_HEIGHT } from '../../src/config.ts'
 
@@ -53,7 +54,8 @@ describe('info and scopes', () => {
     await vi.waitFor(() => one('canvas'), 10_000)
     await userEvent.click(one('[data-action="run"]'))
     await vi.waitFor(() => expect(Object.keys(view().cells()).length).toBeGreaterThan(1), 20_000)
-    await sleep(1500)
+    // the camera comes to rest on the nodes: the tests aim at where they are
+    await settled(() => Object.keys(view().cells()).map((id) => view().locate(id)))
   }, 60_000)
 
   test('a selected node has its wave, history, spectrum, stereometer and loudness, and no panel at first', async () => {

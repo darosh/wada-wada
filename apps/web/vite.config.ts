@@ -134,6 +134,7 @@ export default defineConfig({
           include: ['tests/browser/**/*.test.ts'],
           browser: { ...chrome, viewport: { width: 1600, height: 950 } },
           testTimeout: 30_000,
+          setupFiles: ['../../vitest.setup.ts'],
         },
       },
       {

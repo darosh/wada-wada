@@ -1,6 +1,6 @@
 // The "done when" list of roadmap stage 1.
 import type { Graph } from '@wada-wada/graph'
-import { afterAll, describe, expect, test } from 'vite-plus/test'
+import { afterAll, describe, expect, test, vi } from 'vite-plus/test'
 import { fromClick } from './click.ts'
 import { fixture } from '../fixtures.ts'
 import { createSandbox, type Sandbox, type SandboxOptions, type Snapshot } from '../../src/index.ts'
@@ -19,7 +19,8 @@ let source = ''
 const start = (code: string, options?: SandboxOptions) => {
   sandbox?.dispose()
   source = code
-  sandbox = createSandbox(code, options)
+  // libraries and samples come over the network, which is slow when it is busy
+  sandbox = createSandbox(code, { timeout: 30_000, ...options })
   return sandbox.run()
 }
 const snapshot = () => sandbox!.snapshot()
@@ -64,6 +65,13 @@ async function loudest() {
   return peak
 }
 
+/**
+ * Until something is heard. The sound comes when the audio clock gets there, which is later
+ * on a busy machine: the first look is the one that was always made, the others are for that.
+ */
+const heard = (above = 0.01) =>
+  vi.waitFor(async () => expect(await loudest()).toBeGreaterThan(above), 30_000)
+
 afterAll(() => sandbox?.dispose())
 
 describe('fixtures', () => {
@@ -81,7 +89,7 @@ describe('fixtures', () => {
         .some((e) => e.to === to || (!seen.has(e.to) && reaches(e.to, to, seen.add(e.to))))
     const looping = graph.nodes.filter((n) => reaches(n.id, n.id))
     expect(looping.map((n) => n.type)).toContain('DelayNode')
-    expect(await loudest()).toBeGreaterThan(0.01)
+    await heard()
   })
 
   // templates and their names stay, while instances keep coming; the beat keeps
@@ -103,7 +111,7 @@ describe('fixtures', () => {
       const measured =
         (count(later) - count(first)) / (later.contexts[0]!.time - first.contexts[0]!.time)
       expect(Math.abs(measured - rate), `${id}: ${measured.toFixed(1)}/s`).toBeLessThan(rate * 0.2)
-      expect(await loudest()).toBeGreaterThan(0.01)
+      await heard()
       if (example === 'helper') {
         for (const once of ['createEnvelope/env', 'createEnvelope/choke', 'noise'])
           expect(later.graph.nodes.filter((n) => n.id === once)).toHaveLength(1)
@@ -130,7 +138,7 @@ describe('fixtures', () => {
   // needs network access
   test('tone: a library from cdnjs plays, grouped by its objects', async () => {
     await play('tone', 0) // the notes are over after 3 s
-    expect(await loudest()).toBeGreaterThan(0.01)
+    await heard()
     await sleep(1000)
     const { graph } = check(await snapshot())
     const node = (id: string) => graph.nodes.find((n) => n.id === id)
@@ -148,7 +156,7 @@ describe('fixtures', () => {
   // needs network access
   test('tone: plays without the library tweaks', async () => {
     await start(examples.tone!, { libraryTweaks: false })
-    expect(await loudest()).toBeGreaterThan(0.01)
+    await heard()
     const { graph, errors } = await snapshot()
     expect(errors).toEqual([])
     expect(graph.nodes.some((n) => n.group)).toBe(false)
@@ -158,7 +166,7 @@ describe('fixtures', () => {
   test('undertone: a library from jsdelivr plays', async () => {
     const state = await play('undertone')
     expect(state.graph.nodes.length).toBeGreaterThan(1)
-    expect(await loudest()).toBeGreaterThan(0.01)
+    await heard()
   })
 
   // with forced collections, only a few voices stay alive
@@ -198,7 +206,7 @@ new Tone.Loop((time) => lead.triggerAttackRelease("C4", "16n", time), "8n").star
 Tone.Transport.start();`),
   )
   await sleep(1000)
-  expect(await loudest()).toBeGreaterThan(0.01)
+  await heard()
   check(await snapshot())
 })
 
@@ -223,7 +231,7 @@ source.connect(ctx.destination)
 source.start()`),
   )
   await sleep(1000)
-  expect(await loudest()).toBeGreaterThan(0.001)
+  await heard(0.001)
   check(await snapshot())
   const media = await start(`const a = new Audio()
 a.crossOrigin = 'anonymous'

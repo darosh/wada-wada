@@ -23,5 +23,6 @@ export default defineConfig({
     },
     // the tests listen for several seconds
     testTimeout: 30_000,
+    setupFiles: ['../../vitest.setup.ts'],
   },
 })

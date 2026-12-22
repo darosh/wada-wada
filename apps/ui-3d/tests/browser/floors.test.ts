@@ -2,7 +2,8 @@ import { emptyGraph, type Graph } from '@wada-wada/graph'
 import { expect, test, vi } from 'vite-plus/test'
 import { page, userEvent } from 'vite-plus/test/browser/context'
 import { createView, type ViewState } from '../../src/index.ts'
-import { MOTION, PANEL } from '../../src/config.ts'
+import { PANEL } from '../../src/config.ts'
+import { settled } from '../../../../vitest.wait.ts'
 import { tiltY } from '../../src/panel.ts'
 import { edge, node } from '../graph.ts'
 
@@ -26,6 +27,13 @@ const row: Graph = {
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
+/**
+ * Until the camera has come to where it was sent. The panel draws the tilt and the floor of
+ * the camera on every frame, so it is at rest when the camera is. A frame of a busy
+ * machine is a long one, and a wait of the time that the move takes would end in the middle.
+ */
+const arrived = (panel: HTMLElement) => settled(() => panel.innerHTML)
+
 async function setup(state: Partial<ViewState> = {}) {
   const element = document.createElement('div')
   element.style.cssText = 'position: fixed; left: 0; top: 0; width: 800px; height: 600px'
@@ -45,7 +53,7 @@ async function setup(state: Partial<ViewState> = {}) {
     tilt: async (degrees: number) => {
       const y = tiltY(degrees, half)
       await userEvent.click(panel, { position: { x: PANEL.wider + PANEL.width / 2, y } })
-      await wait(MOTION.tilt.ms + 200)
+      await arrived(panel)
     },
     /** The circle of a floor on the lower half. */
     floor: async (n: number) => {
@@ -53,7 +61,7 @@ async function setup(state: Partial<ViewState> = {}) {
       const { top, height: h } = circle.getBoundingClientRect()
       const at = top + h / 2 - panel.getBoundingClientRect().top
       await userEvent.click(panel, { position: { x: 8, y: at } })
-      await wait(MOTION.floor.ms + 200)
+      await arrived(panel)
     },
     floors: () =>
       [...panel.querySelectorAll('[data-slot]')].map((e) => +e.getAttribute('data-slot')!),
@@ -84,7 +92,7 @@ test('the panel tilts the camera in steps and chooses a floor', async () => {
 })
 
 test('a node dragged past the cells of its floor lands on another, and the camera stays', async () => {
-  const { view, canvas, tilt, floor, floors } = await setup({ selected: ['gain'] })
+  const { view, canvas, panel, tilt, floor, floors } = await setup({ selected: ['gain'] })
   await tilt(60)
   const others = ['filter', 'gain', 'out'].map((id) => view.locate(id)!)
   const from = view.locate('osc')!
@@ -92,9 +100,9 @@ test('a node dragged past the cells of its floor lands on another, and the camer
     sourcePosition: from,
     targetPosition: { x: from.x + 30, y: from.y - 260 },
   })
-  await wait(MOTION.floor.ms)
   // one node is on the floor above, and the camera with it
-  expect(floors()).toEqual([2, 1, 0, -1])
+  await vi.waitFor(() => expect(floors()).toEqual([2, 1, 0, -1]), 20_000)
+  await arrived(panel)
   // nothing that stayed moved on the screen
   for (const [i, id] of ['filter', 'gain', 'out'].entries()) {
     expect(view.locate(id)!.x).toBeCloseTo(others[i]!.x, 1)
@@ -115,18 +123,17 @@ test('at no tilt a drag lands on the floor that the arrow shows', async () => {
     sourcePosition: from,
     targetPosition: { x: from.x + 30, y: from.y - 190 },
   })
-  await wait(MOTION.floor.ms)
-  expect(floors()).toEqual([1, 0, -1])
+  await vi.waitFor(() => expect(floors()).toEqual([1, 0, -1]), 20_000)
+  await arrived(panel)
   await floor(1)
   const again = view.locate('osc')!
   await userEvent.dragAndDrop(canvas, canvas, {
     sourcePosition: again,
     targetPosition: { x: again.x + 30, y: again.y - 100 },
   })
-  await wait(MOTION.floor.ms)
   // the floor that the arrow showed has a node now
-  expect(panel.querySelector('[data-floor="1"]')).not.toBeNull()
-  expect(floors()).toEqual([2, 1, 0, -1])
+  await vi.waitFor(() => expect(panel.querySelector('[data-floor="1"]')).not.toBeNull(), 20_000)
+  await vi.waitFor(() => expect(floors()).toEqual([2, 1, 0, -1]), 20_000)
   view.destroy()
 })
 
@@ -190,7 +197,8 @@ test('a group follows the node in hand as one node would go', async () => {
     sourcePosition: filter,
     targetPosition: { x: filter.x, y: filter.y - 170 },
   })
-  await wait(MOTION.floor.ms)
+  await vi.waitFor(() => expect(view.locate('filter')!.y).toBeLessThan(filter.y - 100), 20_000)
+  await settled(() => [view.locate('filter'), view.locate('gain')])
   const [after, other] = [view.locate('filter')!, view.locate('gain')!]
   expect(after.y).toBeLessThan(filter.y - 100)
   // the other one went by the same

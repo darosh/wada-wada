@@ -196,6 +196,22 @@ export class Workspace {
     if (!this.#pinning && record !== false) this.journal?.edit(edit, before, this.code, this.#added)
   }
 
+  /** A slider of a variable was set: the text has the number, and what read it once may run again. */
+  #followVariable(edit: Edit, next: string): boolean {
+    const { session } = this
+    const event = session.graph.nodes.find((n) => edit.type === 'setParam' && n.id === edit.node)
+    const variable = event?.event?.kind === 'slider' ? event.event.variable : undefined
+    if (variable === undefined) return false
+    this.#follow(next)
+    const names = (id: string) => Object.keys(session.live[id]?.params ?? {})
+    // what ran once, or takes the value in a way that can't be set, is made anew
+    if (session.playing && runsAgain({ code: next, graph: session.graph }, variable, names)) {
+      session.because('the slider variable is read by code that runs once')
+      void session.run(next, true, session.silent)
+    }
+    return true
+  }
+
   /** Makes an edit of the graph on the text. False when it was not made, and `refused` says why. */
   apply(
     edit: Edit,
@@ -225,33 +241,24 @@ export class Workspace {
     this.#tell(edit, before, record)
     this.#after = next
     if (this.#added) this.selected = [this.#added]
-    if (stale || session.source === undefined) return true
-    const event = session.graph.nodes.find((n) => edit.type === 'setParam' && n.id === edit.node)
-    const variable = event?.event?.kind === 'slider' ? event.event.variable : undefined
-    if (variable !== undefined) {
-      this.#follow(next)
-      const names = (id: string) => Object.keys(session.live[id]?.params ?? {})
-      // what ran once, or takes the value in a way that can't be set, is made anew
-      if (session.playing && runsAgain({ code: next, graph: session.graph }, variable, names)) {
-        session.because('the slider variable is read by code that runs once')
-        void session.run(next, true, session.silent)
-      }
-      return true
-    }
+    if (!stale && session.source !== undefined) this.#carry(edit, next, ramped)
+    return true
+  }
+
+  /** What the edit did to the text is brought to what plays: set in place, or run anew. */
+  #carry(edit: Edit, next: string, ramped: boolean | undefined) {
+    const { session } = this
+    if (this.#followVariable(edit, next)) return
     // a property with another value, such as a waveform: the text says what to put in place
-    if (edit.type === 'setProp') {
-      this.#follow(next)
-      return true
-    }
+    if (edit.type === 'setProp') return this.#follow(next)
     if (session.update(next, ramped)) {
       if (edit.type === 'setParam' && ramped)
         void session.setParam(edit.node, edit.param, edit.value)
-      return true
+      return
     }
     // lines came or went: only running tells what the graph is now
     if (edit.type === 'delete' || edit.type === 'disconnect') this.selected = []
     this.#rerun(next)
-    return true
   }
 
   /**

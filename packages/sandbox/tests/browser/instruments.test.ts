@@ -1,6 +1,6 @@
 // Playing instruments declared with `@instrument`, see doc/concept/instruments.md.
 import type { Graph } from '@wada-wada/graph'
-import { afterEach, describe, expect, test } from 'vite-plus/test'
+import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import { fromClick } from './click.ts'
 import { fixture } from '../fixtures.ts'
 import { createSandbox, type Sandbox } from '../../src/index.ts'
@@ -12,7 +12,11 @@ const examples = {
 }
 
 let sandbox: Sandbox | undefined
-afterEach(() => sandbox?.dispose())
+afterEach(() => {
+  sandbox?.dispose()
+  // the next test must not find this one's, which is gone
+  sandbox = undefined
+})
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const created = (graph: Graph) => graph.nodes.reduce((sum, n) => sum + n.instances.created, 0)
@@ -149,15 +153,26 @@ const blip = (time) => {
   osc.start(time);
   osc.stop(time + 0.05);
 };
+// seen from outside once it is made: the declaration above has run, and the file loads on
+const ready = new ConstantSourceNode(ctx);
 await new Promise((resolve) => setTimeout(resolve, 600));
 `)
     return sandbox.run()
   })
-  await sleep(300)
+  // the click comes when the browser gets to it, and the sandbox is made by the click
+  await vi.waitFor(() => expect(sandbox).toBeDefined())
+  // the graph of the text is there from the start, a node that was made is not
+  await vi.waitFor(async () => {
+    const { graph } = await sandbox!.snapshot()
+    expect(graph.nodes.find((n) => n.id === 'ready')?.instances.created).toBe(1)
+  })
   await sandbox!.play('blip')
   await run
   await sandbox!.play('blip')
-  const { graph } = await sandbox!.snapshot()
+  const { graph, errors } = await sandbox!.snapshot()
   const envs = graph.nodes.filter((n) => n.type === 'GainNode')
-  expect(envs.map((n) => [n.id, n.instances.created])).toEqual([['envelope/env', 2]])
+  expect([errors, envs.map((n) => [n.id, n.instances.created])]).toEqual([
+    [],
+    [['envelope/env', 2]],
+  ])
 })

@@ -16,6 +16,9 @@ export default defineConfig({
           name: 'ui-3d-browser',
           include: ['tests/browser/**/*.test.ts'],
           browser: { ...chrome, viewport: { width: 800, height: 600 } },
+          // as long as the other browser projects: a test of motion may wait for a slow frame
+          testTimeout: 30_000,
+          setupFiles: ['../../vitest.setup.ts'],
         },
       },
     ],

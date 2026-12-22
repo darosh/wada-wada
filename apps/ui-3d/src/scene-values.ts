@@ -22,12 +22,25 @@ export interface Kept {
   target?: number
 }
 
+/** The values of the keyboard, whose event may be missing: the defaults are its own. */
+function keyboardValues(event: GraphNode['event'], { down, heard }: Kept) {
+  const own = event?.kind === 'keyboard' ? event : undefined
+  return {
+    pitch: own ? own.pitch : KEYBOARD.pitch,
+    range: own ? own.range : KEYBOARD.range,
+    thru: own ? own.thru : true,
+    down,
+    monitored: heard,
+  }
+}
+
 /** The values of a node that is not in the code, from what the graph knows of it. */
 export function eventValues(
   type: string,
   event: GraphNode['event'],
-  { before, idle, running, down, heard, target }: Kept,
+  kept: Kept,
 ): object | undefined {
+  const { before, idle, running, down, heard, target } = kept
   switch (event?.kind) {
     case 'clip':
       // what it does is live, and the look while the code does not run is its own
@@ -53,14 +66,7 @@ export function eventValues(
         monitored: heard,
       }
   }
-  if (type !== 'Keyboard') return
-  return {
-    pitch: event?.kind === 'keyboard' ? event.pitch : KEYBOARD.pitch,
-    range: event?.kind === 'keyboard' ? event.range : KEYBOARD.range,
-    thru: event?.kind === 'keyboard' ? event.thru : true,
-    down,
-    monitored: heard,
-  }
+  return type === 'Keyboard' ? keyboardValues(event, kept) : undefined
 }
 
 /** The values of every node that has them, in the order that they are to be kept. */

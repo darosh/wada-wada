@@ -1658,6 +1658,25 @@ export function frame(
     return state()
   }
 
+  /** A slider variable of the code was moved. */
+  const setVariable = (name: string, value: number) => {
+    if (name in scope) scope[name] = value
+    for (const set of variables.get(name) ?? []) set(value)
+  }
+
+  /** The numbers of the code that were changed: those that are read just once are named. */
+  const setNumbers = (values: readonly (readonly [number, number])[]) => {
+    for (const [id, value] of values) changed[id] = value
+    // read just once: likely set up at the start, and not to be read again
+    return values.map(([id]) => id).filter((id) => reads[id] === 1)
+  }
+
+  const resume = () => {
+    // without a user gesture `resume` never settles, so don't wait for it
+    for (const { context, retired } of contexts) if (!retired) void context.resume()
+    // in a warm-up `resume` was replaced, and does nothing
+  }
+
   const handle = async (request: Request) => {
     if (request.type === 'report') return state()
     if (request.type === 'extend') return extend(request)
@@ -1665,17 +1684,8 @@ export function frame(
     if (request.type === 'set') return set(request.key, request.param, request.value)
     if (request.type === 'setProp')
       return setProp(request.key, request.prop, request.value, request.keep)
-    if (request.type === 'variable') {
-      const { name, value } = request
-      if (name in scope) scope[name] = value
-      for (const set of variables.get(name) ?? []) set(value)
-      return
-    }
-    if (request.type === 'numbers') {
-      for (const [id, value] of request.values) changed[id] = value
-      // read just once: likely set up at the start, and not to be read again
-      return request.values.map(([id]) => id).filter((id) => reads[id] === 1)
-    }
+    if (request.type === 'variable') return setVariable(request.name, request.value)
+    if (request.type === 'numbers') return setNumbers(request.values)
     if (request.type === 'live') return live(request.scopes)
     if (request.type === 'mix') {
       mix = request.mix
@@ -1685,12 +1695,7 @@ export function frame(
     if (request.type === 'release') return release(request.voice)
     if (request.type === 'clip') return toggle(request.id, request.action)
     if (request.type === 'sink') return moveSink(request.device)
-    if (request.type === 'resume') {
-      // without a user gesture `resume` never settles, so don't wait for it
-      for (const { context, retired } of contexts) if (!retired) void context.resume()
-      // in a warm-up `resume` was replaced, and does nothing
-      return
-    }
+    if (request.type === 'resume') return resume()
     return run(request)
   }
 

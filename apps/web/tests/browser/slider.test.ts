@@ -2,6 +2,7 @@
 import type * as Monaco from 'monaco-editor'
 import { beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser/context'
+import { settled } from '../../../../vitest.wait.ts'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const one = (selector: string) => {
@@ -70,8 +71,8 @@ async function play(code: string, ids: string[]) {
   await vi.waitFor(() => {
     for (const id of ids) expect(view().locate(id)).toBeTruthy()
   }, 10_000)
-  // the camera settles on the new nodes
-  await sleep(1500)
+  // the camera settles on the new nodes: a drag aims at where they are
+  await settled(() => ids.map((id) => view().locate(id)))
 }
 const code = async () => {
   await showCode(true)
@@ -79,6 +80,11 @@ const code = async () => {
   await showCode(false)
   return text
 }
+
+const paramOf = async (id: string, name: string) =>
+  (await wada().snapshot()).nodes.find((n: { id: string }) => n.id === id)?.params[name]
+const written = async () => Number(/const level = ([\d.]+)/.exec(await code())![1])
+const stop = () => userEvent.click(one('[data-action="stop"]'))
 
 describe('sliders', () => {
   beforeAll(async () => {
@@ -133,11 +139,6 @@ width.start()
     await vi.waitFor(() => expect(view().locate('slider:slider')).toBeFalsy(), 20_000)
     await userEvent.click(one('[data-action="stop"]'))
   }, 60_000)
-
-  const paramOf = async (id: string, name: string) =>
-    (await wada().snapshot()).nodes.find((n: { id: string }) => n.id === id)?.params[name]
-  const written = async () => Number(/const level = ([\d.]+)/.exec(await code())![1])
-  const stop = () => userEvent.click(one('[data-action="stop"]'))
 
   test('a variable slider is heard by an interval, without a new run', async () => {
     await play(

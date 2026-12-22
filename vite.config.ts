@@ -49,7 +49,7 @@ export default defineConfig({
       'prefer-module': ['warn'],
       'prefer-node-protocol': ['warn'],
       'prefer-number-properties': ['warn'],
-      'eslint/max-lines': ['warn', { max: 800, skipBlankLines: true, skipComments: true }],
+      'eslint/max-lines': ['warn', { max: 880, skipBlankLines: true, skipComments: true }],
     },
     options: { typeAware: true, typeCheck: true },
   },

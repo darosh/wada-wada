@@ -92,9 +92,10 @@ test('its value is the parameter of its target', () => {
   expect(sliderEdit(graphOf(added()), edit)).toBe(edit)
 })
 
+const set = (param: string, value: number) =>
+  edited(connected(), { type: 'setParam', node: 'slider:slider', param, value })
+
 test('the ends of the range are kept in the block', () => {
-  const set = (param: string, value: number) =>
-    edited(connected(), { type: 'setParam', node: 'slider:slider', param, value })
   expect(sliders(set('max', 5))!.slider).toMatchObject({ min: 0, max: 5 })
   expect(sliders(set('min', -1))!.slider).toMatchObject({ min: -1, max: 2 })
   expect(() => set('min', 2)).toThrow('below')
