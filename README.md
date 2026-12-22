@@ -269,7 +269,7 @@ Opening a file runs it once in a silent sandbox, to show its graph without sound
 ### What can change while it plays
 
 ```mermaid
-%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#27324a", "primaryTextColor": "#e6edf7", "primaryBorderColor": "#6f8fd6", "lineColor": "#8ea0c0", "secondaryColor": "#1c2333", "tertiaryColor": "#1c2333", "clusterBkg": "#1c2333", "clusterBorder": "#4b5b7a", "titleColor": "#e6edf7", "edgeLabelBackground": "#1c2333", "fontSize": "15px"}}}%%
+%%{init: {"themeVariables": {"fontSize": "15px"}}}%%
 flowchart TD
   change(["something changes"]) --> kind{"what?"}
   kind -->|"parameter or property<br/>in the graph"| live1["set on the newest instance<br/>(30 ms ramp)"]
@@ -286,8 +286,6 @@ flowchart TD
   src1 --> restart(["heard after restart"])
   src2 --> rerun(["run again, new graph"])
 
-  classDef good fill:#2e2e2e,stroke:#8a8a8a,color:#eeeeee
-  classDef slow fill:#484848,stroke:#b4b4b4,color:#f4f4f4
   class now,nothing good
   class restart,rerun slow
 ```
