@@ -5,6 +5,9 @@
 //               DynamicsCompressorNode, GainNode, StereoPannerNode, PannerNode
 // Miscellaneous: ChannelSplitterNode, ChannelMergerNode, AnalyserNode, AudioWorkletNode
 // Instruments:  an instrument (`playPluck`), a clip (`play`) and a keyboard (the layout block)
+// Control:      a pad, a MIDI input, a MIDI output and a MIDI monitor, a Parameter slider
+//               (the level of the voices), a Variable slider (the bits of the crusher) and
+//               a tip that points at one of every kind of node
 //
 // The pluck plays from the clip and from the keys. The voices go through a filter that a
 // slow oscillator and a constant move, a crusher, a soft clip and a DC blocker. A stereo
@@ -58,7 +61,10 @@ cutoff.connect(filter.frequency)
 lfo.connect(lfoDepth).connect(filter.frequency)
 
 // a bit of grit, then a soft clip, then the DC that these add is taken out
-const crusher = new AudioWorkletNode(ctx, 'crusher', { parameterData: { bits: 8 } })
+/** @slider 1 16 1 */
+const bits = 8
+
+const crusher = new AudioWorkletNode(ctx, 'crusher', { parameterData: { bits } })
 const clip = new WaveShaperNode(ctx, { oversample: '2x' })
 clip.curve = Float32Array.from({ length: 1024 }, (_, i) => Math.tanh(3 * ((i * 2) / 1023 - 1)))
 const blocker = new IIRFilterNode(ctx, { feedforward: [1, -1], feedback: [1, -0.995] })
@@ -166,6 +172,22 @@ registerProcessor('crusher', CrusherProcessor)
 /* @wada
 {
   "version": 2,
-  "keyboards": { "keys": { "instruments": ["playPluck"] } }
+  "keyboards": { "keys": { "instruments": ["playPluck", "midiout:out", "monitor:view"] } },
+  "pads": { "gate": { "pitch": 60, "instruments": ["playPluck"] } },
+  "midi": { "in": { "instruments": ["playPluck", "midiout:out", "monitor:view"] } },
+  "midiOut": { "out": {} },
+  "monitors": { "view": {} },
+  "sliders": { "level": { "to": "voices", "param": "gain", "min": 0, "max": 1 } },
+  "tips": {
+    "tour": {
+      "text": "A tip can be about any node",
+      "to": [
+        "voices", "cutoff", "air", "filter", "blocker", "clip", "left", "room", "split", "merge",
+        "scope", "crusher", "around", "drift", "compressor",
+        "instrument:playPluck", "keyboard:keys", "pad:gate", "midi:in", "midiout:out",
+        "monitor:view", "slider:level", "slider:bits"
+      ]
+    }
+  }
 }
 */

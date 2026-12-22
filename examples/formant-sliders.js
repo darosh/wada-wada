@@ -115,6 +115,10 @@ vibrato.start()
   "version": 2,
   "sliders": {
     "width": {"to":"width","param":"offset","min":0,"max":1}
+  },
+  "tips": {
+    "tip": {"text":"Param Slider","to":["slider:width"]},
+    "tip2": {"text":"Variable Slider","to":["slider:root"]}
   }
 }
 */

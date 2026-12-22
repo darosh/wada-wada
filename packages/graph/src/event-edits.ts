@@ -626,10 +626,11 @@ function connectEvent(
   const source = graph.nodes.find((n) => n.id === from)
   const target = graph.nodes.find((n) => n.id === to)
   if (!source || !target) refuse(`there is no node ${source ? to : from}`)
-  if (source!.type === 'Slider' || target!.type === 'Slider')
-    return connectSlider(document, source!, target!, edit)
+  // a tip is about any node, a slider included: it is looked at before the slider is
   if (source!.type === 'Tip' || target!.type === 'Tip')
     return connectTip(document, source!, target!)
+  if (source!.type === 'Slider' || target!.type === 'Slider')
+    return connectSlider(document, source!, target!, edit)
   const sender = checkConnect(graph, source!, target!)
 
   if (sender)

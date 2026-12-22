@@ -106,3 +106,19 @@ test('in a collapsed view the cable of a tip to a member stays one of a tip', ()
   )
   expect(view.edges.map((e) => [e.id, e.kind])).toEqual([['tip:a>synth', 'tip']])
 })
+
+test('a tip is about a slider as about any node', () => {
+  const document = code
+    .replace('"loose": {"text":"Loose"}', '"loose": {"text":"Loose"},\n    "sl": {"text":"Sl"}')
+    .replace(
+      '"version": 2,',
+      '"version": 2,\n  "sliders": {"level": {"to":"gain","param":"gain"}},',
+    )
+  const graph = withEvents({ nodes: [gain], edges: [] }, document)
+  expect(graph.nodes.some((n) => n.id === 'slider:level')).toBe(true)
+  const next = applyChanges(
+    document,
+    editChanges(document, graph, { type: 'connect', from: 'tip:sl', to: 'slider:level' }),
+  )
+  expect(tips(next)!.sl).toEqual({ text: 'Sl', to: ['slider:level'] })
+})

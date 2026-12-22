@@ -69,7 +69,7 @@
 - [ ] ~~add both types analyzer nodes to play-sample~~
 - [ ] ~~pad and keyboard rounded corners~~
 - [x] allow tip connections
-- [ ] allow tip connection to slider
+- [x] allow tip connection to slider
 - [x] macro slider
 - [ ] ~~macro knob~~
 - [ ] ~~macro fader~~
