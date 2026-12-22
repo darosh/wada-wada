@@ -11,7 +11,7 @@
     "prepare": "vp config",
     "preview": "vp build  apps/web && vp preview apps/web",
     "deploy": "bash scripts/deploy.sh",
-    "cloc": "pnpx cloc . --exclude-dir=dist,node_modules --read-lang-def=./scripts/wada.cloc --include-lang=\"TypeScript,JavaScript,Svelte,Wada,Markdown,JSON\"",
+    "cloc": "pnpx cloc . --match-f=\"\\.(test|spec).ts$\" --exclude-dir=dist,node_modules --read-lang-def=./scripts/wada.cloc --include-lang=\"TypeScript,JavaScript,Svelte,Wada,Markdown,JSON\" && pnpx cloc . --not-match-f=\"\\.(test|spec).ts$\" --exclude-dir=dist,node_modules --read-lang-def=./scripts/wada.cloc --include-lang=\"TypeScript,JavaScript,Svelte,Wada,Markdown,JSON\"",
     "test:coverage": "vp test --coverage",
     "test:ui": "vp test --ui --standalone --watch --coverage"
   },
