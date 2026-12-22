@@ -5,6 +5,7 @@ import type { Renderer } from 'pixi.js'
 import { FLOORS, NODE, TECH } from '../config.ts'
 import type { Hex } from '../hex.ts'
 import type { ViewState } from '../hud-text.ts'
+import { namedGroupsOf } from '../group.ts'
 import { typeName } from '../labels.ts'
 import type { Vec3 } from '../line.ts'
 import { edgesIn, endsOf, type Edges, type Port } from '../ports.ts'
@@ -12,6 +13,7 @@ import { discData } from '../solid.ts'
 import type { Theme } from '../theme.ts'
 import type { ViewScene } from '../view-scene.ts'
 import { TechBox, type Look } from './box.ts'
+import { outlineOf } from './group.ts'
 import { placeBoxes } from './layout.ts'
 import { techPortsOf, type TechPort } from './ports.ts'
 import { sizeOf } from './size.ts'
@@ -53,6 +55,8 @@ export class TechScene implements ViewScene {
   readonly #ports = new Map<string, TechPort[]>()
   readonly #portMeshes: Mesh3D[] = []
   #connecting = false
+  /** The outlines of groups, one for each floor that a group is on. */
+  readonly #outlines: { ids: string[]; floor: number; mesh: Mesh3D }[] = []
   /** The node that is being changed by hand: what plays does not write over it. */
   #holding?: string
   #dot?: Geometry3D
@@ -106,8 +110,52 @@ export class TechScene implements ViewScene {
     this.#edges = edgesIn(graph)
     this.#drawLinks(graph)
     this.#drawPorts()
+    this.#drawGroups(graph, placed)
     this.setHidden(this.#hidden)
     this.live(this.#signals, false)
+  }
+
+  /** A line round the boxes of each group, on each floor that it has boxes on. */
+  #drawGroups(graph: Graph, placed: ReturnType<typeof placeBoxes>) {
+    for (const { mesh } of this.#outlines) mesh.destroy()
+    this.#outlines.length = 0
+    for (const { ids } of namedGroupsOf(graph)) {
+      for (const floor of new Set(ids.map((id) => this.floorOf(id)))) {
+        const here = ids.filter((id) => placed.has(id) && this.floorOf(id) === floor)
+        if (here.length < 2) continue
+        const z = this.zOf(floor) - NODE.above
+        const positions = outlineOf(
+          here.map((id) => placed.get(id)!),
+          Math.ceil(TECH.gap / 2),
+        ).flatMap(([x1, y1, x2, y2]) => [
+          x1 * TECH.row,
+          -y1 * TECH.row,
+          z,
+          x2 * TECH.row,
+          -y2 * TECH.row,
+          z,
+        ])
+        const mesh = new Mesh3D({
+          geometry: new Geometry3D({
+            positions: new Float32Array(positions),
+            indices: Uint16Array.from({ length: positions.length / 3 }, (_, i) => i),
+            topology: 'line-list',
+          }),
+          material: new FlatMaterial({ baseColor: this.#theme.grid }),
+        })
+        this.root.addChild(mesh)
+        this.#outlines.push({ ids: here, floor, mesh })
+      }
+    }
+    this.#lightGroups()
+  }
+
+  /** A group is lit while one of its nodes is selected or under the pointer. */
+  #lightGroups() {
+    for (const { ids, mesh } of this.#outlines) {
+      const lit = ids.some((id) => this.#chosen.has(id) || this.#hovered.node === id)
+      mesh.material = new FlatMaterial({ baseColor: lit ? this.#theme.selected : this.#theme.grid })
+    }
   }
 
   #sizeOf(id: string) {
@@ -203,6 +251,8 @@ export class TechScene implements ViewScene {
     for (const mesh of this.#portMeshes) mesh.destroy()
     this.#portMeshes.length = 0
     this.#ports.clear()
+    for (const { mesh } of this.#outlines) mesh.destroy()
+    this.#outlines.length = 0
   }
 
   setTheme(theme: Theme) {
@@ -217,6 +267,7 @@ export class TechScene implements ViewScene {
     for (const [id, box] of this.#boxes) box.group.visible = !this.#hidden.has(this.floorOf(id))
     for (const { edge, mesh } of this.#links.values())
       mesh.visible = this.#seen(edge.from) && this.#seen(edge.to)
+    for (const { floor, mesh } of this.#outlines) mesh.visible = !this.#hidden.has(floor)
     if (this.#graph) this.#drawPorts()
   }
   #seen(id: string) {
@@ -235,6 +286,7 @@ export class TechScene implements ViewScene {
   #restyle() {
     const types = new Map(this.#graph?.nodes.map((n) => [n.id, n.type]))
     for (const [id, box] of this.#boxes) box.setLine(this.#look(id, types.get(id)!).line)
+    this.#lightGroups()
   }
 
   live(nodes: Record<string, NodeLive>, _playing: boolean) {
@@ -350,6 +402,10 @@ export class TechScene implements ViewScene {
   refreshMidi() {}
   forget() {
     this.#signals = {}
+  }
+  /** The outlines of the groups, for tests. */
+  get outlines() {
+    return this.#outlines.map((o) => o.mesh)
   }
   /** What cannot be edited, for tests. */
   get locked() {
