@@ -14,7 +14,14 @@ export interface Target {
     | { ok: false; error: Failure }
   >
   snapshot(): Promise<{
-    nodes: { id: string; type: string; params: Record<string, number> }[]
+    nodes: {
+      id: string
+      type: string
+      params: Record<string, number>
+      muted?: boolean
+      soloed?: boolean
+      bypassed?: boolean
+    }[]
     edges: { id: string }[]
     /** `pending`: the text has a value that what plays does not have yet. */
     run?: { pending: boolean }
@@ -87,6 +94,14 @@ const JUDGES: { [K in Expectation['kind']]: Judge<K> } = {
     const edge = (await target.snapshot()).edges.find((x) => x.id === e.id)
     return presence(edge, e.absent, `edge '${e.id}'`)
   },
+  async mix(e, target) {
+    const node = (await target.snapshot()).nodes.find((n) => n.id === e.node)
+    if (!node) return `there is no node '${e.node}'`
+    const actual = node[e.what] ?? false
+    return actual === e.on
+      ? undefined
+      : `${e.node} is ${actual ? e.what : `not ${e.what}`}, expected ${e.on ? '' : 'not '}${e.what}`
+  },
   async param(e, target) {
     const node = (await target.snapshot()).nodes.find((n) => n.id === e.node)
     if (!node) return `there is no node '${e.node}'`
@@ -152,7 +167,7 @@ function resolve(step: Step, aliases: Map<string, string>): Step {
 function resolveExpectation(e: Expectation, aliases: Map<string, string>): Expectation {
   const id = (v: string) => aliases.get(v) ?? v
   if (e.kind === 'node') return { ...e, id: id(e.id) }
-  if (e.kind === 'param') return { ...e, node: id(e.node) }
+  if (e.kind === 'param' || e.kind === 'mix') return { ...e, node: id(e.node) }
   if (e.kind === 'edge') return { ...e, id: edgeId(e.id, aliases) }
   return e
 }

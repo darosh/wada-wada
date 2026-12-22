@@ -22,7 +22,7 @@ Live demo: https://darosh.github.io/wada-wada
 ## Usage
 
 - Press <kbd>Space</kbd> or <kbd>Shift + Enter</kbd> for Play/Stop. See [Hotkeys](#hotkeys)
-- <kbd>M</kbd> mutes and <kbd>S</kbd> solos the selected nodes, or all when none is selected. Not written to the code.
+- <kbd>M</kbd> mutes, <kbd>S</kbd> solos and <kbd>B</kbd> bypasses the selected nodes, or all when none is selected. Not written to the code.
   A solo takes the place of the others, unless "Exclusive solo" is off in the menu
 - Press <kbd>Esc</kbd> for code view
 - The bottom/right hex menu has File, Examples, Run, Edit, View and Settings. Load another example from it, or with <kbd>[</kbd> and <kbd>]</kbd>

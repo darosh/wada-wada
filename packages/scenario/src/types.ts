@@ -6,6 +6,7 @@ export type Expectation =
   | { kind: 'pending'; pending: boolean }
   | { kind: 'node'; id: string; type?: string; absent?: boolean }
   | { kind: 'edge'; id: string; absent?: boolean }
+  | { kind: 'mix'; what: 'muted' | 'soloed' | 'bypassed'; node: string; on: boolean }
   | { kind: 'param'; node: string; param: string; op: '=' | '<' | '>'; value: number }
   | { kind: 'code'; text: string; absent: boolean }
   | { kind: 'check'; clean: boolean; code?: string }

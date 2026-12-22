@@ -184,6 +184,9 @@ const EXPECTATIONS: Record<string, ExpectParser> = {
     if (args.length !== 2) throw usage('edge <from>><to>')
     return { kind: 'edge', id: word(args, 1) }
   },
+  muted: (args) => mix('muted', args),
+  soloed: (args) => mix('soloed', args),
+  bypassed: (args) => mix('bypassed', args),
   param(args) {
     if (args.length !== 5 || !OPS.has(word(args, 3)))
       throw usage('param <node> <param> =|<|> <value>')
@@ -221,6 +224,12 @@ const EXPECTATIONS: Record<string, ExpectParser> = {
     if (args.length !== 2) throw usage('error <code>')
     return { kind: 'error', code: word(args, 1) }
   },
+}
+
+function mix(what: 'muted' | 'soloed' | 'bypassed', args: Token[]): Expectation {
+  const on = word(args, 2)
+  if (args.length !== 3 || (on !== 'on' && on !== 'off')) throw usage(`${what} <node> on|off`)
+  return { kind: 'mix', what, node: word(args, 1), on: on === 'on' }
 }
 
 function level(what: 'peak' | 'rms', args: Token[]): Expectation {

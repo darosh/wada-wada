@@ -79,6 +79,7 @@ A `run` is started from a click, as a browser wants; it is silent.
 | `expect pending true\|false`                              | the text has a value that only the next run takes (`true`), or none (`false`)     |
 | `expect node <id> [type <T>]`, `expect no node <id>`      | the node is there (of that type), or is not                                       |
 | `expect edge <from>><to>`, `expect no edge <from>><to>`   | the cable is there, or is not                                                     |
+| `expect muted\|soloed\|bypassed <node> on\|off`           | the node is muted, soloed or bypassed (`on`), or is not (`off`)                   |
 | `expect param <node> <param> =\|<\|> <number>`            | the param says so: what plays while it plays, else what the code says             |
 | `expect code contains <text>`, `expect code lacks <text>` | the text of the document has it, or has not                                       |
 | `expect check clean`, `expect check <code>`               | `check()` found nothing, or a finding with that code                              |

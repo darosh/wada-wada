@@ -80,6 +80,8 @@ test('expect lines', () => {
     ['expect restart 0', { kind: 'restart', n: 0 }],
     ['expect pending true', { kind: 'pending', pending: true }],
     ['expect pending false', { kind: 'pending', pending: false }],
+    ['expect bypassed f on', { kind: 'mix', what: 'bypassed', node: 'f', on: true }],
+    ['expect muted f off', { kind: 'mix', what: 'muted', node: 'f', on: false }],
     ['expect node osc type OscillatorNode', { kind: 'node', id: 'osc', type: 'OscillatorNode' }],
     ['expect no node osc', { kind: 'node', id: 'osc', absent: true }],
     ['expect edge a>b', { kind: 'edge', id: 'a>b' }],

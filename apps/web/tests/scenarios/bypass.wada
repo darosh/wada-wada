@@ -1,0 +1,27 @@
+# a filter bypassed and put back while a saw plays: the sound passes through, and nothing restarts
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { type: "sawtooth", frequency: 110 });
+const filter = new BiquadFilterNode(ctx, { type: "bandpass", frequency: 800, Q: 4 });
+const level = new GainNode(ctx, { gain: 0.2 });
+osc.connect(filter);
+filter.connect(level);
+level.connect(ctx.destination);
+osc.start();
+end
+run
+expect bypassed filter off
+bypass filter on
+expect bypassed filter on
+expect restart 0
+bypass filter off
+expect bypassed filter off
+bypass filter on
+expect bypassed filter on
+bypass filter off
+bypass filter on
+bypass filter off
+expect bypassed filter off
+expect restart 0
+try bypass osc on
+expect error not-bypassable
