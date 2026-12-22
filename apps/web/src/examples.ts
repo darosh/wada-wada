@@ -14,8 +14,8 @@ export async function loadExamples(): Promise<void> {
     })
 
     const sorted = Object.entries(found).toSorted(([aa], [bb]) => {
-      const a = aa.replace('../../../examples/', '')
-      const b = bb.replace('../../../examples/', '')
+      const a = aa.replace('../../../examples/', '').replace(/\.js$/, '')
+      const b = bb.replace('../../../examples/', '').replace(/\.js$/, '')
 
       const ad = a.includes('/')
       const bd = b.includes('/')

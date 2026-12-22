@@ -37,7 +37,10 @@ function copyExamples(): Plugin {
       }
       walk('')
 
-      const sorted = listed.toSorted((a: string, b: string) => {
+      const sorted = listed.toSorted((aa: string, bb: string) => {
+        // Compare the names without the extension: `a-b.js` must sort like `a-b`, not by the `.`.
+        const a = aa.replace(/\.js$/, '')
+        const b = bb.replace(/\.js$/, '')
         const ad = a.includes('/')
         const bd = b.includes('/')
 
