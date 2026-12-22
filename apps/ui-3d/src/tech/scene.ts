@@ -174,6 +174,17 @@ export class TechScene implements ViewScene {
     }
   }
 
+  /** Every port a node could have, drawn or not: where a cable may start or end. */
+  possiblePorts(id: string): readonly TechPort[] {
+    const node = this.#edges.nodes.get(id)
+    return node ? techPortsOf(node, this.#sizeOf(id), this.#edges, true) : []
+  }
+
+  /** Whether a node is on a floor that is seen. */
+  shown(id: string) {
+    return this.#boxes.has(id) && this.#seen(id)
+  }
+
   /** Shows every connection point, or only those with a link. */
   setConnecting(on: boolean) {
     if (on === this.#connecting) return

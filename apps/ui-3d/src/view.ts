@@ -33,6 +33,7 @@ import { createPiano } from './piano.ts'
 import { linkAt } from './pick.ts'
 import { Scene } from './scene.ts'
 import { TechScene } from './tech/scene.ts'
+import { techPortNear } from './tech/near.ts'
 import type { ViewScene } from './view-scene.ts'
 import { targetAt, type Target } from './target.ts'
 import { themeOf, type ThemeName } from './theme.ts'
@@ -618,9 +619,12 @@ export async function createView(
   let at: { x: number; y: number } | undefined
 
   const near = () => ({ view, scene, project: (at: Vec3) => project(at) })
-  const nodeNear = (place: Corner) => (technical ? undefined : nodeNearBy(near(), place))
+  const nodeNear = (place: Corner) =>
+    technical ? tech.nodeAt(place, project, view.camera.position) : nodeNearBy(near(), place)
   const portNear = (place: Corner, wanted: PortWanted) =>
-    technical ? undefined : portNearBy(near(), state, place, wanted)
+    technical
+      ? techPortNear(tech, state, place, wanted, project)
+      : portNearBy(near(), state, place, wanted)
 
   /** The parameters that nothing is connected to, for the nodes that a cable could go to or that the pointer is on. */
   function offers() {
@@ -628,6 +632,14 @@ export async function createView(
     if (!state?.connectable || !wiring) return new Map<string, string[]>()
     targeted = retargeted(near(), targeted, at)
     return offersOf(state, wiring.node, targeted, known)
+  }
+
+  /** The names over the honeycomb, or while a cable is drawn in the boxes every point that it could take. */
+  function overlays(offered: ReadonlyMap<string, readonly string[]>) {
+    tech.setConnecting(technical && wiring !== undefined)
+    if (technical) return
+    labels.names(offered)
+    labels.tags()
   }
 
   hud.fps(Math.round(app.ticker.FPS))
@@ -669,10 +681,7 @@ export async function createView(
     seen().tick(ticker.deltaMS, state?.playing ?? false)
     const offered = offers()
     scene.setOffers(offered)
-    if (!technical) {
-      labels.names(offered)
-      labels.tags()
-    }
+    overlays(offered)
     // the cable that is being drawn, from its output to the pointer
     const start = wiring && seen().portAt(wiring.node, wiring.port)
     const from = start && project(start)
