@@ -22,8 +22,8 @@ export interface SearchContext {
 const SHOW_EVERY = 150
 
 export class LayoutSearch {
-  /** The state of the search, while there is one. */
-  run = $state<Optimization>()
+  /** The state of the search, while there is one. Raw: it is replaced, and `overall` is compared by identity. */
+  run = $state.raw<Optimization>()
 
   #search: Search | undefined
   /** The text that it was started on: another one is another graph. */
