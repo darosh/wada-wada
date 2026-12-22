@@ -3,6 +3,7 @@
 import { readMeta, tipsOf, type Edit } from '@wada-wada/graph'
 import { formatStep, type Step, type UiAction } from '@wada-wada/scenario'
 import { codeOf } from '../agent/layout.ts'
+import { linesOf } from '../agent/snapshot.ts'
 import fresh from '../example-new.js?raw'
 import type { Workspace } from '../workspace.svelte.ts'
 
@@ -42,6 +43,41 @@ function tipStep(before: string, after: string): Step | undefined {
   return { action: 'setTip', node: `tip:${name}`, text }
 }
 
+/**
+ * The step that makes `after` of `before`: the lines that changed, as `setLines`, or the whole text
+ * as `setSource` when it is not one run of lines that a `setLines` can tell (or there is a line
+ * `end` in it, which would end the body).
+ */
+export function sourceStep(before: string, after: string): Step {
+  const whole: Step = { action: 'setSource', code: after }
+  const was = codeOf(before)
+  const now = codeOf(after)
+  if (was === now) return whole
+  const a = linesOf(was)
+  const b = linesOf(now)
+  let head = 0
+  while (head < a.length && head < b.length && a[head] === b[head]) head++
+  let tail = 0
+  while (tail < a.length - head && tail < b.length - head && a.at(-1 - tail) === b.at(-1 - tail))
+    tail++
+  // one blank line is no body: a line of the text around it goes with it
+  while (b.length - head - tail === 1 && b[head] === '' && (head > 0 || tail > 0))
+    head > 0 ? head-- : tail--
+  const lines = b.slice(head, b.length - tail)
+  if (lines.some((line) => line.trim() === 'end')) return whole
+  const step: Step = {
+    action: 'setLines',
+    from: head + 1,
+    to: a.length - tail,
+    code: lines.length ? `${lines.join('\n')}\n` : '',
+  }
+  // what a replay makes of it, as `setLines` does
+  const text = (step.code as string).replace(/\n$/, '')
+  const next = [...a.slice(0, head), ...(text === '' ? [] : [text]), ...a.slice(a.length - tail)]
+  const made = next.join('\n') + (was.endsWith('\n') ? '\n' : '')
+  return made === now ? step : whole
+}
+
 type Fields = Extract<Edit, { type: 'setParam' }>
 
 export class Recorder {
@@ -52,6 +88,8 @@ export class Recorder {
   #pending: Pending | undefined
   /** The code as the lines so far make it, without the layout blocks. */
   #last = ''
+  /** The same, as it was written, with the layout blocks. */
+  #lastCode = ''
   /** The code before each recorded edit, for `undo`. */
   #before: string[] = []
   /** The restarts of the session when the last `run` step was. */
@@ -84,6 +122,7 @@ export class Recorder {
     this.#aliases.clear()
     this.#used.clear()
     this.#last = plain(code)
+    this.#lastCode = code
     this.#push({ action: 'setSource', code })
     if (session.playing) {
       this.#baseline = session.restarts
@@ -125,6 +164,7 @@ export class Recorder {
       })
     }
     this.#last = plain(after)
+    this.#lastCode = after
   }
 
   undo(before: string, after: string) {
@@ -137,8 +177,9 @@ export class Recorder {
     if (this.#before.at(-1) === to) {
       this.#before.pop()
       this.#push({ action: 'undo' }, { counted })
-    } else this.#push({ action: 'setSource', code: after }, { counted })
+    } else this.#push(sourceStep(before, after), { counted })
     this.#last = to
+    this.#lastCode = after
   }
 
   /**
@@ -156,6 +197,7 @@ export class Recorder {
     // `newFile` makes this text by itself
     if (plain(code) !== plain(fresh)) this.#push({ action: 'setSource', code })
     this.#last = plain(code)
+    this.#lastCode = code
     this.#before = []
     this.#aliases.clear()
   }
@@ -188,8 +230,9 @@ export class Recorder {
     if (plain(code) === this.#last) return
     this.#untouched = false
     this.#before.push(this.#last)
-    this.#push({ action: 'setSource', code })
+    this.#push(sourceStep(this.#lastCode, code))
     this.#last = plain(code)
+    this.#lastCode = code
   }
 
   /** How a later line names a node: by its alias, if the recording added it. */
@@ -206,8 +249,7 @@ export class Recorder {
 
   /** The step that replays an edit, or nothing when the edit is not one to record. */
   #stepOf(edit: Edit | undefined, before: string, after: string, added?: string): Step | undefined {
-    const whole = () =>
-      plain(before) === plain(after) ? undefined : { action: 'setSource', code: after }
+    const whole = () => (plain(before) === plain(after) ? undefined : sourceStep(before, after))
     if (!edit) {
       const tip = tipStep(before, after)
       return tip ? { ...tip, node: this.#ref(tip.node as string) } : whole()

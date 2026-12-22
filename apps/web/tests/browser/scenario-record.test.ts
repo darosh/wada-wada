@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { parse, run } from '@wada-wada/scenario'
 import fresh from '../../src/example-new.js?raw'
 import { fromClick } from '../../../../packages/sandbox/tests/browser/click.ts'
-import { Recorder } from '../../src/scenario/recorder.ts'
+import { Recorder, sourceStep } from '../../src/scenario/recorder.ts'
 import { Session } from '../../src/session.svelte.ts'
 import { Workspace } from '../../src/workspace.svelte.ts'
 import { scenarioTarget } from './support/scenario-target.ts'
@@ -107,7 +107,8 @@ test('typed text is recorded when it is run', async () => {
   await fromClick(() => void session.run(w.code, false, true))
   await ready(session)
   const text = recorder.stop()
-  expect(starting(text, 'setSource')).toHaveLength(2)
+  expect(starting(text, 'setSource')).toHaveLength(1)
+  expect(starting(text, 'setLines')).toEqual(['setLines 2 2'])
   expect(text.indexOf('frequency: 330')).toBeLessThan(text.indexOf('\nrun'))
   expect(text).not.toContain('expect restart')
 }, 30_000)
@@ -122,7 +123,8 @@ test('undo of a recorded edit is undo, and undo of a move is nothing', () => {
   const text = recorder.stop()
   expect(starting(text, 'undo')).toEqual(['undo'])
   expect(starting(text, 'move')).toEqual([])
-  expect(starting(text, 'setSource')).toHaveLength(2)
+  expect(starting(text, 'setSource')).toHaveLength(1)
+  expect(starting(text, 'setLines')).toEqual(['setLines 2 2'])
 })
 
 test('transport and mix are recorded, but not what the app does by itself', async () => {
@@ -236,3 +238,38 @@ test('setTip puts the text of a tip in the layout block', async () => {
   expect(await run(parsed.scenario, scenarioTarget(w))).toEqual({ ok: true })
   expect(w.code).toContain('"text":"Back"')
 }, 60_000)
+
+test('typed code is recorded as the lines that changed', async () => {
+  const { session, w, recorder } = await playing()
+  recorder.record()
+  w.code = w.code.replace('220', '330')
+  w.applyTyped()
+  await ready(session)
+  w.code = w.code.replace('osc.start();', 'osc.start();\n\nconst x = 1;')
+  w.applyTyped()
+  await ready(session)
+  const text = recorder.stop()
+  expect(starting(text, 'setSource')).toHaveLength(1)
+  expect(starting(text, 'setLines')).toEqual(['setLines 2 2', 'setLines 5 4'])
+  expect(text).toContain('const osc = new OscillatorNode(ctx, { frequency: 330 });')
+  expect(await replay(text)).toEqual({ ok: true })
+}, 60_000)
+
+test('the lines that changed are told as setLines, or the whole text when they cannot be', () => {
+  const was = 'a;\nb;\nc;\nd;\n'
+  const lines = (from: number, to: number, code: string) => ({ action: 'setLines', from, to, code })
+  expect(sourceStep(was, 'a;\nB;\nc;\nd;\n')).toEqual(lines(2, 2, 'B;\n'))
+  expect(sourceStep(was, 'a;\nb;\nx;\ny;\nc;\nd;\n')).toEqual(lines(3, 2, 'x;\ny;\n'))
+  expect(sourceStep(was, 'a;\nd;\n')).toEqual(lines(2, 3, ''))
+  expect(sourceStep(was, 'a;\nb;\nc;\nd;\ne;\n')).toEqual(lines(5, 4, 'e;\n'))
+  // a blank line alone is no body: the line before it comes along
+  expect(sourceStep(was, 'a;\nb;\n\nc;\nd;\n')).toEqual(lines(2, 2, 'b;\n\n'))
+  // a line `end` would end the body
+  expect(sourceStep(was, 'a;\nend\nc;\nd;\n')).toEqual({
+    action: 'setSource',
+    code: 'a;\nend\nc;\nd;\n',
+  })
+  // the end of the text without a line break
+  expect(sourceStep('a;\nb;', 'a;\nc;')).toEqual(lines(2, 2, 'c;\n'))
+  expect(sourceStep(was, was).action).toBe('setSource')
+})

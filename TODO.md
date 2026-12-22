@@ -78,7 +78,7 @@
 - [x] add scenario sharing (GZIP, base64url) #scenario=... (record, share, {space}, speed, run)
 - [x] add script sharing
 - [x] setTip script
-- [ ] improve recorder setLines
+- [x] improve recorder setLines
 - [ ] scenario missing bypass
 
 ## Missing visuals
