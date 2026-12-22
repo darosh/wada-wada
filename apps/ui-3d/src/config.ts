@@ -415,3 +415,14 @@ export const KEYS = {
   inset: 0.56,
   gap: 1 / 64,
 }
+
+/** The technical view: boxes on a grid of rows. */
+export const TECH = {
+  /** Rows of a header, and the width of a letter in rows. */
+  header: 1,
+  charWidth: 0.55,
+  /** The least width of a box, in rows. */
+  minWidth: 8,
+  /** Characters kept for a value, so that a new value never changes the size. */
+  valueChars: 8,
+}
