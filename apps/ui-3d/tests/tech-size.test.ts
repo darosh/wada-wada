@@ -8,18 +8,31 @@ const withParams = (id: string, names: string[], type = 'GainNode') => ({
   params: Object.fromEntries(names.map((n) => [n, { calls: {}, sources: [] }])),
 })
 
-test('height is the header plus one row for each param', () => {
+test('height is half a row of padding each side, the header, and with params a separator and a row for each', () => {
   clearSizes()
   const size = sizeOf(withParams('a', ['x', 'y', 'z'], 'Unknown'))
-  expect(size.height).toBe(TECH.header + 3)
+  expect(size.height).toBe(2 * TECH.pad + TECH.header + TECH.separator + 3)
   expect(size.rows).toEqual(['x', 'y', 'z'])
+  // without params no separator
+  expect(sizeOf(withParams('b', [], 'Unknown')).height).toBe(2 * TECH.pad + TECH.header)
+})
+
+test('between the name and the type there are at least 2 rows, and the padding on each side', () => {
+  clearSizes()
+  const named = withParams('ab', [], 'Unknown')
+  const size = sizeOf(named)
+  const letters = ('ab'.length + 'Unknown'.length) * TECH.charWidth
+  expect(size.width).toBe(Math.ceil(letters + 2 + 2 * TECH.pad))
+  // a name with a slash is written with room around it, so it is wider
+  expect(sizeOf(withParams('a/b', [], 'Unknown')).width).toBeGreaterThanOrEqual(
+    Math.ceil(('a / b'.length + 'Unknown'.length) * TECH.charWidth + 2 + 2 * TECH.pad),
+  )
 })
 
 test('width is whole rows, at least the least, and grows with a long name', () => {
   clearSizes()
   const small = sizeOf(withParams('a', ['x'], 'Unknown'))
   expect(Number.isInteger(small.width)).toBe(true)
-  expect(small.width).toBeGreaterThanOrEqual(TECH.minWidth)
   const long = sizeOf(withParams('a'.repeat(60), ['x'], 'Unknown'))
   expect(Number.isInteger(long.width)).toBe(true)
   expect(long.width).toBeGreaterThan(small.width)

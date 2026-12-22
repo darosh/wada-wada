@@ -37,6 +37,28 @@ test('release lets go of all of it, and a build after it is the same', async () 
   scene.destroy()
 })
 
+test('the row grid is drawn behind the boxes when asked, and goes with a hidden floor', async () => {
+  const scene = await make()
+  scene.build(chain, new Map())
+  const shown = () => scene.grids.filter((g) => g.visible).length
+  // every line, every 5th and every 25th, for a floor
+  expect(scene.grids).toHaveLength(3)
+  expect(shown()).toBe(0)
+  scene.setGrid(true)
+  expect(shown()).toBe(1)
+  scene.setHidden(new Set([0]))
+  expect(shown()).toBe(0)
+  scene.setHidden(new Set())
+  // rows too small on screen: fewer lines, and still one grid at most
+  const before = scene.grids.findIndex((g) => g.visible)
+  scene.setGridScale(1)
+  expect(shown()).toBe(1)
+  expect(scene.grids.findIndex((g) => g.visible)).toBeGreaterThan(before)
+  scene.setGridScale(40)
+  expect(scene.grids.findIndex((g) => g.visible)).toBe(before)
+  scene.destroy()
+})
+
 test('a node with no params is a box of its header', async () => {
   const scene = await make()
   scene.build(graph(['solo'], []), new Map())

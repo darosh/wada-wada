@@ -96,6 +96,7 @@ Keys of the page work when no field has the focus. The code editor keeps its own
 | <kbd>O</kbd>                                     | Balls                                                                                                               |
 | <kbd>W</kbd>                                     | Wireframe                                                                                                           |
 | <kbd>G</kbd>                                     | Grid                                                                                                                |
+| <kbd>D</kbd>                                     | Debug view: the nodes as boxes with their params, instead of the discs                                              |
 | <kbd>L</kbd>                                     | Labels of classes                                                                                                   |
 | <kbd>T</kbd>                                     | Theme                                                                                                               |
 | <kbd>P</kbd>                                     | Compare the places of ports                                                                                         |

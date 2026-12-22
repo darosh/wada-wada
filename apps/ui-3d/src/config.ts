@@ -420,9 +420,11 @@ export const KEYS = {
 export const TECH = {
   /** Rows of a header, and the width of a letter in rows. */
   header: 1,
-  charWidth: 0.55,
-  /** The least width of a box, in rows. */
-  minWidth: 8,
+  /** The width of a letter in rows, a little more than it takes, and the least room between a name and a type. */
+  charWidth: 0.38,
+  between: 2,
+  /** The row between the header and the params, with a line in the middle. */
+  separator: 1,
   /** Characters kept for a value, so that a new value never changes the size. */
   valueChars: 8,
   /** The least free rows between two boxes, and the rows that one world unit of the honeycomb is. */
@@ -430,11 +432,34 @@ export const TECH = {
   scale: 10,
   /** Boxes are wide and low: the honeycomb is squeezed this much up and down. */
   squash: 0.5,
-  /** The radius of a connection point in rows, and the corners of it. */
-  port: 0.22,
-  portSides: 16,
   /** How near a pointer must be to a connection point, in pixels. */
   reach: 14,
+  /** From a corner of a box to the nearest middle of a port on its top or bottom. */
+  corner: 1,
+  /** Dents in a group outline that are narrower than this many rows are filled. */
+  dent: 5,
+  /** The dashes of outlines: how long, and how far apart, in rows. */
+  dash: 0.5,
+  dashGap: 0.4,
+  /** Round a selected box: how far off, which is also how round, in rows. */
+  mark: 0.625,
+  /** The dashes of the selection are denser, and march: dash and gap in rows, dashes a second. */
+  markDash: 0.3,
+  markGap: 0.2,
+  markSpeed: -0.9,
+  /** How far a group outline is from its boxes, and how round its outer corners are, in rows. */
+  groupPad: 1.25,
+  groupRound: 1,
+  /** How round the corners are that turn into a group outline, in rows. */
+  inner: 0.5,
+  /** The least between the middles of two ports along a side, in rows. */
+  portGap: 1.2,
+  /** Rows of the grid beyond the outermost boxes. */
+  around: 4,
+  /** The least size of a cell of the grid on screen, in pixels: past it only every 5th or 25th line is drawn. */
+  cell: 8,
+  /** Rounds of moving boxes towards their centre. */
+  passes: 12,
   /** Pixels of a drag that take a value from nothing to the top of its scale. */
   drag: 240,
   /** The height of a row in the world, the pixels of a row of text, and the letter as a part of it. */
@@ -442,7 +467,7 @@ export const TECH = {
   pixels: 40,
   font: 0.62,
   /** The room before the first and after the last letter, in rows. */
-  pad: 0.4,
+  pad: 0.5,
   /** Most textures kept before those not shown are dropped. */
   textures: 400,
 }

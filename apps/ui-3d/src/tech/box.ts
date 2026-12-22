@@ -3,7 +3,7 @@ import { Box, Container3D, FlatMaterial, Geometry3D, Mesh3D, Sprite3D, Vector3 }
 import { Texture } from 'pixi.js'
 import { NODE, TECH } from '../config.ts'
 import type { Placed } from './layout.ts'
-import type { BoxSize } from './size.ts'
+import { headerY, rowY, type BoxSize } from './size.ts'
 import type { TechText } from './text.ts'
 
 /** The outline and the fill of a box this size, in the world, around its middle. */
@@ -45,6 +45,7 @@ export class TechBox {
   readonly rows: { sprite: Sprite3D; name: string; key?: string }[] = []
   readonly #outline: Mesh3D
   readonly #fill: Mesh3D
+  readonly #rule?: Mesh3D
   readonly #header: Sprite3D
   #headerKey?: string
   readonly #text: TechText
@@ -86,13 +87,34 @@ export class TechBox {
         alphaMode: 'mask',
         billboardMode: 'none',
       })
-    this.#header = line(TECH.header / 2)
-    this.rows = size.rows.map((name, i) => ({ sprite: line(TECH.header + i + 0.5), name }))
+    this.#header = line(headerY)
+    this.rows = size.rows.map((name, i) => ({ sprite: line(rowY(i)), name }))
+    // a line across the middle of the row between the header and the params
+    const across = (TECH.pad + TECH.header + TECH.separator / 2) * TECH.row
+    this.#rule = size.rows.length
+      ? new Mesh3D({
+          geometry: new Geometry3D({
+            positions: new Float32Array([
+              (TECH.pad - size.width / 2) * TECH.row,
+              half[1] - across,
+              0,
+              (size.width / 2 - TECH.pad) * TECH.row,
+              half[1] - across,
+              0,
+            ]),
+            indices: new Uint16Array([0, 1]),
+            topology: 'line-list',
+          }),
+          material: new FlatMaterial({ baseColor: look.line }),
+        })
+      : undefined
+    if (this.#rule) this.#rule.position.z = NODE.above
     this.group.addChild(
       this.hit,
       this.#fill,
       this.#outline,
       this.#header,
+      ...(this.#rule ? [this.#rule] : []),
       ...this.rows.map((r) => r.sprite),
     )
     this.group.position.set(
@@ -131,6 +153,7 @@ export class TechBox {
 
   setLine(color: string) {
     this.#outline.material = new FlatMaterial({ baseColor: color })
+    if (this.#rule) this.#rule.material = new FlatMaterial({ baseColor: color })
   }
 
   /** Writes the value of one row. */
@@ -156,7 +179,7 @@ export class TechBox {
 
   /** The four corners of the line of a param in the world, going round. */
   rowCorners(index: number): [number, number, number][] {
-    const [top, bottom] = [TECH.header + index, TECH.header + index + 1]
+    const [top, bottom] = [rowY(index) - 0.5, rowY(index) + 0.5]
     return [
       this.at(0, bottom),
       this.at(this.#size.width, bottom),

@@ -30,6 +30,37 @@ test('boxes are apart by the gap, on whole rows', () => {
   for (const b of boxes.values()) expect([b.x, b.y].every(Number.isInteger)).toBe(true)
 })
 
+test('boxes that are next to each other are the gap apart, and no more', () => {
+  clearSizes()
+  clearPlaced()
+  const boxes = placeBoxes(
+    graph(
+      ['out', 'a', 'b'],
+      [
+        ['a', 'b'],
+        ['b', 'out'],
+      ],
+    ),
+  )
+  const [a, b, out] = ['a', 'b', 'out'].map((id) => boxes.get(id)!) as [Placed, Placed, Placed]
+  expect(b.x - (a.x + a.width)).toBe(TECH.gap)
+  expect(out.x - (b.x + b.width)).toBe(TECH.gap)
+})
+
+test('boxes of odd and even sizes settle, and do not step back and forth round their goal', () => {
+  clearSizes()
+  clearPlaced()
+  const ids = Array.from({ length: 12 }, (_, i) => `node-${'x'.repeat(i)}`)
+  const boxes = placeBoxes(
+    graph(
+      ['out', ...ids],
+      ids.map((id) => [id, 'out']),
+    ),
+  )
+  expect(boxes.size).toBe(13)
+  expect(allApart(boxes)).toBe(true)
+})
+
 test('a chain keeps its order along x', () => {
   clearPlaced()
   const boxes = placeBoxes(

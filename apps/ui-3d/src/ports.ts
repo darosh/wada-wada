@@ -181,15 +181,15 @@ function toward(here: Point, there: Point, view?: Basis): [number, number] {
 }
 
 /** Notes go into an instrument, a MIDI output, a monitor, or a keyboard or a pad. */
-const isNoteTaker = (node: GraphNode) =>
+export const isNoteTaker = (node: GraphNode) =>
   isNoteSink(node) || node.event?.kind === 'keyboard' || node.event?.kind === 'pad'
 
 /** A Variable slider is a number of the code: no cable goes from it. */
-const isVariable = (node: GraphNode) =>
+export const isVariable = (node: GraphNode) =>
   node.event?.kind === 'slider' && node.event.variable !== undefined
 
 /** Notes go into it and nowhere out of it. */
-const isNoteSink = (node: GraphNode) =>
+export const isNoteSink = (node: GraphNode) =>
   node.event?.kind === 'instrument' ||
   node.event?.kind === 'midiOut' ||
   node.event?.kind === 'monitor'

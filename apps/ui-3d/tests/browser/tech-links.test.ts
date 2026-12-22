@@ -17,16 +17,25 @@ const graph = {
   edges: [edge('osc', 'g'), edge('osc', 'g', 'gain'), edge('g', 'out')],
 }
 
-test('a link is a straight path from port to port', async () => {
+test('a link is a curve from port to port that leaves each of them square to its side', async () => {
   const scene = await make()
   scene.build(graph, new Map())
   const paths = new Map(scene.paths())
   expect(paths.size).toBe(3)
-  for (const points of paths.values()) expect(points).toHaveLength(2)
+  for (const points of paths.values()) expect(points.length).toBeGreaterThan(8)
   const modulation = paths.get('osc>g.gain')!
   // a little in front of the boxes, so the same place in x and y
   expect(modulation[0]!.slice(0, 2)).toEqual(scene.portAt('osc', 'out:0')!.slice(0, 2))
-  expect(modulation[1]!.slice(0, 2)).toEqual(scene.portAt('g', 'param:gain')!.slice(0, 2))
+  expect(modulation.at(-1)!.slice(0, 2)).toEqual(scene.portAt('g', 'param:gain')!.slice(0, 2))
+  // out of a port on the right, straight to the right to begin with; into one on the left, from the left
+  const [first, second, last, before] = [
+    modulation[0]!,
+    modulation[1]!,
+    modulation.at(-1)!,
+    modulation.at(-2)!,
+  ]
+  expect(Math.abs(second[1] - first[1])).toBeLessThan(Math.abs(second[0] - first[0]) / 4)
+  expect(Math.abs(last[1] - before[1])).toBeLessThan(Math.abs(last[0] - before[0]) / 4)
   scene.destroy()
 })
 

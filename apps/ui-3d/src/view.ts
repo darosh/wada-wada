@@ -32,6 +32,7 @@ import type { ViewState } from './hud-text.ts'
 import { createPiano } from './piano.ts'
 import { linkAt } from './pick.ts'
 import { Scene } from './scene.ts'
+import { techCursor, techHover, techNode } from './tech/cursor.ts'
 import { TechScene } from './tech/scene.ts'
 import { createTechEdit } from './tech/edit.ts'
 import { techPortNear } from './tech/near.ts'
@@ -150,6 +151,8 @@ export async function createView(
   const perspective = () => view.camera.mode === 'perspective'
   /** Where the camera was put. It is still there until the user moves it. */
   const placed = new Vector3()
+  /** The camera is to be framed as soon as the boxes that it looks at are there. */
+  let unframed = false
 
   /** Puts the camera where the tilt and the floor say, looking at the point that the orbit has. */
   function aimCamera(turn = true) {
@@ -218,6 +221,7 @@ export async function createView(
   }
   /** Looks straight at the xy plane, with all nodes in sight. */
   function frame() {
+    unframed = false
     const xs = [...seen().centers.values()].map((c) => c.x)
     const ys = [...seen().centers.values()].map((c) => c.y)
     const [x, y, width, height] = seen().centers.size
@@ -437,18 +441,41 @@ export async function createView(
   function follow(now: ViewState, changed: boolean) {
     const shrunk = now.graph.nodes.length < count
     if (changed) count = now.graph.nodes.length
+    if (framed !== now.document) cameras.clear()
     if (
       now.graph.nodes.length &&
-      (framed !== now.document || (changed && !shrunk && untouched()))
+      ((unframed && seen().centers.size > 0) ||
+        framed !== now.document ||
+        (changed && !shrunk && untouched()))
     ) {
       frame()
       framed = now.document
     }
   }
 
+  /** Where the camera was in each of the views: they are of different sizes. */
+  const cameras = new Map<boolean, { at: number[]; zoom: number; reach: number; placed: Vector3 }>()
+
+  /** Keeps the camera of the view that is left, and puts back that of the one that comes. */
+  function swapCamera(on: boolean) {
+    if (orbit) {
+      const at = [orbit.target.x, orbit.target.y]
+      cameras.set(technical, { at, zoom: view.camera.zoom, reach, placed: placed.clone() })
+    }
+    const kept = cameras.get(on)
+    unframed = !kept || !orbit
+    if (unframed) return
+    ;[orbit!.target.x, orbit!.target.y] = kept!.at as [number, number]
+    view.camera.zoom = kept!.zoom
+    reach = kept!.reach
+    placed.copyFrom(kept!.placed)
+    aimCamera()
+  }
+
   /** Shows the boxes in place of the honeycomb, or the other way. Both are built again. */
   function swap(on: boolean) {
     if (on === technical) return
+    swapCamera(on)
     view.root.removeChild(on ? scene.root : tech.root)
     view.root.addChild(on ? tech.root : scene.root)
     technical = on
@@ -469,9 +496,7 @@ export async function createView(
   function syncTech(now: ViewState, changed: boolean) {
     if (!technical) return
     if (changed) tech.build(now.graph, pins(), floorPins())
-    tech.setLocked(now.locked ?? {})
-    tech.show(now.selected)
-    tech.mark(now)
+    tech.refresh(now)
   }
 
   /** Brings the scene up to date with the last state. */
@@ -652,7 +677,7 @@ export async function createView(
   /** The names over the honeycomb, or while a cable is drawn in the boxes every point that it could take. */
   function overlays(offered: ReadonlyMap<string, readonly string[]>) {
     tech.setConnecting(technical && wiring !== undefined)
-    if (technical) return
+    if (technical) return tech.setGridScale(tech.pixelsPerRow(project))
     labels.names(offered)
     labels.tags()
   }
@@ -779,14 +804,12 @@ export async function createView(
   /** The cursor over a target: the boxes only select. */
   const cursorOf = (target: Target): CursorName =>
     technical
-      ? target && 'node' in target
-        ? 'select'
-        : 'idle'
+      ? techCursor(tech, target)
       : cursorFor(target, state?.playing, scene, state?.selected[0])
 
   /** Lights up what is under the pointer. What cannot be changed stays dark. */
   function light(target: Target) {
-    if (technical) return tech.hover(target && 'node' in target ? { node: target.node } : {})
+    if (technical) return tech.hover(techHover(target))
     const usable = target && !['idle', 'disabled'].includes(cursorOf(target))
     hud.hover(usable && 'legend' in target ? target.legend : undefined)
     if (!target || 'legend' in target) return scene.hover({})
@@ -808,7 +831,7 @@ export async function createView(
     if (param !== undefined) return { legend: param }
     if (!technical) return targetAt(view, scene, at, project)
     const node = tech.nodeAt(at, project, view.camera.position)
-    return node === undefined ? undefined : { node }
+    return node === undefined ? undefined : { node, zone: tech.rowAt(node, at, project) }
   }
   /** Takes where the pointer is. */
   const track = (event: PointerEvent) => {
@@ -819,11 +842,14 @@ export async function createView(
     // while a button is down the cursor is that of what started
     if (event.buttons) return
     const target = under(event)
-    setCursor(state?.connectable && portNear(at!, isOutput) ? 'select' : cursorOf(target))
+    const out = state?.connectable ? portNear(at!, isOutput) : undefined
+    if (technical && state?.connectable) tech.reach(out?.node ?? techNode(target))
+    setCursor(out ? 'select' : cursorOf(target))
     light(target)
     pointOver(clickedCell(new Point(at!.x, at!.y)))
   })
   app.canvas.addEventListener('pointerleave', () => {
+    tech.reach(undefined)
     light(undefined)
     pointOver(undefined)
   })

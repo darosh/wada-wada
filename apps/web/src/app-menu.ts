@@ -288,6 +288,7 @@ function viewMenu(s: MenuState, a: MenuActions): MenuItem {
           run: () => a.setTheme(id),
         })),
       },
+      check(s, a, 'technical', 'Debug', 'D'),
       { kind: 'action', label: 'Reset view', run: a.resetView },
       { kind: 'rule' },
       {
@@ -305,7 +306,6 @@ function viewMenu(s: MenuState, a: MenuActions): MenuItem {
           check(s, a, 'types', 'Types'),
           check(s, a, 'labels', 'Labels', 'L'),
           check(s, a, 'grid', 'Grid', 'G'),
-          check(s, a, 'technical', 'Technical view', 'D'),
           // keep for debug: Balls (B) and Facing ports (P), which are not flags of the menu now
           check(s, a, 'wireframe', 'Wireframe', 'W'),
         ],

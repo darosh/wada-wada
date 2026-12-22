@@ -53,7 +53,7 @@ export function edgeTags(
 }
 
 /** Names are paths, which are easier to read with room around the slashes. */
-const spaced = (id: string) => id.replaceAll('/', ' / ')
+export const spaced = (id: string) => id.replaceAll('/', ' / ')
 
 /**
  * The shortest edge, in pixels, that leaves room between the outline of a node and the

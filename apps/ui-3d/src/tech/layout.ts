@@ -45,6 +45,35 @@ function nearestFit(wanted: { x: number; y: number }, size: Placed, placed: read
   }
 }
 
+/**
+ * Moves each box a row at a time towards a point while it keeps the gap, nearest first, so
+ * that what is next to another is the gap from it and no more.
+ */
+function compact(items: readonly { box: Placed; to: () => { x: number; y: number } }[]) {
+  const all = items.map((i) => i.box)
+  const free = (box: Placed) => !all.some((other) => other !== box && crowded(box, other))
+  for (let pass = 0; pass < TECH.passes; pass++) {
+    let moved = false
+    for (const { box, to } of items) {
+      const goal = to()
+      for (let step = true; step;) {
+        step = false
+        for (const axis of ['x', 'y'] as const) {
+          const size = axis === 'x' ? box.width : box.height
+          const off = goal[axis] - (box[axis] + size / 2)
+          // less than a row off, as the middle of an odd box is: no step gets nearer
+          if (Math.abs(off) < 1) continue
+          const by = Math.sign(off)
+          box[axis] += by
+          if (free(box)) step = moved = true
+          else box[axis] -= by
+        }
+      }
+    }
+    if (!moved) break
+  }
+}
+
 /** The key that decides the layout: structure, never values. */
 const keyOf = (graph: Graph, floors: ReadonlyMap<string, number>, folded: ReadonlySet<string>) =>
   JSON.stringify([
@@ -93,6 +122,16 @@ export function placeBoxes(
       placed.push(box)
       boxes.set(id, box)
     }
+    // the point that each is drawn to: the middle of the destination that its cell is nearest
+    const middle = (id: string) => {
+      const cell = cells.get(id)!
+      const dest = destinations
+        .filter((d) => boxes.has(d.id) && (floors.get(d.id) ?? 0) === floor)
+        .toSorted((a, b) => distance(cell, cells.get(a.id)!) - distance(cell, cells.get(b.id)!))[0]
+      const at = dest && boxes.get(dest.id)
+      return at ? { x: at.x + at.width / 2, y: at.y + at.height / 2 } : { x: 0, y: 0 }
+    }
+    compact(ids.map(({ id }) => ({ box: boxes.get(id)!, to: () => middle(id) })))
   }
   last = { key, boxes }
   return boxes
