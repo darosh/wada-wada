@@ -246,7 +246,15 @@
     })
     marked.set(ranges.map(({ range }) => ({ range, options: { inlineClassName: 'linked' } })))
     const key = ranges.map((m) => m.start).join()
-    if (ranges[0] && key !== revealed) editor.revealRangeInCenter(ranges[0].range)
+    // A selection made in the code stays where it is: the user is looking at it. One made in 3D
+    // leaves the code alone while its first line is in view, or else brings that line to the top.
+    if (ranges[0] && key !== revealed && !editor.hasTextFocus()) {
+      const first = Math.min(...ranges.map(({ range }) => range.startLineNumber))
+      const seen = editor.getVisibleRanges()
+      const inView = (line: number) =>
+        seen.some((r) => r.startLineNumber <= line && line <= r.endLineNumber)
+      if (!inView(first)) editor.setScrollTop(editor.getTopForLineNumber(Math.max(1, first - 1)))
+    }
     revealed = key
   })
 
