@@ -1,6 +1,6 @@
 // What is done to a patch, written as a scenario. The workspace tells of the edits and the session
 // of what starts, stops and is muted, whoever did them: the user or an agent.
-import type { Edit } from '@wada-wada/graph'
+import { readMeta, tipsOf, type Edit } from '@wada-wada/graph'
 import { formatStep, type Step, type UiAction } from '@wada-wada/scenario'
 import { codeOf } from '../agent/layout.ts'
 import fresh from '../example-new.js?raw'
@@ -14,8 +14,33 @@ interface Pending {
   counted: boolean
 }
 
-/** The code without the layout blocks, and the blank space that they leave at its end. */
-const plain = (code: string) => codeOf(code).trimEnd()
+/**
+ * The code without the layout blocks, and the blank space that they leave at its end. The text of a
+ * tip is only in the layout blocks, but it is no layout: it comes after the code.
+ */
+const plain = (code: string) => {
+  const tips = tipsOf(code).map((t) => (t.event?.kind === 'tip' ? t.event.text : ''))
+  return codeOf(code).trimEnd() + (tips.length ? `\n/*tips ${JSON.stringify(tips)}*/` : '')
+}
+
+/**
+ * The step for a text typed in the layout blocks that only changed the text of one tip, and nothing
+ * for any other change. The text has to be a word of a scenario.
+ */
+function tipStep(before: string, after: string): Step | undefined {
+  const was = readMeta(before).meta
+  const now = readMeta(after).meta
+  if (!was?.tips || !now?.tips || codeOf(before) !== codeOf(after)) return
+  const changed = Object.keys(now.tips).filter((n) => was.tips![n]?.text !== now.tips![n]?.text)
+  if (changed.length !== 1) return
+  const [name] = changed
+  const text = now.tips[name!]!.text
+  if (text === undefined || /["\r\n]/.test(text) || !was.tips[name!]) return
+  // nothing else may differ: the block as it was, with this text, is the block as it is
+  const same = { ...was, tips: { ...was.tips, [name!]: { ...was.tips[name!], text } } }
+  if (JSON.stringify(same) !== JSON.stringify(now)) return
+  return { action: 'setTip', node: `tip:${name}`, text }
+}
 
 type Fields = Extract<Edit, { type: 'setParam' }>
 
@@ -91,7 +116,7 @@ export class Recorder {
     const step = this.#stepOf(edit, before, after, added)
     if (!step) return
     this.#untouched = false
-    if (this.#merges(step)) this.#pending!.step = step
+    if (this.#merges(step, !edit && codeOf(before) === codeOf(after))) this.#pending!.step = step
     else {
       this.#before.push(plain(before))
       this.#push(step, {
@@ -183,7 +208,10 @@ export class Recorder {
   #stepOf(edit: Edit | undefined, before: string, after: string, added?: string): Step | undefined {
     const whole = () =>
       plain(before) === plain(after) ? undefined : { action: 'setSource', code: after }
-    if (!edit) return whole()
+    if (!edit) {
+      const tip = tipStep(before, after)
+      return tip ? { ...tip, node: this.#ref(tip.node as string) } : whole()
+    }
     switch (edit.type) {
       case 'place':
       case 'move':
@@ -226,8 +254,12 @@ export class Recorder {
   }
 
   /** A drag of one param is one step. */
-  #merges(step: Step) {
+  #merges(step: Step, blocksOnly = false) {
     const last = this.#pending?.step
+    // typing in the layout blocks, such as the text of a tip, goes on as one step
+    if (blocksOnly && step.action === 'setSource' && last?.action === 'setSource') return true
+    if (step.action === 'setTip' && last?.action === 'setTip' && last.node === step.node)
+      return true
     return (
       step.action === 'setParam' &&
       last?.action === 'setParam' &&

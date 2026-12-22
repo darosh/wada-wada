@@ -1086,7 +1086,7 @@
         value={workspace.code}
         {generation}
         {marks}
-        onchange={(next) => (workspace.code = next)}
+        onchange={(next) => workspace.typed(next)}
         onescape={() => (editing = false)}
         onrun={toggleRun}
         onapply={() => workspace.applyTyped()}

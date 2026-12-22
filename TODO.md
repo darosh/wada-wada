@@ -77,6 +77,9 @@
 - [x] r should also hide scenario
 - [x] add scenario sharing (GZIP, base64url) #scenario=... (record, share, {space}, speed, run)
 - [x] add script sharing
+- [x] setTip script
+- [ ] improve recorder setLines
+- [ ] scenario missing bypass
 
 ## Missing visuals
 
@@ -104,3 +107,4 @@ Types of node the browser has (see the list in the README) that show only a labe
 
 - [ ] connection mode?
 - [x] bug: a node id that comes back with another type through a graph that lacks it keeps the old scene values (`scene.ts` `#outdate` compares only with the last graph), so an analyser was drawn with a gain's values and threw
+- max ds // -------------------------------------------------------------------

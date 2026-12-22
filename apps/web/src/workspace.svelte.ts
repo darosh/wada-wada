@@ -2,6 +2,8 @@
 import { tick } from 'svelte'
 import {
   isMetaEdit,
+  readMeta,
+  stripMeta,
   syntaxError,
   type CompositeType,
   type Edit,
@@ -77,6 +79,17 @@ export class Workspace {
   /** The text is not the one that the graph was made from. */
   get edited() {
     return this.session.source !== undefined && this.session.source !== this.code
+  }
+
+  /**
+   * The text as typed in the editor. A change of the layout blocks alone, such as the text of a tip,
+   * runs nothing again and is taken at once: no one has to apply it.
+   */
+  typed(next: string) {
+    this.code = next
+    const { source } = this.session
+    if (source === undefined || source === next) return
+    if (stripMeta(source) === stripMeta(next) && !readMeta(next).error) this.applyTyped()
   }
 
   /**

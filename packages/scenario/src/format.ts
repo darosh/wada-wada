@@ -24,6 +24,7 @@ const WORDS: Record<string, (step: Step) => unknown[]> = {
   add: (s) => [s.nodeType],
   connect: (s) => [s.from, s.to, s.param],
   disconnect: (s) => [s.edge],
+  setTip: (s) => [s.node, s.text],
   delete: (s) => [s.node],
   group: (s) => [s.name, ...(s.members as string[])],
   ungroup: (s) => [s.name],

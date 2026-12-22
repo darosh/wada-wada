@@ -40,3 +40,17 @@ test('text that fits at no size is cut with an ellipsis, and a long word is brok
 test('a blank text shows the default', () => {
   expect(lettering('   ', width).lines).toEqual(['!'])
 })
+
+test('the view is rebuilt when the text of a tip changes', async () => {
+  const { signature } = await import('../src/view-math.ts')
+  const tip = (text: string) =>
+    ({
+      graph: {
+        nodes: [{ id: 'tip:tip', type: 'Tip', event: { kind: 'tip', text } }],
+        edges: [],
+      },
+      cells: {},
+    }) as unknown as Parameters<typeof signature>[0]
+  expect(signature(tip('!'))).not.toBe(signature(tip('Mind the gap')))
+  expect(signature(tip('!'))).toBe(signature(tip('!')))
+})

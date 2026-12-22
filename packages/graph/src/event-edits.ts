@@ -475,6 +475,13 @@ function setDevice(document: string, id: string, prop: string, value: unknown): 
       list[nameOf(id)] = set(list[nameOf(id)] ?? refuse(`there is no node ${id}`))
     })
   }
+  if (id.startsWith('tip:')) {
+    if (prop !== 'text') refuse(`a tip has no ${prop}`)
+    if (typeof value !== 'string') refuse('the text of a tip is a text')
+    return arrange(document, ({ tips }) => {
+      tips[nameOf(id)] = { ...(tips[nameOf(id)] ?? refuse(`there is no node ${id}`)), text: value }
+    })
+  }
   if (id.startsWith('monitor:')) {
     if (prop !== 'mode') refuse(`a monitor has no ${prop}`)
     if (value !== 'roll' && value !== 'info') refuse('a monitor shows a roll or info')

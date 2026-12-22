@@ -57,6 +57,7 @@ const FIELDS: Record<string, string[]> = {
   add: ['nodeType'],
   connect: ['from', 'to', 'param?'],
   disconnect: ['edge'],
+  setTip: ['node', 'text'],
   delete: ['node'],
   ungroup: ['name'],
   group: ['name', 'members...'],

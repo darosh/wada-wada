@@ -5,6 +5,7 @@ import {
   editChanges,
   removalReason,
   readMeta,
+  stripMeta,
   withEvents,
   withTipCables,
   type Edit,
@@ -55,6 +56,18 @@ test('a tip has a cable to each node that it is about and that there is', () => 
 
 test('a tip that is not among the nodes has no cable', () => {
   expect(withTipCables(code, [gain], [])).toEqual([])
+})
+
+test('the text of a tip is set as a prop, in the metadata block alone', () => {
+  const next = edited(code, { type: 'setProp', node: 'tip:loose', prop: 'text', value: 'Louder' })
+  expect(tips(next)!.loose).toEqual({ text: 'Louder' })
+  expect(stripMeta(next)).toBe(stripMeta(code))
+})
+
+test('a tip has no other prop', () => {
+  expect(() =>
+    edited(code, { type: 'setProp', node: 'tip:loose', prop: 'size', value: 'big' }),
+  ).toThrow()
 })
 
 test('a tip is connected and disconnected in the metadata block alone', () => {

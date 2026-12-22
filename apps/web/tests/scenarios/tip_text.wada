@@ -1,0 +1,5 @@
+# the text of a tip is in the layout block of the code: setTip changes it, and it stays a node
+newFile
+add Tip as $tip:tip
+setTip $tip:tip "Mind the gap"
+expect node $tip:tip type Tip

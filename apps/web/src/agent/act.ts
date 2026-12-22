@@ -25,6 +25,7 @@ export type Step =
   | { action: 'delete'; node: string }
   | { action: 'setParam'; node: string; param: string; value: number }
   | { action: 'setProp'; node: string; prop: string; value: string | number | boolean }
+  | { action: 'setTip'; node: string; text: string }
   | { action: 'move'; node: string; cell: NodeCell }
   | { action: 'group'; name: string; members: string[] }
   | { action: 'ungroup'; name: string }
@@ -140,7 +141,7 @@ function missing(step: Record<string, unknown>) {
     const value = step[name]
     const good =
       kind === 'string'
-        ? isText(value) || (name === 'code' && typeof value === 'string')
+        ? isText(value) || ((name === 'code' || name === 'text') && typeof value === 'string')
         : kind === 'number'
           ? typeof value === 'number' && Number.isFinite(value)
           : kind === 'array'
@@ -421,6 +422,10 @@ async function takeStep(w: Workspace, step: Step, hooks: Hooks): Promise<StepRes
       return setParamStep(w, step, ids.node!)
     case 'setProp':
       return edit(w, { type: 'setProp', node: ids.node!, prop: step.prop, value: step.value }, [
+        ids.node!,
+      ])
+    case 'setTip':
+      return edit(w, { type: 'setProp', node: ids.node!, prop: 'text', value: step.text }, [
         ids.node!,
       ])
     case 'move':

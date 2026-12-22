@@ -36,6 +36,7 @@ export const stepSchemas = [
     'value',
   ]),
   step('setProp', { node: text, prop: text, value: {} }, ['node', 'prop', 'value']),
+  step('setTip', { node: text, text: { type: 'string' } }, ['node', 'text']),
   step(
     'move',
     { node: text, cell: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 3 } },

@@ -7,12 +7,15 @@ import { cellKey, type Hex } from './hex.ts'
 import type { ViewState } from './hud-text.ts'
 import type { Scene } from './scene.ts'
 
-/** Changes when nodes, links or saved places do, in whatever order they come. */
+/** Changes when nodes, links, saved places or the text of a tip do, in whatever order they come. */
 export const signature = ({ graph, cells }: ViewState) =>
   JSON.stringify([
     cells ?? {},
     graph.nodes
-      .map((n) => `${n.id} ${n.type} ${n.inputs} ${n.outputs}`)
+      .map(
+        (n) =>
+          `${n.id} ${n.type} ${n.inputs} ${n.outputs}${n.event?.kind === 'tip' ? ` ${JSON.stringify(n.event.text)}` : ''}`,
+      )
       .toSorted((a, b) => a.localeCompare(b)),
     graph.edges
       .map((e) => `${e.id} ${e.from} ${e.to} ${e.kind} ${e.param} ${e.output} ${e.input}`)
