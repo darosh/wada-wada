@@ -144,6 +144,16 @@ export class TechBox {
     row.key = key
   }
 
+  /** Where a point of the box is in the world: in rows from its top left, y down. */
+  at(x: number, y: number): [number, number, number] {
+    const { position } = this.group
+    return [
+      position.x + (x - this.#size.width / 2) * TECH.row,
+      position.y + (this.#size.height / 2 - y) * TECH.row,
+      position.z,
+    ]
+  }
+
   /** The four corners in the world, going round. */
   corners(): [number, number, number][] {
     const { x, y, z } = this.group.position

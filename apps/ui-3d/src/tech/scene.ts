@@ -1,17 +1,19 @@
 // The technical scene: every node a box on the row grid, with its params listed.
-import { Container3D, type Pointer3DEvent } from '@pixi/3d'
-import type { Graph, NodeLive } from '@wada-wada/graph'
+import { Container3D, FlatMaterial, Geometry3D, Mesh3D, type Pointer3DEvent } from '@pixi/3d'
+import type { Graph, GraphEdge, NodeLive } from '@wada-wada/graph'
 import type { Renderer } from 'pixi.js'
-import { FLOORS, TECH } from '../config.ts'
+import { FLOORS, NODE, TECH } from '../config.ts'
 import type { Hex } from '../hex.ts'
 import type { ViewState } from '../hud-text.ts'
 import { typeName } from '../labels.ts'
 import type { Vec3 } from '../line.ts'
-import type { Port } from '../ports.ts'
+import { edgesIn, endsOf, type Edges, type Port } from '../ports.ts'
+import { discData } from '../solid.ts'
 import type { Theme } from '../theme.ts'
 import type { ViewScene } from '../view-scene.ts'
 import { TechBox, type Look } from './box.ts'
 import { placeBoxes } from './layout.ts'
+import { techPortsOf, type TechPort } from './ports.ts'
 import { sizeOf } from './size.ts'
 import { TechText } from './text.ts'
 
@@ -45,6 +47,13 @@ export class TechScene implements ViewScene {
   #hovered: { node?: string; zone?: string; link?: string } = {}
   #locked: Record<string, readonly string[]> = {}
   #signals: Record<string, NodeLive> = {}
+  #edges: Edges = { nodes: new Map(), incoming: new Map(), outgoing: new Map() }
+  readonly #links = new Map<string, { edge: GraphEdge; mesh: Mesh3D; points: Vec3[] }>()
+  /** The points drawn, by node. */
+  readonly #ports = new Map<string, TechPort[]>()
+  readonly #portMeshes: Mesh3D[] = []
+  #connecting = false
+  #dot?: Geometry3D
 
   constructor(renderer: Renderer, theme: Theme) {
     this.#theme = theme
@@ -92,14 +101,95 @@ export class TechScene implements ViewScene {
       const { x, y } = box.group.position
       this.centers.set(node.id, { x, y, z })
     }
+    this.#edges = edgesIn(graph)
+    this.#drawLinks(graph)
+    this.#drawPorts()
     this.setHidden(this.#hidden)
     this.live(this.#signals, false)
+  }
+
+  #sizeOf(id: string) {
+    return sizeOf(this.#edges.nodes.get(id)!)
+  }
+
+  /** Where a port is in the world, whether it is drawn or not. */
+  #place(id: string, port: string): Vec3 | undefined {
+    const box = this.#boxes.get(id)
+    const node = this.#edges.nodes.get(id)
+    if (!box || !node) return
+    const found = techPortsOf(node, this.#sizeOf(id), this.#edges, true).find((p) => p.id === port)
+    return found && box.at(found.x, found.y)
+  }
+
+  /** A straight line for each link, from its output to its input. */
+  #drawLinks(graph: Graph) {
+    for (const { mesh } of this.#links.values()) mesh.destroy()
+    this.#links.clear()
+    for (const edge of graph.edges) {
+      const { from, to } = endsOf(edge)
+      const a = this.#place(edge.from, from)
+      const b = this.#place(edge.to, to)
+      if (!a || !b || edge.from === edge.to) continue
+      const lift = 3 * NODE.above
+      const points: Vec3[] = [
+        [a[0], a[1], a[2] + lift],
+        [b[0], b[1], b[2] + lift],
+      ]
+      const mesh = new Mesh3D({
+        geometry: new Geometry3D({
+          positions: new Float32Array(points.flat()),
+          indices: new Uint16Array([0, 1]),
+          topology: 'line-list',
+        }),
+        material: new FlatMaterial({ baseColor: this.#theme.link }),
+      })
+      this.root.addChild(mesh)
+      this.#links.set(edge.id, { edge, mesh, points })
+    }
+  }
+
+  /** The connection points that are seen: those of links, or all while a cable is drawn. */
+  #drawPorts() {
+    for (const mesh of this.#portMeshes) mesh.destroy()
+    this.#portMeshes.length = 0
+    this.#ports.clear()
+    this.#dot ??= new Geometry3D(discData(0, 0, TECH.port * TECH.row, TECH.portSides))
+    for (const [id, box] of this.#boxes) {
+      const node = this.#edges.nodes.get(id)!
+      const ports = techPortsOf(node, this.#sizeOf(id), this.#edges, this.#connecting)
+      this.#ports.set(id, ports)
+      for (const port of ports) {
+        const [x, y, z] = box.at(port.x, port.y)
+        const mesh = new Mesh3D({
+          geometry: this.#dot,
+          material: new FlatMaterial({
+            baseColor: port.connected ? this.#theme.port : this.#theme.link,
+          }),
+        })
+        mesh.position.set(x, y, z + 4 * NODE.above)
+        mesh.visible = box.group.visible
+        this.root.addChild(mesh)
+        this.#portMeshes.push(mesh)
+      }
+    }
+  }
+
+  /** Shows every connection point, or only those with a link. */
+  setConnecting(on: boolean) {
+    if (on === this.#connecting) return
+    this.#connecting = on
+    if (this.#graph) this.#drawPorts()
   }
 
   #clear() {
     for (const box of this.#boxes.values()) box.destroy()
     this.#boxes.clear()
     this.centers.clear()
+    for (const { mesh } of this.#links.values()) mesh.destroy()
+    this.#links.clear()
+    for (const mesh of this.#portMeshes) mesh.destroy()
+    this.#portMeshes.length = 0
+    this.#ports.clear()
   }
 
   setTheme(theme: Theme) {
@@ -112,6 +202,12 @@ export class TechScene implements ViewScene {
   setHidden(floors: ReadonlySet<number>) {
     this.#hidden = new Set(floors)
     for (const [id, box] of this.#boxes) box.group.visible = !this.#hidden.has(this.floorOf(id))
+    for (const { edge, mesh } of this.#links.values())
+      mesh.visible = this.#seen(edge.from) && this.#seen(edge.to)
+    if (this.#graph) this.#drawPorts()
+  }
+  #seen(id: string) {
+    return !this.#hidden.has(this.floorOf(id))
   }
   setLabels() {}
   setFacingPorts() {}
@@ -170,7 +266,10 @@ export class TechScene implements ViewScene {
   glow(_link: string): number | undefined {
     return undefined
   }
-  *paths(): Iterable<[string, Vec3[]]> {}
+  *paths(): Iterable<[string, Vec3[]]> {
+    for (const [id, { edge, points }] of this.#links)
+      if (this.#seen(edge.from) && this.#seen(edge.to)) yield [id, points]
+  }
   /** The node whose box is at a place of the screen, the closest to the camera. */
   nodeAt(
     at: { x: number; y: number },
@@ -189,11 +288,11 @@ export class TechScene implements ViewScene {
     }
     return found
   }
-  portsOf(_id: string): readonly Pick<Port, 'id' | 'kind' | 'connected' | 'tip'>[] {
-    return []
+  portsOf(id: string): readonly Pick<Port, 'id' | 'kind' | 'connected' | 'tip'>[] {
+    return this.#ports.get(id) ?? []
   }
-  portAt(_id: string, _port: string): Vec3 | undefined {
-    return undefined
+  portAt(id: string, port: string): Vec3 | undefined {
+    return this.#place(id, port)
   }
   hit() {}
   heard() {}
