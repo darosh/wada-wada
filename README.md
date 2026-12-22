@@ -195,7 +195,7 @@ An AI agent that can run JavaScript in the page can build and check patches thro
 The graph is not declared anywhere. It is found by running the code, and then tied back to the source text.
 
 ```mermaid
-%%{init: {"theme": "base", "themeVariables": {"fontSize": "15px"}}}%%
+%%{init: {"themeVariables": {"fontSize": "15px"}}}%%
 flowchart TD
   subgraph parse["1 · Parse (trace)"]
     direction TB
