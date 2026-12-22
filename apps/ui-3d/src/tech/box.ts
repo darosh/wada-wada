@@ -82,8 +82,6 @@ export class TechBox {
     const line = (y: number) =>
       new Sprite3D({
         texture: Texture.EMPTY,
-        width: size.width * TECH.row,
-        height: TECH.row,
         position: { x: 0, y: (half[1] / TECH.row - y) * TECH.row, z: 2 * NODE.above },
         alphaMode: 'mask',
         billboardMode: 'none',
@@ -116,12 +114,19 @@ export class TechBox {
       look.text,
       this.#size.width,
     )
-    this.#header.texture = texture
+    this.#fit(this.#header, texture)
     this.#headerKey = key
     for (const [i, row] of this.rows.entries()) {
       row.key = undefined
       this.setRow(i, this.#values[i] ?? '', look.text)
     }
+  }
+
+  /** Puts a picture on a sprite, and sizes it after: a size is kept in picture sizes. */
+  #fit(sprite: Sprite3D, texture: Texture) {
+    sprite.texture = texture
+    sprite.width = this.#size.width * TECH.row
+    sprite.height = TECH.row
   }
 
   setLine(color: string) {
@@ -135,7 +140,7 @@ export class TechBox {
     this.#values[index] = value
     const { key, texture } = this.#text.line(row.name, value, fill, this.#size.width)
     if (key === row.key) return
-    row.sprite.texture = texture
+    this.#fit(row.sprite, texture)
     row.key = key
   }
 

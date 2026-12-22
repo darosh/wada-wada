@@ -428,6 +428,8 @@ export const TECH = {
   /** The least free rows between two boxes, and the rows that one world unit of the honeycomb is. */
   gap: 3,
   scale: 10,
+  /** Boxes are wide and low: the honeycomb is squeezed this much up and down. */
+  squash: 0.5,
   /** The height of a row in the world, the pixels of a row of text, and the letter as a part of it. */
   row: 0.25,
   pixels: 40,

@@ -87,7 +87,7 @@ export function placeBoxes(
       const world = toWorld(cells.get(id)!)
       const wanted = {
         x: Math.round(world.x * TECH.scale - width / 2),
-        y: Math.round(-world.y * TECH.scale - height / 2),
+        y: Math.round(-world.y * TECH.scale * TECH.squash - height / 2),
       }
       const box = nearestFit(wanted, { x: 0, y: 0, width, height }, placed)
       placed.push(box)
