@@ -10,7 +10,8 @@
     "ready": "vp check && vp run -r check && vp test && vp run -r build",
     "prepare": "vp config",
     "preview": "vp build  apps/web && vp preview apps/web",
-    "deploy": "bash scripts/deploy.sh"
+    "deploy": "bash scripts/deploy.sh",
+    "cloc": "pnpx cloc . --exclude-dir=dist,node_modules --read-lang-def=./scripts/wada.cloc --include-lang=\"TypeScript,JavaScript,Svelte,Wada,Markdown,JSON\""
   },
   "devDependencies": {
     "@vitest/browser-playwright": "catalog:",
