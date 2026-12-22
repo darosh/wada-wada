@@ -34,6 +34,8 @@ const vowels = [
 // Filter resonance, the same for every vowel
 const q = [8, 10, 35, 40, 40]
 
+const P = [1, -1, -0.5, 0, -.5]
+
 /** @slider 24 60 1 */
 const root = 40 // the lowest note, as MIDI: 40 is E2
 
@@ -62,7 +64,7 @@ osc.connect(lowpass)
 master.connect(ctx.destination)
 
 // One param for the width, which each voice takes by its own share: from the left to the right
-const width = new ConstantSourceNode(ctx, { offset: 1 })
+const width = new ConstantSourceNode(ctx, { offset: .5 })
 width.start()
 
 // Five parallel formants: bandpass -> gain -> panner
@@ -74,8 +76,7 @@ const formants = q.map((Q, i) => {
   })
   const gain = new GainNode(ctx, { gain: vowels[0].a[i] })
   const pan = new StereoPannerNode(ctx)
-  // -1, -0.5, 0, 0.5, 1 times the width
-  const share = new GainNode(ctx, { gain: i / 2 - 1 })
+  const share = new GainNode(ctx, { gain: P[i] })
   width.connect(share).connect(pan.pan)
   lowpass.connect(filter).connect(gain).connect(pan).connect(master)
   return { filter, gain }
