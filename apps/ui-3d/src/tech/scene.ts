@@ -53,6 +53,8 @@ export class TechScene implements ViewScene {
   readonly #ports = new Map<string, TechPort[]>()
   readonly #portMeshes: Mesh3D[] = []
   #connecting = false
+  /** The node that is being changed by hand: what plays does not write over it. */
+  #holding?: string
   #dot?: Geometry3D
 
   constructor(renderer: Renderer, theme: Theme) {
@@ -239,6 +241,8 @@ export class TechScene implements ViewScene {
     this.#signals = nodes
     const types = new Map(this.#graph?.nodes.map((n) => [n.id, n.type]))
     for (const [id, box] of this.#boxes) {
+      // what is being changed by hand is not written over
+      if (id === this.#holding) continue
       const params = nodes[id]?.params
       const ink = this.#look(id, types.get(id)!).text
       for (const [i, row] of box.rows.entries()) {
@@ -308,7 +312,41 @@ export class TechScene implements ViewScene {
   hit() {}
   heard() {}
   setValues() {}
-  hold() {}
+  hold(id?: string) {
+    this.#holding = id
+  }
+
+  /** The live values of a param: where it is, its limits. */
+  paramOf(id: string, name: string) {
+    return this.#signals[id]?.params[name]
+  }
+
+  /** The param whose line is at a place of the screen, on a node. */
+  rowAt(
+    id: string,
+    at: { x: number; y: number },
+    project: (point: Vec3) => { x: number; y: number } | undefined,
+  ) {
+    const box = this.#boxes.get(id)
+    if (!box) return
+    for (const [i, row] of box.rows.entries()) {
+      const corners = box.rowCorners(i).map(project)
+      if (!corners.some((c) => !c) && inside(at, corners as { x: number; y: number }[]))
+        return row.name
+    }
+  }
+
+  /** Writes the value of a param as it is chosen, before the code has it. */
+  showValue(id: string, name: string, value: number) {
+    const box = this.#boxes.get(id)
+    const i = box?.rows.findIndex((r) => r.name === name) ?? -1
+    if (box && i >= 0) box.setRow(i, figure(value))
+  }
+
+  /** Whether a param cannot be changed. */
+  isLocked(id: string, name: string) {
+    return this.#locked[id]?.includes(name) ?? false
+  }
   refreshMidi() {}
   forget() {
     this.#signals = {}

@@ -154,6 +154,17 @@ export class TechBox {
     ]
   }
 
+  /** The four corners of the line of a param in the world, going round. */
+  rowCorners(index: number): [number, number, number][] {
+    const [top, bottom] = [TECH.header + index, TECH.header + index + 1]
+    return [
+      this.at(0, bottom),
+      this.at(this.#size.width, bottom),
+      this.at(this.#size.width, top),
+      this.at(0, top),
+    ]
+  }
+
   /** The four corners in the world, going round. */
   corners(): [number, number, number][] {
     const { x, y, z } = this.group.position

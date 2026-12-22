@@ -33,6 +33,7 @@ import { createPiano } from './piano.ts'
 import { linkAt } from './pick.ts'
 import { Scene } from './scene.ts'
 import { TechScene } from './tech/scene.ts'
+import { createTechEdit } from './tech/edit.ts'
 import { techPortNear } from './tech/near.ts'
 import type { ViewScene } from './view-scene.ts'
 import { targetAt, type Target } from './target.ts'
@@ -454,6 +455,7 @@ export async function createView(
     built = ''
     drag.cancel()
     knob.cancel()
+    techEdit.cancel()
     piano.cancel()
     wiring = undefined
     // what the honeycomb wrote on the screen goes, and comes back by itself
@@ -583,6 +585,18 @@ export async function createView(
       }
     },
   })
+  const techEdit = createTechEdit(
+    view,
+    tech,
+    {
+      preview: (node, param, value) => options.onpreview?.(node, param, value),
+      edit: (node, param, value) => options.onedit?.(node, param, value),
+    },
+    (at) => project(at),
+  )
+  tech.onpress = (id, event) => {
+    techEdit.press(id, event)
+  }
   const piano = createPiano(view, scene, {
     play: (node, note) => options.onplay?.(node, note),
     release: (node, note) => options.onrelease?.(node, note),
@@ -742,7 +756,7 @@ export async function createView(
   }
   view.on('pointertap', (event: Pointer3DEvent) => {
     // a value was changed: wherever it was let go, that is no click
-    if (event.button !== 0 || knob.dragged || piano.played) return
+    if (event.button !== 0 || knob.dragged || techEdit.dragged || piano.played) return
     const tapped = tappedId(event)
     if (tapped === false) return
     const id = tapped

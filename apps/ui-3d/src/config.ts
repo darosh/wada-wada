@@ -435,6 +435,8 @@ export const TECH = {
   portSides: 16,
   /** How near a pointer must be to a connection point, in pixels. */
   reach: 14,
+  /** Pixels of a drag that take a value from nothing to the top of its scale. */
+  drag: 240,
   /** The height of a row in the world, the pixels of a row of text, and the letter as a part of it. */
   row: 0.25,
   pixels: 40,
