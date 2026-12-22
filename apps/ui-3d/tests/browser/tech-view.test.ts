@@ -28,6 +28,11 @@ test('d swaps the discs for boxes, which can be picked, and back', async () => {
   expect(onselect).toHaveBeenCalledWith('gain', false)
   view.update({ ...idle, graph: drone, technical: false })
   expect(await picture()).toBe(discs)
+  // nothing, and a swap with nothing in the graph
+  view.update({ ...idle, technical: true })
+  await frames(2)
+  expect(view.locate('gain')).toBeUndefined()
+  view.update({ ...idle, technical: false })
   view.destroy()
   expect(errors).not.toHaveBeenCalled()
 })

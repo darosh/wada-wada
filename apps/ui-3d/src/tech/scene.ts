@@ -255,6 +255,12 @@ export class TechScene implements ViewScene {
     this.#outlines.length = 0
   }
 
+  /** Lets go of everything drawn: the view is not shown, and nothing is to be kept up to date. */
+  release() {
+    this.#clear()
+    this.#graph = undefined
+  }
+
   setTheme(theme: Theme) {
     this.#theme = theme
     if (this.#graph) this.build(this.#graph, this.#pins)

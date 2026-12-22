@@ -452,6 +452,7 @@ export async function createView(
     view.root.removeChild(on ? scene.root : tech.root)
     view.root.addChild(on ? tech.root : scene.root)
     technical = on
+    if (!on) tech.release()
     built = ''
     drag.cancel()
     knob.cancel()

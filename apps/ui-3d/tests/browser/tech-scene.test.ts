@@ -25,6 +25,25 @@ test('every node gets a centre, floors lift them', async () => {
   scene.destroy()
 })
 
+test('release lets go of all of it, and a build after it is the same', async () => {
+  const scene = await make()
+  scene.build(chain, new Map())
+  const before = structuredClone([...scene.centers])
+  scene.release()
+  expect(scene.centers.size).toBe(0)
+  expect(scene.root.children.length).toBe(0)
+  scene.build(chain, new Map())
+  expect([...scene.centers]).toEqual(before)
+  scene.destroy()
+})
+
+test('a node with no params is a box of its header', async () => {
+  const scene = await make()
+  scene.build(graph(['solo'], []), new Map())
+  expect(scene.centers.has('solo')).toBe(true)
+  scene.destroy()
+})
+
 test('a value does not move a box', async () => {
   const scene = await make()
   scene.build(chain, new Map())
