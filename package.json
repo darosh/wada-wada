@@ -11,10 +11,12 @@
     "prepare": "vp config",
     "preview": "vp build  apps/web && vp preview apps/web",
     "deploy": "bash scripts/deploy.sh",
-    "cloc": "pnpx cloc . --exclude-dir=dist,node_modules --read-lang-def=./scripts/wada.cloc --include-lang=\"TypeScript,JavaScript,Svelte,Wada,Markdown,JSON\""
+    "cloc": "pnpx cloc . --exclude-dir=dist,node_modules --read-lang-def=./scripts/wada.cloc --include-lang=\"TypeScript,JavaScript,Svelte,Wada,Markdown,JSON\"",
+    "test:ui": "vp test --ui --standalone --watch --coverage"
   },
   "devDependencies": {
     "@vitest/browser-playwright": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
     "playwright": "catalog:",
     "svelte": "catalog:",
     "typescript": "catalog:",

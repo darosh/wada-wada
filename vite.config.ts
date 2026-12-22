@@ -56,6 +56,9 @@ export default defineConfig({
   test: {
     // each package has its own settings, some run in a browser
     projects: ['apps/*', 'packages/*'],
+    coverage: {
+      provider: 'v8', // or 'istanbul'
+    },
   },
   run: {
     cache: true,

@@ -28,6 +28,7 @@ catalog:
   '@tonaljs/chord-detect': ^4.12.0
   '@tonaljs/midi': ^4.11.3
   vitest: 5.1.2
+  '@vitest/coverage-v8': 5.1.2
 overrides:
   vite@*: 'catalog:'
   vitest@*: 'catalog:'
