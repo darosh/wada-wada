@@ -299,6 +299,8 @@
   }
   /* a background only: an outline would be drawn around each piece that the tokens cut it in */
   .host :global(.linked) {
-    background: color-mix(in srgb, var(--accent) 28%, transparent);
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    border-top: 1px solid color-mix(in srgb, var(--accent) 100%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--accent) 100%, transparent);
   }
 </style>
