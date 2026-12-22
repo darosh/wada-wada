@@ -177,6 +177,7 @@
   let balls = $state(kept.balls ?? false)
   /** The 3D view shows the triangles of its meshes. */
   let wireframe = $state(false)
+  let technical = $state(false)
   /** The 3D view shows its honeycomb. */
   let grid = $state(kept.grid ?? true)
   /** The connection points of the 3D view face their peer as the camera turns. */
@@ -718,6 +719,7 @@
   const switches = {
     balls: () => (balls = !balls),
     wireframe: () => (wireframe = !wireframe),
+    technical: () => (technical = !technical),
     grid: () => (grid = !grid),
     labels: () => (labels = !labels),
     ports: () => (facingPorts = !facingPorts),
@@ -873,6 +875,9 @@
         case 'wireframe':
           wireframe = !wireframe
           break
+        case 'technical':
+          technical = !technical
+          break
         case 'info':
           info = !info
           break
@@ -926,6 +931,7 @@
           types,
           labels,
           grid,
+          technical,
           wireframe,
           info,
           showStereo,
@@ -1012,6 +1018,7 @@
     balls,
     wireframe,
     grid,
+    technical,
     facingPorts,
     theme,
     title:

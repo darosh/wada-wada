@@ -22,6 +22,7 @@ export type Flag =
   | 'types'
   | 'labels'
   | 'grid'
+  | 'technical'
   | 'wireframe'
   | 'info'
   | 'showStereo'
@@ -304,6 +305,7 @@ function viewMenu(s: MenuState, a: MenuActions): MenuItem {
           check(s, a, 'types', 'Types'),
           check(s, a, 'labels', 'Labels', 'L'),
           check(s, a, 'grid', 'Grid', 'G'),
+          check(s, a, 'technical', 'Technical view', 'D'),
           // keep for debug: Balls (B) and Facing ports (P), which are not flags of the menu now
           check(s, a, 'wireframe', 'Wireframe', 'W'),
         ],

@@ -31,6 +31,8 @@ export interface ViewScene {
   idOf(target: unknown): string | undefined
   isChosen(id: string): boolean
   glow(link: string): number | undefined
+  /** The points along each link, as drawn. */
+  paths(): Iterable<[string, Vec3[]]>
   portsOf(id: string): readonly Pick<Port, 'id' | 'kind' | 'connected' | 'tip'>[]
   portAt(id: string, port: string): Vec3 | undefined
   hit(id: string, notes?: number | readonly number[]): void

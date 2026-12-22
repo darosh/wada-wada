@@ -32,6 +32,8 @@ import type { ViewState } from './hud-text.ts'
 import { createPiano } from './piano.ts'
 import { linkAt } from './pick.ts'
 import { Scene } from './scene.ts'
+import { TechScene } from './tech/scene.ts'
+import type { ViewScene } from './view-scene.ts'
 import { targetAt, type Target } from './target.ts'
 import { themeOf, type ThemeName } from './theme.ts'
 import type { Vec3 } from './line.ts'
@@ -108,6 +110,13 @@ export async function createView(
   const first = themeOf(themed)
   const { app, view } = await startApp(element, first)
   const scene = new Scene(app.renderer, first)
+  const tech = new TechScene(app.renderer, first)
+  /**
+   * The technical boxes are shown in place of the honeycomb. The honeycomb is still built, as
+   * what writes cells, floors and new places asks it.
+   */
+  let technical = false
+  const seen = (): ViewScene => (technical ? tech : scene)
   const floor = new Floor(first)
   view.root.addChild(floor.root, scene.root)
   // a press on a name in the legend takes the value that it names
@@ -207,9 +216,9 @@ export async function createView(
   }
   /** Looks straight at the xy plane, with all nodes in sight. */
   function frame() {
-    const xs = [...scene.centers.values()].map((c) => c.x)
-    const ys = [...scene.centers.values()].map((c) => c.y)
-    const [x, y, width, height] = scene.centers.size
+    const xs = [...seen().centers.values()].map((c) => c.x)
+    const ys = [...seen().centers.values()].map((c) => c.y)
+    const [x, y, width, height] = seen().centers.size
       ? [
           (Math.min(...xs) + Math.max(...xs)) / 2,
           (Math.min(...ys) + Math.max(...ys)) / 2,
@@ -389,6 +398,7 @@ export async function createView(
     themed = name
     const theme = themeOf(name)
     scene.setTheme(theme)
+    tech.setTheme(theme)
     floor.setTheme(theme)
     panel.setTheme(theme)
     hud.setTheme(theme)
@@ -401,9 +411,11 @@ export async function createView(
   function outline() {
     if (!state) return
     floor.group(
-      litGroups(state)
-        .filter(({ floor: n }) => !hidden.has(n))
-        .map(({ cells, chosen, z }) => ({ cells, chosen, z })),
+      technical
+        ? []
+        : litGroups(state)
+            .filter(({ floor: n }) => !hidden.has(n))
+            .map(({ cells, chosen, z }) => ({ cells, chosen, z })),
     )
   }
   const litGroups = (now: ViewState) => litGroupsOf(scene, now, overCell, currentFloor())
@@ -432,11 +444,38 @@ export async function createView(
     }
   }
 
+  /** Shows the boxes in place of the honeycomb, or the other way. Both are built again. */
+  function swap(on: boolean) {
+    if (on === technical) return
+    view.root.removeChild(on ? scene.root : tech.root)
+    view.root.addChild(on ? tech.root : scene.root)
+    technical = on
+    built = ''
+    drag.cancel()
+    knob.cancel()
+    piano.cancel()
+    wiring = undefined
+    // what the honeycomb wrote on the screen goes, and comes back by itself
+    hud.annotate([])
+    hud.tags([])
+    light(undefined)
+  }
+
+  /** What the boxes are told besides the graph. */
+  function syncTech(now: ViewState, changed: boolean) {
+    if (!technical) return
+    if (changed) tech.build(now.graph, pins(), floorPins())
+    tech.setLocked(now.locked ?? {})
+    tech.show(now.selected)
+    tech.mark(now)
+  }
+
   /** Brings the scene up to date with the last state. */
   function sync() {
     if (!state) return
     forgetOutdated(state)
     paint(state.theme ?? 'neon')
+    swap(state.technical ?? false)
     const next = signature(state)
     // a rebuild would take the node out of the hand: it waits for the drop
     const changed = next !== built && !drag.busy
@@ -454,7 +493,8 @@ export async function createView(
     scene.setLabels(state.labels ? (state.classLabels ?? {}) : {})
     scene.setFacingPorts(state.facingPorts ?? false)
     scene.mark(state)
-    floor.show(state.grid ?? false)
+    syncTech(state, changed)
+    floor.show(!technical && (state.grid ?? false))
     outline()
     hud.update(state)
     panel.fade(state.faded ?? false)
@@ -469,6 +509,7 @@ export async function createView(
         .map(([n, cells]) => ({ cells, z: scene.zOf(n) })),
     )
     scene.setHidden(hidden)
+    tech.setHidden(hidden)
     refreshPanel()
   }
   /** The floors that the panel shows: those with nodes, one more each way, and all between. */
@@ -577,8 +618,9 @@ export async function createView(
   let at: { x: number; y: number } | undefined
 
   const near = () => ({ view, scene, project: (at: Vec3) => project(at) })
-  const nodeNear = (place: Corner) => nodeNearBy(near(), place)
-  const portNear = (place: Corner, wanted: PortWanted) => portNearBy(near(), state, place, wanted)
+  const nodeNear = (place: Corner) => (technical ? undefined : nodeNearBy(near(), place))
+  const portNear = (place: Corner, wanted: PortWanted) =>
+    technical ? undefined : portNearBy(near(), state, place, wanted)
 
   /** The parameters that nothing is connected to, for the nodes that a cable could go to or that the pointer is on. */
   function offers() {
@@ -602,8 +644,8 @@ export async function createView(
     floorZ.tick(ticker.deltaMS)
     panel.tilt(tilt.value)
     panel.height(arrowZ() / FLOORS.gap)
-    const hovered = scene.hoveredNode
-    panel.hover(hovered === undefined ? undefined : scene.floorOf(hovered))
+    const hovered = seen().hoveredNode
+    panel.hover(hovered === undefined ? undefined : seen().floorOf(hovered))
     if (currentFloor() !== listed) refreshPanel()
     yaw.tick(ticker.deltaMS)
     if (orbit) orbit.zoomToCursor = !perspective()
@@ -617,20 +659,22 @@ export async function createView(
     widen(ticker.deltaMS)
     aimCamera()
     drag.tick(ticker.deltaMS)
-    scene.orient(view.camera.quaternion)
+    seen().orient(view.camera.quaternion)
     let nearest = Infinity
-    for (const center of scene.centers.values()) {
+    for (const center of seen().centers.values()) {
       const { x, y, z } = view.camera.position
       nearest = Math.min(nearest, Math.hypot(center.x - x, center.y - y, center.z - z))
     }
     view.camera.near = nearFor(nearest)
-    scene.tick(ticker.deltaMS, state?.playing ?? false)
+    seen().tick(ticker.deltaMS, state?.playing ?? false)
     const offered = offers()
     scene.setOffers(offered)
-    labels.names(offered)
-    labels.tags()
+    if (!technical) {
+      labels.names(offered)
+      labels.tags()
+    }
     // the cable that is being drawn, from its output to the pointer
-    const start = wiring && scene.portAt(wiring.node, wiring.port)
+    const start = wiring && seen().portAt(wiring.node, wiring.port)
     const from = start && project(start)
     hud.cable(from && at ? { from, to: at } : undefined)
   })
@@ -669,16 +713,16 @@ export async function createView(
   }
   /** What a tap is on: a ball or a link, nothing, or `false` if it was the end of a drag. */
   function tappedId(event: Pointer3DEvent): string | undefined | false {
-    const id = scene.idOf(event.target3D)
+    const id = seen().idOf(event.target3D)
     // a press on a ball stays with the ball, so `down` is of an earlier one
     if (id !== undefined) return drag.dragged ? false : id
     if (down && Math.hypot(event.global.x - down.x, event.global.y - down.y) > POINTER.slack)
       return false
-    return linkAt(event.global, scene.paths(), project)
+    return linkAt(event.global, seen().paths(), project)
   }
   /** A tap on a clip while playing: only its button counts, not the rest of the ball, which is to drag. */
   function clipTapped(id: string, global: Point) {
-    if (state?.graph.nodes.find((n) => n.id === id)?.type !== 'Clip') return
+    if (technical || state?.graph.nodes.find((n) => n.id === id)?.type !== 'Clip') return
     const disc = discOf(view, scene, id)
     if (!disc) return
     const at = {
@@ -708,11 +752,18 @@ export async function createView(
     element.style.cursor = css
   }
 
+  /** The cursor over a target: the boxes only select. */
+  const cursorOf = (target: Target): CursorName =>
+    technical
+      ? target && 'node' in target
+        ? 'select'
+        : 'idle'
+      : cursorFor(target, state?.playing, scene, state?.selected[0])
+
   /** Lights up what is under the pointer. What cannot be changed stays dark. */
   function light(target: Target) {
-    const usable =
-      target &&
-      !['idle', 'disabled'].includes(cursorFor(target, state?.playing, scene, state?.selected[0]))
+    if (technical) return tech.hover(target && 'node' in target ? { node: target.node } : {})
+    const usable = target && !['idle', 'disabled'].includes(cursorOf(target))
     hud.hover(usable && 'legend' in target ? target.legend : undefined)
     if (!target || 'legend' in target) return scene.hover({})
     if ('link' in target) return scene.hover({ link: target.link })
@@ -730,7 +781,10 @@ export async function createView(
   const under = (event: PointerEvent): Target => {
     const at = place(event)
     const param = hud.entryAt(at)
-    return param === undefined ? targetAt(view, scene, at, project) : { legend: param }
+    if (param !== undefined) return { legend: param }
+    if (!technical) return targetAt(view, scene, at, project)
+    const node = tech.nodeAt(at, project, view.camera.position)
+    return node === undefined ? undefined : { node }
   }
   /** Takes where the pointer is. */
   const track = (event: PointerEvent) => {
@@ -741,11 +795,7 @@ export async function createView(
     // while a button is down the cursor is that of what started
     if (event.buttons) return
     const target = under(event)
-    setCursor(
-      state?.connectable && portNear(at!, isOutput)
-        ? 'select'
-        : cursorFor(target, state?.playing, scene, state?.selected[0]),
-    )
+    setCursor(state?.connectable && portNear(at!, isOutput) ? 'select' : cursorOf(target))
     light(target)
     pointOver(clickedCell(new Point(at!.x, at!.y)))
   })
@@ -801,14 +851,9 @@ export async function createView(
     // only the left button does anything: the camera is turned from the panel
     if (event.button !== 0) return
     const target = under(event)
-    setCursor(
-      target && !('link' in target)
-        ? cursorFor(target, state?.playing, scene, state?.selected[0])
-        : 'pan',
-    )
+    setCursor(target && !('link' in target) ? cursorOf(target) : 'pan')
   })
-  const letGo = (event: PointerEvent) =>
-    setCursor(cursorFor(under(event), state?.playing, scene, state?.selected[0]))
+  const letGo = (event: PointerEvent) => setCursor(cursorOf(under(event)))
   addEventListener('pointerup', letGo)
   setCursor('idle')
 
@@ -820,16 +865,17 @@ export async function createView(
     live(nodes) {
       for (const [id, one] of Object.entries(nodes)) known.set(id, Object.keys(one.params))
       scene.live(nodes, state?.playing ?? false)
+      tech.live(nodes, state?.playing ?? false)
     },
-    glow: (link) => scene.glow(link),
+    glow: (link) => seen().glow(link),
     locate(id) {
-      const center = scene.centers.get(id)
+      const center = seen().centers.get(id)
       if (center) return project([center.x, center.y, center.z])
-      for (const [link, points] of scene.paths())
+      for (const [link, points] of seen().paths())
         if (link === id) return project(points[Math.floor(points.length / 2)]!)
     },
     locatePort(node, port) {
-      const at = scene.portAt(node, port)
+      const at = seen().portAt(node, port)
       return at && project(at)
     },
     resetView: () => frame(),
@@ -944,9 +990,10 @@ export async function createView(
       delete element.dataset.cursor
       orbit?.destroy()
       panel.destroy()
-      view.root.removeChild(floor.root, scene.root)
+      view.root.removeChild(floor.root, scene.root, tech.root)
       floor.destroy()
       scene.destroy()
+      tech.destroy()
       app.destroy({ removeView: true }, { children: true })
     },
   }

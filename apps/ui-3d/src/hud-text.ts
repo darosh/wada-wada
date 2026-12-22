@@ -33,6 +33,8 @@ export interface ViewState {
   balls?: boolean
   /** The lines of the honeycomb are drawn. */
   grid?: boolean
+  /** Nodes are shown as boxes with their params, in place of the honeycomb. */
+  technical?: boolean
   /** Connection points face their peer as the camera turns, instead of staying put. */
   facingPorts?: boolean
   /** The colours, `neon` when not given. */

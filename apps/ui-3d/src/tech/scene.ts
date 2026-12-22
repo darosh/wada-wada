@@ -21,6 +21,15 @@ export const figure = (value: number) => {
   return text.length > TECH.valueChars ? value.toExponential(1) : text
 }
 
+/** Whether a point is inside a convex polygon, whichever way round it goes. */
+function inside(at: { x: number; y: number }, polygon: readonly { x: number; y: number }[]) {
+  const signs = polygon.map((a, i) => {
+    const b = polygon[(i + 1) % polygon.length]!
+    return Math.sign((b.x - a.x) * (at.y - a.y) - (b.y - a.y) * (at.x - a.x))
+  })
+  return signs.every((s) => s >= 0) || signs.every((s) => s <= 0)
+}
+
 export class TechScene implements ViewScene {
   readonly root = new Container3D()
   readonly centers = new Map<string, { x: number; y: number; z: number }>()
@@ -160,6 +169,25 @@ export class TechScene implements ViewScene {
   }
   glow(_link: string): number | undefined {
     return undefined
+  }
+  *paths(): Iterable<[string, Vec3[]]> {}
+  /** The node whose box is at a place of the screen, the closest to the camera. */
+  nodeAt(
+    at: { x: number; y: number },
+    project: (point: Vec3) => { x: number; y: number } | undefined,
+    camera: { x: number; y: number; z: number },
+  ) {
+    let found: string | undefined
+    let closest = Infinity
+    for (const [id, box] of this.#boxes) {
+      if (!box.group.visible) continue
+      const corners = box.corners().map(project)
+      if (corners.some((c) => !c) || !inside(at, corners as { x: number; y: number }[])) continue
+      const { x, y, z } = this.centers.get(id)!
+      const far = Math.hypot(x - camera.x, y - camera.y, z - camera.z)
+      if (far < closest) [found, closest] = [id, far]
+    }
+    return found
   }
   portsOf(_id: string): readonly Pick<Port, 'id' | 'kind' | 'connected' | 'tip'>[] {
     return []

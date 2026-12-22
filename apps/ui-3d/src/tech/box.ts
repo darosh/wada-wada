@@ -139,6 +139,18 @@ export class TechBox {
     row.key = key
   }
 
+  /** The four corners in the world, going round. */
+  corners(): [number, number, number][] {
+    const { x, y, z } = this.group.position
+    const [w, h] = [(this.#size.width * TECH.row) / 2, (this.#size.height * TECH.row) / 2]
+    return [
+      [x - w, y - h, z],
+      [x + w, y - h, z],
+      [x + w, y + h, z],
+      [x - w, y + h, z],
+    ]
+  }
+
   keys() {
     return [this.#headerKey, ...this.rows.map((r) => r.key)]
   }
