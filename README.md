@@ -195,7 +195,7 @@ An AI agent that can run JavaScript in the page can build and check patches thro
 The graph is not declared anywhere. It is found by running the code, and then tied back to the source text.
 
 ```mermaid
-%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#27324a", "primaryTextColor": "#e6edf7", "primaryBorderColor": "#6f8fd6", "lineColor": "#8ea0c0", "secondaryColor": "#1c2333", "tertiaryColor": "#1c2333", "clusterBkg": "#1c2333", "clusterBorder": "#4b5b7a", "titleColor": "#e6edf7", "edgeLabelBackground": "#1c2333", "fontSize": "15px"}}}%%
+%%{init: {"theme": "base", "themeVariables": {"fontSize": "15px"}}}%%
 flowchart TD
   subgraph parse["1 · Parse (trace)"]
     direction TB
@@ -220,8 +220,6 @@ flowchart TD
   result -->|"3D view"| ui(["web app"])
   ui -->|"edit: connect, delete, number"| src
 
-  classDef store fill:#3c3c3c,stroke:#9c9c9c,color:#f0f0f0
-  classDef action fill:#2e2e2e,stroke:#8a8a8a,color:#eeeeee
   class sites,report,result store
   class exec,ui action
 ```
