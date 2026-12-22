@@ -150,3 +150,10 @@ test('a padding of a quarter row is the same on every side', () => {
   const [one] = smoothed([box(0, 0, 10, 4)], 1.25, 5, [])
   expect(one).toMatchObject({ x: -1.25, y: -1.25, width: 12.5, height: 6.5 })
 })
+
+test('a box far off to the left, or anywhere else, does not block what closing fills', () => {
+  const pair = [box(0, 0, 10, 4), box(13, 0, 10, 4)]
+  const [x, y] = [-60, -2]
+  for (const away of [box(x, y, 12, 5), box(80, y, 12, 5), box(0, 60, 12, 5), box(0, -60, 12, 5)])
+    expect(loopsOf(smoothed(pair, 1.25, 5, [away]), 0)).toHaveLength(1)
+})

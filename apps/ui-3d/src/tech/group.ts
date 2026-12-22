@@ -266,7 +266,8 @@ export function smoothed(
       Math.max(0, Math.round((x1! - ox) * cell)),
       Math.min(w, Math.round((x2! - ox) * cell)),
     ]
-    for (let y = ya; y < yb; y++) grid.fill(1, y * w + xa, y * w + xb)
+    // a box off the raster has nothing to paint: a negative end would count from the back
+    if (xb > xa) for (let y = ya; y < yb; y++) grid.fill(1, y * w + xa, y * w + xb)
   }
   const own = new Uint8Array(w * h)
   for (const g of grown) paint(own, g)
