@@ -425,4 +425,7 @@ export const TECH = {
   minWidth: 8,
   /** Characters kept for a value, so that a new value never changes the size. */
   valueChars: 8,
+  /** The least free rows between two boxes, and the rows that one world unit of the honeycomb is. */
+  gap: 3,
+  scale: 10,
 }

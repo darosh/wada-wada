@@ -1,0 +1,100 @@
+// Where the boxes go: in the order of the honeycomb layout, away from its centres, each on
+// the nearest place of the row grid that keeps the gap. y counts down, in rows.
+import type { Graph } from '@wada-wada/graph'
+import { TECH } from '../config.ts'
+import { distance, toWorld, type Hex } from '../hex.ts'
+import { layoutGraph } from '../layout.ts'
+import { sizeOf } from './size.ts'
+
+/** The top left corner of a box and its size, in whole rows. */
+export interface Placed {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+let last: { key: string; boxes: Map<string, Placed> } | undefined
+
+export const clearPlaced = () => (last = undefined)
+
+/** Whether two boxes are less than the gap apart on both axes. */
+const crowded = (a: Placed, b: Placed) =>
+  a.x < b.x + b.width + TECH.gap &&
+  b.x < a.x + a.width + TECH.gap &&
+  a.y < b.y + b.height + TECH.gap &&
+  b.y < a.y + a.height + TECH.gap
+
+/** The nearest top left to `wanted` where the box is not crowded by one of `placed`. */
+function nearestFit(wanted: { x: number; y: number }, size: Placed, placed: readonly Placed[]) {
+  const at = (x: number, y: number): Placed => ({ ...size, x, y })
+  for (let k = 0; ; k++) {
+    let best: Placed | undefined
+    let bestFar = Infinity
+    for (let dx = -k; dx <= k; dx++)
+      for (let dy = -k; dy <= k; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== k) continue
+        const box = at(wanted.x + dx, wanted.y + dy)
+        const far = dx * dx + dy * dy
+        if (far < bestFar && !placed.some((p) => crowded(box, p))) {
+          best = box
+          bestFar = far
+        }
+      }
+    if (best) return best
+  }
+}
+
+/** The key that decides the layout: structure, never values. */
+const keyOf = (graph: Graph, floors: ReadonlyMap<string, number>, folded: ReadonlySet<string>) =>
+  JSON.stringify([
+    graph.nodes.map((n) => [n.id, n.type, Object.keys(n.params), folded.has(n.id)]),
+    graph.edges.map((e) => [e.from, e.to, e.param, e.kind]),
+    graph.nodes.map((n) => floors.get(n.id) ?? 0),
+  ])
+
+export function placeBoxes(
+  graph: Graph,
+  floors: ReadonlyMap<string, number> = new Map(),
+  folded: ReadonlySet<string> = new Set(),
+): Map<string, Placed> {
+  const key = keyOf(graph, floors, folded)
+  if (last?.key === key) return last.boxes
+  const cells = layoutGraph(graph)
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]))
+  const destinations = graph.nodes.filter((n) => n.type === 'AudioDestinationNode')
+  const centres: Hex[] = destinations.length
+    ? destinations.map((n) => cells.get(n.id)!)
+    : [{ q: 0, r: 0 }]
+  const near = (cell: Hex) =>
+    centres.reduce((best, c) => (distance(cell, c) < distance(cell, best) ? c : best))
+  const order = (id: string) => {
+    const cell = cells.get(id)!
+    const centre = near(cell)
+    const from = toWorld(centre)
+    const to = toWorld(cell)
+    return { id, far: distance(cell, centre), angle: Math.atan2(to.y - from.y, to.x - from.x) }
+  }
+  const boxes = new Map<string, Placed>()
+  const floorsUsed = new Set(graph.nodes.map((n) => floors.get(n.id) ?? 0))
+  for (const floor of floorsUsed) {
+    const ids = graph.nodes
+      .filter((n) => (floors.get(n.id) ?? 0) === floor && cells.has(n.id))
+      .map((n) => order(n.id))
+      .toSorted((a, b) => a.far - b.far || a.angle - b.angle || a.id.localeCompare(b.id))
+    const placed: Placed[] = []
+    for (const { id } of ids) {
+      const { width, height } = sizeOf(byId.get(id)!, folded.has(id))
+      const world = toWorld(cells.get(id)!)
+      const wanted = {
+        x: Math.round(world.x * TECH.scale - width / 2),
+        y: Math.round(-world.y * TECH.scale - height / 2),
+      }
+      const box = nearestFit(wanted, { x: 0, y: 0, width, height }, placed)
+      placed.push(box)
+      boxes.set(id, box)
+    }
+  }
+  last = { key, boxes }
+  return boxes
+}
