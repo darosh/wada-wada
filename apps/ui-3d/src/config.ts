@@ -428,4 +428,12 @@ export const TECH = {
   /** The least free rows between two boxes, and the rows that one world unit of the honeycomb is. */
   gap: 3,
   scale: 10,
+  /** The height of a row in the world, the pixels of a row of text, and the letter as a part of it. */
+  row: 0.25,
+  pixels: 40,
+  font: 0.62,
+  /** The room before the first and after the last letter, in rows. */
+  pad: 0.4,
+  /** Most textures kept before those not shown are dropped. */
+  textures: 400,
 }
