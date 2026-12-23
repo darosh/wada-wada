@@ -461,7 +461,7 @@ export const TECH = {
   /** Rows of the grid beyond the outermost boxes. */
   around: 4,
   /** The least size of a cell of the grid on screen, in pixels: past it only every 5th or 25th line is drawn. */
-  cell: 8,
+  cell: 16,
   /** Rounds of moving boxes towards their centre. */
   passes: 12,
   /** Pixels of a drag that take a value from nothing to the top of its scale. */
