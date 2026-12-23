@@ -11,6 +11,7 @@ import { cursorCss, type CursorName } from './cursor.ts'
 import { cursorFor } from './target-cursor.ts'
 import { isOutput, litGroupsOf, projectionFor, signature, slopeOf } from './view-math.ts'
 import { startApp } from './view-app.ts'
+import { gateRender, waking } from './render-gate.ts'
 import { createLabels, type Corner } from './view-labels.ts'
 import {
   nodeNear as nodeNearBy,
@@ -720,6 +721,14 @@ export async function createView(
     hud.cable(from && at ? { from, to: at } : undefined)
   })
 
+  // the picture is drawn at once while the camera or a glide moves, something plays or is asked
+  const wake = gateRender(app, scene, {
+    camera: view.camera,
+    glides: [tilt, floorZ, yaw],
+    // the technical boxes are not told of what changes
+    busy: () => technical || (state?.playing ?? false),
+  })
+
   const project = ([x, y, z]: Vec3) => {
     const point = view.worldToScreen(new Vector3(x, y, z), new Point())
     return point ? { x: point.x, y: point.y } : undefined
@@ -899,7 +908,7 @@ export async function createView(
   addEventListener('pointerup', letGo)
   setCursor('idle')
 
-  return {
+  const api: View = {
     update(next) {
       state = next
       sync()
@@ -1039,4 +1048,5 @@ export async function createView(
       app.destroy({ removeView: true }, { children: true })
     },
   }
+  return waking(api, 'update glow resetView shiftFloor hit heard note preview pointAt', wake)
 }

@@ -215,7 +215,18 @@ export class Scene implements ViewScene {
     applyPart(this.#kit, this.#wireframe, part, highlight)
   }
 
+  /** Counts what changed how the scene looks that no input and no tick tells of: a picture drawn again. */
+  changes = 0
+
+  /** Whether something goes on in the scene that changes it by itself, as a ring that turns. */
+  busy() {
+    if (this.#chosen.size) return true
+    for (const node of this.#nodes.values()) if (node.dashed) return true
+    return false
+  }
+
   #sketch(node: Node, shapes: Shape[]) {
+    this.changes++
     sketchNode(this.#kit, this.#wireframe, node, shapes)
   }
 
@@ -981,7 +992,10 @@ export class Scene implements ViewScene {
       const lit = id === this.#hovered.link ? HOVER : 0
       const strength = DIM + BRIGHT * Math.max(link.level, lit)
       const { emissive } = link.material
-      if (emissive && emissive.strength !== strength) emissive.strength = strength
+      if (emissive && link.strength !== strength) {
+        link.strength = emissive.strength = strength
+        this.changes++
+      }
     }
   }
 

@@ -24,6 +24,8 @@ export interface Link {
   material: Material3D
   /** How strongly it glows now, 0 to 1. */
   level: number
+  /** What its glow was last set to: the material gives it back in another precision. */
+  strength?: number
   /** The path as it is with the camera head on. */
   flat: Vec3[]
   /** It goes around nodes in the way. */
