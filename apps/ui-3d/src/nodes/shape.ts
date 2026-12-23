@@ -14,6 +14,15 @@ export interface Shape extends Mesh {
 
 export type Arc = (typeof ARCS)['lower']
 
+/**
+ * A line with exactly `count` points, the spare ones repeating the last. A picture then keeps its
+ * mesh from one draw to the next, and only moves it, however many points the line needed.
+ */
+export const spare = (points: Point[], count: number): Point[] =>
+  points.length >= count
+    ? points
+    : [...points, ...Array.from({ length: count - points.length }, () => points.at(-1)!)]
+
 /** Coarse enough that a value which barely moves is not drawn again. */
 export const rounded = (value: number) => Number(value.toPrecision(3))
 

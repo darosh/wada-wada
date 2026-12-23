@@ -23,6 +23,7 @@ import {
   onArc,
   onZone,
   rounded,
+  spare,
   turnDetune,
   typeMarks,
   type Shape,
@@ -69,7 +70,13 @@ function trace(values: FilterValues): Trace {
   const found = samples(values, SEGMENTS.curve)
   const center = centerX(values)
   const { x, db } = found.find((s) => s.x === center)!
-  const made = { curve: found.map((s) => place(s.x, s.db)), at: place(x, db) }
+  const made = {
+    curve: spare(
+      found.map((s) => place(s.x, s.db)),
+      SEGMENTS.curve,
+    ),
+    at: place(x, db),
+  }
   if (traced.size >= KEPT) traced.clear()
   traced.set(key, made)
   return made

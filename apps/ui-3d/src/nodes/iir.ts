@@ -5,6 +5,7 @@ import { rectData, lineData } from '../solid.ts'
 import { iirResponseAt, sampled, type Coefficients } from './filter-response.ts'
 import { place } from './filter.ts'
 import { informs } from './info.ts'
+import { spare } from './shape.ts'
 
 export const iir = informs<Coefficients>({
   read: ({ coefficients }: NodeLive) => coefficients,
@@ -21,7 +22,10 @@ export const iir = informs<Coefficients>({
       color: palette.text,
       layer: 1,
       ...lineData(
-        sampled((xs) => iirResponseAt(values, xs), SEGMENTS.curve).map((s) => place(s.x, s.db)),
+        spare(
+          sampled((xs) => iirResponseAt(values, xs), SEGMENTS.curve).map((s) => place(s.x, s.db)),
+          SEGMENTS.curve,
+        ),
         PICTURE.curve,
       ),
     },
