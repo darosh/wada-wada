@@ -218,6 +218,13 @@ export const AUTOPILOT = {
    */
   follow: 1.6,
   /**
+   * What the camera goes to is never farther off than this many reaches, so that a far shot
+   * is flown at the speed of a near one, and takes longer, and not the same time.
+   */
+  lead: 0.2,
+  /** The same for tilt and yaw, in degrees: the turns are most of what moves on the screen. */
+  turn: 6,
+  /**
    * The camera never comes so close that fewer cells than this fit the height of the screen,
    * on the occupied floor that is nearest to it.
    */

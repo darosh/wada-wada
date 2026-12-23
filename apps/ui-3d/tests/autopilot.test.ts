@@ -53,6 +53,34 @@ const away = (a: Pose, b: Pose) =>
   Math.hypot(a.x - b.x, a.y - b.y, a.reach - b.reach, a.tilt - b.tilt)
 
 describe('Autopilot', () => {
+  it('flies a far shot no faster than a near one: its speed is held to a part of the reach a second', () => {
+    const far = Array.from({ length: 4 }, (_, i) => place(i ? `n${i}` : 'osc', i * 400, 0))
+    const pilot = make({ spots: () => far })
+    pilot.start(start)
+    const poses = run(pilot, 20_000)
+    const fastest = Math.max(
+      ...poses.slice(1).map((p, i) => {
+        const before = poses[i]!
+        const moved = Math.hypot(p.x - before.x, p.y - before.y, p.reach - before.reach)
+        return ((moved / 16) * 1000) / Math.max(before.reach, 1)
+      }),
+    )
+    expect(fastest).toBeLessThan(AUTOPILOT.lead * 1.2)
+  })
+
+  it('turns no faster than a part of `turn` degrees a second', () => {
+    const pilot = make()
+    pilot.start(start)
+    const poses = run(pilot, 30_000)
+    const fastest = Math.max(
+      ...poses.slice(1).map((p, i) => {
+        const b = poses[i]!
+        return (Math.hypot(p.tilt - b.tilt, ((p.yaw - b.yaw + 540) % 360) - 180) / 16) * 1000
+      }),
+    )
+    expect(fastest).toBeLessThan(AUTOPILOT.turn)
+  })
+
   it('does nothing until it is started', () => {
     const pilot = make()
     expect(pilot.state).toBe('off')
@@ -137,7 +165,7 @@ describe('Autopilot', () => {
     let last: Pose | undefined
     let before: Shot | undefined
     const speeds: number[] = []
-    for (let i = 0; i < 60_000 / 16; i++) {
+    for (let i = 0; i < 180_000 / 16; i++) {
       const pose = pilot.tick(16, sounding)!
       if (before && pilot.shot !== before && last) speeds.push(away(pose, last) / 16)
       before = pilot.shot

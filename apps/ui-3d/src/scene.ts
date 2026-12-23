@@ -729,10 +729,14 @@ export class Scene implements ViewScene {
     ribbonLink(link, view, this.#kit.looks.linkLine, this.#wireframe)
   }
 
-  /** Turns the ports to the camera. */
+  /**
+   * Turns the ports to the camera, and the ribbons of the links with them, which costs a lot on a
+   * large patch. So it waits until the camera has turned a little (a quarter of a degree): a slow
+   * turn of the camera is no more than that for a few frames, and nobody sees it.
+   */
   orient({ x, y, z, w }: { x: number; y: number; z: number; w: number }) {
     const last = this.#turn
-    if (Math.hypot(x - last.x, y - last.y, z - last.z, w - last.w) < 1e-5) return
+    if (Math.hypot(x - last.x, y - last.y, z - last.z, w - last.w) < 2e-3) return
     this.#turn = { x, y, z, w }
     this.#turnNodes(true)
   }

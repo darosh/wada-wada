@@ -102,7 +102,7 @@ export class Autopilot {
     if (this.#over(places)) this.#next(places)
     const shot = this.#shot!
     this.#age += ms
-    const target = this.#aim(shot)
+    const target = this.#reined(this.#aim(shot))
     for (const k of KEYS) {
       const to = k === 'yaw' ? turnTo(this.#springs.yaw.value, target.yaw) : target[k]
       this.#follow(k, to, AUTOPILOT.omega[k === 'x' || k === 'y' || k === 'z' ? 'move' : k], ms)
@@ -144,6 +144,32 @@ export class Autopilot {
     const at = splineAt(this.#where, u)
     const how = splineAt(this.#how, u)
     return { x: at.x, y: at.y, z: at.z, reach: how.x, tilt: how.y, yaw: how.z }
+  }
+
+  /**
+   * The aim, held at most `AUTOPILOT.lead` reaches and `AUTOPILOT.turn` degrees from where the camera is. The springs go
+   * faster the farther the aim, so that a far shot would be flown at a speed that is too much.
+   */
+  #reined(aim: Pose): Pose {
+    const s = this.#springs
+    const limit = AUTOPILOT.lead * Math.max(CAMERA.minDistance, s.reach.value)
+    const [dx, dy, dz] = [aim.x - s.x.value, aim.y - s.y.value, aim.z - s.z.value]
+    const far = Math.hypot(dx, dy, dz)
+    const f = far > limit ? limit / far : 1
+    const dr = aim.reach - s.reach.value
+    const turn = (key: 'tilt' | 'yaw', to: number) => {
+      const d = (key === 'yaw' ? turnTo(s.yaw.value, to) : to) - s[key].value
+      return s[key].value + Math.max(-AUTOPILOT.turn, Math.min(AUTOPILOT.turn, d))
+    }
+    return {
+      ...aim,
+      x: s.x.value + dx * f,
+      y: s.y.value + dy * f,
+      z: s.z.value + dz * f,
+      reach: s.reach.value + Math.max(-limit, Math.min(limit, dr)),
+      tilt: turn('tilt', aim.tilt),
+      yaw: turn('yaw', aim.yaw),
+    }
   }
 
   /** The carrot goes to `to`, and the spring to the carrot. */
