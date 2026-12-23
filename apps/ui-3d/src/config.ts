@@ -153,6 +153,72 @@ export const LAYOUT = {
   aspect: 16 / 10,
 }
 
+/** The shots of the autopilot, which films the patch by itself (key a). */
+export const AUTOPILOT = {
+  /** The same seed and the same live values give the same shots. */
+  seed: 1,
+  /**
+   * What each kind of shot may be. The weight is how often it is chosen. The hold is how long
+   * it lasts, in ms, from when the camera sets out: the next shot starts as soon as that is over and the camera is nearly there, while it is still slowing down. The reach is a fraction of the reach that shows everything (for a cluster
+   * a multiple of the reach that fits its nodes). Tilt and yaw are degrees (yaw is a turn off the
+   * way the camera looked from).
+   */
+  moves: {
+    detail: { weight: 3, hold: [3500, 6500], reach: [0.08, 0.22], tilt: [0, 55], yaw: [-25, 25] },
+    generator: {
+      weight: 2.5,
+      hold: [4000, 7000],
+      reach: [0.12, 0.3],
+      tilt: [20, 60],
+      yaw: [-30, 30],
+    },
+    cluster: { weight: 2.5, hold: [4500, 8000], reach: [1.05, 1.3], tilt: [0, 35], yaw: [-20, 20] },
+    flyover: {
+      weight: 1.5,
+      hold: [7000, 11000],
+      reach: [0.12, 0.3],
+      tilt: [60, 78],
+      yaw: [-40, 40],
+    },
+    overview: { weight: 1, hold: [3500, 6000], reach: [1, 1.1], tilt: [0, 45], yaw: [-15, 15] },
+  } satisfies Record<
+    'detail' | 'generator' | 'cluster' | 'flyover' | 'overview',
+    {
+      weight: number
+      hold: [number, number]
+      reach: [number, number]
+      tilt: [number, number]
+      yaw: [number, number]
+    }
+  >,
+  /** The weights of the kinds while nothing sounds: calm. */
+  silent: { detail: 1, generator: 0, cluster: 0, flyover: 2, overview: 5 },
+  /** Below this level (0 to 1) of every node nothing sounds. */
+  quiet: 0.05,
+  /** What a kind that was just shot is multiplied by. */
+  again: 0.2,
+  /** How much each kind of detail is wanted: a node at its loudest, lowest or highest value, or moved most. */
+  info: { peak: 3, low: 1.5, high: 1.5, change: 2.5 },
+  /** The stiffness of the springs, per second: the larger the quicker. */
+  omega: { move: 0.9, reach: 0.9, tilt: 1, yaw: 0.9, centre: 2.5 },
+  /**
+   * What each spring follows is itself a spring that goes to the shot, this much stiffer (times
+   * `omega`), so that a move starts by speeding up slowly, and not at once.
+   */
+  follow: 1.6,
+  /**
+   * The camera never comes so close that fewer cells than this fit the height of the screen,
+   * on the occupied floor that is nearest to it.
+   */
+  minCells: 2.5,
+  /** The autopilot goes on this long, in ms, after the last input of the user. */
+  resume: 4000,
+  /** How long the way back takes to settle, in ms. */
+  back: 1800,
+  /** A node that has no inputs and sounds is a generator, from this level. */
+  loud: 0.15,
+}
+
 export const CAMERA = {
   /** The field of view, in degrees, when tilted. */
   fov: 24,

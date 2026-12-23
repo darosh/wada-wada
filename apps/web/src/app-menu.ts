@@ -32,6 +32,7 @@ export type Flag =
   | 'showLoudness'
   | 'showMidi'
   | 'showFps'
+  | 'autopilot'
   | 'showAgent'
   | 'exclusiveSolo'
   | 'agentSilent'
@@ -196,6 +197,7 @@ function runMenu(s: MenuState, a: MenuActions): MenuItem {
         hint: hotkey('Space', 'Shift+Enter'),
         run: a.toggleRun,
       },
+      check(s, a, 'autopilot', 'Play autopilot', 'A'),
       { kind: 'rule' },
       {
         kind: 'check',

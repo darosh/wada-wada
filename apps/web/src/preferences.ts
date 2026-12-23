@@ -19,6 +19,8 @@ export interface Preferences {
   midi: boolean
   /** The frame rate in the corner. */
   fps: boolean
+  /** The camera films the patch by itself while it plays. */
+  autopilot: boolean
   /** A solo that is switched on takes the place of the others. */
   exclusiveSolo: boolean
   /** What an agent runs sends nothing to the output. */
@@ -50,6 +52,7 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
       'loudness',
       'midi',
       'fps',
+      'autopilot',
       'exclusiveSolo',
       'silentAgent',
     ] as const) {

@@ -3,9 +3,20 @@ import type { NodeCell, NodeLive, Primitive } from '@wada-wada/graph'
 import { Plane, Vector3, type Pointer3DEvent } from '@pixi/3d'
 import { OrbitCamera } from '@pixi/3d/extras'
 import { Point } from 'pixi.js'
-import { CAMERA, FLOORS, MOTION, POINTER, TILT } from './config.ts'
+import { AUTOPILOT, CAMERA, FLOORS, MOTION, POINTER, TILT } from './config.ts'
 import { Glide } from './ease.ts'
-import { dollyFor, grabShift, lensFor, zoomAt, type Ndc, type Rig } from './camera-math.ts'
+import {
+  dollyFor,
+  grabShift,
+  lensFor,
+  lookedAtFor,
+  zoomAt,
+  type Ndc,
+  type Rig,
+} from './camera-math.ts'
+import { stepSpring } from './autopilot-math.ts'
+import { Autopilot } from './autopilot.ts'
+import type { Pose } from './shots.ts'
 import { createPanel } from './panel.ts'
 import { nearFor } from './depth.ts'
 import { cursorCss, type CursorName } from './cursor.ts'
@@ -62,6 +73,8 @@ export interface View {
   locateEntry(param: string): { x: number; y: number } | undefined
   /** Looks at all of the graph again, head on. */
   resetView(): void
+  /** Whether the autopilot is filming, for tests. */
+  autopiloting(): boolean
   /** Moves the selected nodes up or down by floors, to the same cells or else the nearest that fit them all. */
   shiftFloor(by: number): void
   /** Shows a key of a keyboard as held, or none of it: for notes that come from elsewhere. */
@@ -187,17 +200,69 @@ export async function createView(
     if (turn) view.camera.lookAt(target, { x: -cos * ys, y: cos * yc, z: sin })
   }
 
-  /** Looks straight at the xy plane, with all nodes in sight. */
-  function frame() {
-    unframed = false
+  /** The middle of all nodes, and how far away the camera shows them all. */
+  function framing(aspect = app.screen.width / app.screen.height || 1) {
     const { x, y, width, height, pad } = boundsOf(seen(), CAMERA.margin)
     const slope = Math.tan((CAMERA.fov * Math.PI) / 360)
-    const aspect = app.screen.width / app.screen.height || 1
     const distance = Math.max(
       CAMERA.minFrame,
       (height / 2 + pad) / slope,
       (width / 2 + pad) / (slope * aspect),
     )
+    return { x, y, distance }
+  }
+
+  /** The autopilot, which is made below, where what it needs is. */
+  let pilot: Autopilot | undefined
+
+  /** Puts the camera at a pose: where it looks, the floor, the tilt, the turn and the distance. */
+  function putAt(pose: Pose) {
+    if (orbit) {
+      orbit.target.x = pose.x
+      orbit.target.y = pose.y
+    }
+    floorZ.jump(pose.z)
+    tilt.jump(pose.tilt)
+    yaw.jump(pose.yaw)
+    reach = pose.reach
+  }
+
+  /** Ends the autopilot where the camera is, and puts it back where it was: tilt, turn and all. */
+  function endFilming() {
+    const before = pilot?.halt()
+    if (before) putAt(before)
+    lastInput = performance.now()
+  }
+
+  /** When the user last did something to the camera, in ms. The autopilot waits for `AUTOPILOT.resume` after it. */
+  let lastInput = -Infinity
+  /** How far, in pixels, the picture is moved to the right, off the editor. It glides. */
+  const centring = { value: 0, speed: 0 }
+
+  /** The user steers: the camera is theirs, where it is. */
+  function adopt() {
+    pilot?.halt()
+    lastInput = performance.now()
+  }
+  // a press is not steering yet, and may be a click on a node: the camera goes home, which is where the user left it
+  app.canvas.addEventListener(
+    'pointerdown',
+    () => {
+      pilot?.stop()
+      lastInput = performance.now()
+    },
+    { capture: true },
+  )
+  app.canvas.addEventListener('pointerup', () => (lastInput = performance.now()))
+  app.canvas.addEventListener('pointermove', (event) => {
+    if (event.buttons) lastInput = performance.now()
+  })
+
+  /** Looks straight at the xy plane, with all nodes in sight. */
+  function frame() {
+    unframed = false
+    endFilming()
+    const { x, y, distance } = framing()
     // the orbit rewrites the camera from its own state: a new one starts from here
     orbit?.destroy()
     placed.set(x, y, distance)
@@ -245,6 +310,7 @@ export async function createView(
    */
   function panBy(from: { x: number; y: number }, to: { x: number; y: number }) {
     if (!orbit) return
+    adopt()
     const dx = to.x - from.x
     const turned = (yaw.value * Math.PI) / 180
     const [ys, yc] = [Math.sin(turned), Math.cos(turned)]
@@ -263,6 +329,7 @@ export async function createView(
   /** The wheel: closer to the floor under the pointer, or with Alt to another floor. */
   let wheeled = 0
   app.canvas.addEventListener('wheel', (event) => {
+    adopt()
     if (!orbit) return
     const zoom = CAMERA.zoom
     const unit = event.deltaMode === 1 ? zoom.line : event.deltaMode === 2 ? zoom.page : 1
@@ -450,6 +517,7 @@ export async function createView(
   /** Shows the boxes in place of the honeycomb, or the other way. */
   function swap(on: boolean) {
     if (on === technical) return
+    endFilming()
     swapCamera(on)
     view.root.removeChild(on ? scene.root : tech.root)
     view.root.addChild(on ? tech.root : scene.root)
@@ -532,11 +600,84 @@ export async function createView(
     const used = new Set([...scene.cells.keys()].map((id) => scene.floorOf(id)))
     panel.floors(levels().toReversed(), hidden, used)
   }
+  /** What the nodes do now, which the autopilot goes by. */
+  let liveNow: Record<string, NodeLive> = {}
+  /** How much of the width of the view is not under the editor, over its height. */
+  const visibleAspect = () =>
+    Math.max(0.1, (app.screen.width - (state?.inset ?? 0)) / (app.screen.height || 1))
+  pilot = new Autopilot({
+    aspect: visibleAspect,
+    frame: () => {
+      const { x, y, distance } = framing(visibleAspect())
+      const heights = [...seen().centers.keys()].map((id) => seen().zOf(seen().floorOf(id)))
+      const z = heights.length ? heights.reduce((sum, h) => sum + h, 0) / heights.length : 0
+      return { x, y, z, reach: distance, tilt: 0, yaw: 0 }
+    },
+    spots: () => {
+      const nodes = new Map((state?.graph.nodes ?? []).map((n) => [n.id, n]))
+      return [...seen().centers].flatMap(([id, c]) => {
+        const floor = seen().floorOf(id)
+        if (hidden.has(floor)) return []
+        const n = nodes.get(id)
+        const generator = !!n && n.inputs === 0 && (n.outputs ?? 0) > 0
+        return [{ id, x: c.x, y: c.y, z: seen().zOf(floor), floor, generator }]
+      })
+    },
+  })
+
+  /** The autopilot films while a patch plays, when it is asked for: it waits for the user to be still, and goes back when the play ends. */
+  function filmWhilePlaying() {
+    if (!pilot || !orbit) return
+    const wanted = (state?.autopilot ?? false) && (state?.playing ?? false)
+    if (!wanted) return pilot.stop()
+    if (pilot.state === 'filming' || performance.now() - lastInput < AUTOPILOT.resume) return
+    if (!seen().centers.size) return
+    pilot.start({
+      x: orbit.target.x,
+      y: orbit.target.y,
+      z: floorZ.value,
+      reach,
+      tilt: tilt.value,
+      yaw: yaw.value,
+    })
+  }
+
+  /** Moves the camera as the autopilot says, `ms` on. */
+  function fly(ms: number) {
+    filmWhilePlaying()
+    const flown = pilot?.tick(ms, liveNow)
+    if (!flown || !orbit) {
+      centring.value = centring.speed = 0
+      return
+    }
+    // while it films, the middle of the part that is not under the editor is the middle of the picture
+    const filming = pilot?.state === 'filming'
+    if (pilot?.state === 'off') centring.value = centring.speed = 0
+    else {
+      // on the way home it goes as the camera does, so that it is none at the end
+      const omega = filming ? AUTOPILOT.omega.centre : 10_000 / AUTOPILOT.back
+      stepSpring(centring, filming ? (state?.inset ?? 0) / 2 : 0, omega, ms)
+    }
+    const at = lookedAtFor(
+      flown,
+      flown.yaw,
+      flown.reach,
+      centring.value,
+      app.screen.height,
+      CAMERA.fov,
+    )
+    putAt({ ...flown, x: at.x, y: at.y })
+  }
+
   const panel = createPanel(element, {
     tilt: (degrees) => {
+      adopt()
       tilt.to(degrees, MOTION.tilt)
     },
-    floor: (n) => floorZ.to(scene.zOf(n), MOTION.floor),
+    floor: (n) => {
+      adopt()
+      floorZ.to(scene.zOf(n), MOTION.floor)
+    },
     see: (n, seen) => {
       if (seen) hidden.delete(n)
       else {
@@ -670,6 +811,7 @@ export async function createView(
     hud.layout(app.screen.height, state?.inset ?? 0)
     tilt.tick(ticker.deltaMS)
     floorZ.tick(ticker.deltaMS)
+    fly(ticker.deltaMS)
     panel.tilt(tilt.value)
     panel.height(arrowZ() / FLOORS.gap)
     const hovered = seen().hoveredNode
@@ -703,7 +845,7 @@ export async function createView(
   const wake = gateRender(app, seen, {
     camera: view.camera,
     glides: [tilt, floorZ, yaw],
-    busy: () => state?.playing ?? false,
+    busy: () => (state?.playing ?? false) || pilot?.state !== 'off',
   })
 
   const project = ([x, y, z]: Vec3) => {
@@ -891,6 +1033,7 @@ export async function createView(
       sync()
     },
     live(nodes) {
+      liveNow = nodes
       for (const [id, one] of Object.entries(nodes)) known.set(id, Object.keys(one.params))
       scene.live(nodes, state?.playing ?? false)
       tech.live(nodes, state?.playing ?? false)
@@ -907,6 +1050,7 @@ export async function createView(
       return at && project(at)
     },
     resetView: () => frame(),
+    autopiloting: () => pilot?.state === 'filming',
     shiftFloor(by) {
       const ids = (state?.selected ?? []).filter((id) => scene.cells.has(id))
       if (!ids.length) return

@@ -91,3 +91,24 @@ const slopeOf = (fov: number) => Math.tan((fov * Math.PI) / 360)
 
 /** How many times further away a lens of `fov` is than the `reference` one, for what is at the target to be as big. */
 export const dollyFor = (fov: number, reference: number) => slopeOf(reference) / slopeOf(fov)
+
+/**
+ * Where the camera must look for `point` to be `px` pixels to the right of the middle of the screen
+ * (to the left for a negative number), in a screen `height` pixels high and a field of view of
+ * `fov`, `reach` away: what is over a part of the screen centres the picture on the rest.
+ */
+export function lookedAtFor(
+  point: { x: number; y: number },
+  yaw: number,
+  reach: number,
+  px: number,
+  height: number,
+  fov: number,
+) {
+  const perPixel = (2 * reach * Math.tan((fov * Math.PI) / 360)) / height
+  const turned = (yaw * Math.PI) / 180
+  return {
+    x: point.x - px * perPixel * Math.cos(turned),
+    y: point.y - px * perPixel * Math.sin(turned),
+  }
+}

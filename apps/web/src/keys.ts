@@ -39,6 +39,7 @@ const letters = {
   s: 'solo',
   r: 'scenario',
   d: 'technical',
+  a: 'autopilot',
 } as const
 
 export type KeyAction =
@@ -55,7 +56,7 @@ export type KeyAction =
  * Space and Shift+Enter run and stop. Escape shows or hides the editor over the 3D view. Delete removes the selected node or cable. `o` the balls, `w` the wireframe and `g` the
  * grid, `l` the labels of classes, `t` the theme, `[` and `]` load the example before and after, `b` bypasses, `m` mutes and `s` solos, and `p` compares the
  * places of ports, for now, and `f` goes full screen, `c` collapses the nodes that are made of others, and `r` shows or hides the panel of
- * scenarios, to run or record one, and `d` swaps the discs for the technical boxes. With a keyboard of the graph selected the letters are notes.
+ * scenarios, to run or record one, and `d` swaps the discs for the technical boxes, and `a` starts and ends the autopilot, which films the patch by itself. With a keyboard of the graph selected the letters are notes.
  */
 export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyAction | undefined {
   if (event.repeat || event.metaKey || typed(event)) return

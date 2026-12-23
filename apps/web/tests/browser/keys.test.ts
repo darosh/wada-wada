@@ -4,6 +4,15 @@ import { keyAction } from '../../src/keys.ts'
 const press = (key: string, code: string, shiftKey = false) =>
   keyAction(new KeyboardEvent('keydown', { key, code, shiftKey }), false)
 
+test('a starts and ends the autopilot, unless it is a note or has Shift', () => {
+  expect(press('a', 'KeyA')).toBe('autopilot')
+  expect(press('A', 'KeyA', true)).toBeUndefined()
+  expect(keyAction(new KeyboardEvent('keydown', { key: 'a' }), true)).toBeUndefined()
+  expect(
+    keyAction(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true }), false),
+  ).toBeUndefined()
+})
+
 test('d swaps the views, unless it is a note or has Shift', () => {
   expect(press('d', 'KeyD')).toBe('technical')
   expect(press('D', 'KeyD', true)).toBeUndefined()

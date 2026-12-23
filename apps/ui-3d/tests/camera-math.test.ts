@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { dollyFor, groundHit, grabShift, lensFor, zoomAt, type Rig } from '../src/camera-math.ts'
+import {
+  dollyFor,
+  groundHit,
+  grabShift,
+  lensFor,
+  lookedAtFor,
+  zoomAt,
+  type Rig,
+} from '../src/camera-math.ts'
 
 const rig = (tilt: number, yaw = 0): Rig => ({ x: 3, y: -2, z: 6, reach: 20, tilt, yaw, fov: 24 })
 const aspect = 4 / 3
@@ -88,5 +96,36 @@ describe('lensFor', () => {
     // what is in sight at the target: distance times slope
     expect(dollyFor(24, 24)).toBe(1)
     expect(dollyFor(1, 24) * slope(1)).toBeCloseTo(slope(24), 9)
+  })
+})
+
+describe('lookedAtFor', () => {
+  it('is the same point for no shift', () => {
+    expect(lookedAtFor({ x: 3, y: -2 }, 30, 20, 0, 600, 24)).toEqual({ x: 3, y: -2 })
+  })
+
+  it.each([
+    [0, 0],
+    [60, 0],
+    [70, 35],
+    [30, 90],
+  ])(
+    'puts the point that far to the right of the middle of the screen (tilt %i, yaw %i)',
+    (tilt, yaw) => {
+      const want = { x: 3, y: -2 }
+      const at = lookedAtFor(want, yaw, 20, 150, 600, 24)
+      const shifted: Rig = { ...rig(tilt, yaw), x: at.x, y: at.y }
+      // 150 pixels of a screen 800 wide is a quarter of half of it
+      const hit = groundHit(shifted, { x: (2 * 150) / 800, y: 0 }, 800 / 600)!
+      expect(hit.x).toBeCloseTo(want.x, 6)
+      expect(hit.y).toBeCloseTo(want.y, 6)
+    },
+  )
+
+  it('goes to the left for a shift to the left', () => {
+    const a = lookedAtFor({ x: 0, y: 0 }, 0, 20, 100, 600, 24)
+    const b = lookedAtFor({ x: 0, y: 0 }, 0, 20, -100, 600, 24)
+    expect(a.x).toBeLessThan(0)
+    expect(b.x).toBeCloseTo(-a.x, 9)
   })
 })

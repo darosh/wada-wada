@@ -43,6 +43,8 @@ export interface ViewState {
   title?: string
   /** The frame rate is shown. */
   hud?: boolean
+  /** The autopilot films the patch while it plays. */
+  autopilot?: boolean
   /** The user is not doing anything: what is over the view fades out. */
   faded?: boolean
   /** Every node shows its name, not only the selected one and the one under the pointer. */

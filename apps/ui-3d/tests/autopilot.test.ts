@@ -1,0 +1,180 @@
+import type { NodeLive } from '@wada-wada/graph'
+import { describe, expect, it } from 'vite-plus/test'
+import { Autopilot, type Place } from '../src/autopilot.ts'
+import { seeded } from '../src/autopilot-math.ts'
+import { AUTOPILOT, CAMERA } from '../src/config.ts'
+import type { Pose, Shot } from '../src/shots.ts'
+
+const start: Pose = { x: 3, y: -2, z: 0, reach: 30, tilt: 10, yaw: 0 }
+const frame: Pose = { x: 10, y: 0, z: 0, reach: 40, tilt: 0, yaw: 0 }
+const place = (id: string, x: number, y: number): Place => ({
+  id,
+  x,
+  y,
+  z: 0,
+  floor: 0,
+  generator: id === 'osc',
+})
+const places = [
+  place('osc', 0, 0),
+  place('filter', 8, 2),
+  place('gain', 16, -3),
+  place('out', 24, 0),
+]
+const heard = (peak: number): NodeLive => ({
+  created: 1,
+  started: 0,
+  ended: 0,
+  params: {},
+  settings: {},
+  signal: { peak, value: 0 },
+})
+const sounding = { osc: heard(1), filter: heard(0.6), gain: heard(0.4), out: heard(0.3) }
+
+function make(over: { spots?: () => Place[]; frame?: () => Pose } = {}) {
+  return new Autopilot({
+    frame: over.frame ?? (() => frame),
+    spots: over.spots ?? (() => places),
+    random: seeded(AUTOPILOT.seed),
+  })
+}
+
+/** Runs frames of 16 ms; every pose that came, with the one it was before. */
+function run(pilot: Autopilot, ms: number, live: Record<string, NodeLive> = sounding) {
+  const poses: Pose[] = []
+  for (let t = 0; t < ms; t += 16) {
+    const pose = pilot.tick(16, live)
+    if (pose) poses.push(pose)
+  }
+  return poses
+}
+
+const away = (a: Pose, b: Pose) =>
+  Math.hypot(a.x - b.x, a.y - b.y, a.reach - b.reach, a.tilt - b.tilt)
+
+describe('Autopilot', () => {
+  it('does nothing until it is started', () => {
+    const pilot = make()
+    expect(pilot.state).toBe('off')
+    expect(pilot.tick(16, sounding)).toBeUndefined()
+  })
+
+  it('films: the camera goes somewhere, and then somewhere else', () => {
+    const pilot = make()
+    pilot.start(start)
+    expect(pilot.state).toBe('filming')
+    const poses = run(pilot, 30_000)
+    expect(poses.length).toBeGreaterThan(1000)
+    expect(away(poses[0]!, start)).toBeLessThan(1)
+    expect(Math.max(...poses.map((p) => away(p, start)))).toBeGreaterThan(5)
+    // it keeps moving on: not one pose for the last 10 seconds
+    const late = poses.slice(-600)
+    expect(Math.max(...late.map((p) => away(p, late[0]!)))).toBeGreaterThan(1)
+  })
+
+  it('films something calm with no values at all, and with no nodes', () => {
+    for (const spots of [() => places, () => []]) {
+      const pilot = make({ spots })
+      pilot.start(start)
+      const poses = run(pilot, 20_000, {})
+      expect(poses.length).toBeGreaterThan(1000)
+      for (const p of poses) {
+        expect(Object.values(p).every(Number.isFinite)).toBe(true)
+        expect(p.reach).toBeGreaterThanOrEqual(CAMERA.minDistance)
+      }
+      expect(pilot.state).toBe('filming')
+    }
+  })
+
+  it('comes back to where it was, from the middle of a shot, and is off', () => {
+    const pilot = make()
+    pilot.start(start)
+    run(pilot, 9000)
+    pilot.stop()
+    expect(pilot.state).toBe('returning')
+    const poses = run(pilot, AUTOPILOT.back * 2)
+    expect(pilot.state).toBe('off')
+    expect(away(poses.at(-1)!, start)).toBeLessThan(0.05)
+    expect(pilot.tick(16, sounding)).toBeUndefined()
+  })
+
+  it('stops twice, and starts again on the way back, without a jump', () => {
+    const pilot = make()
+    pilot.start(start)
+    const before = run(pilot, 7000).at(-1)!
+    pilot.stop()
+    pilot.stop()
+    const back = run(pilot, 400)
+    expect(away(before, back[0]!)).toBeLessThan(1)
+    pilot.start({ ...start, x: 99 })
+    expect(pilot.state).toBe('filming')
+    const after = run(pilot, 16)[0]!
+    expect(away(back.at(-1)!, after)).toBeLessThan(1)
+    // and the way back is still to where it was first
+    pilot.stop()
+    const home = run(pilot, AUTOPILOT.back * 3)
+    expect(away(home.at(-1)!, start)).toBeLessThan(0.05)
+  })
+
+  it('leaves a shot at once when the node that it looks at is gone', () => {
+    let nodes = places
+    const pilot = make({ spots: () => nodes })
+    pilot.start(start)
+    // until a shot has a node to look at
+    for (let i = 0; i < 20_000 && !pilot.shot?.focus; i++) pilot.tick(16, sounding)
+    const focus = pilot.shot?.focus
+    expect(focus).toBeDefined()
+    nodes = places.filter((p) => p.id !== focus)
+    const poses = run(pilot, 16 * 3)
+    expect(pilot.shot?.focus).not.toBe(focus)
+    // no jump either: a spring goes on from where it is
+    for (const [i, p] of poses.entries()) if (i) expect(away(p, poses[i - 1]!)).toBeLessThan(1)
+  })
+
+  it('does not come to a stop between shots: the next one starts while the camera still moves', () => {
+    const pilot = make()
+    pilot.start(start)
+    let last: Pose | undefined
+    let before: Shot | undefined
+    const speeds: number[] = []
+    for (let i = 0; i < 60_000 / 16; i++) {
+      const pose = pilot.tick(16, sounding)!
+      if (before && pilot.shot !== before && last) speeds.push(away(pose, last) / 16)
+      before = pilot.shot
+      last = pose
+    }
+    expect(speeds.length).toBeGreaterThan(5)
+    // units a millisecond: at rest it is nothing, and 0.002 is two units a second
+    expect(Math.min(...speeds)).toBeGreaterThan(0.0005)
+  })
+
+  it('starts each move gently: what the camera speeds up by does not jump', () => {
+    const pilot = make()
+    pilot.start(start)
+    const poses = run(pilot, 90_000)
+    for (const key of ['x', 'y', 'reach', 'tilt'] as const) {
+      const acc = poses.slice(2).map((p, i) => p[key] - 2 * poses[i + 1]![key] + poses[i]![key])
+      const jump = Math.max(...acc.slice(1).map((a, i) => Math.abs(a - acc[i]!)))
+      const most = Math.max(...acc.map(Math.abs))
+      // one frame: the speeding up changes by a small part of what it comes to
+      expect(jump / most).toBeLessThan(0.15)
+    }
+  })
+
+  it('can be stopped on the spot', () => {
+    const pilot = make()
+    pilot.start(start)
+    run(pilot, 1000)
+    // it says where the camera was before
+    expect(pilot.halt()).toEqual(start)
+    expect(pilot.state).toBe('off')
+    expect(pilot.tick(16, sounding)).toBeUndefined()
+    expect(pilot.halt()).toBeUndefined()
+  })
+
+  it('turns the short way round', () => {
+    const pilot = make({ frame: () => ({ ...frame, yaw: 10 }) })
+    pilot.start({ ...start, yaw: 350 })
+    for (const p of run(pilot, 8000, {})) expect(p.yaw).toBeGreaterThan(300)
+  })
+})

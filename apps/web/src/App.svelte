@@ -202,6 +202,8 @@
   let showMidi = $state(kept.midi ?? true)
   /** The frame rate is shown in the corner. */
   let showFps = $state(kept.fps ?? false)
+  /** The camera films the patch by itself while it plays. */
+  let autopilot = $state(kept.autopilot ?? false)
   let exclusiveSolo = $state(kept.exclusiveSolo ?? true)
   let agentSilent = $state(kept.silentAgent ?? true)
   /** How much of the notes of a dropped MIDI file must stay. */
@@ -252,6 +254,7 @@
       loudness: showLoudness,
       midi: showMidi,
       fps: showFps,
+      autopilot,
       exclusiveSolo,
       silentAgent: agentSilent,
       midiFidelity,
@@ -732,6 +735,7 @@
     mute,
     solo,
     scenario: () => scenarios?.toggle(),
+    autopilot: () => (autopilot = !autopilot),
   }
 
   function toggleRun() {
@@ -779,6 +783,16 @@
     clearTimeout(sleep)
     sleep = setTimeout(() => (awake = false), 4000)
   }
+
+  /** What is over the picture goes at once, and comes back with the next thing that the user does. */
+  function hush() {
+    clearTimeout(sleep)
+    awake = false
+  }
+  // a camera that films by itself is for the picture alone: it starts with the HUD gone
+  $effect(() => {
+    if (autopilot && session.playing) untrack(hush)
+  })
 
   function load(next: string, file: string) {
     session.stop()
@@ -840,6 +854,32 @@
   let scenarios = $state<ScenarioDock>()
 
   /** What the lines of the menu do. */
+  /** What each line of the menu that switches something on or off does. */
+  const flips: Record<Flag, () => void> = {
+    names: () => (names = !names),
+    types: () => (types = !types),
+    labels: () => (labels = !labels),
+    grid: () => (grid = !grid),
+    wireframe: () => (wireframe = !wireframe),
+    technical: () => (technical = !technical),
+    info: () => (info = !info),
+    showStereo: () => (showStereo = !showStereo),
+    showHistory: () => (showHistory = !showHistory),
+    showWave: () => (showWave = !showWave),
+    showSpectrum: () => (showSpectrum = !showSpectrum),
+    showLoudness: () => (showLoudness = !showLoudness),
+    showMidi: () => (showMidi = !showMidi),
+    showFps: () => (showFps = !showFps),
+    autopilot: () => (autopilot = !autopilot),
+    showAgent: () => (showAgent = !showAgent),
+    exclusiveSolo: () => (exclusiveSolo = !exclusiveSolo),
+    agentSilent: () => (agentSilent = !agentSilent),
+    editing: () => {
+      editing = !editing
+      if (editing) void tick().then(() => editorView?.focus())
+    },
+  }
+
   const menuActions: MenuActions = {
     create,
     openFile: () => fileInput?.click(),
@@ -860,65 +900,7 @@
     toggleFullscreen,
     resetView: () => view3d?.resetView(),
     toggleFold: () => workspace.toggleFold(),
-    toggle(flag: Flag) {
-      switch (flag) {
-        case 'names':
-          names = !names
-          break
-        case 'types':
-          types = !types
-          break
-        case 'labels':
-          labels = !labels
-          break
-        case 'grid':
-          grid = !grid
-          break
-        case 'wireframe':
-          wireframe = !wireframe
-          break
-        case 'technical':
-          technical = !technical
-          break
-        case 'info':
-          info = !info
-          break
-        case 'showStereo':
-          showStereo = !showStereo
-          break
-        case 'showHistory':
-          showHistory = !showHistory
-          break
-        case 'showWave':
-          showWave = !showWave
-          break
-        case 'showSpectrum':
-          showSpectrum = !showSpectrum
-          break
-        case 'showLoudness':
-          showLoudness = !showLoudness
-          break
-        case 'showMidi':
-          showMidi = !showMidi
-          break
-        case 'showFps':
-          showFps = !showFps
-          break
-        case 'showAgent':
-          showAgent = !showAgent
-          break
-        case 'exclusiveSolo':
-          exclusiveSolo = !exclusiveSolo
-          break
-        case 'agentSilent':
-          agentSilent = !agentSilent
-          break
-        case 'editing':
-          editing = !editing
-          if (editing) void tick().then(() => editorView?.focus())
-          break
-      }
-    },
+    toggle: (flag: Flag) => flips[flag](),
     setTheme: (id) => (theme = id),
     setFidelity: (value) => (midiFidelity = value),
     github: () => window.open(REPOSITORY, '_blank', 'noopener'),
@@ -943,6 +925,7 @@
           showLoudness,
           showMidi,
           showFps,
+          autopilot,
           showAgent,
           exclusiveSolo,
           agentSilent,
@@ -1026,6 +1009,7 @@
     title:
       slot !== undefined ? `Local #${slot}: ${filename}` : name ? `Example: ${name}` : filename,
     hud: showFps && (awake || menuOpen),
+    autopilot,
     faded: !awake && !menuOpen,
     inset: editing ? panel : 0,
     names,
