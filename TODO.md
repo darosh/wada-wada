@@ -79,7 +79,9 @@
 - [x] add script sharing
 - [x] setTip script
 - [x] improve recorder setLines
-- [ ] scenario missing bypass
+- [x] scenario missing bypass
+- [ ] cables overlap artifact
+- [ ] hmr stop/kill frame
 
 ## Missing visuals
 
