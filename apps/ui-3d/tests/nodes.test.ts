@@ -1,7 +1,7 @@
 // Nodes that need no Web Audio to be tested.
 import { expect, test } from 'vite-plus/test'
 import { gain, scaleOf } from '../src/nodes/gain.ts'
-import { cyclesOf, oscillator, wavePoints } from '../src/nodes/oscillator.ts'
+import { baseWave, cyclesOf, oscillator } from '../src/nodes/oscillator.ts'
 import { clip } from '../src/nodes/clip.ts'
 import { compressor, outputOf } from '../src/nodes/compressor.ts'
 import { constant } from '../src/nodes/constant.ts'
@@ -52,18 +52,57 @@ test('a wave has more cycles the higher it is', () => {
   expect([0, 20, 20_000, -20].map(cyclesOf)).toEqual([1, 1, 5, 1])
 })
 
-test('every wave is as many points, with its jumps exactly on them', () => {
-  for (const type of ['sine', 'square', 'sawtooth', 'triangle', 'custom'] as const)
-    for (const phase of [0, 0.37, 0.5, 7.25]) {
-      const points = wavePoints(type, 3.3, phase)
-      expect(points).toHaveLength(128)
+const WAVES = ['sine', 'square', 'sawtooth', 'triangle', 'custom'] as const
+
+test('a wave is made with one cycle more than is shown, with its jumps exactly on points', () => {
+  for (const type of WAVES)
+    for (const cycles of [1, 2.79, 5]) {
+      const points = baseWave(type, cycles)
       expect(points.flat().every(Number.isFinite)).toBe(true)
-      expect([points[0]![0], points.at(-1)![0]]).toEqual([-1, 1])
+      expect(points[0]![0]).toBe(-1)
+      expect(points.at(-1)![0]).toBeCloseTo(1 + 2 / cycles, 12)
+      expect(points.every(([, y]) => Math.abs(y) <= 1)).toBe(true)
     }
-  const square = wavePoints('square', 2, 0)
+  const square = baseWave('square', 2)
   const jumps = square.filter(([x, y], i) => y === 1 && square[i + 1]?.[0] === x)
   expect(jumps.length).toBeGreaterThan(0)
-  expect(Math.max(...wavePoints('triangle', 2, 0.1).map(([, y]) => y))).toBe(1)
+  expect(Math.max(...baseWave('triangle', 2).map(([, y]) => y))).toBe(1)
+})
+
+/** What each wave is at a place of its cycle, and where in a cycle it jumps. */
+const frac = (x: number) => x - Math.floor(x)
+const analytic = {
+  sine: { at: (u: number) => Math.sin(2 * Math.PI * u), jumps: [] as number[] },
+  square: { at: (u: number) => (frac(u) < 0.5 ? 1 : -1), jumps: [0, 0.5] },
+  sawtooth: { at: (u: number) => 2 * frac(u + 0.5) - 1, jumps: [0.5] },
+  triangle: { at: (u: number) => 1 - 4 * Math.abs(frac(u + 0.25) - 0.5), jumps: [] as number[] },
+  custom: { at: (u: number) => Math.sin(2 * Math.PI * u), jumps: [] as number[] },
+}
+
+/** The height of a line of points at a place across. */
+const heightAt = (points: readonly (readonly [number, number])[], x: number) => {
+  const i = points.findIndex(([px], at) => px >= x && at > 0)
+  const [[ax, ay], [bx, by]] = [points[i - 1]!, points[i]!]
+  return bx === ax ? ay : ay + ((by - ay) * (x - ax)) / (bx - ax)
+}
+
+test('a wave that is shifted by a phase and cut at the edges is the wave at that phase', () => {
+  for (const type of WAVES)
+    for (const cycles of [1.5, 2.79, 4.6])
+      for (const phase of [0, 0.13, 0.5, 0.91]) {
+        const base = baseWave(type, cycles)
+        const shift = (2 * phase) / cycles
+        for (let k = 1; k < 80; k++) {
+          const x = -1 + (2 * k) / 80
+          // the cycle that the place is in, as it has drifted
+          const u = phase + (cycles * (x + 1)) / 2
+          const { at, jumps } = analytic[type]
+          // not at a jump, where it is up to which side is meant
+          if (jumps.some((j) => Math.abs(frac(u) - j) < 0.03 || Math.abs(frac(u) - j) > 0.97))
+            continue
+          expect(heightAt(base, x + shift), `${type} ${cycles} ${phase} ${x}`).toBeCloseTo(at(u), 1)
+        }
+      }
 })
 
 test('a drag changes the frequency of an oscillator from where it is', () => {

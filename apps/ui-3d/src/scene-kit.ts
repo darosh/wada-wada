@@ -4,7 +4,8 @@
 import { FlatMaterial, type Material3D } from '@pixi/3d'
 import type { Renderer } from 'pixi.js'
 import { LabelTextures } from './label-textures.ts'
-import { MIX } from './config.ts'
+import { MIX, PICTURE } from './config.ts'
+import { driftBit } from './drift-bit.ts'
 import {
   bodyOf,
   capsuleOf,
@@ -33,6 +34,10 @@ export class Kit {
   readonly #flats = new Map<string, FlatMaterial>()
   readonly #rims = new Map<string, Material3D>()
   readonly #lines = new Map<string, FlatMaterial>()
+  /** Of the waves that drift, solid and as lines, by colour. */
+  readonly #drifts = new Map<string, FlatMaterial>()
+  readonly #driftLines = new Map<string, FlatMaterial>()
+  #phase = 0
   /** Of the veils, by colour. */
   readonly #veils = new Map<string, FlatMaterial>()
   readonly #bodies = new Map<number, ReturnType<typeof bodyOf>>()
@@ -82,6 +87,30 @@ export class Kit {
     return this.#look(this.#lines, color, line)
   }
 
+  /** A material for a wave that drifts: it is cut at the edges of the picture. */
+  drift(color: string) {
+    return this.#look(this.#drifts, color, (c) => this.#drifting(c))
+  }
+
+  driftLine(color: string) {
+    return this.#look(this.#driftLines, color, (c) => this.#drifting(c))
+  }
+
+  #drifting(color: string) {
+    const material = new FlatMaterial({ baseColor: color, extraBits: [driftBit] })
+    material.data.phase = this.#phase
+    material.data.edge = PICTURE.wide
+    return material
+  }
+
+  /** How far the waves have drifted, 0 to 1: the same for all. */
+  setPhase(phase: number) {
+    if (phase === this.#phase) return
+    this.#phase = phase
+    for (const looks of [this.#drifts, this.#driftLines])
+      for (const material of looks.values()) material.data.phase = phase
+  }
+
   rim(color: string) {
     return this.#look(this.#rims, color, (c) => glow(c, 0.35))
   }
@@ -106,7 +135,14 @@ export class Kit {
   /** Drops what is coloured. Nothing must be drawn with it any more. */
   #dropLooks() {
     this.text.clear()
-    for (const looks of [this.#flats, this.#rims, this.#lines, this.#veils]) {
+    for (const looks of [
+      this.#flats,
+      this.#rims,
+      this.#lines,
+      this.#veils,
+      this.#drifts,
+      this.#driftLines,
+    ]) {
       for (const material of looks.values()) material.destroy()
       looks.clear()
     }

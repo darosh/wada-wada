@@ -1,7 +1,7 @@
 // The oscillator: its wave, tighter the higher it is, with its controls around it.
 import type { NodeLive } from '@wada-wada/graph'
 import { ARCS, KNOB, PICTURE, SEGMENTS } from '../config.ts'
-import { rectData, lineData, type Point } from '../solid.ts'
+import { rectData, lineData, type Mesh, type Point } from '../solid.ts'
 import type { Look, NodeKind } from './kind.ts'
 import {
   control,
@@ -29,8 +29,6 @@ interface Oscillator {
 /** The ends of the arc of the frequency, which is logarithmic. */
 const LOW = 0.01
 const HIGH = 20_000
-/** Cycles a second that a wave drifts by, while playing. */
-const DRIFT = 0.5
 
 const within = (x: number) => Math.min(1, Math.max(0, x))
 const arcX = (frequency: number) =>
@@ -62,41 +60,65 @@ const sampled = (cycle: number[]) => ({
 })
 
 /**
- * A wave from x -1 to 1, with y from -1 to 1, always as many points. Corners are
- * exactly on points, and a jump has one on each side. Spare points repeat the last.
+ * A wave from x -1 to 1 + 2 / cycles, with y from -1 to 1: one cycle more than is shown, so that it
+ * can drift by one. Corners are exactly on points, and a jump has one on each side.
  */
-export function wavePoints(
-  type: OscillatorType,
-  cycles: number,
-  phase: number,
-  /** One cycle of a custom wave. */
-  cycle?: number[],
-): Point[] {
+export function baseWave(type: OscillatorType, cycles: number, cycle?: number[]) {
   const { at, corners } = cycle ? sampled(cycle) : (waves[type] ?? waves.sine!)
-  const count = SEGMENTS.wave
-  const point = (u: number, y = at(u)): Point => [(2 * (u - phase)) / cycles - 1, y]
-  if (!corners.length)
-    return Array.from({ length: count }, (_, i): Point => {
-      const [x, y] = point(phase + (cycles * i) / (count - 1))
-      // the ends exactly
-      return [i === 0 ? -1 : i === count - 1 ? 1 : x, y]
-    })
-  const end = phase + cycles
-  const inside: number[] = []
-  for (let cycle = Math.floor(phase); cycle <= end; cycle++)
-    for (const corner of corners)
-      if (cycle + corner > phase && cycle + corner < end) inside.push(cycle + corner)
-  const found = [
-    point(phase),
-    ...inside.flatMap((u): Point[] => {
+  const span = cycles + 1
+  const point = (u: number, y = at(u)): Point => [(2 * u) / cycles - 1, y]
+  if (!corners.length) {
+    const count = Math.ceil((SEGMENTS.wave * span) / cycles)
+    return Array.from({ length: count }, (_, i) => point((span * i) / (count - 1)))
+  }
+  const found: Point[] = [point(0)]
+  for (let whole = 0; whole < span; whole++)
+    for (const corner of corners) {
+      const u = whole + corner
+      if (u <= 0 || u >= span) continue
       const [before, after] = [at(u - 1e-9), at(u + 1e-9)]
-      return Math.abs(after - before) > 1 ? [point(u, before), point(u, after)] : [point(u)]
-    }),
-    point(end),
-  ]
-  found[0]![0] = -1
-  found.at(-1)![0] = 1
-  return Array.from({ length: count }, (_, i) => found[i] ?? found.at(-1)!)
+      if (Math.abs(after - before) > 1) found.push(point(u, before), point(u, after))
+      else found.push(point(u))
+    }
+  // the value before the end, as a jump may be right on it
+  found.push(point(span, at(span - 1e-9)))
+  return found
+}
+
+/** What is made of a wave once, for each wave: it only drifts after that. */
+interface Kept {
+  /** The line of the wave, two vertices a point. */
+  mesh: Mesh
+  /** The `uv` of each vertex for the shader. */
+  uvs: Float32Array
+}
+
+const keptWaves = new Map<string, Kept>()
+const customWaves = new WeakMap<number[], number>()
+let customCount = 0
+
+function keptWave(type: OscillatorType, cycles: number, cycle?: number[]): Kept {
+  let custom = ''
+  if (cycle) {
+    if (!customWaves.has(cycle)) customWaves.set(cycle, customCount++)
+    custom = `#${customWaves.get(cycle)}`
+  }
+  const key = `${type} ${cycles}${custom}`
+  let found = keptWaves.get(key)
+  if (!found) {
+    const base = baseWave(type, cycles, cycle)
+    const points = base.map(([x, y]): Point => [PICTURE.wide * x, PICTURE.high * PICTURE.swing * y])
+    const mesh = lineData(points, PICTURE.curve)
+    const uvs = new Float32Array((mesh.positions.length / 3) * 2)
+    for (let v = 0; v < uvs.length / 2; v++) {
+      uvs[v * 2] = mesh.positions[v * 3]!
+      uvs[v * 2 + 1] = (2 * PICTURE.wide) / cycles
+    }
+    found = { mesh, uvs }
+    if (keptWaves.size >= 64) keptWaves.clear()
+    keptWaves.set(key, found)
+  }
+  return found
 }
 
 function read({ params, settings, cycle }: NodeLive): Oscillator | undefined {
@@ -112,13 +134,14 @@ function read({ params, settings, cycle }: NodeLive): Oscillator | undefined {
   }
 }
 
-function shapes(values: Oscillator, { palette, off, chosen, hover, time }: Look): Shape[] {
+function shapes(values: Oscillator, { palette, off, chosen, hover }: Look): Shape[] {
   const { type, frequency, detune, cycle } = values
   const color = off.has('frequency') ? palette.offText : palette.text
   const arc = (name: string) => palette[off.has(name) ? 'off' : 'control']
   const lit = (zone: string) => (hover === zone ? palette.off : undefined)
-  const drawn = wavePoints(type, cyclesOf(frequency), part(time * DRIFT), cycle)
-  const wave = drawn.map(([x, y]): Point => [PICTURE.wide * x, PICTURE.high * PICTURE.swing * y])
+  // made once for a wave, and slid by the shader: only a change of the wave makes it again
+  const kept = keptWave(type, cyclesOf(frequency), cycle)
+  const wave = { ...kept.mesh, uvs: kept.uvs, drift: true }
   return [
     {
       key: 'level',
@@ -126,7 +149,7 @@ function shapes(values: Oscillator, { palette, off, chosen, hover, time }: Look)
       layer: 0,
       ...rectData(-PICTURE.wide, -PICTURE.level / 2, 2 * PICTURE.wide, PICTURE.level),
     },
-    { key: 'wave', color, layer: 1, ...lineData(wave, PICTURE.curve) },
+    { key: 'wave', color, layer: 1, ...wave },
     ...control(
       'frequency',
       ARCS.lower,
@@ -179,7 +202,6 @@ function drag(
 export const oscillator: NodeKind<Oscillator> = {
   params: ['frequency', 'detune'],
   props: ['type'],
-  moves: true,
   read,
   shapes,
   anchors: ({ type, frequency, detune }) => [

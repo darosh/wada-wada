@@ -10,6 +10,9 @@ export interface Shape extends Mesh {
   color: string
   /** What is on what: 0 at the back. */
   layer: number
+  /** For a wave that drifts: the `uv` of each vertex, as `drift-bit.ts` reads them. */
+  uvs?: Float32Array
+  drift?: boolean
 }
 
 export type Arc = (typeof ARCS)['lower']

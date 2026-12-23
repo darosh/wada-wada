@@ -81,21 +81,27 @@ export function applyPart(kit: Kit, wireframe: boolean, part: Part, highlight?: 
   part.mesh.material = highlight ? (wireframe ? kit.looks.chosenLine : highlight) : material
 }
 
+/** The points that a drifting wave was made from: it is made again only when they are other. */
+const madeFrom = new WeakMap<Drawn, Float32Array>()
+
 /** Puts these shapes on the front of a node, in place of what was there. */
 export function sketchNode(kit: Kit, wireframe: boolean, node: Node, shapes: Shape[]) {
   const kept = new Map<string, Drawn>()
-  for (const { key, color, layer, positions, indices } of shapes) {
+  for (const { key, color, layer, positions, indices, uvs, drift } of shapes) {
     let part = node.picture.get(key)
-    // the same number of points: only move them
-    if (part && part.solid.geometry.positions.length === positions.length) {
+    if (part && drift && madeFrom.get(part) === positions) {
+      // the same wave: it drifts in the shader
+    } else if (part && !drift && part.solid.geometry.positions.length === positions.length) {
+      // the same number of points: only move them
       part.solid.geometry.positions = positions
       part.wire.geometry.positions = positions
     } else {
       if (part) eraseDrawn(part)
-      const geometry = new Geometry3D({ positions, indices, dynamic: true })
+      const geometry = new Geometry3D({ positions, indices, uvs, dynamic: true })
       const wire = new Geometry3D({
         positions,
         indices: edgesOf(indices),
+        uvs,
         topology: 'line-list',
         dynamic: true,
       })
@@ -106,10 +112,11 @@ export function sketchNode(kit: Kit, wireframe: boolean, node: Node, shapes: Sha
         solid: { geometry, material: kit.flat(color) },
         wire: { geometry: wire, material: kit.line(color) },
       }
+      if (drift) madeFrom.set(part, positions)
     }
     part.mesh.position.set(0, 0, (layer * NODE.layer) / NODE.radius)
-    part.solid.material = kit.flat(color)
-    part.wire.material = kit.line(color)
+    part.solid.material = drift ? kit.drift(color) : kit.flat(color)
+    part.wire.material = drift ? kit.driftLine(color) : kit.line(color)
     applyPart(kit, wireframe, part)
     kept.set(key, part)
   }

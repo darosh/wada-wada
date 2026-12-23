@@ -195,7 +195,7 @@ export function lineData(points: Point[], width: number): Mesh {
 
 /** The triangles of a line depend only on its number of points, and are kept for each. */
 const lineIndicesKept = new Map<number, Uint32Array>()
-function lineIndices(count: number) {
+export function lineIndices(count: number) {
   let kept = lineIndicesKept.get(count)
   if (!kept) {
     kept = new Uint32Array(Math.max(0, count - 1) * 6)

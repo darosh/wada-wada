@@ -46,6 +46,7 @@ import type { ViewState } from './hud-text.ts'
 import type { Theme } from './theme.ts'
 import { linkCurve, ringDashes, type Vec3 } from './line.ts'
 import { sameData } from './same-data.ts'
+import { driftPhase } from './drift.ts'
 
 import { DIM, BRIGHT, HOVER, linkMaterial, type Part } from './scene-shapes.ts'
 
@@ -967,6 +968,7 @@ export class Scene implements ViewScene {
     this.#turnRims(ms)
     if (playing) {
       this.#time += ms / 1000
+      this.#kit.setPhase(driftPhase(this.#time))
       for (const id of this.#values.keys()) if (this.#kindOf(id)?.moves) this.#draw(id)
     }
     for (const [id, link] of this.#links) {
