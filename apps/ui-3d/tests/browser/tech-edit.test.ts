@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vite-plus/test'
 import { createView } from '../../src/index.ts'
 import { edge, node } from '../graph.ts'
-import { frames, idle, live, mount, pinView, pointer } from './view-helpers.ts'
+import { frames, idle, laidOut, live, mount, pinView, pointer } from './view-helpers.ts'
 
 pinView()
 
@@ -12,12 +12,12 @@ const graph = {
 const values = { ...live(1), params: { gain: { value: 1, default: 1, min: 0, max: 10 } } }
 
 async function started(locked: Record<string, string[]> = {}) {
-  const [onpreview, onedit] = [vi.fn(), vi.fn()]
+  const [onpreview, onedit, onbuilding] = [vi.fn(), vi.fn(), vi.fn()]
   const element = mount()
-  const view = await createView(element, { onselect: vi.fn(), onpreview, onedit })
+  const view = await createView(element, { onselect: vi.fn(), onpreview, onedit, onbuilding })
   view.update({ ...idle, graph, technical: true, locked })
   view.live({ g: values })
-  await frames(3)
+  await laidOut(onbuilding)
   const start = view.locatePort('g', 'param:gain')!
   // inside the line, a little right of its left edge
   return {

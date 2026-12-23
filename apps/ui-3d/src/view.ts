@@ -9,6 +9,8 @@ import { createPanel } from './panel.ts'
 import { nearFor } from './depth.ts'
 import { cursorCss, type CursorName } from './cursor.ts'
 import { cursorFor } from './target-cursor.ts'
+import { keepCamera, putBack, type KeptCamera } from './kept-camera.ts'
+import { techSync } from './tech-sync.ts'
 import { isOutput, litGroupsOf, projectionFor, signature, slopeOf } from './view-math.ts'
 import { startApp } from './view-app.ts'
 import { gateRender, waking } from './render-gate.ts'
@@ -96,6 +98,8 @@ export async function createView(
     onselect: (id: string | undefined, add: boolean) => void
     /** The user dropped a node: the cell of every node. */
     onmove?: (cells: Record<string, NodeCell>) => void
+    /** The boxes are being laid out, which takes a moment: shows it, and stops showing it. */
+    onbuilding?: (on: boolean) => void
     /** A value of a node is being chosen. */
     onpreview?: (node: string, param: string, value: number) => void
     /** A value of a node was chosen. */
@@ -357,8 +361,7 @@ export async function createView(
       ...previewed,
     ])
   let state: ViewState | undefined
-  let built = ''
-  let builds = 0
+  let [built, builds] = ['', 0]
   let framed: number | undefined
   let count = 0
   let shown: number | undefined
@@ -370,7 +373,6 @@ export async function createView(
       wiring = undefined
       knob.cancel()
       piano.cancel()
-      // not on the first one, which is also how it starts
       if (shown !== undefined) {
         dropped.clear()
         droppedFloors.clear()
@@ -378,6 +380,7 @@ export async function createView(
         hidden.clear()
         scene.forget()
         built = ''
+        boxes.forget()
       }
       shown = document
     }
@@ -404,6 +407,7 @@ export async function createView(
     app.renderer.background.color = theme.background
     view.environment = { skyColor: theme.sky, groundColor: theme.ground, intensity: 0.9 }
     built = ''
+    boxes.forget()
   }
 
   /** The outlines around the cells of nodes made in one function. */
@@ -432,6 +436,7 @@ export async function createView(
    * when it shrinks: a node taken away leaves the view where it is.
    */
   function follow(now: ViewState, changed: boolean) {
+    if (technical && boxes.pending) return
     const shrunk = now.graph.nodes.length < count
     if (changed) count = now.graph.nodes.length
     if (framed !== now.document) cameras.clear()
@@ -447,33 +452,26 @@ export async function createView(
   }
 
   /** Where the camera was in each of the views: they are of different sizes. */
-  const cameras = new Map<boolean, { at: number[]; zoom: number; reach: number; placed: Vector3 }>()
+  const cameras = new Map<boolean, KeptCamera>()
 
   /** Keeps the camera of the view that is left, and puts back that of the one that comes. */
   function swapCamera(on: boolean) {
-    if (orbit) {
-      const at = [orbit.target.x, orbit.target.y]
-      cameras.set(technical, { at, zoom: view.camera.zoom, reach, placed: placed.clone() })
-    }
+    if (orbit) cameras.set(technical, keepCamera(view.camera, orbit.target, reach, placed))
     const kept = cameras.get(on)
     unframed = !kept || !orbit
     if (unframed) return
-    ;[orbit!.target.x, orbit!.target.y] = kept!.at as [number, number]
-    view.camera.zoom = kept!.zoom
     reach = kept!.reach
-    placed.copyFrom(kept!.placed)
+    putBack(kept!, view.camera, orbit!.target, placed)
     aimCamera()
   }
 
-  /** Shows the boxes in place of the honeycomb, or the other way. Both are built again. */
+  /** Shows the boxes in place of the honeycomb, or the other way. */
   function swap(on: boolean) {
     if (on === technical) return
     swapCamera(on)
     view.root.removeChild(on ? scene.root : tech.root)
     view.root.addChild(on ? tech.root : scene.root)
     technical = on
-    if (!on) tech.release()
-    built = ''
     drag.cancel()
     knob.cancel()
     techEdit.cancel()
@@ -486,11 +484,14 @@ export async function createView(
   }
 
   /** What the boxes are told besides the graph. */
-  function syncTech(now: ViewState, changed: boolean) {
-    if (!technical) return
-    if (changed) tech.build(now.graph, pins(), floorPins())
-    tech.refresh(now)
-  }
+  const boxes = techSync(tech, {
+    state: () => state,
+    shown: () => technical,
+    pins,
+    floorPins,
+    wake: () => (sync(), wake()),
+    waiting: (on) => options.onbuilding?.(on),
+  })
 
   /** Brings the scene up to date with the last state. */
   function sync() {
@@ -515,7 +516,8 @@ export async function createView(
     scene.setLabels(state.labels ? (state.classLabels ?? {}) : {})
     scene.setFacingPorts(state.facingPorts ?? false)
     scene.mark(state)
-    syncTech(state, changed)
+    // nothing is built while a node is in the hand: it waits for the drop
+    if (!drag.busy) boxes.sync(state)
     floor.show(!technical && (state.grid ?? false))
     outline()
     hud.update(state)

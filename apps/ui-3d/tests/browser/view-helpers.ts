@@ -1,6 +1,6 @@
 import { emptyGraph, type Graph, type NodeLive } from '@wada-wada/graph'
 import { Ticker } from 'pixi.js'
-import { beforeEach, vi } from 'vite-plus/test'
+import { beforeEach, expect, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser/context'
 import { createView, type View, type ViewState } from '../../src/index.ts'
 import { MOTION, NODE, PANEL, RING } from '../../src/config.ts'
@@ -23,6 +23,13 @@ export const drone: Graph = {
     node('out', 'AudioDestinationNode', 1, 0),
   ],
   edges: [edge('osc', 'gain'), edge('gain', 'out'), edge('gain', 'gain', 'gain')],
+}
+
+/** Waits until the boxes are laid out: they come a frame after the view that asked for them. */
+export async function laidOut(onbuilding: { mock: { lastCall?: unknown[] } }) {
+  await frames(2)
+  await vi.waitFor(() => expect(onbuilding.mock.lastCall?.[0]).not.toBe(true))
+  await frames(2)
 }
 
 export const frames = async (n: number) => {

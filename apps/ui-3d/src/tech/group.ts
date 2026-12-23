@@ -150,7 +150,7 @@ interface Raster {
 }
 
 /** Grows what is set by `r` cells (`keep` 1), or shrinks it (`keep` 0), with a square. */
-function sweep(grid: Uint8Array, { w, h }: Raster, r: number, keep: 0 | 1) {
+export function sweep(grid: Uint8Array, { w, h }: Raster, r: number, keep: 0 | 1) {
   const pass = (
     from: Uint8Array,
     length: number,
@@ -159,13 +159,16 @@ function sweep(grid: Uint8Array, { w, h }: Raster, r: number, keep: 0 | 1) {
     lineStride: number,
   ) => {
     const to = new Uint8Array(w * h)
-    for (let l = 0; l < lines; l++)
+    // how many cells are set up to each, so that any stretch of them is counted at once
+    const counted = new Int32Array(length + 1)
+    for (let l = 0; l < lines; l++) {
+      for (let k = 0; k < length; k++)
+        counted[k + 1] = counted[k]! + (from[l * lineStride + k * stride] === keep ? 1 : 0)
       for (let i = 0; i < length; i++) {
-        let hit = 0
-        for (let k = Math.max(0, i - r); k <= Math.min(length - 1, i + r) && !hit; k++)
-          hit = from[l * lineStride + k * stride] === keep ? 1 : 0
+        const hit = counted[Math.min(length, i + r + 1)]! - counted[Math.max(0, i - r)]! > 0 ? 1 : 0
         to[l * lineStride + i * stride] = keep ? hit : 1 - hit
       }
+    }
     return to
   }
   return pass(pass(grid, w, 1, h, w), h, w, w, 1)
@@ -232,12 +235,31 @@ function rectsOf(shape: Uint8Array, { w, h }: Raster, ox: number, oy: number, ce
   return out
 }
 
+const smoothedKept = new Map<string, Rect[]>()
+
+/** The same, kept for the same boxes: building the boxes again after nothing changed is not slow. */
+export function smoothed(
+  boxes: readonly Rect[],
+  pad: number,
+  close: number,
+  others: readonly Rect[],
+) {
+  const key = JSON.stringify([boxes, pad, close, others])
+  let found = smoothedKept.get(key)
+  if (!found) {
+    found = smoothedNow(boxes, pad, close, others)
+    if (smoothedKept.size >= 200) smoothedKept.clear()
+    smoothedKept.set(key, found)
+  }
+  return found
+}
+
 /**
  * The shape of boxes that are grown by `pad`, as rectangles, with what makes it noisy taken
  * out: dents narrower than `close` rows are filled, and so are holes that none of the
  * `others` stands in. Works on a raster of quarter rows.
  */
-export function smoothed(
+function smoothedNow(
   boxes: readonly Rect[],
   pad: number,
   close: number,

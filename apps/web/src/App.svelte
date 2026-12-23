@@ -136,6 +136,8 @@
   /** What the user chose of the 3D view on an earlier visit. */
   const kept = recall(themeNames)
   let generation = $state(0)
+  /** The 3D view is laying out the boxes. */
+  let laying = $state(false)
   let filename = $state(restored ? restored.filename : first ? filenames[first]! : 'new.js')
   /** The slots that are kept, for the menu. */
   let slotList = $state.raw<{ n: number; filename: string }[]>([])
@@ -1044,6 +1046,7 @@
   onselect={select}
   onmove={(cells) => apply({ type: 'place', cells })}
   onpreview={(node, param, value) => editor?.preview(node, param, value)}
+  onbuilding={(on) => (laying = on)}
   onedit={(node, param, value) => {
     chosen.push(sliderEdit(session.graph, { type: 'setParam', node, param, value }))
     write()
@@ -1310,12 +1313,22 @@
   </div>
 {/if}
 
-{#if session.loading}
-  {@const { found, expected } = session.loading}
-  <div class="loading" data-note="loading" style:--dim={themeOf(theme).background}>
+{#if session.loading || laying}
+  {@const { found, expected } = session.loading ?? { found: 0 }}
+  <div
+    class="loading"
+    data-note={session.loading ? 'loading' : 'building'}
+    style:--dim={themeOf(theme).background}
+  >
     <Loader accent={themeOf(theme).categories.misc.ring} dim={themeOf(theme).grid} />
     <!-- not to be seen, but there to be read -->
-    <span class="reader">{expected ? `${found} of ${expected} nodes` : 'Loading…'}</span>
+    <span class="reader">
+      {expected
+        ? `${found} of ${expected} nodes`
+        : laying && !session.loading
+          ? 'Laying out…'
+          : 'Loading…'}
+    </span>
   </div>
 {/if}
 

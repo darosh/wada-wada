@@ -13,6 +13,8 @@
     onmove: (cells: Record<string, NodeCell>) => void
     /** A value of a node is being chosen. */
     onpreview: (node: string, param: string, value: number) => void
+    /** The boxes are being laid out. */
+    onbuilding: (on: boolean) => void
     /** A value of a node was chosen. */
     onedit: (node: string, param: string, value: number) => void
     /** A property of a node was chosen. */
@@ -33,6 +35,7 @@
     onselect,
     onmove,
     onpreview,
+    onbuilding,
     onedit,
     onprop,
     onplay,
@@ -52,6 +55,7 @@
       onselect: (id, add) => onselect(id, add),
       onmove: (cells) => onmove(cells),
       onpreview: (node, param, value) => onpreview(node, param, value),
+      onbuilding: (on) => onbuilding(on),
       onedit: (node, param, value) => onedit(node, param, value),
       onprop: (node, prop, value) => onprop(node, prop, value),
       onplay: (node, note) => onplay(node, note),
