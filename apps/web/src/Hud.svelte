@@ -3,6 +3,7 @@
   import type { Theme } from '@wada-wada/ui-3d'
   import { tick } from 'svelte'
   import type { MenuItem } from './menu-item.ts'
+  import type { Sacrificed } from './hud-fit.ts'
 
   export type { MenuItem }
 
@@ -19,6 +20,8 @@
     removable: boolean
     /** What the remove button says it does, or why it cannot. */
     removeTitle?: string
+    /** The buttons that there is room for; the rest are left out. */
+    fits: Set<Sacrificed>
     /** Something is selected: there is a button to remove it. */
     selected: boolean
     /** Whether what `B`, `M` and `S` act on is bypassed, muted and soloed, nothing when they can't. */
@@ -42,6 +45,7 @@
     additions,
     removable,
     removeTitle = 'Remove',
+    fits,
     selected,
     bypass,
     mute,
@@ -350,56 +354,64 @@
         <svg viewBox="0 0 24 24"><path d="M 4.5,3.7611978 V 20.190774 L 20.2,12 Z" /></svg>
       </button>
     {/if}
-    <button
-      class="round"
-      class:on={which === 'add'}
-      data-action="add-node"
-      title="Add a node"
-      aria-expanded={which === 'add'}
-      disabled={!additions}
-      onclick={() => toggle(which !== 'add', 'add')}
-    >
-      <svg viewBox="0 0 24 24"><path d="M 12,4 V 20 M 3.3,12 H 20.7" /></svg>
-    </button>
-    <button
-      class="round"
-      data-action="mute"
-      title="Mute (M)"
-      aria-pressed={mute === 'mixed' ? 'mixed' : mute === 'on'}
-      disabled={!mute}
-      onclick={onmute}
-    >
-      {@render mark(mute, 'M 4.5,19.5 V 4.5 L 12,12 19.5,4.5 v 15', 'M 7,17 V 7 l 5,5 5,-5 v 10')}
-    </button>
-    <button
-      class="round"
-      data-action="solo"
-      title="Solo (S)"
-      aria-pressed={solo === 'mixed' ? 'mixed' : solo === 'on'}
-      disabled={!solo}
-      onclick={onsolo}
-    >
-      {@render mark(
-        solo,
-        'M 7.975,15.927 c 0,2.169 1.802,3.927 4.025,3.927 2.223,0 4.025,-1.758 4.025,-3.927 C 16.025,13.758 14.223,12 12,12 9.777,12 7.975,10.242 7.975,8.073 7.975,5.905 9.777,4.146 12,4.146 c 2.223,0 4.025,1.758 4.025,3.927',
-        'M 9.25,14.75 c 0,1.519 1.231,2.75 2.75,2.75 1.519,0 2.75,-1.231 2.75,-2.75 C 14.75,13.231 13.519,12 12,12 10.481,12 9.25,10.769 9.25,9.25 9.25,7.731 10.481,6.5 12,6.5 c 1.519,0 2.75,1.231 2.75,2.75',
-      )}
-    </button>
-    <button
-      class="round"
-      data-action="bypass"
-      title="Bypass (B)"
-      aria-pressed={bypass === 'mixed' ? 'mixed' : bypass === 'on'}
-      disabled={!bypass}
-      onclick={onbypass}
-    >
-      {@render mark(
-        bypass,
-        'M 12,4.1478443 V 11.38251 M 9.1061392,4.6989224 C 6.1362321,5.8740225 4.1457472,8.7564721 4.1464455,12.001413 4.1472409,16.338032 7.6633883,19.852922 12,19.852156 c 4.336611,7.65e-4 7.852758,-3.514124 7.853554,-7.850743 6.99e-4,-3.2449409 -1.989785,-6.1273905 -4.959692,-7.3024906',
-        'm 12,6.622605 v 4.954519 M 10.018196,7 C 7.9843132,7.8047443 6.6211686,9.7787335 6.6216468,12.000968 6.6221915,14.970816 9.0301562,17.37792 12,17.377395 c 2.969843,5.24e-4 5.377807,-2.406579 5.378353,-5.376427 C 17.378831,9.7787335 16.015687,7.8047443 13.981805,7',
-      )}
-    </button>
-    {#if selected}
+    {#if fits.has('add')}
+      <button
+        class="round"
+        class:on={which === 'add'}
+        data-action="add-node"
+        title="Add a node"
+        aria-expanded={which === 'add'}
+        disabled={!additions}
+        onclick={() => toggle(which !== 'add', 'add')}
+      >
+        <svg viewBox="0 0 24 24"><path d="M 12,4 V 20 M 3.3,12 H 20.7" /></svg>
+      </button>
+    {/if}
+    {#if fits.has('mute')}
+      <button
+        class="round"
+        data-action="mute"
+        title="Mute (M)"
+        aria-pressed={mute === 'mixed' ? 'mixed' : mute === 'on'}
+        disabled={!mute}
+        onclick={onmute}
+      >
+        {@render mark(mute, 'M 4.5,19.5 V 4.5 L 12,12 19.5,4.5 v 15', 'M 7,17 V 7 l 5,5 5,-5 v 10')}
+      </button>
+    {/if}
+    {#if fits.has('solo')}
+      <button
+        class="round"
+        data-action="solo"
+        title="Solo (S)"
+        aria-pressed={solo === 'mixed' ? 'mixed' : solo === 'on'}
+        disabled={!solo}
+        onclick={onsolo}
+      >
+        {@render mark(
+          solo,
+          'M 7.975,15.927 c 0,2.169 1.802,3.927 4.025,3.927 2.223,0 4.025,-1.758 4.025,-3.927 C 16.025,13.758 14.223,12 12,12 9.777,12 7.975,10.242 7.975,8.073 7.975,5.905 9.777,4.146 12,4.146 c 2.223,0 4.025,1.758 4.025,3.927',
+          'M 9.25,14.75 c 0,1.519 1.231,2.75 2.75,2.75 1.519,0 2.75,-1.231 2.75,-2.75 C 14.75,13.231 13.519,12 12,12 10.481,12 9.25,10.769 9.25,9.25 9.25,7.731 10.481,6.5 12,6.5 c 1.519,0 2.75,1.231 2.75,2.75',
+        )}
+      </button>
+    {/if}
+    {#if fits.has('bypass')}
+      <button
+        class="round"
+        data-action="bypass"
+        title="Bypass (B)"
+        aria-pressed={bypass === 'mixed' ? 'mixed' : bypass === 'on'}
+        disabled={!bypass}
+        onclick={onbypass}
+      >
+        {@render mark(
+          bypass,
+          'M 12,4.1478443 V 11.38251 M 9.1061392,4.6989224 C 6.1362321,5.8740225 4.1457472,8.7564721 4.1464455,12.001413 4.1472409,16.338032 7.6633883,19.852922 12,19.852156 c 4.336611,7.65e-4 7.852758,-3.514124 7.853554,-7.850743 6.99e-4,-3.2449409 -1.989785,-6.1273905 -4.959692,-7.3024906',
+          'm 12,6.622605 v 4.954519 M 10.018196,7 C 7.9843132,7.8047443 6.6211686,9.7787335 6.6216468,12.000968 6.6221915,14.970816 9.0301562,17.37792 12,17.377395 c 2.969843,5.24e-4 5.377807,-2.406579 5.378353,-5.376427 C 17.378831,9.7787335 16.015687,7.8047443 13.981805,7',
+        )}
+      </button>
+    {/if}
+    {#if selected && fits.has('remove')}
       <button
         class="round"
         data-action="remove-selected"

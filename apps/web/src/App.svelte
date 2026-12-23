@@ -50,6 +50,7 @@
   import Editor from './Editor.svelte'
   import type { Editor as GraphEditor } from './edits.ts'
   import Hud from './Hud.svelte'
+  import { hudFit, hudWidth, scopesWidth } from './hud-fit.ts'
   import HexMenu from './HexMenu.svelte'
   import { hotkey } from './hotkeys.ts'
   import { addMenu, appMenu, type Flag, type MenuActions } from './app-menu.ts'
@@ -265,7 +266,10 @@
   /** Why there is no 3D view. */
   let unavailable = $state('')
   /** The width of the code, in pixels, as the user dragged it, or as it is at first. */
+  let screenWidth = $state(innerWidth)
   let panel = $state(Math.min(1024, Math.round(innerWidth / 3)))
+  /** The left of the screen: the code, the frame rate. The hud gives up buttons to leave it room. */
+  const leftEdge = $derived((editing ? panel : 0) + (showFps ? 64 : 0))
   /** The buttons and the frame rate are there, until the user has done nothing for a while. */
   let awake = $state(true)
   let menuOpen = $state(false)
@@ -327,6 +331,23 @@
     const at = lead === undefined ? undefined : target(lead)
     return at ? session.scopes[scopeId(at)] : undefined
   })
+  /** The pictures at their full width keep their room: the buttons give way before they shrink. */
+  const hudFits = $derived(
+    hudFit(
+      screenWidth - leftEdge,
+      workspace.selected.length > 0,
+      scoped && lead !== undefined && (leadData || midiLead)
+        ? scopesWidth({
+            wave: showWave && !!leadData,
+            history: showHistory && !!leadData,
+            spectrum: showSpectrum && !!leadData,
+            stereo: showStereo && !!leadData,
+            loudness: showLoudness && !!leadData,
+            midi: midiLead !== undefined,
+          })
+        : 0,
+    ),
+  )
 
   // while a run is under way, the graph on screen may be of the text before it
   const linked = $derived(session.ready && !edited)
@@ -976,6 +997,7 @@
 </script>
 
 <svelte:window
+  bind:innerWidth={screenWidth}
   ondragovercapture={drop.ondragover}
   ondragleave={drop.ondragleave}
   ondropcapture={drop.ondrop}
@@ -1207,8 +1229,8 @@
       midi: midiLead !== undefined,
     }}
     inset={editing ? panel : 0}
-    left={(editing ? panel : 0) + (showFps ? 64 : 0)}
-    right={12 + (5 + (workspace.selected.length ? 1 : 0)) * 56 - 8}
+    left={leftEdge}
+    right={hudWidth(2 + hudFits.size)}
     faded={false}
   />
 {/if}
@@ -1223,6 +1245,7 @@
 
 <Hud
   theme={themeOf(theme)}
+  fits={hudFits}
   playing={session.playing && !session.silent}
   faded={!awake}
   items={menu}

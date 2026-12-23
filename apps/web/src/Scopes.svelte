@@ -5,6 +5,7 @@
   import type { Theme } from '@wada-wada/ui-3d'
   import { KEEP, type Played } from './notelog.ts'
   import { ZOOMED_SCOPE_HEIGHT } from './config.ts'
+  import { SCOPE_CLEAR, SCOPE_WIDTH } from './hud-fit.ts'
 
   interface Props {
     /** The signal of the selected node. Without it only the roll is shown. */
@@ -30,10 +31,8 @@
   let { data, midi, theme, show, inset, left, right, faded }: Props = $props()
 
   const parts = ['stereo', 'history', 'wave', 'spectrum', 'loudness', 'midi'] as const
-  /** Pixels that stay free between the pictures and the buttons, or the frame rate. */
-  const CLEAR = 48
-  /** The stereometer and the loudness are squares as high as the others. */
-  const WIDTH = { history: 160, wave: 160, spectrum: 160, stereo: 48, loudness: 48, midi: 160 }
+  const CLEAR = SCOPE_CLEAR
+  const WIDTH = SCOPE_WIDTH
   let screen = $state(innerWidth)
   let tall = $state(innerHeight)
   /** At the middle of the view when there is room around, else between what is at the sides. */
