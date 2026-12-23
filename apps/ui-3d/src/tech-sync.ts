@@ -24,6 +24,8 @@ export function techSync(
   const later = laterBuild({
     before() {
       tech.release()
+      // nothing of it is shown until it is whole: boxes that come one by one are only noise
+      tech.root.visible = false
       built = ''
     },
     *build() {
@@ -38,6 +40,7 @@ export function techSync(
     done(finished) {
       // what is half built is no use
       if (!finished) tech.release()
+      tech.root.visible = finished
       const now = of.state()
       if (finished && now) tech.refresh(now)
       of.wake()
