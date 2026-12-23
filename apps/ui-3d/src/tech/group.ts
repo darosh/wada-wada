@@ -1,6 +1,7 @@
 // The outlines of the technical view, in rows with y down: the shape that some boxes make
 // when each is grown, as closed loops, with the outer corners rounded, and drawn dashed.
 import type { Placed } from './layout.ts'
+import { finish, type Steps } from './steps.ts'
 
 export type Point = [number, number]
 
@@ -150,18 +151,24 @@ interface Raster {
 }
 
 /** Grows what is set by `r` cells (`keep` 1), or shrinks it (`keep` 0), with a square. */
-export function sweep(grid: Uint8Array, { w, h }: Raster, r: number, keep: 0 | 1) {
-  const pass = (
+export function* sweepSteps(
+  grid: Uint8Array,
+  { w, h }: Raster,
+  r: number,
+  keep: 0 | 1,
+): Steps<Uint8Array> {
+  function* pass(
     from: Uint8Array,
     length: number,
     stride: number,
     lines: number,
     lineStride: number,
-  ) => {
+  ): Steps<Uint8Array> {
     const to = new Uint8Array(w * h)
     // how many cells are set up to each, so that any stretch of them is counted at once
     const counted = new Int32Array(length + 1)
     for (let l = 0; l < lines; l++) {
+      if (l % 32 === 0) yield
       for (let k = 0; k < length; k++)
         counted[k + 1] = counted[k]! + (from[l * lineStride + k * stride] === keep ? 1 : 0)
       for (let i = 0; i < length; i++) {
@@ -171,8 +178,13 @@ export function sweep(grid: Uint8Array, { w, h }: Raster, r: number, keep: 0 | 1
     }
     return to
   }
-  return pass(pass(grid, w, 1, h, w), h, w, w, 1)
+  const across = yield* pass(grid, w, 1, h, w)
+  return yield* pass(across, h, w, w, 1)
 }
+
+/** At once. */
+export const sweep = (grid: Uint8Array, size: Raster, r: number, keep: 0 | 1) =>
+  finish(sweepSteps(grid, size, r, keep))
 
 /** The cells that the outside does not reach, as groups of cells. */
 function holesOf(shape: Uint8Array, { w, h }: Raster) {
@@ -237,17 +249,25 @@ function rectsOf(shape: Uint8Array, { w, h }: Raster, ox: number, oy: number, ce
 
 const smoothedKept = new Map<string, Rect[]>()
 
-/** The same, kept for the same boxes: building the boxes again after nothing changed is not slow. */
-export function smoothed(
+/** At once. */
+export const smoothed = (
   boxes: readonly Rect[],
   pad: number,
   close: number,
   others: readonly Rect[],
-) {
+) => finish(smoothedSteps(boxes, pad, close, others))
+
+/** The same, kept for the same boxes: building the boxes again after nothing changed is not slow. */
+export function* smoothedSteps(
+  boxes: readonly Rect[],
+  pad: number,
+  close: number,
+  others: readonly Rect[],
+): Steps<Rect[]> {
   const key = JSON.stringify([boxes, pad, close, others])
   let found = smoothedKept.get(key)
   if (!found) {
-    found = smoothedNow(boxes, pad, close, others)
+    found = yield* smoothedNow(boxes, pad, close, others)
     if (smoothedKept.size >= 200) smoothedKept.clear()
     smoothedKept.set(key, found)
   }
@@ -259,12 +279,12 @@ export function smoothed(
  * out: dents narrower than `close` rows are filled, and so are holes that none of the
  * `others` stands in. Works on a raster of quarter rows.
  */
-function smoothedNow(
+function* smoothedNow(
   boxes: readonly Rect[],
   pad: number,
   close: number,
   others: readonly Rect[],
-): Rect[] {
+): Steps<Rect[]> {
   if (!boxes.length) return []
   // quarter rows: a padding of a quarter or a half row lies on the raster
   const cell = 4
@@ -299,10 +319,13 @@ function smoothedNow(
   const clear = new Uint8Array(w * h)
   for (const o of others)
     paint(clear, [o.x - pad, o.y - pad, o.x + o.width + pad, o.y + o.height + pad])
-  const closed = r ? sweep(sweep(own, size, r, 1), size, r, 0) : own
+  yield
+  const closed = r ? yield* sweepSteps(yield* sweepSteps(own, size, r, 1), size, r, 0) : own
+  yield
   const shape = closed.map((on, i) => (own[i] || (on && !clear[i]) ? 1 : 0))
-  for (const hole of holesOf(shape, size))
-    if (!hole.some((i) => blocked[i])) for (const i of hole) shape[i] = 1
+  const holes = holesOf(shape, size)
+  yield
+  for (const hole of holes) if (!hole.some((i) => blocked[i])) for (const i of hole) shape[i] = 1
   return rectsOf(shape, size, ox, oy, cell)
 }
 

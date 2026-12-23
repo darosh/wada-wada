@@ -58,3 +58,24 @@ test('the boxes are laid out after the swap shows, which is told, and kept for t
   expect(view.locate('gain')).toEqual(box)
   view.destroy()
 })
+
+test('leaving the boxes while they are laid out drops the half built, and they come whole later', async () => {
+  const [onselect, onbuilding] = [vi.fn(), vi.fn()]
+  const view = await createView(mount(), { onselect, onbuilding })
+  view.update({ ...idle, graph: drone })
+  view.update({ ...idle, graph: drone, technical: true })
+  expect(onbuilding).toHaveBeenLastCalledWith(true)
+  // back to the honeycomb before the first slice of the build runs
+  view.update({ ...idle, graph: drone, technical: false })
+  await laidOut(onbuilding)
+  expect(onbuilding).toHaveBeenLastCalledWith(false)
+  expect(view.locate('gain')).toBeDefined()
+  view.update({ ...idle, graph: drone, technical: true })
+  await laidOut(onbuilding)
+  const box = view.locate('gain')!
+  expect(box).toBeDefined()
+  view.update({ ...idle, graph: drone, technical: false })
+  view.update({ ...idle, graph: drone, technical: true })
+  expect(view.locate('gain')).toEqual(box)
+  view.destroy()
+})

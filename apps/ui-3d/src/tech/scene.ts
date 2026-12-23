@@ -16,8 +16,9 @@ import type { Theme } from '../theme.ts'
 import type { ViewScene } from '../view-scene.ts'
 import { joinExtents, type Extent } from '../frame-bounds.ts'
 import { TechBox, type Look } from './box.ts'
-import { boxLoop, dashed, lengthOf, loopsOf, rounded, smoothed, type Point } from './group.ts'
-import { placeBoxes } from './layout.ts'
+import { boxLoop, dashed, lengthOf, loopsOf, rounded, smoothedSteps, type Point } from './group.ts'
+import { placeBoxes, placeSteps } from './layout.ts'
+import { finish, type Steps } from './steps.ts'
 import { normalOf, outsideOf, techPortsOf, type Around, type TechPort } from './ports.ts'
 import { sizeOf } from './size.ts'
 import { TechText } from './text.ts'
@@ -120,20 +121,31 @@ export class TechScene implements ViewScene {
     }
   }
 
+  /** Builds the boxes and all that goes with them, at once. */
   build(
     graph: Graph,
     pins: ReadonlyMap<string, Hex>,
     floors: ReadonlyMap<string, number> = new Map(),
   ) {
+    finish(this.buildSteps(graph, pins, floors))
+  }
+
+  /** The same, in steps: a picture can be drawn between two. */
+  *buildSteps(
+    graph: Graph,
+    pins: ReadonlyMap<string, Hex>,
+    floors: ReadonlyMap<string, number> = new Map(),
+  ): Steps {
     this.#clear()
     this.#graph = graph
     this.#pins = pins
     for (const [id, floor] of floors) this.#floors.set(id, floor)
     const known = new Set(graph.nodes.map((n) => n.id))
     for (const id of this.#floors.keys()) if (!known.has(id)) this.#floors.delete(id)
-    const placed = placeBoxes(graph)
+    const placed = yield* placeSteps(graph)
     this.#placed = placed
     for (const node of graph.nodes) {
+      yield
       const at = placed.get(node.id)
       if (!at) continue
       const size = sizeOf(node)
@@ -153,12 +165,15 @@ export class TechScene implements ViewScene {
       this.centers.set(node.id, { x, y, z })
     }
     this.#edges = edgesIn(graph)
-    this.#drawLinks(graph)
+    yield* this.#drawLinks(graph)
+    yield
     this.#drawPorts()
-    this.#drawGroups(graph, placed)
+    yield* this.#drawGroups(graph, placed)
     this.#drawMarks()
     this.#drawGrid(placed)
+    yield
     this.setHidden(this.#hidden)
+    yield
     this.live(this.#signals, false)
   }
 
@@ -279,25 +294,24 @@ export class TechScene implements ViewScene {
   }
 
   /** A dashed line round the boxes of each group, on each floor that it has boxes on. */
-  #drawGroups(graph: Graph, placed: ReturnType<typeof placeBoxes>) {
+  *#drawGroups(graph: Graph, placed: ReturnType<typeof placeBoxes>): Steps {
     for (const { mesh } of this.#outlines) mesh.destroy()
     this.#outlines.length = 0
     for (const { ids } of namedGroupsOf(graph)) {
       for (const floor of new Set(ids.map((id) => this.floorOf(id)))) {
+        yield
         const here = ids.filter((id) => placed.has(id) && this.floorOf(id) === floor)
         if (here.length < 2) continue
         const others = [...placed].filter(
           ([id]) => !here.includes(id) && this.floorOf(id) === floor,
         )
-        const loops = loopsOf(
-          smoothed(
-            here.map((id) => placed.get(id)!),
-            TECH.groupPad,
-            TECH.dent,
-            others.map(([, b]) => b),
-          ),
-          0,
+        const shape = yield* smoothedSteps(
+          here.map((id) => placed.get(id)!),
+          TECH.groupPad,
+          TECH.dent,
+          others.map(([, b]) => b),
         )
+        const loops = loopsOf(shape, 0)
         const pairs = loops.flatMap((loop) =>
           dashed(rounded(loop, TECH.groupRound, 6, TECH.inner), TECH.dash, TECH.dashGap),
         )
@@ -370,10 +384,11 @@ export class TechScene implements ViewScene {
   }
 
   /** A curve for each link, from its output to its input, leaving both sides square. */
-  #drawLinks(graph: Graph) {
+  *#drawLinks(graph: Graph): Steps {
     for (const { mesh } of this.#links.values()) mesh.destroy()
     this.#links.clear()
-    for (const edge of graph.edges) {
+    for (const [i, edge] of graph.edges.entries()) {
+      if (i % 8 === 0) yield
       const { from, to } = endsOf(edge)
       const a = this.#place(edge.from, from)
       const b = this.#place(edge.to, to)

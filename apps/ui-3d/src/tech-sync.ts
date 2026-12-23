@@ -26,14 +26,22 @@ export function techSync(
       tech.release()
       built = ''
     },
-    build() {
+    *build() {
       const now = of.state()
-      if (!now || !of.shown()) return
-      tech.build(now.graph, of.pins(), of.floorPins())
-      built = keyOf(now)
-      tech.refresh(now)
+      if (!now) return
+      // what it is built from now: a change on the way is another build after this one
+      const key = keyOf(now)
+      yield* tech.buildSteps(now.graph, of.pins(), of.floorPins())
+      built = key
     },
-    done: of.wake,
+    wanted: of.shown,
+    done(finished) {
+      // what is half built is no use
+      if (!finished) tech.release()
+      const now = of.state()
+      if (finished && now) tech.refresh(now)
+      of.wake()
+    },
     waiting: of.waiting,
   })
   return {

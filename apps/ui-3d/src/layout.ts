@@ -188,6 +188,14 @@ function offsetFor(group: Hex[], placed: Hex[], blocked: ReadonlySet<string>, ar
  * shape the layout: it goes to the free cell closest to the middle of what it is about.
  */
 export function layoutGraph(graph: Graph): Map<string, Hex> {
+  // the honeycomb and the boxes both ask for the same graph, one after the other
+  let found = laid.get(graph)
+  if (!found) laid.set(graph, (found = layoutAll(graph)))
+  return new Map(found)
+}
+const laid = new WeakMap<Graph, Map<string, Hex>>()
+
+function layoutAll(graph: Graph): Map<string, Hex> {
   const known = new Set(graph.nodes.map((n) => n.id))
   const tips = new Set(
     graph.edges.filter((e) => e.kind === 'tip' && known.has(e.from)).map((e) => e.from),

@@ -5,6 +5,7 @@ import { TECH } from '../config.ts'
 import { distance, toWorld, type Hex } from '../hex.ts'
 import { layoutGraph } from '../layout.ts'
 import { sizeOf } from './size.ts'
+import { finish, type Steps } from './steps.ts'
 
 /** The top left corner of a box and its size, in whole rows. */
 export interface Placed {
@@ -49,12 +50,13 @@ function nearestFit(wanted: { x: number; y: number }, size: Placed, placed: read
  * Moves each box a row at a time towards a point while it keeps the gap, nearest first, so
  * that what is next to another is the gap from it and no more.
  */
-function compact(items: readonly { box: Placed; to: () => { x: number; y: number } }[]) {
+function* compact(items: readonly { box: Placed; to: () => { x: number; y: number } }[]): Steps {
   const all = items.map((i) => i.box)
   const free = (box: Placed) => !all.some((other) => other !== box && crowded(box, other))
   for (let pass = 0; pass < TECH.passes; pass++) {
     let moved = false
     for (const { box, to } of items) {
+      yield
       const goal = to()
       for (let step = true; step;) {
         step = false
@@ -81,13 +83,20 @@ const keyOf = (graph: Graph, folded: ReadonlySet<string>) =>
     graph.edges.map((e) => [e.from, e.to, e.param, e.kind]),
   ])
 
-export function placeBoxes(
+/** The same, at once. */
+export const placeBoxes = (graph: Graph, folded: ReadonlySet<string> = new Set()) =>
+  finish(placeSteps(graph, folded))
+
+/** Where the boxes go, in steps. */
+export function* placeSteps(
   graph: Graph,
   folded: ReadonlySet<string> = new Set(),
-): Map<string, Placed> {
+): Steps<Map<string, Placed>> {
   const key = keyOf(graph, folded)
   if (last?.key === key) return last.boxes
+  yield
   const cells = layoutGraph(graph)
+  yield
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const destinations = graph.nodes.filter((n) => n.type === 'AudioDestinationNode')
   const centres: Hex[] = destinations.length
@@ -110,6 +119,7 @@ export function placeBoxes(
     .toSorted((a, b) => a.far - b.far || a.angle - b.angle || a.id.localeCompare(b.id))
   const placed: Placed[] = []
   for (const { id } of ids) {
+    yield
     const { width, height } = sizeOf(byId.get(id)!, folded.has(id))
     const world = toWorld(cells.get(id)!)
     const wanted = {
@@ -129,7 +139,7 @@ export function placeBoxes(
     const at = dest && boxes.get(dest.id)
     return at ? { x: at.x + at.width / 2, y: at.y + at.height / 2 } : { x: 0, y: 0 }
   }
-  compact(ids.map(({ id }) => ({ box: boxes.get(id)!, to: () => middle(id) })))
+  yield* compact(ids.map(({ id }) => ({ box: boxes.get(id)!, to: () => middle(id) })))
   last = { key, boxes }
   return boxes
 }
