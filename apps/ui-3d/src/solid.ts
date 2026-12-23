@@ -108,31 +108,19 @@ export const rectData = (x: number, y: number, width: number, height: number) =>
     strip(4),
   )
 
-/**
- * A line of some width through points: a quad for each piece, which reaches half the
- * width past the points between pieces, so that turns and tips are filled. The number
- * of points decides that of vertices, and where they are never turns a quad around.
- */
-export function ribbonData(points: Point[], width: number): Mesh {
-  const half = width / 2
-  const pieces = points.slice(1).flatMap(([bx, by], i): Point[] => {
-    const [ax, ay] = points[i]!
-    const length = Math.hypot(bx - ax, by - ay)
-    // along the piece, half the width long
-    const [x, y] = length ? [((bx - ax) / length) * half, ((by - ay) / length) * half] : [0, 0]
-    const [back, on] = [i > 0 ? 1 : 0, i < points.length - 2 ? 1 : 0]
-    return [
-      [ax - back * x + y, ay - back * y - x],
-      [ax - back * x - y, ay - back * y + x],
-      [bx + on * x + y, by + on * y - x],
-      [bx + on * x - y, by + on * y + x],
-    ]
-  })
-  const indices = points.slice(1).flatMap((_, i) => {
-    const a = 4 * i
-    return [a, a + 2, a + 1, a + 1, a + 2, a + 3]
-  })
-  return flat(pieces, indices)
+/** A rectangle `length` by `width` about a middle, turned `angle` radians from pointing right. */
+export function quadData(x: number, y: number, length: number, width: number, angle: number) {
+  const [ax, ay] = [(Math.cos(angle) * length) / 2, (Math.sin(angle) * length) / 2]
+  const [bx, by] = [(-Math.sin(angle) * width) / 2, (Math.cos(angle) * width) / 2]
+  return flat(
+    [
+      [x - ax - bx, y - ay - by],
+      [x + ax - bx, y + ay - by],
+      [x + ax + bx, y + ay + by],
+      [x - ax + bx, y - ay + by],
+    ],
+    strip(4),
+  )
 }
 
 /**
@@ -141,21 +129,24 @@ export function ribbonData(points: Point[], width: number): Mesh {
  */
 export function lineData(points: Point[], width: number): Mesh {
   const half = width / 2
-  const unit = (a: Point, b: Point): Point => {
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1])
-    return length ? [(b[0] - a[0]) / length, (b[1] - a[1]) / length] : [1, 0]
-  }
   const last = points.length - 1
+  // the direction of each piece; one with no length, as the spare points of a wave
+  // repeat the last, goes the way of the piece before it, or of the next one at the start
+  const found = points.slice(1).map(([bx, by], i): Point | undefined => {
+    const [ax, ay] = points[i]!
+    const length = Math.hypot(bx - ax, by - ay)
+    return length > 1e-9 ? [(bx - ax) / length, (by - ay) / length] : undefined
+  })
+  const first = found.find(Boolean) ?? [1, 0]
+  const dirs = found.reduce<Point[]>((all, d) => [...all, d ?? all.at(-1) ?? first], [])
   // a line that ends where it starts is joined there too, as a ring
   const closed =
     last > 1 &&
     Math.hypot(points[0]![0] - points[last]![0], points[0]![1] - points[last]![1]) < 1e-9
   const sides = points.flatMap((at, i): Point[] => {
     const ends = i === 0 || i === last
-    const [back, next] =
-      closed && ends ? [points[last - 1]!, points[1]!] : [points[i - 1], points[i + 1]]
-    const before = back && (closed || i > 0) ? unit(back, at) : unit(at, next ?? at)
-    const after = next && (closed || i < last) ? unit(at, next) : before
+    const before = (closed && ends ? dirs[last - 1] : dirs[Math.max(0, i - 1)]) ?? first
+    const after = (closed && ends ? dirs[0] : dirs[Math.min(last - 1, i)]) ?? first
     // the normals of both pieces, and the one between them as long as it must be
     const [nx, ny] = [before[1] + after[1], -(before[0] + after[0])]
     const along = Math.hypot(nx, ny)

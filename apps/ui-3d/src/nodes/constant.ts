@@ -1,7 +1,7 @@
 // The constant source: the line of its offset, on axes that start at the left edge.
 import type { NodeLive } from '@wada-wada/graph'
 import { ICON, KNOB, PICTURE } from '../config.ts'
-import { polygonData, rectData, ribbonData } from '../solid.ts'
+import { polygonData, rectData, lineData } from '../solid.ts'
 import type { Look, NodeKind } from './kind.ts'
 import { rounded, type Shape } from './shape.ts'
 import { scaleOf } from './gain.ts'
@@ -33,7 +33,7 @@ function shapes({ offset }: Constant, { palette, off, hover }: Look): Shape[] {
       key: 'line',
       color,
       layer: 1,
-      ...ribbonData(
+      ...lineData(
         [
           [-half, at],
           [0, at],

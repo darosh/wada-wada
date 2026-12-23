@@ -1,7 +1,7 @@
 // An IIR filter: what it does to each frequency, drawn from its coefficients.
 import type { NodeLive } from '@wada-wada/graph'
 import { PICTURE, SEGMENTS } from '../config.ts'
-import { rectData, ribbonData } from '../solid.ts'
+import { rectData, lineData } from '../solid.ts'
 import { iirResponseAt, sampled, type Coefficients } from './filter-response.ts'
 import { place } from './filter.ts'
 import { informs } from './info.ts'
@@ -20,7 +20,7 @@ export const iir = informs<Coefficients>({
       key: 'curve',
       color: palette.text,
       layer: 1,
-      ...ribbonData(
+      ...lineData(
         sampled((xs) => iirResponseAt(values, xs), SEGMENTS.curve).map((s) => place(s.x, s.db)),
         PICTURE.curve,
       ),

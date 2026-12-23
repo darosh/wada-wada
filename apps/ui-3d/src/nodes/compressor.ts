@@ -1,7 +1,7 @@
 // The compressor: the level that comes out for each that goes in, with the time that it takes round it.
 import type { NodeLive } from '@wada-wada/graph'
 import { ARCS, ICON, KNOB, PICTURE, SEGMENTS } from '../config.ts'
-import { polygonData, rectData, ribbonData, type Point } from '../solid.ts'
+import { polygonData, rectData, lineData, type Point } from '../solid.ts'
 import type { Anchor, Look, NodeKind } from './kind.ts'
 import { control, onArc, onZone, rounded, type Shape } from './shape.ts'
 
@@ -106,7 +106,7 @@ function shapes(values: Compressor, { palette, off, hover, chosen }: Look): Shap
         ...rectData(-half, at - thin / 2, 2 * half, thin),
       },
     ]),
-    { key: 'curve', color, layer: 2, ...ribbonData(line, ICON.stroke / 2) },
+    { key: 'curve', color, layer: 2, ...lineData(line, ICON.stroke / 2) },
     ...control('attack', ARCS.upper, timeX(values.attack), arc('attack'), palette, lit('attack')),
     ...control(
       'release',

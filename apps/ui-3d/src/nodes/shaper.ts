@@ -1,7 +1,7 @@
 // A wave shaper: the curve that it applies, with light axes, and how it oversamples.
 import type { NodeLive } from '@wada-wada/graph'
 import { ICON, PICTURE } from '../config.ts'
-import { rectData, ribbonData, type Point } from '../solid.ts'
+import { rectData, lineData, type Point } from '../solid.ts'
 import { informs } from './info.ts'
 
 interface Shaper {
@@ -40,7 +40,7 @@ export const shaper = informs<Shaper>({
         key: 'curve',
         color: curve ? palette.text : palette.offText,
         layer: 1,
-        ...ribbonData(line, ICON.stroke / 2),
+        ...lineData(line, ICON.stroke / 2),
       },
     ]
   },

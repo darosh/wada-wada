@@ -1,7 +1,7 @@
 // Parts that pictures are made of. All of it is in discs: the middle of a node is 0,0
 // and its rim 1 away, y up. Places and angles of the pointer are as on screen, y down.
 import { ARCS, KNOB, PICTURE, SEGMENTS } from '../config.ts'
-import { discData, ribbonData, type Mesh, type Point } from '../solid.ts'
+import { discData, lineData, quadData, type Mesh, type Point } from '../solid.ts'
 import type { Palette } from '../theme.ts'
 
 export interface Shape extends Mesh {
@@ -66,16 +66,17 @@ export function control(
   const end = arcPoints(radius, at, at, 1)[0]!
   return [
     {
+      // the rest of it, so that the value is not drawn over it
       key: `${name} track`,
       color: lit ?? palette.track,
       layer: 0,
-      ...ribbonData(arcPoints(radius, from, to, steps), PICTURE.track),
+      ...lineData(arcPoints(radius, at, to, steps), PICTURE.track),
     },
     {
       key: `${name} value`,
       color: lit ? palette.text : color,
       layer: 1,
-      ...ribbonData(arcPoints(radius, from, at, steps), PICTURE.track),
+      ...lineData(arcPoints(radius, from, at, steps), PICTURE.track),
     },
     {
       key: `${name} end`,
@@ -102,12 +103,20 @@ export function typeMarks(
   return types.map((name, i) => {
     const chosen = name === type
     const color = chosen ? (off ? palette.offText : palette.text) : (lit ?? palette.track)
-    const part = arcPoints(radius, from + i * step + 1, from + (i + 1) * step - 1, 2)
+    // one rectangle along the arc, as long as the room it has
+    const middle = ((from + (i + 0.5) * step) * Math.PI) / 180
+    const room = (Math.abs(step) - 2) * (Math.PI / 180)
     return {
       key: `type ${i}`,
       color,
       layer: 0,
-      ...ribbonData(part, chosen ? PICTURE.mark : PICTURE.otherMark),
+      ...quadData(
+        radius * Math.cos(middle),
+        -radius * Math.sin(middle),
+        2 * radius * Math.sin(room / 2),
+        chosen ? PICTURE.mark : PICTURE.otherMark,
+        Math.atan2(-Math.cos(middle), -Math.sin(middle)),
+      ),
     }
   })
 }

@@ -1,7 +1,7 @@
 // A spatial panner: a map from above, with the listener in the middle and the source as a dot.
 import type { NodeLive } from '@wada-wada/graph'
 import { KNOB, MAP, PICTURE } from '../config.ts'
-import { discData, polygonData, rectData, ribbonData, type Point } from '../solid.ts'
+import { discData, polygonData, rectData, lineData, type Point } from '../solid.ts'
 import type { Anchor, Look, NodeKind } from './kind.ts'
 import { rounded, type Shape } from './shape.ts'
 
@@ -65,7 +65,7 @@ function shapes(values: Panner, { palette, off, hover }: Look): Shape[] {
       layer: 1,
       ...rectData(-thin / 2, -high, thin, 2 * high),
     },
-    { key: 'ring', color: palette.off, layer: 2, ...ribbonData(circle, thin) },
+    { key: 'ring', color: palette.off, layer: 2, ...lineData(circle, thin) },
     // the listener, facing up
     {
       key: 'listener',

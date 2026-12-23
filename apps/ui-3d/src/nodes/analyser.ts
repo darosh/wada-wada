@@ -1,7 +1,7 @@
 // The analyser: what it hears, as a wave or as a spectrum, with its properties.
 import type { NodeLive } from '@wada-wada/graph'
 import { ARCS, KNOB, PICTURE } from '../config.ts'
-import { rectData, ribbonData, type Point } from '../solid.ts'
+import { rectData, lineData, type Point } from '../solid.ts'
 import type { Anchor, Look, NodeKind } from './kind.ts'
 import { onArc, onZone, rounded, typeMarks, type Shape } from './shape.ts'
 
@@ -53,7 +53,7 @@ function shapes(values: Analyser, { palette, hover }: Look): Shape[] {
       layer: 0,
       ...rectData(-PICTURE.wide, base - PICTURE.level / 2, 2 * PICTURE.wide, PICTURE.level),
     },
-    { key: 'curve', color: palette.text, layer: 1, ...ribbonData(curve(values), PICTURE.curve) },
+    { key: 'curve', color: palette.text, layer: 1, ...lineData(curve(values), PICTURE.curve) },
     ...typeMarks(MODES, values.mode, palette, false, hover === 'mode' ? palette.off : undefined),
   ]
 }

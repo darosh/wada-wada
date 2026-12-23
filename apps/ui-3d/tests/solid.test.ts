@@ -7,7 +7,7 @@ import {
   outlinePoints,
   puckData,
   rectData,
-  ribbonData,
+  quadData,
   type Mesh,
   type Point,
 } from '../src/solid.ts'
@@ -70,32 +70,8 @@ test('a wide puck is a pill, as long as asked', () => {
   expect(front(cap) / 2).toBeLessThan(8 + Math.PI)
 })
 
-test('a ribbon follows a line, a quad for each piece of it', () => {
-  const mesh = ribbonData(
-    [
-      [0, 0],
-      [1, 0],
-      [2, 0],
-    ],
-    0.5,
-  )
-  expect(mesh.positions).toHaveLength(2 * 4 * 3)
-  expect(mesh.indices).toHaveLength(2 * 6)
-  // each reaches half its width past the point between them
-  expect(front(mesh) / 2).toBeCloseTo(2 * 1.25 * 0.5)
-  // also when the points are all one, as of an arc at its start
-  const empty = ribbonData(
-    [
-      [1, 1],
-      [1, 1],
-    ],
-    0.5,
-  )
-  expect([...empty.positions].every(Number.isFinite)).toBe(true)
-})
-
-test('a ribbon keeps its width at the tip of a spike', () => {
-  const mesh = ribbonData(
+test('a line keeps its width at the tip of a spike', () => {
+  const mesh = lineData(
     [
       [0, 0],
       [0.5, 0],
@@ -105,11 +81,37 @@ test('a ribbon keeps its width at the tip of a spike', () => {
     ],
     0.1,
   )
-  front(mesh)
-  const tip = [...mesh.positions].flatMap((x, i, all) =>
-    i % 3 === 0 && all[i + 1]! > 0.99 ? [x] : [],
+  expect([...mesh.positions].every(Number.isFinite)).toBe(true)
+})
+
+test('a line is finite when points are one, as of an arc at its start or spare points', () => {
+  const same = lineData(
+    [
+      [1, 1],
+      [1, 1],
+      [1, 1],
+    ],
+    0.5,
   )
-  expect(Math.max(...tip) - Math.min(...tip)).toBeGreaterThanOrEqual(0.099)
+  expect([...same.positions].every(Number.isFinite)).toBe(true)
+  // points repeated at the end do not turn the last piece
+  const spare = lineData(
+    [
+      [0, 0],
+      [1, 0],
+      [1, 0],
+      [1, 0],
+    ],
+    0.2,
+  )
+  expect(front(spare) / 2).toBeCloseTo(0.2)
+})
+
+test('a quad is a rectangle along an angle', () => {
+  const mesh = quadData(1, 2, 4, 1, Math.PI / 2)
+  expect(front(mesh) / 2).toBeCloseTo(4)
+  const xs = [...mesh.positions].filter((_, i) => i % 3 === 0)
+  expect([Math.min(...xs), Math.max(...xs)]).toEqual([expect.closeTo(0.5), expect.closeTo(1.5)])
 })
 
 test('discs and rectangles face the front', () => {

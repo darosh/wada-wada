@@ -1,7 +1,7 @@
 // The oscillator: its wave, tighter the higher it is, with its controls around it.
 import type { NodeLive } from '@wada-wada/graph'
 import { ARCS, KNOB, PICTURE, SEGMENTS } from '../config.ts'
-import { rectData, ribbonData, type Point } from '../solid.ts'
+import { rectData, lineData, type Point } from '../solid.ts'
 import type { Look, NodeKind } from './kind.ts'
 import {
   control,
@@ -126,7 +126,7 @@ function shapes(values: Oscillator, { palette, off, chosen, hover, time }: Look)
       layer: 0,
       ...rectData(-PICTURE.wide, -PICTURE.level / 2, 2 * PICTURE.wide, PICTURE.level),
     },
-    { key: 'wave', color, layer: 1, ...ribbonData(wave, PICTURE.curve) },
+    { key: 'wave', color, layer: 1, ...lineData(wave, PICTURE.curve) },
     ...control(
       'frequency',
       ARCS.lower,
