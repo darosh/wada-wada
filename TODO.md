@@ -80,8 +80,10 @@
 - [x] setTip script
 - [x] improve recorder setLines
 - [x] scenario missing bypass
-- [ ] cables overlap artifact
+- [x] cables overlap artifact
+- [x] autopilot cpu
 - [x] hmr stop/kill frame
+- [ ] truncate buttons
 - [ ] ap bloom, per theme
 
 ## Missing visuals
