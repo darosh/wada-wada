@@ -220,3 +220,85 @@ test('every second run of the pieces of a rim is left out, in all of its bands',
   const expected = pieces.flatMap((i) => Array.from(rim.indices.slice(i * 6, i * 6 + 6)))
   expect(Array.from(kept)).toEqual(expected)
 })
+
+/** `lineData` as it was written with tuples and `flatMap`, to hold the faster one to. */
+function lineDataBefore(points: Point[], width: number): Mesh {
+  const half = width / 2
+  const last = points.length - 1
+  const found = points.slice(1).map(([bx, by], i): Point | undefined => {
+    const [ax, ay] = points[i]!
+    const length = Math.hypot(bx - ax, by - ay)
+    return length > 1e-9 ? [(bx - ax) / length, (by - ay) / length] : undefined
+  })
+  const first = found.find(Boolean) ?? [1, 0]
+  const dirs: Point[] = []
+  for (const d of found) dirs.push(d ?? dirs.at(-1) ?? first)
+  const closed =
+    last > 1 &&
+    Math.hypot(points[0]![0] - points[last]![0], points[0]![1] - points[last]![1]) < 1e-9
+  const sides = points.flatMap((at, i): Point[] => {
+    const ends = i === 0 || i === last
+    const before = (closed && ends ? dirs[last - 1] : dirs[Math.max(0, i - 1)]) ?? first
+    const after = (closed && ends ? dirs[0] : dirs[Math.min(last - 1, i)]) ?? first
+    const [nx, ny] = [before[1] + after[1], -(before[0] + after[0])]
+    const along = Math.hypot(nx, ny)
+    const [mx, my] = along ? [nx / along, ny / along] : [before[1], -before[0]]
+    const cut = Math.max(mx * before[1] - my * before[0], 0.25)
+    const reach = half / cut
+    return [
+      [at[0] + mx * reach, at[1] + my * reach],
+      [at[0] - mx * reach, at[1] - my * reach],
+    ]
+  })
+  const indices = points.slice(1).flatMap((_, i) => {
+    const a = 2 * i
+    return [a, a + 2, a + 1, a + 1, a + 2, a + 3]
+  })
+  return {
+    positions: new Float32Array(sides.flatMap(([x, y]) => [x, y, 0])),
+    indices: new Uint32Array(indices),
+  }
+}
+
+test('a line is the same mesh as the slower way of making it', () => {
+  const ring = Array.from({ length: 9 }, (_, i): Point => {
+    const a = (2 * Math.PI * (i % 8)) / 8
+    return [Math.cos(a), Math.sin(a)]
+  })
+  const wave = Array.from({ length: 128 }, (_, i): Point => [i / 127, Math.sin(i / 5)])
+  const spare: Point[] = [...wave.slice(0, 100), ...Array.from({ length: 28 }, () => wave[99]!)]
+  const cases: Point[][] = [
+    [],
+    [[1, 2]],
+    [
+      [0, 0],
+      [1, 1],
+    ],
+    [
+      [0, 0],
+      [0, 0],
+      [1, 0],
+      [1, 0],
+    ],
+    [
+      [1, 1],
+      [1, 1],
+      [1, 1],
+    ],
+    [
+      [0, 0],
+      [1, 0],
+      [0, 0],
+    ],
+    ring,
+    wave,
+    spare,
+  ]
+  for (const points of cases)
+    for (const width of [0.05, 1]) {
+      const a = lineData(points, width)
+      const b = lineDataBefore(points, width)
+      expect([...a.positions]).toEqual([...b.positions])
+      expect([...a.indices]).toEqual([...b.indices])
+    }
+})

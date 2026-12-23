@@ -45,6 +45,7 @@ import { level, smooth } from './signal.ts'
 import type { ViewState } from './hud-text.ts'
 import type { Theme } from './theme.ts'
 import { linkCurve, ringDashes, type Vec3 } from './line.ts'
+import { sameData } from './same-data.ts'
 
 import { DIM, BRIGHT, HOVER, linkMaterial, type Part } from './scene-shapes.ts'
 
@@ -479,17 +480,17 @@ export class Scene implements ViewScene {
     const time = kind.moves ? this.#time : 0
     const hover = this.#hovered.node === id ? this.#hovered.zone : undefined
     const hidden = Object.getOwnPropertySymbols(values).map((s) => (values as any)[s])
-    const drawn = JSON.stringify([
+    const drawn = [
       values,
       hidden,
-      [...off],
+      off,
       chosen,
       time,
       hover,
       this.#hovered.node === id,
       this.#named[node.type],
-    ])
-    if (node.drawn === drawn) return
+    ]
+    if (node.drawn && sameData(node.drawn, drawn)) return
     node.drawn = drawn
     const text = this.#named[node.type]
     if (node.label) node.label.visible = false

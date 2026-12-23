@@ -41,7 +41,7 @@ export interface Node {
   /** The picture of what the node does, by the key of each shape. */
   picture: Map<string, Drawn>
   /** What the picture was drawn from. */
-  drawn?: string
+  drawn?: unknown[]
   /** On the front of the body, measured in discs. */
   front: Container3D
   /** Its rim is dashed and turns: it is soloed. */

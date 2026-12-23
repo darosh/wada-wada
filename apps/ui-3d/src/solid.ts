@@ -124,46 +124,88 @@ export function quadData(x: number, y: number, length: number, width: number, an
 }
 
 /**
+ * The direction of each piece of a line; one with no length, as the spare points of a wave
+ * repeat the last, goes the way of the piece before it, or of the next one at the start.
+ */
+function directions(points: Point[]) {
+  const pieces = Math.max(0, points.length - 1)
+  const dx = new Float64Array(pieces)
+  const dy = new Float64Array(pieces)
+  let firstX = 1
+  let firstY = 0
+  let found = false
+  for (let i = 0; i < pieces; i++) {
+    const [ax, ay] = points[i]!
+    const [bx, by] = points[i + 1]!
+    const length = Math.hypot(bx - ax, by - ay)
+    if (length > 1e-9) {
+      dx[i] = (bx - ax) / length
+      dy[i] = (by - ay) / length
+      if (!found) {
+        found = true
+        firstX = dx[i]!
+        firstY = dy[i]!
+      }
+    } else dx[i] = dy[i] = Number.NaN
+  }
+  for (let i = 0; i < pieces; i++)
+    if (Number.isNaN(dx[i])) {
+      dx[i] = i > 0 ? dx[i - 1]! : firstX
+      dy[i] = i > 0 ? dy[i - 1]! : firstY
+    }
+  return { dx, dy, firstX, firstY }
+}
+
+/**
  * A line of some width through points, with the sides of its pieces joined at the
  * points: two vertices for each, so that a bend has no overlaps or notches.
  */
 export function lineData(points: Point[], width: number): Mesh {
   const half = width / 2
-  const last = points.length - 1
-  // the direction of each piece; one with no length, as the spare points of a wave
-  // repeat the last, goes the way of the piece before it, or of the next one at the start
-  const found = points.slice(1).map(([bx, by], i): Point | undefined => {
-    const [ax, ay] = points[i]!
-    const length = Math.hypot(bx - ax, by - ay)
-    return length > 1e-9 ? [(bx - ax) / length, (by - ay) / length] : undefined
-  })
-  const first = found.find(Boolean) ?? [1, 0]
-  const dirs: Point[] = []
-  for (const d of found) dirs.push(d ?? dirs.at(-1) ?? first)
+  const count = points.length
+  const last = count - 1
+  const { dx, dy, firstX, firstY } = directions(points)
+  const pieces = dx.length
   // a line that ends where it starts is joined there too, as a ring
   const closed =
     last > 1 &&
     Math.hypot(points[0]![0] - points[last]![0], points[0]![1] - points[last]![1]) < 1e-9
-  const sides = points.flatMap((at, i): Point[] => {
+  const positions = new Float32Array(count * 6)
+  for (let i = 0; i < count; i++) {
     const ends = i === 0 || i === last
-    const before = (closed && ends ? dirs[last - 1] : dirs[Math.max(0, i - 1)]) ?? first
-    const after = (closed && ends ? dirs[0] : dirs[Math.min(last - 1, i)]) ?? first
+    const b = closed && ends ? last - 1 : Math.max(0, i - 1)
+    const a = closed && ends ? 0 : Math.min(last - 1, i)
+    const bx = b >= 0 && b < pieces ? dx[b]! : firstX
+    const by = b >= 0 && b < pieces ? dy[b]! : firstY
+    const ax = a >= 0 && a < pieces ? dx[a]! : firstX
+    const ay = a >= 0 && a < pieces ? dy[a]! : firstY
     // the normals of both pieces, and the one between them as long as it must be
-    const [nx, ny] = [before[1] + after[1], -(before[0] + after[0])]
+    const nx = by + ay
+    const ny = -(bx + ax)
     const along = Math.hypot(nx, ny)
-    const [mx, my] = along ? [nx / along, ny / along] : [before[1], -before[0]]
-    const cut = Math.max(mx * before[1] - my * before[0], 0.25)
+    const mx = along ? nx / along : by
+    const my = along ? ny / along : -bx
+    const cut = Math.max(mx * by - my * bx, 0.25)
     const reach = half / cut
-    return [
-      [at[0] + mx * reach, at[1] + my * reach],
-      [at[0] - mx * reach, at[1] - my * reach],
-    ]
-  })
-  const indices = points.slice(1).flatMap((_, i) => {
-    const a = 2 * i
-    return [a, a + 2, a + 1, a + 1, a + 2, a + 3]
-  })
-  return flat(sides, indices)
+    const [x, y] = points[i]!
+    positions.set([x + mx * reach, y + my * reach, 0, x - mx * reach, y - my * reach, 0], i * 6)
+  }
+  return { positions, indices: lineIndices(count) }
+}
+
+/** The triangles of a line depend only on its number of points, and are kept for each. */
+const lineIndicesKept = new Map<number, Uint32Array>()
+function lineIndices(count: number) {
+  let kept = lineIndicesKept.get(count)
+  if (!kept) {
+    kept = new Uint32Array(Math.max(0, count - 1) * 6)
+    for (let i = 0; i < count - 1; i++) {
+      const a = 2 * i
+      kept.set([a, a + 2, a + 1, a + 1, a + 2, a + 3], i * 6)
+    }
+    lineIndicesKept.set(count, kept)
+  }
+  return kept
 }
 
 /** Part of the round of an outline, about a middle at `x`. */
