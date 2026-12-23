@@ -237,6 +237,18 @@ export const AUTOPILOT = {
   loud: 0.15,
 }
 
+/**
+ * The post-processing of the picture, which the user switches on as the autopilot effects. It
+ * fades in and out over `fade` ms, as a fraction of its strength.
+ */
+export const POST = {
+  /** Whether it shows whatever the autopilot does, and not only while it films. */
+  always: false,
+  fade: 600,
+  /** Bloom: what is brighter than the threshold (linear light) glows. */
+  bloom: { threshold: 0.00000001, intensity: 0.5, radius: 0.1, levels: 3, resolution: 0.5 },
+}
+
 export const CAMERA = {
   /** The field of view, in degrees, when tilted. */
   fov: 24,

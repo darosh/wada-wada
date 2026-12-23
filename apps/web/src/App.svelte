@@ -207,6 +207,8 @@
   let showFps = $state(kept.fps ?? false)
   /** The camera films the patch by itself while it plays. */
   let autopilot = $state(kept.autopilot ?? false)
+  /** The picture has its effects: bloom. */
+  let autopilotFx = $state(kept.autopilotFx ?? false)
   let exclusiveSolo = $state(kept.exclusiveSolo ?? true)
   let agentSilent = $state(kept.silentAgent ?? true)
   /** How much of the notes of a dropped MIDI file must stay. */
@@ -258,6 +260,7 @@
       midi: showMidi,
       fps: showFps,
       autopilot,
+      autopilotFx,
       exclusiveSolo,
       silentAgent: agentSilent,
       midiFidelity,
@@ -894,6 +897,7 @@
     showMidi: () => (showMidi = !showMidi),
     showFps: () => (showFps = !showFps),
     autopilot: () => (autopilot = !autopilot),
+    autopilotFx: () => (autopilotFx = !autopilotFx),
     showAgent: () => (showAgent = !showAgent),
     exclusiveSolo: () => (exclusiveSolo = !exclusiveSolo),
     agentSilent: () => (agentSilent = !agentSilent),
@@ -949,6 +953,7 @@
           showMidi,
           showFps,
           autopilot,
+          autopilotFx,
           showAgent,
           exclusiveSolo,
           agentSilent,
@@ -1034,6 +1039,7 @@
       slot !== undefined ? `Local #${slot}: ${filename}` : name ? `Example: ${name}` : filename,
     hud: showFps && (awake || menuOpen),
     autopilot,
+    autopilotFx,
     faded: !awake && !menuOpen,
     inset: editing ? panel : 0,
     names,

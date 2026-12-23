@@ -1,9 +1,9 @@
 // The 3D view: the canvas, the camera and the pointer.
 import type { NodeCell, NodeLive, Primitive } from '@wada-wada/graph'
 import { Plane, Vector3, type Pointer3DEvent } from '@pixi/3d'
-import { OrbitCamera } from '@pixi/3d/extras'
+import { BloomEffect, OrbitCamera } from '@pixi/3d/extras'
 import { Point } from 'pixi.js'
-import { CAMERA, FLOORS, MOTION, POINTER, TILT } from './config.ts'
+import { CAMERA, FLOORS, MOTION, POINTER, POST, TILT } from './config.ts'
 import { Glide } from './ease.ts'
 import { dollyFor, lensFor } from './camera-math.ts'
 import { createFilm, type Film } from './film.ts'
@@ -163,6 +163,19 @@ export async function createView(
   const yaw = new Glide(0)
   /** Where the camera was put. It is still there until the user moves it. */
   const placed = new Vector3()
+  /** The bloom of the picture, and how much of it shows (0 to 1). */
+  const bloom = new BloomEffect({ ...POST.bloom, intensity: 0 })
+  let post = 0
+  /** Fades the bloom in while the effects are asked for, and out after. */
+  function stepPost(ms: number) {
+    const target = state?.autopilotFx && (POST.always || film?.filming()) ? 1 : 0
+    const was = post
+    post = Math.min(1, Math.max(0, post + (Math.sign(target - post) * ms) / POST.fade))
+    if (post === 0 && was === 0) return
+    bloom.intensity = POST.bloom.intensity * post
+    // a new list rebuilds the render graph: only when the bloom comes or goes
+    if (post > 0 !== was > 0) view.passes = post > 0 ? [bloom] : []
+  }
   /** The camera is to be framed as soon as the boxes that it looks at are there. */
   let unframed = false
 
@@ -662,6 +675,7 @@ export async function createView(
     orbit?.update(ticker)
     view.camera.far = Math.max(1000, reach.value * dolly() * 3)
     aimCamera()
+    stepPost(ticker.deltaMS)
     drag.tick(ticker.deltaMS)
     seen().orient(view.camera.quaternion)
     let nearest = Infinity

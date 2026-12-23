@@ -45,6 +45,8 @@ export interface ViewState {
   hud?: boolean
   /** The autopilot films the patch while it plays. */
   autopilot?: boolean
+  /** The picture of the autopilot has its effects: bloom. */
+  autopilotFx?: boolean
   /** The user is not doing anything: what is over the view fades out. */
   faded?: boolean
   /** Every node shows its name, not only the selected one and the one under the pointer. */
