@@ -84,7 +84,8 @@
 - [x] autopilot cpu
 - [x] hmr stop/kill frame
 - [x] truncate buttons
-- [ ] ap bloom, per theme
+- [x] ap bloom, ~~tilt shift~, ~~per theme~~
+- [ ] custom material/pass
 
 ## Missing visuals
 
