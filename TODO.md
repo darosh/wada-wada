@@ -83,7 +83,7 @@
 - [x] cables overlap artifact
 - [x] autopilot cpu
 - [x] hmr stop/kill frame
-- [ ] truncate buttons
+- [x] truncate buttons
 - [ ] ap bloom, per theme
 
 ## Missing visuals
