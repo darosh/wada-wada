@@ -785,7 +785,7 @@ export function createSandbox(
 
   /** What the code can make, held against what it has made. */
   const progress = () => {
-    const { makes, connects, foreign } = current
+    const { makes, connects, foreign, files } = current
     const seen = new Set([
       ...report.nodes.map((n) => n.site),
       ...report.edges.flatMap((e) => e.sites),
@@ -796,8 +796,15 @@ export function createSandbox(
     const found =
       makes.filter((site) => seen.has(site)).length +
       connects.filter((site) => seen.has(site) || ran.has(site)).length
+    // nothing can come of a text that has no place to make a node or a link, no file besides
+    // and no code from a URL, as when the last node was deleted: no need to wait for it
+    const bare = !foreign && !makes.length && !connects.length && !Object.keys(files).length
     // nothing to hold it against: no node-making place that we can tell
-    const expected = foreign || !makes.length ? undefined : makes.length + connects.length
+    const expected = bare
+      ? 0
+      : foreign || !makes.length
+        ? undefined
+        : makes.length + connects.length
     const done = found === expected
     return { shown: { found, expected }, done }
   }
