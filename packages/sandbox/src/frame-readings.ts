@@ -11,9 +11,20 @@ export function readings() {
     analyser.getFloatTimeDomainData(data)
     return data
   }
+  /**
+   * The same, into an array kept for each size, for readers that are done with it before the next
+   * read. What is handed on needs `samples`.
+   */
+  const kept = new Map<number, Float32Array<ArrayBuffer>>()
+  const glimpse = (analyser: AnalyserNode) => {
+    let data = kept.get(analyser.fftSize)
+    if (!data) kept.set(analyser.fftSize, (data = new Float32Array(analyser.fftSize)))
+    analyser.getFloatTimeDomainData(data)
+    return data
+  }
   const peakOf = (data: Float32Array) => {
     let peak = 0
-    for (const x of data) peak = Math.max(peak, Math.abs(x))
+    for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]!))
     return peak
   }
 
@@ -39,7 +50,7 @@ export function readings() {
     analyser.minDecibels = -10_000
     analyser.maxDecibels = theirs.maxDecibels
     analyser.minDecibels = theirs.minDecibels
-    const data = samples(analyser)
+    const data = glimpse(analyser)
     // from where the wave rises through zero, so that a steady tone stands still
     let start = 0
     for (let i = 1; i < data.length / 2; i++)
@@ -94,5 +105,5 @@ export function readings() {
     return found
   }
 
-  return { samples, peakOf, settingOf, analysisOf, peaksOf, curveOf }
+  return { samples, glimpse, peakOf, settingOf, analysisOf, peaksOf, curveOf }
 }

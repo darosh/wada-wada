@@ -1216,7 +1216,7 @@ export function frame(
   }
 
   let meterSource = ''
-  const { samples, peakOf, settingOf, analysisOf, peaksOf, curveOf } = makeReadings()
+  const { samples, glimpse, peakOf, settingOf, analysisOf, peaksOf, curveOf } = makeReadings()
   const { pairs, pairOf, counters, count, loudness, loudnessOf, unmeasure, meterModule } = makeTaps(
     {
       NativeWorkletNode,
@@ -1298,7 +1298,7 @@ export function frame(
         time: context.currentTime,
       })),
       blocked: isBlocked(),
-      levels: active.map(({ tap }) => peakOf(samples(tap))),
+      levels: active.map(({ tap }) => peakOf(glimpse(tap))),
       errors,
     }
   }
@@ -1348,7 +1348,7 @@ export function frame(
         // what is connected to it is added to what it is set to, and it is held to its range
         const tap = paramTaps.get(param)
         const value = tap?.gates.size
-          ? Math.min(param.maxValue, Math.max(param.minValue, own + lastOf(samples(tap.analyser))))
+          ? Math.min(param.maxValue, Math.max(param.minValue, own + lastOf(glimpse(tap.analyser))))
           : own
         result.params[name] = {
           value,
@@ -1365,7 +1365,7 @@ export function frame(
     }
     const meter = meters.get(key)?.analyser
     if (meter) {
-      const data = samples(meter)
+      const data = glimpse(meter)
       result.signal = { peak: peakOf(data), value: data[data.length - 1]! }
     }
     return result
@@ -1487,7 +1487,7 @@ export function frame(
     const counts = engineCounts()
     for (const [i, entry] of contexts.entries()) {
       const { context, tap } = entry
-      const signal = { peak: peakOf(samples(tap)), value: 0 }
+      const signal = { peak: peakOf(glimpse(tap)), value: 0 }
       const sinking: Sinking = context
       const output = {
         sampleRate: context.sampleRate,

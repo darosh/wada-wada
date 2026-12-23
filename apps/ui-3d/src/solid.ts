@@ -138,7 +138,8 @@ export function lineData(points: Point[], width: number): Mesh {
     return length > 1e-9 ? [(bx - ax) / length, (by - ay) / length] : undefined
   })
   const first = found.find(Boolean) ?? [1, 0]
-  const dirs = found.reduce<Point[]>((all, d) => [...all, d ?? all.at(-1) ?? first], [])
+  const dirs: Point[] = []
+  for (const d of found) dirs.push(d ?? dirs.at(-1) ?? first)
   // a line that ends where it starts is joined there too, as a ring
   const closed =
     last > 1 &&

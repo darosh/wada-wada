@@ -118,6 +118,6 @@ Types of node the browser has (see the list in the README) that show only a labe
 ## Memory and polling leftovers:
 
 - [x] The tab grew to GBs while playing (cs-80): the filter pictures asked a new `BiquadFilterNode` of a never-rendering `OfflineAudioContext` per redraw, about 1000 a second, and Chrome never frees those (~37 KB each). The response is now worked out (`filter-response.ts`), with a test against a real node.
-- [ ] The sandbox frame reads analysers about 2400 times a second in cs-80 and makes a new `Float32Array` for each (`samples` in `frame-readings.ts`, ~14 MB/s of garbage). The memory stays flat, but it costs CPU: reuse one array per fftSize, and read only what the view shows.
+- [x] ~~The sandbox frame reads analysers about 2400 times a second in cs-80 and makes a new `Float32Array` for each.~~ The real cost was `peakOf`'s `for (const x of data)`, which allocated an iterator result per sample: ~34 of 39.5 MB/s of JS heap. An indexed loop took it to 2.6 MB/s (measured with `labs/alloc/alloc.mjs`). Meters and taps also read into one array kept per fftSize (`glimpse`); only scopes get fresh arrays.
 - [ ] The tab sits at ~550 MB while playing cs-80 against ~215 MB for the bare patch. Not looked into.
 - [ ] Anything that makes `AudioNode`s per frame in the page would leak the same way on a context that does not render: grep for `new .*Node(` in `apps/` before adding more.
