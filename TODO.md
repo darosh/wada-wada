@@ -82,6 +82,7 @@
 - [x] scenario missing bypass
 - [ ] cables overlap artifact
 - [ ] hmr stop/kill frame
+- [ ] ap bloom, per theme
 
 ## Missing visuals
 
