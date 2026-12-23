@@ -25,6 +25,7 @@ import { groupsOf } from './group.ts'
 import { cellKey, fromWorld, type Hex } from './hex.ts'
 import { cellsOf, nearestShift, widthOf } from './footprint.ts'
 import { fits } from './connect.ts'
+import { boundsOf } from './frame-bounds.ts'
 import { createHud } from './hud.ts'
 import { onButton } from './nodes/clip.ts'
 import { createKnob, discOf } from './knob.ts'
@@ -222,22 +223,13 @@ export async function createView(
   /** Looks straight at the xy plane, with all nodes in sight. */
   function frame() {
     unframed = false
-    const xs = [...seen().centers.values()].map((c) => c.x)
-    const ys = [...seen().centers.values()].map((c) => c.y)
-    const [x, y, width, height] = seen().centers.size
-      ? [
-          (Math.min(...xs) + Math.max(...xs)) / 2,
-          (Math.min(...ys) + Math.max(...ys)) / 2,
-          Math.max(...xs) - Math.min(...xs),
-          Math.max(...ys) - Math.min(...ys),
-        ]
-      : [0, 0, 0, 0]
+    const { x, y, width, height, pad } = boundsOf(seen(), CAMERA.margin)
     const slope = Math.tan((CAMERA.fov * Math.PI) / 360)
     const aspect = app.screen.width / app.screen.height || 1
     const distance = Math.max(
       CAMERA.minFrame,
-      (height / 2 + CAMERA.margin) / slope,
-      (width / 2 + CAMERA.margin) / (slope * aspect),
+      (height / 2 + pad) / slope,
+      (width / 2 + pad) / (slope * aspect),
     )
     // the orbit rewrites the camera from its own state: a new one starts from here
     orbit?.destroy()
@@ -249,8 +241,8 @@ export async function createView(
       view.camera.zoom = 1
       view.camera.orthographicSize = Math.max(
         CAMERA.minFrame * slope * aspect,
-        (height / 2 + CAMERA.margin) * aspect,
-        width / 2 + CAMERA.margin,
+        (height / 2 + pad) * aspect,
+        width / 2 + pad,
       )
     }
     const looks = projectionFor(tilt.target)

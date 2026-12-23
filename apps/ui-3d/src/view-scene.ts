@@ -2,6 +2,7 @@
 // technical boxes. Anything about cells stays on `Scene`, as the technical view has none.
 import type { Container3D } from '@pixi/3d'
 import type { Graph, NodeLive } from '@wada-wada/graph'
+import type { Extent } from './frame-bounds.ts'
 import type { Hex } from './hex.ts'
 import type { ViewState } from './hud-text.ts'
 import type { Vec3 } from './line.ts'
@@ -12,6 +13,8 @@ export interface ViewScene {
   readonly root: Container3D
   /** The middle of each node, in the world. */
   readonly centers: ReadonlyMap<string, { x: number; y: number; z: number }>
+  /** The world rectangle to frame, when the nodes are more than their middles. */
+  readonly extent?: Extent
   build(graph: Graph, pins: ReadonlyMap<string, Hex>, floors?: ReadonlyMap<string, number>): void
   setTheme(theme: Theme): void
   setLocked(locked: Record<string, readonly string[]>): void

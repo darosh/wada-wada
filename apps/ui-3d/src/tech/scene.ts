@@ -14,6 +14,7 @@ import { curveBetween, type Vec3 } from '../line.ts'
 import { edgesIn, endsOf, type Edges, type Port } from '../ports.ts'
 import type { Theme } from '../theme.ts'
 import type { ViewScene } from '../view-scene.ts'
+import { joinExtents, type Extent } from '../frame-bounds.ts'
 import { TechBox, type Look } from './box.ts'
 import { boxLoop, dashed, lengthOf, loopsOf, rounded, smoothed, type Point } from './group.ts'
 import { placeBoxes } from './layout.ts'
@@ -154,6 +155,13 @@ export class TechScene implements ViewScene {
     this.live(this.#signals, false)
   }
 
+  #extent: Extent | undefined
+
+  /** The world rectangle that the grids cover: the boxes with a few rows around. */
+  get extent() {
+    return this.#extent
+  }
+
   /** The rows, as lines, behind the boxes of each floor: to see how they are aligned. */
   #drawGrid(placed: ReturnType<typeof placeBoxes>) {
     for (const { mesh } of this.#grids) mesh.destroy()
@@ -175,6 +183,7 @@ export class TechScene implements ViewScene {
           : { x1: box.x, y1: box.y, x2, y2 },
       )
     }
+    this.#extent = undefined
     for (const [floor, b] of floors) {
       const [x1, y1, x2, y2] = [
         b.x1 - TECH.around,
@@ -182,6 +191,13 @@ export class TechScene implements ViewScene {
         b.x2 + TECH.around,
         b.y2 + TECH.around,
       ]
+      // the world is y up, the rows y down
+      this.#extent = joinExtents(this.#extent, {
+        x1: x1 * TECH.row,
+        x2: x2 * TECH.row,
+        y1: -y2 * TECH.row,
+        y2: -y1 * TECH.row,
+      })
       const z = this.zOf(floor) - 2 * NODE.above
       const r = TECH.row
       for (const step of GRID_STEPS) {

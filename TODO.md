@@ -112,5 +112,5 @@ Types of node the browser has (see the list in the README) that show only a labe
 ## Debug known leftovers:
 
 - [ ] The first d press after a page load sometimes doesn't toggle, and I never investigated it.
-- [ ] The debug view's framing clips boxes at the right edge, because it looks only at box centres.
+- [x] The debug view's framing clipped boxes at the right edge, because it looked only at box centres: it now frames the grid, with half the margin.
 - [ ] Layout runs on the main thread and has no loader. It measured about 220 ms at 400 synthetic nodes.
