@@ -60,8 +60,8 @@ export function createDrag(
   let dragged = false
 
   /**
-   * Where a point is on a floor, as seen from the camera. The projection is orthographic,
-   * so the same point of the screen is over a different cell on each floor.
+   * Where a point is on a floor, as seen from the camera: the same point of the screen
+   * is over a different cell on each floor.
    */
   function floorAt(at: Vector3, z: number) {
     const screen = view.worldToScreen(at, new Point())

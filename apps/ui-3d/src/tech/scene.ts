@@ -277,17 +277,21 @@ export class TechScene implements ViewScene {
     this.#showGrids()
   }
 
-  /** How many pixels a row is on screen, across and up, the smaller: near the middle of the boxes. */
-  pixelsPerRow(project: (point: Vec3) => { x: number; y: number } | undefined) {
+  /**
+   * How many pixels a row is on screen, across and up, the smaller: near the middle of the boxes,
+   * on the plane at the height `z`, which is that of the first box if it is not told. The camera is
+   * the same distance from the plane that it looks at on every floor.
+   */
+  pixelsPerRow(project: (point: Vec3) => { x: number; y: number } | undefined, z?: number) {
     const all = [...this.centers.values()]
     if (!all.length) return
     const x = all.reduce((sum, c) => sum + c.x, 0) / all.length
     const y = all.reduce((sum, c) => sum + c.y, 0) / all.length
-    const z = all[0]!.z
+    const plane = z ?? all[0]!.z
     const [o, right, up] = [
-      project([x, y, z]),
-      project([x + TECH.row, y, z]),
-      project([x, y + TECH.row, z]),
+      project([x, y, plane]),
+      project([x + TECH.row, y, plane]),
+      project([x, y + TECH.row, plane]),
     ]
     if (!o || !right || !up) return
     return Math.min(Math.hypot(right.x - o.x, right.y - o.y), Math.hypot(up.x - o.x, up.y - o.y))

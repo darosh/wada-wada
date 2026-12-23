@@ -2,10 +2,11 @@ import { type Graph, type NodeLive } from '@wada-wada/graph'
 import { expect, test, vi } from 'vite-plus/test'
 import { page, userEvent } from 'vite-plus/test/browser/context'
 import { createView } from '../../src/index.ts'
-import { NODE, RING } from '../../src/config.ts'
+import { MOTION, NODE, RING } from '../../src/config.ts'
 import { placeOf } from '../../src/ports.ts'
 import { edge, node } from '../graph.ts'
 import {
+  chain,
   drag,
   drone,
   filtered,
@@ -18,6 +19,7 @@ import {
   onDisc,
   param,
   pinView,
+  tiltTo,
   pointer,
   turning,
 } from './view-helpers.ts'
@@ -481,5 +483,114 @@ test('a playing slider two cells wide is dragged across, not played as keys', as
   const [id, name, value] = on.onedit.mock.calls[0]!
   expect([id, name]).toEqual(['slider:slider', 'value'])
   expect(value).toBeCloseTo(0.75, 1)
+  view.destroy()
+})
+
+/** A press on the background, moved by `dx`, `dy`, and let go. */
+async function dragBackground(
+  canvas: HTMLCanvasElement,
+  from: { x: number; y: number },
+  dx: number,
+  dy: number,
+) {
+  pointer(canvas, 'pointerdown', from)
+  for (let i = 1; i <= 4; i++)
+    pointer(canvas, 'pointermove', { x: from.x + (dx * i) / 4, y: from.y + (dy * i) / 4 })
+  pointer(canvas, 'pointerup', { x: from.x + dx, y: from.y + dy })
+  await frames(2)
+}
+
+test('a drag keeps the floor under the pointer, tilted', async () => {
+  const element = mount()
+  const view = await createView(element, { onselect: vi.fn() })
+  const canvas = element.querySelector('canvas')!
+  view.update({ ...idle, graph: chain(30) })
+  await frames(3)
+  await tiltTo(element, 75)
+  // the node nearest the middle: the floor under the pointer slides sideways on the way, as it is in perspective
+  const near = view.locate('n15')!
+  // a press on the floor a little below the node: the node is about as deep as the floor there
+  const from = { x: near.x, y: near.y + 70 }
+  await dragBackground(canvas, from, 0, -80)
+  const after = view.locate('n15')!
+  expect(Math.abs(after.x - near.x)).toBeLessThan(5)
+  expect(near.y - after.y).toBeGreaterThan(80 * 0.7)
+  expect(near.y - after.y).toBeLessThan(80 * 1.4)
+  view.destroy()
+})
+
+test('a drag reaches every part of the floor, at any zoom', async () => {
+  const element = mount()
+  const view = await createView(element, { onselect: vi.fn() })
+  const canvas = element.querySelector('canvas')!
+  view.update({ ...idle, graph: chain(30) })
+  await frames(3)
+  await tiltTo(element, 75)
+  const inSight = (id: string) => {
+    const at = view.locate(id)
+    return !!at && at.x > 0 && at.x < 800 && at.y > 0 && at.y < 600
+  }
+  for (let i = 0; i < 60 && !inSight('n29'); i++) {
+    const at = view.locate('n29')
+    if (!at) break
+    // the farthest node towards the middle of the screen
+    const [dx, dy] = [400 - at.x, 300 - at.y]
+    const scale = Math.min(1, 250 / Math.hypot(dx, dy))
+    await dragBackground(canvas, { x: 400, y: 300 }, dx * scale, dy * scale)
+  }
+  expect(inSight('n29')).toBe(true)
+  view.destroy()
+})
+
+const wheelAt = (
+  canvas: HTMLCanvasElement,
+  at: { x: number; y: number },
+  deltaY: number,
+  init: WheelEventInit = {},
+) => {
+  const box = canvas.getBoundingClientRect()
+  canvas.dispatchEvent(
+    new WheelEvent('wheel', {
+      deltaY,
+      clientX: box.left + at.x,
+      clientY: box.top + at.y,
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    }),
+  )
+}
+
+test('the wheel zooms at the pointer, tilted', async () => {
+  const element = mount()
+  const view = await createView(element, { onselect: vi.fn() })
+  const canvas = element.querySelector('canvas')!
+  view.update({ ...idle, graph: chain(30) })
+  await frames(3)
+  await tiltTo(element, 70)
+  const [a, b] = [view.locate('n12')!, view.locate('n13')!]
+  const gap = Math.hypot(a.x - b.x, a.y - b.y)
+  // a press near node n12: its floor stays where it is
+  wheelAt(canvas, { x: a.x, y: a.y + 20 }, -600)
+  await frames(3)
+  const [a2, b2] = [view.locate('n12')!, view.locate('n13')!]
+  expect(Math.hypot(a2.x - b2.x, a2.y - b2.y)).toBeGreaterThan(gap * 1.2)
+  expect(Math.hypot(a2.x - a.x, a2.y - a.y)).toBeLessThan(12)
+  view.destroy()
+})
+
+test('a wheel with alt changes the floor, and not the zoom', async () => {
+  const element = mount()
+  const view = await createView(element, { onselect: vi.fn() })
+  const canvas = element.querySelector('canvas')!
+  view.update({ ...idle, graph: chain(5) })
+  await frames(3)
+  await tiltTo(element, 70)
+  const here = view.locate('n2')!
+  const floor = view.floor()
+  wheelAt(canvas, { x: 400, y: 300 }, -150, { altKey: true })
+  await new Promise((done) => setTimeout(done, MOTION.floor.ms + 200))
+  expect(view.floor()).toBe(floor + 1)
+  expect(Math.abs(view.locate('n2')!.x - here.x)).toBeLessThan(8)
   view.destroy()
 })

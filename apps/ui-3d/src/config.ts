@@ -154,13 +154,24 @@ export const LAYOUT = {
 }
 
 export const CAMERA = {
+  /** The field of view, in degrees, when tilted. */
   fov: 24,
-  /** No perspective: a node is as big near the edge as in the middle. */
-  orthographic: true,
+  /** From straight above it is this narrow, as good as orthographic, and it widens to `fov` over the first `TILT.steps[1]` degrees of tilt. */
+  topFov: 1,
   minDistance: 2,
   /** The closest that a graph is framed from, and the world units around it. */
   minFrame: 8,
   margin: 1.5,
+  /** How far a camera goes back, as a number of the framed distance. */
+  farthest: 4,
+  /**
+   * The zoom of the wheel is that of `OrbitCamera` at its defaults, which is applied at once, with no
+   * damping or inertia: each event takes `base` to the power of its delta times `perUnit`. A pinch
+   * (a wheel with Ctrl) comes in tiny deltas, so it counts `pinch` times, a line `line` pixels, a page `page`.
+   */
+  zoom: { base: 0.95, perUnit: 0.01, pinch: 10, line: 16, page: 100 },
+  /** A wheel with Alt changes the floor for each of this much. */
+  notch: 100,
 }
 
 /** How long each movement of the camera and of the nodes takes, in ms, and its easing curve (`ease.ts`). */
@@ -212,14 +223,6 @@ export const PANEL = {
   round: 4,
   /** The arrows: how long and how high. The tilt one is at the right edge, the floor one at the left. */
   arrow: [9, 10] as const,
-}
-
-/** How the floors are looked at, straight from above and tilted. A yaw is in degrees, a field of view too. */
-export const PROJECTIONS = {
-  /** Between the two the lens goes from this field of view, which is as good as none, to the other, with the camera going back so that the picture stays: it moves smoothly. */
-  nearOrtho: 24,
-  topDown: { orthographic: true, yaw: 0, fov: 24 },
-  tilted: { orthographic: false, yaw: 0, fov: 24 },
 }
 
 /** Pixels and ms. */

@@ -59,6 +59,16 @@ test('the row grid is drawn behind the boxes when asked, and goes with a hidden 
   scene.destroy()
 })
 
+/** A camera that is nearer the higher the plane. */
+const nearerUp = ([x, y, z]: [number, number, number]) => ({ x: x * (10 + z), y: y * (10 + z) })
+
+test('the size of a row is measured on the plane that is asked, not the first box', async () => {
+  const scene = await make()
+  scene.build(chain, new Map())
+  expect(scene.pixelsPerRow(nearerUp, 0)).toBeLessThan(scene.pixelsPerRow(nearerUp, 5)!)
+  scene.destroy()
+})
+
 test('a node with no params is a box of its header', async () => {
   const scene = await make()
   scene.build(graph(['solo'], []), new Map())

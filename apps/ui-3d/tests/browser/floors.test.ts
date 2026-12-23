@@ -137,20 +137,20 @@ test('at no tilt a drag lands on the floor that the arrow shows', async () => {
   view.destroy()
 })
 
-test('panning up and down on a tilted view goes along the floors, and tilting back finds the same view', async () => {
+test('a drag on a tilted view holds the floor under the pointer, and does not change floors', async () => {
   const { view, canvas, tilt } = await setup()
-  const flat = view.locate('osc')!
   await tilt(60)
+  const before = view.locate('osc')!
+  const [floor, sight] = [view.floor(), view.locate('osc')!]
+  // a little below the node: the floor there is about as far away as the node
+  const from = { x: sight.x, y: sight.y + 50 }
   await userEvent.dragAndDrop(canvas, canvas, {
-    sourcePosition: { x: 400, y: 500 },
-    targetPosition: { x: 400, y: 400 },
+    sourcePosition: from,
+    targetPosition: { x: from.x, y: from.y - 100 },
   })
-  // the cursor held the view: it went as far as the pointer
-  // (a perspective camera holds the floor under the cursor only at its middle)
-  expect(Math.abs(flat.y - view.locate('osc')!.y - 100)).toBeLessThan(12)
-  await tilt(0)
-  expect(view.locate('osc')!.x).toBeCloseTo(flat.x, 0)
-  expect(view.locate('osc')!.y).toBeCloseTo(flat.y, 0)
+  const after = view.locate('osc')!
+  expect(Math.abs(before.y - after.y - 100)).toBeLessThan(12)
+  expect(view.floor()).toBe(floor)
   view.destroy()
 })
 
@@ -229,7 +229,7 @@ test('hiding a floor deselects its nodes', async () => {
   view.destroy()
 })
 
-test('straight from above it is orthographic, tilted it is perspective, and what is in sight stays', async () => {
+test('tilting and tilting back keep what is in sight', async () => {
   const errors = vi.spyOn(console, 'error')
   const { view, tilt } = await setup()
   const flat = view.locate('osc')!
@@ -244,7 +244,7 @@ test('straight from above it is orthographic, tilted it is perspective, and what
   expect(errors).not.toHaveBeenCalled()
 })
 
-test('the lens goes over smoothly, and the wheel zooms a perspective camera', async () => {
+test('the tilt goes over smoothly, and the wheel zooms', async () => {
   const { view, canvas, tilt } = await setup()
   const x = () => view.locate('out')!.x
   const seen: number[] = []
@@ -265,7 +265,7 @@ test('the lens goes over smoothly, and the wheel zooms a perspective camera', as
   view.destroy()
 })
 
-test('zoomed in before the tilt, the picture keeps its size through the swap of the lens', async () => {
+test('zoomed in before the tilt, the picture keeps its size through the tilt', async () => {
   const { view, canvas, tilt } = await setup()
   for (let i = 0; i < 3; i++) {
     canvas.dispatchEvent(

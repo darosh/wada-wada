@@ -50,7 +50,7 @@
 - [x] sub-menu positioning fix
 - [x] bypass for in/out devices? no split/merge
 - [ ] add proper tooltip
-- [ ] perspective camera zoom under mouse
+- [x] perspective camera zoom under mouse
 - [ ] autorotate
 - [x] prefetch assets
 - [x] ga sort

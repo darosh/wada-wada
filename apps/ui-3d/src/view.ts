@@ -3,15 +3,16 @@ import type { NodeCell, NodeLive, Primitive } from '@wada-wada/graph'
 import { Plane, Vector3, type Pointer3DEvent } from '@pixi/3d'
 import { OrbitCamera } from '@pixi/3d/extras'
 import { Point } from 'pixi.js'
-import { CAMERA, FLOORS, MOTION, POINTER, PROJECTIONS, TILT } from './config.ts'
+import { CAMERA, FLOORS, MOTION, POINTER, TILT } from './config.ts'
 import { Glide } from './ease.ts'
+import { dollyFor, grabShift, lensFor, zoomAt, type Ndc, type Rig } from './camera-math.ts'
 import { createPanel } from './panel.ts'
 import { nearFor } from './depth.ts'
 import { cursorCss, type CursorName } from './cursor.ts'
 import { cursorFor } from './target-cursor.ts'
 import { keepCamera, putBack, type KeptCamera } from './kept-camera.ts'
 import { techSync } from './tech-sync.ts'
-import { isOutput, litGroupsOf, projectionFor, signature, slopeOf } from './view-math.ts'
+import { isOutput, litGroupsOf, signature, slopeOf } from './view-math.ts'
 import { startApp } from './view-app.ts'
 import { gateRender, waking } from './render-gate.ts'
 import { createLabels, type Corner } from './view-labels.ts'
@@ -140,7 +141,8 @@ export async function createView(
   })
   hud.setTheme(first)
   app.stage.addChild(view, hud.notes, hud.text)
-  view.camera.fov = CAMERA.fov
+  view.camera.mode = 'perspective'
+  view.camera.fov = CAMERA.topFov
 
   let orbit: OrbitCamera | undefined
   /** The tilt of the camera in degrees, and the height of what it looks at: the floor that it is on. */
@@ -151,14 +153,19 @@ export async function createView(
   /** The floors that are not seen. */
   const hidden = new Set<number>()
   let reach = CAMERA.minFrame
-  /** How far the view is turned about the vertical, and the field of view now. */
+  /** As far as the camera goes back from what it looks at. */
+  let maxReach = Infinity
+  /** How far the view is turned about the vertical. */
   const yaw = new Glide(0)
-  let fovNow = CAMERA.fov
-  const perspective = () => view.camera.mode === 'perspective'
   /** Where the camera was put. It is still there until the user moves it. */
   const placed = new Vector3()
   /** The camera is to be framed as soon as the boxes that it looks at are there. */
   let unframed = false
+
+  /** The field of view that the tilt has now, and how many times further away the camera is than `reach` says for it. */
+  const lensNow = () =>
+    lensFor(tilt.value, { flat: CAMERA.topFov, full: CAMERA.fov, until: TILT.steps[1]! })
+  const dolly = () => dollyFor(lensNow(), CAMERA.fov)
 
   /** Puts the camera where the tilt and the floor say, looking at the point that the orbit has. */
   function aimCamera(turn = true) {
@@ -169,62 +176,17 @@ export async function createView(
     const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
     const turned = (yaw.value * Math.PI) / 180
     const [ys, yc] = [Math.sin(turned), Math.cos(turned)]
+    const away = reach * dolly()
+    view.camera.fov = lensNow()
     // from above (tilt 0) to along the floor (90), turned about the vertical by the yaw
     view.camera.position.set(
-      target.x + reach * sin * ys,
-      target.y - reach * sin * yc,
-      target.z + reach * cos,
+      target.x + away * sin * ys,
+      target.y - away * sin * yc,
+      target.z + away * cos,
     )
     if (turn) view.camera.lookAt(target, { x: -cos * ys, y: cos * yc, z: sin })
   }
 
-  /** The field of view of the lens, which glides, and whether it is on its way to the orthographic camera. */
-  const lens = new Glide(CAMERA.fov)
-  let toOrthographic = false
-
-  /**
-   * Goes over to a projection. An orthographic camera is a perspective one from far away
-   * with a narrow lens, so it goes over by widening or narrowing the lens while the camera
-   * comes closer or goes back: what is at the middle stays the same size all the way.
-   */
-  function lookAs({ orthographic, fov, yaw: to }: (typeof PROJECTIONS)['topDown']) {
-    const camera = view.camera
-    const aspect = app.screen.width / app.screen.height || 1
-    yaw.to(to, MOTION.tilt)
-    toOrthographic = orthographic
-    const wanted = orthographic ? PROJECTIONS.nearOrtho : fov
-    if (!perspective()) {
-      if (orthographic) return
-      // as far as it takes to see as much as the orthographic camera does
-      reach = camera.orthographicSize / camera.zoom / aspect / slopeOf(PROJECTIONS.nearOrtho)
-      // the zoom is in the distance now: a perspective camera would apply it again
-      camera.zoom = 1
-      camera.mode = 'perspective'
-      fovNow = PROJECTIONS.nearOrtho
-      lens.jump(fovNow)
-      camera.fov = fovNow
-      // in place now: the next frame reads the distance from the camera
-      aimCamera(false)
-    }
-    lens.to(wanted, MOTION.tilt)
-  }
-
-  /** Moves the lens on, with the camera at the distance that keeps the middle of the picture as it is. */
-  function widen(ms: number) {
-    if (!perspective()) return
-    const half = reach * slopeOf(fovNow)
-    lens.tick(ms)
-    fovNow = lens.value
-    view.camera.fov = fovNow
-    reach = half / slopeOf(fovNow)
-    view.camera.far = Math.max(1000, reach * 3)
-    if (toOrthographic && !lens.moving) {
-      const aspect = app.screen.width / app.screen.height || 1
-      view.camera.orthographicSize = half * aspect
-      view.camera.zoom = 1
-      view.camera.mode = 'orthographic'
-    }
-  }
   /** Looks straight at the xy plane, with all nodes in sight. */
   function frame() {
     unframed = false
@@ -238,39 +200,21 @@ export async function createView(
     )
     // the orbit rewrites the camera from its own state: a new one starts from here
     orbit?.destroy()
-    placed.set(x, y, 1)
+    placed.set(x, y, distance)
     reach = distance
-    if (CAMERA.orthographic) {
-      // the half-width of what is in sight, so the same graph fills the same part of the screen
-      view.camera.mode = 'orthographic'
-      view.camera.zoom = 1
-      view.camera.orthographicSize = Math.max(
-        CAMERA.minFrame * slope * aspect,
-        (height / 2 + pad) * aspect,
-        width / 2 + pad,
-      )
-    }
-    const looks = projectionFor(tilt.target)
-    if (!looks.orthographic) {
-      // framed head on as the orthographic camera, then over to the perspective one
-      view.camera.mode = 'orthographic'
-      reach = distance
-      lookAs(looks)
-      lens.jump(lens.target)
-    }
+    maxReach = distance * CAMERA.farthest
     orbit = new OrbitCamera({
       view,
       target: { x, y, z: floorZ.value },
       // the floors lie in the xy plane: the camera turns about the x axis, from above to along it
       up: { x: 0, y: 0, z: 1 },
       minDistance: CAMERA.minDistance,
-      // between the lenses the camera is far away
       maxDistance: Infinity,
       // updated below, before the ports are turned to the camera
       autoUpdate: false,
       screenSpacePanning: false,
-      // a perspective camera zooms by going closer: to the middle, or the picture would shift
-      zoomToCursor: !perspective(),
+      // the wheel is read here: see `zoomAt`
+      enableZoom: false,
       // the panel turns the camera, and a press on the background pans it: see `panBy`
       enableRotate: false,
       enablePan: false,
@@ -281,35 +225,73 @@ export async function createView(
   }
   frame()
 
+  /** The camera as `camera-math.ts` has it. */
+  const rigNow = (): Rig => ({
+    x: orbit!.target.x,
+    y: orbit!.target.y,
+    z: floorZ.value,
+    reach: reach * dolly(),
+    tilt: Math.min(tilt.value, TILT.limit),
+    yaw: yaw.value,
+    fov: lensNow(),
+  })
+  const ndcOf = (p: { x: number; y: number }): Ndc => ({
+    x: (2 * p.x) / view.width - 1,
+    y: 1 - (2 * p.y) / view.height,
+  })
   /**
-   * Pans the camera by pixels. Straight down on the floor it goes over it; tilted, up and
-   * down on the screen is up and down the floors, so that tilting back finds the camera
-   * where it was over the floor.
+   * Pans the camera by a move of the pointer on the screen: the floor that was under the
+   * pointer stays under it. Floors are not changed by this, the panel and the arrows do that.
    */
-  function panBy(dx: number, dy: number) {
+  function panBy(from: { x: number; y: number }, to: { x: number; y: number }) {
     if (!orbit) return
-    const camera = view.camera
-    const perPixel = perspective()
-      ? (2 * reach * slopeOf(fovNow)) / view.height
-      : (2 * camera.orthographicSize) / camera.zoom / view.width
-    // over the floor, along the screen as it is turned about the vertical
+    const dx = to.x - from.x
     const turned = (yaw.value * Math.PI) / 180
     const [ys, yc] = [Math.sin(turned), Math.cos(turned)]
+    const shift = grabShift(rigNow(), ndcOf(from), ndcOf(to), view.width / view.height)
+    if (shift) {
+      orbit.target.x += shift.x
+      orbit.target.y += shift.y
+      return
+    }
+    // a point above the horizon: only along the screen
+    const perPixel = (2 * reach * slopeOf(CAMERA.fov)) / view.height
     orbit.target.x -= dx * perPixel * yc
     orbit.target.y -= dx * perPixel * ys
-    const tilted = Math.min(1, tilt.value / TILT.steps[1]!)
-    const up = dy * perPixel
-    orbit.target.x -= (1 - tilted) * up * ys
-    orbit.target.y += (1 - tilted) * up * yc
-    if (tilted > 0) {
-      const sin = Math.sin((Math.min(tilt.value, TILT.limit) * Math.PI) / 180)
-      const used = [...scene.cells.keys()].map((id) => scene.floorOf(id))
-      const [low, high] = [Math.min(0, ...used) - 1, Math.max(0, ...used) + 1]
-      const wanted = arrowZ() + (tilted * up) / Math.max(sin, 0.5)
-      const clamped = Math.min(high * FLOORS.gap, Math.max(low * FLOORS.gap, wanted))
-      floorZ.jump(clamped)
-    }
   }
+
+  /** The wheel: closer to the floor under the pointer, or with Alt to another floor. */
+  let wheeled = 0
+  app.canvas.addEventListener('wheel', (event) => {
+    if (!orbit) return
+    const zoom = CAMERA.zoom
+    const unit = event.deltaMode === 1 ? zoom.line : event.deltaMode === 2 ? zoom.page : 1
+    const delta = event.deltaY * unit
+    if (event.altKey) {
+      wheeled += delta
+      const steps = Math.trunc(wheeled / CAMERA.notch)
+      if (!steps) return
+      wheeled -= steps * CAMERA.notch
+      const used = [...scene.cells.keys()].map((id) => scene.floorOf(id))
+      const wanted = currentFloor() - Math.sign(steps)
+      const n = Math.min(Math.max(0, ...used) + 1, Math.max(Math.min(0, ...used) - 1, wanted))
+      floorZ.to(scene.zOf(n), MOTION.floor)
+      wake()
+      return
+    }
+    const box = app.canvas.getBoundingClientRect()
+    const at = ndcOf({ x: event.clientX - box.left, y: event.clientY - box.top })
+    const factor = zoom.base ** (delta * zoom.perUnit * (event.ctrlKey ? zoom.pinch : 1))
+    const k = dolly()
+    const next = zoomAt(rigNow(), at, factor, view.width / view.height, {
+      min: CAMERA.minDistance * k,
+      max: maxReach * k,
+    })
+    orbit.target.x = next.x
+    orbit.target.y = next.y
+    reach = next.reach / k
+    wake()
+  })
   let panning: { pointer: number; x: number; y: number } | undefined
   view.on('pointerdown', (event) => {
     if (event.button === 0)
@@ -317,7 +299,7 @@ export async function createView(
   })
   view.on('globalpointermove', (event) => {
     if (!panning || event.pointerId !== panning.pointer) return
-    panBy(event.global.x - panning.x, event.global.y - panning.y)
+    panBy(panning, event.global)
     panning.x = event.global.x
     panning.y = event.global.y
   })
@@ -330,7 +312,7 @@ export async function createView(
   const untouched = () =>
     !!orbit &&
     Math.hypot(orbit.target.x - placed.x, orbit.target.y - placed.y) < 1e-3 &&
-    Math.abs(view.camera.zoom - placed.z) < 1e-3
+    Math.abs(reach - placed.z) < 1e-3
 
   /** Where the user put nodes. Kept until saved places or another document come. */
   const dropped = new Map<string, Hex>()
@@ -456,12 +438,12 @@ export async function createView(
 
   /** Keeps the camera of the view that is left, and puts back that of the one that comes. */
   function swapCamera(on: boolean) {
-    if (orbit) cameras.set(technical, keepCamera(view.camera, orbit.target, reach, placed))
+    if (orbit) cameras.set(technical, keepCamera(orbit.target, reach, placed))
     const kept = cameras.get(on)
     unframed = !kept || !orbit
     if (unframed) return
     reach = kept!.reach
-    putBack(kept!, view.camera, orbit!.target, placed)
+    putBack(kept!, orbit!.target, placed)
     aimCamera()
   }
 
@@ -553,7 +535,6 @@ export async function createView(
   const panel = createPanel(element, {
     tilt: (degrees) => {
       tilt.to(degrees, MOTION.tilt)
-      lookAs(projectionFor(degrees))
     },
     floor: (n) => floorZ.to(scene.zOf(n), MOTION.floor),
     see: (n, seen) => {
@@ -672,7 +653,7 @@ export async function createView(
   /** The names over the honeycomb, or while a cable is drawn in the boxes every point that it could take. */
   function overlays(offered: ReadonlyMap<string, readonly string[]>) {
     tech.setConnecting(technical && wiring !== undefined)
-    if (technical) return tech.setGridScale(tech.pixelsPerRow(project))
+    if (technical) return tech.setGridScale(tech.pixelsPerRow(project, floorZ.value))
     labels.names(offered)
     labels.tags()
   }
@@ -695,15 +676,10 @@ export async function createView(
     panel.hover(hovered === undefined ? undefined : seen().floorOf(hovered))
     if (currentFloor() !== listed) refreshPanel()
     yaw.tick(ticker.deltaMS)
-    if (orbit) orbit.zoomToCursor = !perspective()
-    // the wheel moves the camera at once, as it comes: that is the zoom of a perspective camera
-    if (perspective() && orbit) reach = view.camera.position.distanceTo(orbit.target)
     aimCamera(false)
     // returns whether the camera moved
     orbit?.update(ticker)
-    // a perspective camera zooms by going closer
-    if (perspective() && orbit) reach = view.camera.position.distanceTo(orbit.target)
-    widen(ticker.deltaMS)
+    view.camera.far = Math.max(1000, reach * dolly() * 3)
     aimCamera()
     drag.tick(ticker.deltaMS)
     seen().orient(view.camera.quaternion)

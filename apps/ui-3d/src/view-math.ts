@@ -1,6 +1,5 @@
 // What the 3D view works out from its state, apart from the picture.
 
-import { PROJECTIONS } from './config.ts'
 import { namedGroupsOf } from './group.ts'
 import { cellsOf } from './footprint.ts'
 import { cellKey, type Hex } from './hex.ts'
@@ -26,10 +25,6 @@ export const isOutput = (_node: string, port: { kind: string }) => port.kind ===
 
 /** How far the view sees to the side per unit of distance, for a field of view in degrees. */
 export const slopeOf = (fov: number) => Math.tan((fov * Math.PI) / 360)
-
-/** The projection for a tilt: straight from above, or tilted. */
-export const projectionFor = (degrees: number) =>
-  degrees > 0 ? PROJECTIONS.tilted : PROJECTIONS.topDown
 
 /** The groups with their cells, and whether one is lit: a member is selected or under the pointer, or the pointer is over a cell. */
 export function litGroupsOf(
