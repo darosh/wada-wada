@@ -2,7 +2,7 @@
 import { FlatMaterial, Geometry3D, Material3D, Mesh3D, SphereGeometry } from '@pixi/3d'
 import { Color } from 'pixi.js'
 import { centerOf } from './footprint.ts'
-import { BALL, MIX, NODE, PORT, SEGMENTS } from './config.ts'
+import { BALL, LINK, MIX, NODE, PORT, SEGMENTS } from './config.ts'
 import { dashesOf, discData, extrudeData, lineData, puckData, type Point } from './solid.ts'
 import type { Theme } from './theme.ts'
 import { edgesOf } from './line.ts'
@@ -14,15 +14,33 @@ export const BRIGHT = 1.5
 export const OWN = 0.4
 /** The least that a link under the pointer glows. */
 export const HOVER = 0.5
+/** A depth bias of a link, from its id, so that it is the same each time it is made. */
+export const biasOf = (id: string) => {
+  let hash = 0
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return -(1 + (hash % LINK.bias.steps)) * LINK.bias.unit
+}
 
-/** The look of one link. Darker than its colour, so that the glow can be told. */
-export const linkMaterial = (color: string) =>
-  new Material3D({
+/** The depth bias of a link in front of the others: one that is selected, or under the pointer. */
+export const frontBias = () => -(LINK.bias.steps + 1) * LINK.bias.unit
+
+/**
+ * The look of one link. Darker than its colour, so that the glow can be told. Two links that
+ * run on each other are at the same depth: the bias tells which one is in front, so that they do
+ * not flicker into stripes (WebGL only, WebGPU ignores it).
+ */
+export const linkMaterial = (color: string, id: string) => {
+  const material = new Material3D({
     baseColor: new Color(color).multiply([OWN, OWN, OWN]).toNumber(),
     roughness: 0.5,
     metallic: 0,
+    alphaMode: 'blend',
+    alpha: LINK.idle.stop,
     emissive: { color, strength: DIM },
   })
+  material.state.polygonOffset = biasOf(id)
+  return material
+}
 
 export const glow = (color: string, strength: number) =>
   new Material3D({
@@ -158,6 +176,9 @@ export function capsuleOf(half: number) {
 
 /** The looks that many meshes share, in the colours of a theme. */
 export function materials(theme: Theme) {
+  // a selected link is in front of the links that run on it
+  const chosenLink = glow(theme.selected, 1)
+  chosenLink.state.polygonOffset = frontBias()
   return {
     portLine: line(theme.port),
     linkLine: line(theme.link),
@@ -165,7 +186,7 @@ export function materials(theme: Theme) {
     destinationLine: line(theme.palette('AudioDestinationNode').ring),
     destination: shell(theme.palette('AudioDestinationNode').ball, 0.3),
     port: glow(theme.port, 0.35),
-    chosenLink: glow(theme.selected, 1),
+    chosenLink,
   }
 }
 

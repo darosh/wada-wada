@@ -6,7 +6,7 @@ import { cellKey, type Hex, toWorld } from './hex.ts'
 import { cellsOf, centerOf, widthOf } from './footprint.ts'
 import { layoutGraph, pinned } from './layout.ts'
 import { basis, type Basis } from './basis.ts'
-import { BALL, FLOORS, MIX, MOTION, NODE, RING, SEGMENTS } from './config.ts'
+import { BALL, FLOORS, LINK, MIX, MOTION, NODE, RING, SEGMENTS } from './config.ts'
 import { endsKey, LinkRoutes, ROUTE_BUDGET } from './link-routes.ts'
 import { eventReads, eventValues, midiRefreshes, retyped } from './scene-values.ts'
 import {
@@ -48,7 +48,7 @@ import { linkCurve, ringDashes, type Vec3 } from './line.ts'
 import { sameData } from './same-data.ts'
 import { driftPhase } from './drift.ts'
 
-import { DIM, BRIGHT, HOVER, linkMaterial, type Part } from './scene-shapes.ts'
+import { DIM, BRIGHT, HOVER, biasOf, frontBias, linkMaterial, type Part } from './scene-shapes.ts'
 
 type Position = { x: number; y: number; z: number }
 
@@ -363,7 +363,7 @@ export class Scene implements ViewScene {
     for (const edge of graph.edges) {
       const { id, from, to } = edge
       if (from === to || !this.centers.has(from) || !this.centers.has(to)) continue
-      const material = linkMaterial(this.#kit.theme.link)
+      const material = linkMaterial(this.#kit.theme.link, id)
       const mesh = new Mesh3D({ material })
       this.root.addChild(mesh)
       this.#links.set(id, {
@@ -982,20 +982,42 @@ export class Scene implements ViewScene {
       this.#kit.setPhase(driftPhase(this.#time))
       for (const id of this.#values.keys()) if (this.#kindOf(id)?.moves) this.#draw(id)
     }
-    for (const [id, link] of this.#links) {
-      const { from, kind, output } = link.edge
-      // only output 0 is metered
-      // a meter is before the gates: a closed link has nothing of it
-      const metered = playing && output === 0 && !this.#closed.has(id)
-      const peak = metered ? this.#signals[from]?.signal?.peak : undefined
-      link.level = smooth(link.level, level(peak ?? 0, kind), ms)
-      const lit = id === this.#hovered.link ? HOVER : 0
-      const strength = DIM + BRIGHT * Math.max(link.level, lit)
-      const { emissive } = link.material
-      if (emissive && link.strength !== strength) {
-        link.strength = emissive.strength = strength
-        this.changes++
-      }
+    for (const [id, link] of this.#links) this.#glowLink(id, link, ms, playing)
+  }
+
+  /** Brings the glow and the opacity of a link closer to its signal. */
+  #glowLink(id: string, link: Link, ms: number, playing: boolean) {
+    const { from, kind, output } = link.edge
+    // only output 0 is metered
+    // a meter is before the gates: a closed link has nothing of it
+    const metered = playing && output === 0 && !this.#closed.has(id)
+    const peak = metered ? this.#signals[from]?.signal?.peak : undefined
+    link.level = smooth(link.level, level(peak ?? 0, kind), ms)
+    const lit = id === this.#hovered.link ? HOVER : 0
+    const shown = Math.max(link.level, lit)
+    const strength = DIM + BRIGHT * shown
+    const { emissive } = link.material
+    if (emissive && link.strength !== strength) {
+      link.strength = emissive.strength = strength
+      this.changes++
+    }
+    // more or less of it, as the patch plays or is stopped
+    const front = lit > 0
+    if (link.front !== front) {
+      link.front = front
+      // blended links have no depth to be in front by: an opaque one has
+      link.material.alphaMode = front ? 'opaque' : 'blend'
+      link.material.state.polygonOffset = front ? frontBias() : biasOf(id)
+      link.mesh.invalidate()
+      this.changes++
+    }
+    // under the pointer or selected, the whole of it is seen
+    const idle = playing ? LINK.idle.play : LINK.idle.stop
+    const whole = lit > 0 || this.#chosen.has(id)
+    const opacity = whole ? 1 : idle + (1 - idle) * Math.min(link.level, 1)
+    if (link.opacity !== opacity) {
+      link.opacity = link.material.alpha = opacity
+      this.changes++
     }
   }
 

@@ -65,6 +65,17 @@ export const LINK = {
   dashPoints: 4,
   /** Between two dots of events, each as long as it is wide. */
   dotGap: 0.08,
+  /**
+   * How opaque a link is without a signal, while the patch plays and while it is stopped: a
+   * silent link of a playing patch does not cover the glow of a node. A signal fills it up to 1.
+   */
+  idle: { play: 0.3, stop: 1 },
+  /**
+   * The depth bias of a link, which tells which one of links that run on each other is in front
+   * (WebGL only): a link has one of `steps` biases by its id, each `unit` more than the one
+   * before. Too much of it pulls a link through the port that it ends in.
+   */
+  bias: { steps: 16, unit: 10 },
 }
 
 /** The outline of a selected node, or of one under the pointer: as big as its ball. */

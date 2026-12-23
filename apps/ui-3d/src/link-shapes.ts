@@ -26,6 +26,10 @@ export interface Link {
   level: number
   /** What its glow was last set to: the material gives it back in another precision. */
   strength?: number
+  /** What its opacity was last set to, for the same reason. */
+  opacity?: number
+  /** Whether it is in front of the links that run on it, opaque: under the pointer. */
+  front?: boolean
   /** The path as it is with the camera head on. */
   flat: Vec3[]
   /** It goes around nodes in the way. */
