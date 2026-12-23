@@ -9,6 +9,8 @@ const AWAKE = 1500
 /** Between two drawings while a ring turns, and while nothing goes on. */
 const TURNING = 1000 / 30
 const RESTING = 500
+/** How often the application ticks while nothing goes on: a wake takes it back to every frame. */
+const IDLE_FPS = 10
 
 /** What decides how often it is drawn. */
 interface Watch {
@@ -41,6 +43,7 @@ export function gateRender(
   let seen = scene.changes
   const wake = (ms = AWAKE) => {
     awakeUntil = Math.max(awakeUntil, performance.now() + ms)
+    app.ticker.maxFPS = 0
   }
   // oxlint-disable-next-line typescript/unbound-method -- it is removed as it was added, with `app`
   app.ticker.remove(app.render, app)
@@ -50,7 +53,11 @@ export function gateRender(
       const moved = scene.changes
       if (looks() || moved !== seen || busy()) wake()
       seen = moved
-      const wait = now < awakeUntil ? 0 : scene.busy() ? TURNING : RESTING
+      const resting = now >= awakeUntil
+      const turning = resting && scene.busy()
+      // nothing goes on: the ticks, which move what is not moving, are seldom too
+      app.ticker.maxFPS = resting && !turning ? IDLE_FPS : 0
+      const wait = !resting ? 0 : turning ? TURNING : RESTING
       if (now - drawn < wait) return
       drawn = now
       app.render()
