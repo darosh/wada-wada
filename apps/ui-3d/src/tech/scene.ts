@@ -124,7 +124,7 @@ export class TechScene implements ViewScene {
     for (const [id, floor] of floors) this.#floors.set(id, floor)
     const known = new Set(graph.nodes.map((n) => n.id))
     for (const id of this.#floors.keys()) if (!known.has(id)) this.#floors.delete(id)
-    const placed = placeBoxes(graph, this.#floors)
+    const placed = placeBoxes(graph)
     this.#placed = placed
     for (const node of graph.nodes) {
       const at = placed.get(node.id)

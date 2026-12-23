@@ -84,7 +84,7 @@ test('the same structure gives the same map, other edges a new one', () => {
   expect(placeBoxes(graph(['out', 'a'], []))).not.toBe(first)
 })
 
-test('floors are laid out apart from each other', () => {
+test('floors are laid out together: nothing overlaps seen from above', () => {
   clearPlaced()
   const g = graph(
     ['out', 'a', 'b'],
@@ -93,17 +93,8 @@ test('floors are laid out apart from each other', () => {
       ['b', 'out'],
     ],
   )
-  const boxes = placeBoxes(g, new Map([['b', 1]]))
-  const same = [...placeBoxes(g).values()]
-  expect(
-    allApart(
-      new Map([
-        ['out', boxes.get('out')!],
-        ['a', boxes.get('a')!],
-      ]),
-    ),
-  ).toBe(true)
-  expect(same.length).toBe(3)
+  // the floor of a node does not change where its box is
+  expect(allApart(placeBoxes(g))).toBe(true)
 })
 
 test('nothing, and one node', () => {

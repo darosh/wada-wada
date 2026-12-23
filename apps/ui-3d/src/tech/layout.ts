@@ -75,19 +75,17 @@ function compact(items: readonly { box: Placed; to: () => { x: number; y: number
 }
 
 /** The key that decides the layout: structure, never values. */
-const keyOf = (graph: Graph, floors: ReadonlyMap<string, number>, folded: ReadonlySet<string>) =>
+const keyOf = (graph: Graph, folded: ReadonlySet<string>) =>
   JSON.stringify([
     graph.nodes.map((n) => [n.id, n.type, Object.keys(n.params), folded.has(n.id)]),
     graph.edges.map((e) => [e.from, e.to, e.param, e.kind]),
-    graph.nodes.map((n) => floors.get(n.id) ?? 0),
   ])
 
 export function placeBoxes(
   graph: Graph,
-  floors: ReadonlyMap<string, number> = new Map(),
   folded: ReadonlySet<string> = new Set(),
 ): Map<string, Placed> {
-  const key = keyOf(graph, floors, folded)
+  const key = keyOf(graph, folded)
   if (last?.key === key) return last.boxes
   const cells = layoutGraph(graph)
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
@@ -104,35 +102,34 @@ export function placeBoxes(
     return { id, far: distance(cell, centre), angle: Math.atan2(to.y - from.y, to.x - from.x) }
   }
   const boxes = new Map<string, Placed>()
-  const floorsUsed = new Set(graph.nodes.map((n) => floors.get(n.id) ?? 0))
-  for (const floor of floorsUsed) {
-    const ids = graph.nodes
-      .filter((n) => (floors.get(n.id) ?? 0) === floor && cells.has(n.id))
-      .map((n) => order(n.id))
-      .toSorted((a, b) => a.far - b.far || a.angle - b.angle || a.id.localeCompare(b.id))
-    const placed: Placed[] = []
-    for (const { id } of ids) {
-      const { width, height } = sizeOf(byId.get(id)!, folded.has(id))
-      const world = toWorld(cells.get(id)!)
-      const wanted = {
-        x: Math.round(world.x * TECH.scale - width / 2),
-        y: Math.round(-world.y * TECH.scale * TECH.squash - height / 2),
-      }
-      const box = nearestFit(wanted, { x: 0, y: 0, width, height }, placed)
-      placed.push(box)
-      boxes.set(id, box)
+  // every floor at once, as the honeycomb does: a spot taken is taken on every floor, so that
+  // hiding or showing a floor moves nothing and nothing overlaps seen from above
+  const ids = graph.nodes
+    .filter((n) => cells.has(n.id))
+    .map((n) => order(n.id))
+    .toSorted((a, b) => a.far - b.far || a.angle - b.angle || a.id.localeCompare(b.id))
+  const placed: Placed[] = []
+  for (const { id } of ids) {
+    const { width, height } = sizeOf(byId.get(id)!, folded.has(id))
+    const world = toWorld(cells.get(id)!)
+    const wanted = {
+      x: Math.round(world.x * TECH.scale - width / 2),
+      y: Math.round(-world.y * TECH.scale * TECH.squash - height / 2),
     }
-    // the point that each is drawn to: the middle of the destination that its cell is nearest
-    const middle = (id: string) => {
-      const cell = cells.get(id)!
-      const dest = destinations
-        .filter((d) => boxes.has(d.id) && (floors.get(d.id) ?? 0) === floor)
-        .toSorted((a, b) => distance(cell, cells.get(a.id)!) - distance(cell, cells.get(b.id)!))[0]
-      const at = dest && boxes.get(dest.id)
-      return at ? { x: at.x + at.width / 2, y: at.y + at.height / 2 } : { x: 0, y: 0 }
-    }
-    compact(ids.map(({ id }) => ({ box: boxes.get(id)!, to: () => middle(id) })))
+    const box = nearestFit(wanted, { x: 0, y: 0, width, height }, placed)
+    placed.push(box)
+    boxes.set(id, box)
   }
+  // the point that each is drawn to: the middle of the destination that its cell is nearest
+  const middle = (id: string) => {
+    const cell = cells.get(id)!
+    const dest = destinations
+      .filter((d) => boxes.has(d.id))
+      .toSorted((a, b) => distance(cell, cells.get(a.id)!) - distance(cell, cells.get(b.id)!))[0]
+    const at = dest && boxes.get(dest.id)
+    return at ? { x: at.x + at.width / 2, y: at.y + at.height / 2 } : { x: 0, y: 0 }
+  }
+  compact(ids.map(({ id }) => ({ box: boxes.get(id)!, to: () => middle(id) })))
   last = { key, boxes }
   return boxes
 }
