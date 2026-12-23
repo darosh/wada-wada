@@ -3,19 +3,11 @@ import type { NodeCell, NodeLive, Primitive } from '@wada-wada/graph'
 import { Plane, Vector3, type Pointer3DEvent } from '@pixi/3d'
 import { OrbitCamera } from '@pixi/3d/extras'
 import { Point } from 'pixi.js'
-import { AUTOPILOT, CAMERA, FLOORS, MOTION, POINTER, TILT } from './config.ts'
+import { CAMERA, FLOORS, MOTION, POINTER, TILT } from './config.ts'
 import { Glide } from './ease.ts'
-import {
-  dollyFor,
-  grabShift,
-  lensFor,
-  lookedAtFor,
-  zoomAt,
-  type Ndc,
-  type Rig,
-} from './camera-math.ts'
-import { stepSpring } from './autopilot-math.ts'
-import { Autopilot } from './autopilot.ts'
+import { dollyFor, lensFor } from './camera-math.ts'
+import { createFilm, type Film } from './film.ts'
+import { cameraInput } from './camera-input.ts'
 import type { Pose } from './shots.ts'
 import { createPanel } from './panel.ts'
 import { nearFor } from './depth.ts'
@@ -23,7 +15,7 @@ import { cursorCss, type CursorName } from './cursor.ts'
 import { cursorFor } from './target-cursor.ts'
 import { keepCamera, putBack, type KeptCamera } from './kept-camera.ts'
 import { techSync } from './tech-sync.ts'
-import { isOutput, litGroupsOf, signature, slopeOf } from './view-math.ts'
+import { isOutput, litGroupsOf, signature } from './view-math.ts'
 import { startApp } from './view-app.ts'
 import { gateRender, waking } from './render-gate.ts'
 import { createLabels, type Corner } from './view-labels.ts'
@@ -165,9 +157,8 @@ export async function createView(
   const currentFloor = () => Math.round(arrowZ() / FLOORS.gap)
   /** The floors that are not seen. */
   const hidden = new Set<number>()
-  let reach = CAMERA.minFrame
-  /** As far as the camera goes back from what it looks at. */
-  let maxReach = Infinity
+  /** How far the camera is from what it looks at, and the farthest that it goes. */
+  const reach = { value: CAMERA.minFrame, max: Infinity }
   /** How far the view is turned about the vertical. */
   const yaw = new Glide(0)
   /** Where the camera was put. It is still there until the user moves it. */
@@ -189,7 +180,7 @@ export async function createView(
     const [sin, cos] = [Math.sin(angle), Math.cos(angle)]
     const turned = (yaw.value * Math.PI) / 180
     const [ys, yc] = [Math.sin(turned), Math.cos(turned)]
-    const away = reach * dolly()
+    const away = reach.value * dolly()
     view.camera.fov = lensNow()
     // from above (tilt 0) to along the floor (90), turned about the vertical by the yaw
     view.camera.position.set(
@@ -212,9 +203,6 @@ export async function createView(
     return { x, y, distance }
   }
 
-  /** The autopilot, which is made below, where what it needs is. */
-  let pilot: Autopilot | undefined
-
   /** Puts the camera at a pose: where it looks, the floor, the tilt, the turn and the distance. */
   function putAt(pose: Pose) {
     if (orbit) {
@@ -224,50 +212,22 @@ export async function createView(
     floorZ.jump(pose.z)
     tilt.jump(pose.tilt)
     yaw.jump(pose.yaw)
-    reach = pose.reach
+    reach.value = pose.reach
   }
 
-  /** Ends the autopilot where the camera is, and puts it back where it was: tilt, turn and all. */
-  function endFilming() {
-    const before = pilot?.halt()
-    if (before) putAt(before)
-    lastInput = performance.now()
-  }
-
-  /** When the user last did something to the camera, in ms. The autopilot waits for `AUTOPILOT.resume` after it. */
-  let lastInput = -Infinity
-  /** How far, in pixels, the picture is moved to the right, off the editor. It glides. */
-  const centring = { value: 0, speed: 0 }
-
-  /** The user steers: the camera is theirs, where it is. */
-  function adopt() {
-    pilot?.halt()
-    lastInput = performance.now()
-  }
-  // a press is not steering yet, and may be a click on a node: the camera goes home, which is where the user left it
-  app.canvas.addEventListener(
-    'pointerdown',
-    () => {
-      pilot?.stop()
-      lastInput = performance.now()
-    },
-    { capture: true },
-  )
-  app.canvas.addEventListener('pointerup', () => (lastInput = performance.now()))
-  app.canvas.addEventListener('pointermove', (event) => {
-    if (event.buttons) lastInput = performance.now()
-  })
+  /** The film, which is made below, where what it needs is. */
+  let film: Film | undefined
 
   /** Looks straight at the xy plane, with all nodes in sight. */
   function frame() {
     unframed = false
-    endFilming()
+    film?.end()
     const { x, y, distance } = framing()
     // the orbit rewrites the camera from its own state: a new one starts from here
     orbit?.destroy()
     placed.set(x, y, distance)
-    reach = distance
-    maxReach = distance * CAMERA.farthest
+    reach.value = distance
+    reach.max = distance * CAMERA.farthest
     orbit = new OrbitCamera({
       view,
       target: { x, y, z: floorZ.value },
@@ -290,96 +250,25 @@ export async function createView(
   }
   frame()
 
-  /** The camera as `camera-math.ts` has it. */
-  const rigNow = (): Rig => ({
-    x: orbit!.target.x,
-    y: orbit!.target.y,
-    z: floorZ.value,
-    reach: reach * dolly(),
-    tilt: Math.min(tilt.value, TILT.limit),
-    yaw: yaw.value,
-    fov: lensNow(),
+  cameraInput({
+    view,
+    canvas: app.canvas,
+    scene,
+    target: () => orbit?.target,
+    floorZ,
+    tilt,
+    yaw,
+    reach,
+    dolly,
+    lens: lensNow,
+    currentFloor,
+    steer: () => film?.adopt(),
+    wake: () => wake(),
   })
-  const ndcOf = (p: { x: number; y: number }): Ndc => ({
-    x: (2 * p.x) / view.width - 1,
-    y: 1 - (2 * p.y) / view.height,
-  })
-  /**
-   * Pans the camera by a move of the pointer on the screen: the floor that was under the
-   * pointer stays under it. Floors are not changed by this, the panel and the arrows do that.
-   */
-  function panBy(from: { x: number; y: number }, to: { x: number; y: number }) {
-    if (!orbit) return
-    adopt()
-    const dx = to.x - from.x
-    const turned = (yaw.value * Math.PI) / 180
-    const [ys, yc] = [Math.sin(turned), Math.cos(turned)]
-    const shift = grabShift(rigNow(), ndcOf(from), ndcOf(to), view.width / view.height)
-    if (shift) {
-      orbit.target.x += shift.x
-      orbit.target.y += shift.y
-      return
-    }
-    // a point above the horizon: only along the screen
-    const perPixel = (2 * reach * slopeOf(CAMERA.fov)) / view.height
-    orbit.target.x -= dx * perPixel * yc
-    orbit.target.y -= dx * perPixel * ys
-  }
-
-  /** The wheel: closer to the floor under the pointer, or with Alt to another floor. */
-  let wheeled = 0
-  app.canvas.addEventListener('wheel', (event) => {
-    adopt()
-    if (!orbit) return
-    const zoom = CAMERA.zoom
-    const unit = event.deltaMode === 1 ? zoom.line : event.deltaMode === 2 ? zoom.page : 1
-    const delta = event.deltaY * unit
-    if (event.altKey) {
-      wheeled += delta
-      const steps = Math.trunc(wheeled / CAMERA.notch)
-      if (!steps) return
-      wheeled -= steps * CAMERA.notch
-      const used = [...scene.cells.keys()].map((id) => scene.floorOf(id))
-      const wanted = currentFloor() - Math.sign(steps)
-      const n = Math.min(Math.max(0, ...used) + 1, Math.max(Math.min(0, ...used) - 1, wanted))
-      floorZ.to(scene.zOf(n), MOTION.floor)
-      wake()
-      return
-    }
-    const box = app.canvas.getBoundingClientRect()
-    const at = ndcOf({ x: event.clientX - box.left, y: event.clientY - box.top })
-    const factor = zoom.base ** (delta * zoom.perUnit * (event.ctrlKey ? zoom.pinch : 1))
-    const k = dolly()
-    const next = zoomAt(rigNow(), at, factor, view.width / view.height, {
-      min: CAMERA.minDistance * k,
-      max: maxReach * k,
-    })
-    orbit.target.x = next.x
-    orbit.target.y = next.y
-    reach = next.reach / k
-    wake()
-  })
-  let panning: { pointer: number; x: number; y: number } | undefined
-  view.on('pointerdown', (event) => {
-    if (event.button === 0)
-      panning = { pointer: event.pointerId, x: event.global.x, y: event.global.y }
-  })
-  view.on('globalpointermove', (event) => {
-    if (!panning || event.pointerId !== panning.pointer) return
-    panBy(panning, event.global)
-    panning.x = event.global.x
-    panning.y = event.global.y
-  })
-  const unpan = (event: Pointer3DEvent) => {
-    if (event.pointerId === panning?.pointer) panning = undefined
-  }
-  view.on('pointerup', unpan)
-  view.on('pointerupoutside', unpan)
-  view.on('pointercancel', unpan)
   const untouched = () =>
     !!orbit &&
     Math.hypot(orbit.target.x - placed.x, orbit.target.y - placed.y) < 1e-3 &&
-    Math.abs(reach - placed.z) < 1e-3
+    Math.abs(reach.value - placed.z) < 1e-3
 
   /** Where the user put nodes. Kept until saved places or another document come. */
   const dropped = new Map<string, Hex>()
@@ -505,11 +394,11 @@ export async function createView(
 
   /** Keeps the camera of the view that is left, and puts back that of the one that comes. */
   function swapCamera(on: boolean) {
-    if (orbit) cameras.set(technical, keepCamera(orbit.target, reach, placed))
+    if (orbit) cameras.set(technical, keepCamera(orbit.target, reach.value, placed))
     const kept = cameras.get(on)
     unframed = !kept || !orbit
     if (unframed) return
-    reach = kept!.reach
+    reach.value = kept!.reach
     putBack(kept!, orbit!.target, placed)
     aimCamera()
   }
@@ -517,7 +406,7 @@ export async function createView(
   /** Shows the boxes in place of the honeycomb, or the other way. */
   function swap(on: boolean) {
     if (on === technical) return
-    endFilming()
+    film?.end()
     swapCamera(on)
     view.root.removeChild(on ? scene.root : tech.root)
     view.root.addChild(on ? tech.root : scene.root)
@@ -600,82 +489,32 @@ export async function createView(
     const used = new Set([...scene.cells.keys()].map((id) => scene.floorOf(id)))
     panel.floors(levels().toReversed(), hidden, used)
   }
-  /** What the nodes do now, which the autopilot goes by. */
-  let liveNow: Record<string, NodeLive> = {}
-  /** How much of the width of the view is not under the editor, over its height. */
-  const visibleAspect = () =>
-    Math.max(0.1, (app.screen.width - (state?.inset ?? 0)) / (app.screen.height || 1))
-  pilot = new Autopilot({
-    aspect: visibleAspect,
-    frame: () => {
-      const { x, y, distance } = framing(visibleAspect())
-      const heights = [...seen().centers.keys()].map((id) => seen().zOf(seen().floorOf(id)))
-      const z = heights.length ? heights.reduce((sum, h) => sum + h, 0) / heights.length : 0
-      return { x, y, z, reach: distance, tilt: 0, yaw: 0 }
-    },
-    spots: () => {
-      const nodes = new Map((state?.graph.nodes ?? []).map((n) => [n.id, n]))
-      return [...seen().centers].flatMap(([id, c]) => {
-        const floor = seen().floorOf(id)
-        if (hidden.has(floor)) return []
-        const n = nodes.get(id)
-        const generator = !!n && n.inputs === 0 && (n.outputs ?? 0) > 0
-        return [{ id, x: c.x, y: c.y, z: seen().zOf(floor), floor, generator }]
-      })
-    },
+  film = createFilm({
+    canvas: app.canvas,
+    screen: () => app.screen,
+    state: () => state,
+    seen,
+    hidden,
+    framing,
+    pose: () =>
+      orbit && {
+        x: orbit.target.x,
+        y: orbit.target.y,
+        z: floorZ.value,
+        reach: reach.value,
+        tilt: tilt.value,
+        yaw: yaw.value,
+      },
+    putAt: (pose) => putAt(pose),
   })
-
-  /** The autopilot films while a patch plays, when it is asked for: it waits for the user to be still, and goes back when the play ends. */
-  function filmWhilePlaying() {
-    if (!pilot || !orbit) return
-    const wanted = (state?.autopilot ?? false) && (state?.playing ?? false)
-    if (!wanted) return pilot.stop()
-    if (pilot.state === 'filming' || performance.now() - lastInput < AUTOPILOT.resume) return
-    if (!seen().centers.size) return
-    pilot.start({
-      x: orbit.target.x,
-      y: orbit.target.y,
-      z: floorZ.value,
-      reach,
-      tilt: tilt.value,
-      yaw: yaw.value,
-    })
-  }
-
-  /** Moves the camera as the autopilot says, `ms` on. */
-  function fly(ms: number) {
-    filmWhilePlaying()
-    const flown = pilot?.tick(ms, liveNow)
-    if (!flown || !orbit) {
-      centring.value = centring.speed = 0
-      return
-    }
-    // while it films, the middle of the part that is not under the editor is the middle of the picture
-    const filming = pilot?.state === 'filming'
-    if (pilot?.state === 'off') centring.value = centring.speed = 0
-    else {
-      // on the way home it goes as the camera does, so that it is none at the end
-      const omega = filming ? AUTOPILOT.omega.centre : 10_000 / AUTOPILOT.back
-      stepSpring(centring, filming ? (state?.inset ?? 0) / 2 : 0, omega, ms)
-    }
-    const at = lookedAtFor(
-      flown,
-      flown.yaw,
-      flown.reach,
-      centring.value,
-      app.screen.height,
-      CAMERA.fov,
-    )
-    putAt({ ...flown, x: at.x, y: at.y })
-  }
 
   const panel = createPanel(element, {
     tilt: (degrees) => {
-      adopt()
+      film?.adopt()
       tilt.to(degrees, MOTION.tilt)
     },
     floor: (n) => {
-      adopt()
+      film?.adopt()
       floorZ.to(scene.zOf(n), MOTION.floor)
     },
     see: (n, seen) => {
@@ -811,7 +650,7 @@ export async function createView(
     hud.layout(app.screen.height, state?.inset ?? 0)
     tilt.tick(ticker.deltaMS)
     floorZ.tick(ticker.deltaMS)
-    fly(ticker.deltaMS)
+    film?.tick(ticker.deltaMS)
     panel.tilt(tilt.value)
     panel.height(arrowZ() / FLOORS.gap)
     const hovered = seen().hoveredNode
@@ -821,7 +660,7 @@ export async function createView(
     aimCamera(false)
     // returns whether the camera moved
     orbit?.update(ticker)
-    view.camera.far = Math.max(1000, reach * dolly() * 3)
+    view.camera.far = Math.max(1000, reach.value * dolly() * 3)
     aimCamera()
     drag.tick(ticker.deltaMS)
     seen().orient(view.camera.quaternion)
@@ -845,7 +684,7 @@ export async function createView(
   const wake = gateRender(app, seen, {
     camera: view.camera,
     glides: [tilt, floorZ, yaw],
-    busy: () => (state?.playing ?? false) || pilot?.state !== 'off',
+    busy: () => (state?.playing ?? false) || film?.busy(),
   })
 
   const project = ([x, y, z]: Vec3) => {
@@ -1033,7 +872,7 @@ export async function createView(
       sync()
     },
     live(nodes) {
-      liveNow = nodes
+      film?.live(nodes)
       for (const [id, one] of Object.entries(nodes)) known.set(id, Object.keys(one.params))
       scene.live(nodes, state?.playing ?? false)
       tech.live(nodes, state?.playing ?? false)
@@ -1050,7 +889,7 @@ export async function createView(
       return at && project(at)
     },
     resetView: () => frame(),
-    autopiloting: () => pilot?.state === 'filming',
+    autopiloting: () => film?.filming() ?? false,
     shiftFloor(by) {
       const ids = (state?.selected ?? []).filter((id) => scene.cells.has(id))
       if (!ids.length) return
