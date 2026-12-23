@@ -8,6 +8,7 @@
     "dev:lan": "vp run @wada-wada/web#dev:lan",
     "test:all": "vp test",
     "ready": "vp check && vp run -r check && vp test && vp run -r build",
+    "check": "vp check && vp run -r check",
     "prepare": "vp config",
     "preview": "vp build  apps/web && vp preview apps/web",
     "deploy": "bash scripts/deploy.sh",
