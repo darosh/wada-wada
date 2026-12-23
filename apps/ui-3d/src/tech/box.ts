@@ -156,15 +156,16 @@ export class TechBox {
     if (this.#rule) this.#rule.material = new FlatMaterial({ baseColor: color })
   }
 
-  /** Writes the value of one row. */
+  /** Writes the value of one row, and says whether it is other than it was. */
   setRow(index: number, value: string, fill = this.#ink) {
     const row = this.rows[index]
-    if (!row) return
+    if (!row) return false
     this.#values[index] = value
     const { key, texture } = this.#text.line(row.name, value, fill, this.#size.width)
-    if (key === row.key) return
+    if (key === row.key) return false
     this.#fit(row.sprite, texture)
     row.key = key
+    return true
   }
 
   /** Where a point of the box is in the world: in rows from its top left, y down. */

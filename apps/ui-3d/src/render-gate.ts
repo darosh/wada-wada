@@ -31,7 +31,7 @@ type Quat = { x: number; y: number; z: number; w: number }
 export function gateRender(
   app: Application,
   /** What changes by itself, as a ring that turns, which is drawn less often; and what is drawn again. */
-  scene: { busy(): boolean; changes: number },
+  scene: () => { busy(): boolean; changes: number },
   { camera, glides, busy }: Watch,
 ) {
   const looks = watching(() => {
@@ -40,7 +40,7 @@ export function gateRender(
   })
   let awakeUntil = 0
   let drawn = 0
-  let seen = scene.changes
+  let seen = scene().changes
   const wake = (ms = AWAKE) => {
     awakeUntil = Math.max(awakeUntil, performance.now() + ms)
     app.ticker.maxFPS = 0
@@ -50,11 +50,11 @@ export function gateRender(
   app.ticker.add(
     () => {
       const now = performance.now()
-      const moved = scene.changes
+      const moved = scene().changes
       if (looks() || moved !== seen || busy()) wake()
       seen = moved
       const resting = now >= awakeUntil
-      const turning = resting && scene.busy()
+      const turning = resting && scene().busy()
       // nothing goes on: the ticks, which move what is not moving, are seldom too
       app.ticker.maxFPS = resting && !turning ? IDLE_FPS : 0
       const wait = !resting ? 0 : turning ? TURNING : RESTING

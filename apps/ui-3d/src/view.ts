@@ -722,11 +722,10 @@ export async function createView(
   })
 
   // the picture is drawn at once while the camera or a glide moves, something plays or is asked
-  const wake = gateRender(app, scene, {
+  const wake = gateRender(app, seen, {
     camera: view.camera,
     glides: [tilt, floorZ, yaw],
-    // the technical boxes are not told of what changes
-    busy: () => technical || (state?.playing ?? false),
+    busy: () => state?.playing ?? false,
   })
 
   const project = ([x, y, z]: Vec3) => {

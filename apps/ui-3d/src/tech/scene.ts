@@ -60,6 +60,9 @@ function linesOf(pairs: readonly (readonly [Point, Point])[], z: number, color: 
   })
 }
 
+/** Between two moves of the dashes of a selection, in ms. */
+const MARCH_EVERY = 1000 / 30
+
 export class TechScene implements ViewScene {
   readonly root = new Container3D()
   readonly centers = new Map<string, { x: number; y: number; z: number }>()
@@ -93,6 +96,10 @@ export class TechScene implements ViewScene {
   readonly #marks = new Map<string, { mesh: Mesh3D; loop: Point[]; z: number }>()
   /** How far the dashes of the selection have moved, in dashes. */
   #march = 0
+  /** Time that the dashes have not moved for, which they do only as often as they are drawn. */
+  #marchWait = 0
+  /** Counts what changed how it looks that no input tells of: a value written. */
+  changes = 0
   /** The outlines of groups, one for each floor that a group is on. */
   readonly #outlines: { ids: string[]; floor: number; mesh: Mesh3D }[] = []
   /** The node that is being changed by hand: what plays does not write over it. */
@@ -520,7 +527,7 @@ export class TechScene implements ViewScene {
       const ink = this.#look(id, types.get(id)!).text
       for (const [i, row] of box.rows.entries()) {
         const value = params?.[row.name]?.value
-        box.setRow(i, value === undefined ? '' : figure(value), ink)
+        if (box.setRow(i, value === undefined ? '' : figure(value), ink)) this.changes++
       }
     }
     this.#text.prune(
@@ -528,8 +535,18 @@ export class TechScene implements ViewScene {
     )
   }
 
+  /** Whether the dashes of a selection move, which is slow enough to be drawn less often. */
+  busy() {
+    return this.#marks.size > 0
+  }
+
   tick(ms = 0) {
     if (!this.#marks.size) return
+    // a mesh is made again for each move: not for more than are drawn
+    this.#marchWait += ms
+    if (this.#marchWait < MARCH_EVERY) return
+    ms = this.#marchWait
+    this.#marchWait = 0
     this.#march = (((this.#march + (ms / 1000) * TECH.markSpeed) % 1) + 1) % 1
     for (const [id, mark] of this.#marks) {
       const fresh = linesOf(this.#dashes(mark.loop), mark.z, this.#theme.selected)

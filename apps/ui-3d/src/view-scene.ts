@@ -26,6 +26,10 @@ export interface ViewScene {
   mark(state: Pick<ViewState, 'muted' | 'bypassed' | 'silenced' | 'soloed' | 'closed'>): void
   live(nodes: Record<string, NodeLive>, playing: boolean): void
   tick(ms: number, playing: boolean): void
+  /** Whether something goes on that changes it by itself, slow enough to be drawn less often. */
+  busy(): boolean
+  /** Counts what changed how it looks that no input tells of. */
+  readonly changes: number
   orient(quaternion: { x: number; y: number; z: number; w: number }): void
   floorOf(id: string): number
   zOf(floor: number): number
