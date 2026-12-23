@@ -119,6 +119,8 @@
   if (wantedSlot !== undefined && !restored) address()
 
   const session = new Session()
+  // A hot update makes a new session, and nothing else would end the sandbox of this one.
+  import.meta.hot?.dispose(() => session.dispose())
   let name = $state(restored ? '' : (first ?? ''))
   /** The number of the slot that the code is kept in, or none while it is an example. */
   let slot = $state<number | undefined>(restored ? wantedSlot : undefined)

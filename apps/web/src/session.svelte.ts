@@ -231,6 +231,11 @@ export class Session {
     this.#halt()
   }
 
+  /** Ends everything, without a journal entry: for a session that is replaced, as by hot reload. */
+  dispose() {
+    this.#halt()
+  }
+
   /** Ends what plays and what warms up, as before another run. */
   #halt() {
     this.#warming?.dispose()
