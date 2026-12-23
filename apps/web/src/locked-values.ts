@@ -13,18 +13,34 @@ type Editing = (
   name: string,
 ) => { main?: unknown; addable?: unknown }
 
+/** What was looked up for the last document and graph: the same lookups come again at every poll. */
+let looked = {
+  document: '',
+  graph: undefined as Session['graph'] | undefined,
+  found: new Map<string, boolean>(),
+}
+
 /** True when neither the main place nor a new one takes the change. A failed look is a lock. */
 const fixedBy =
-  (editing: Editing) => (document: string, graph: Session['graph'], name: string, node: string) => {
+  (editing: Editing, kind: string) =>
+  (document: string, graph: Session['graph'], name: string, node: string) => {
+    if (looked.document !== document || looked.graph !== graph)
+      looked = { document, graph, found: new Map() }
+    const key = `${kind}\0${node}\0${name}`
+    const kept = looked.found.get(key)
+    if (kept !== undefined) return kept
+    let fixed: boolean
     try {
       const { main, addable } = editing(document, graph, node, name)
-      return !main && !addable
+      fixed = !main && !addable
     } catch {
-      return true
+      fixed = true
     }
+    looked.found.set(key, fixed)
+    return fixed
   }
-const fixedParam = fixedBy(paramEditing)
-const fixedProp = fixedBy(propEditing)
+const fixedParam = fixedBy(paramEditing, 'param')
+const fixedProp = fixedBy(propEditing, 'prop')
 
 /** Nodes that are not in the code: nothing of them is fixed there. */
 const OUTSIDE = new Set(['Pad', 'Keyboard', 'MidiIn', 'MidiOut', 'MidiMonitor', 'Tip'])
@@ -40,8 +56,22 @@ function sliderLocks(session: Session, editor: Editor | undefined, id: string) {
   return fixedParam(editor.document, session.graph, param, to) ? ['value'] : []
 }
 
-/** The parameters and properties that cannot be changed, by node. */
+let lastLocked = ''
+let lastLockedValue: Record<string, string[]> = {}
+
+/**
+ * The parameters and properties that cannot be changed, by node. The same object again while
+ * nothing is different, so that what depends on it is not told at every poll.
+ */
 export function lockedValues(session: Session, editor: Editor | undefined) {
+  const now = lockedNow(session, editor)
+  const text = JSON.stringify(now)
+  if (text === lastLocked) return lastLockedValue
+  lastLocked = text
+  return (lastLockedValue = now)
+}
+
+function lockedNow(session: Session, editor: Editor | undefined) {
   return Object.fromEntries(
     session.graph.nodes.flatMap(({ id, type }) => {
       if (type === 'Slider') return [[id, sliderLocks(session, editor, id)]]
