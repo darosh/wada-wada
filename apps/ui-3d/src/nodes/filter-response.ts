@@ -1,4 +1,10 @@
 // What a biquad filter does, over a fixed axis of frequencies.
+//
+// It is worked out here and not asked of a `BiquadFilterNode` (`getFrequencyResponse`): the picture
+// is drawn again at every change of a value, and a node made for each of those on a context that
+// does not render (an `OfflineAudioContext` never started) is never freed by Chrome, about 37 KB
+// each, which made the tab grow to GBs while playing. Make no `AudioNode` per frame or per draw
+// anywhere in the page; `filter-response.test.ts` checks this against a real node, once.
 
 import { SEGMENTS } from '../config.ts'
 
