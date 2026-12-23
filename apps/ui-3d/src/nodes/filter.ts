@@ -1,7 +1,7 @@
 // The biquad filter: what it does to each frequency, with its controls around it.
 import type { NodeLive } from '@wada-wada/graph'
 import { ARCS, KNOB, PICTURE, SEGMENTS } from '../config.ts'
-import { discData, rectData, ribbonData, type Point } from '../solid.ts'
+import { discData, lineData, rectData, type Point } from '../solid.ts'
 import {
   centerX,
   frequencyAt,
@@ -56,12 +56,23 @@ export const place = (x: number, db: number): Point => [
   (PICTURE.high * db) / RANGE,
 ]
 
+type Trace = { curve: Point[]; at: Point }
+/** Each picture asks for its curve a few times in a frame, and most are the same as the last. */
+const traced = new Map<string, Trace>()
+const KEPT = 128
+
 /** The curve on the picture, and where on it the filter works: what to take hold of. */
-function trace(values: FilterValues) {
+function trace(values: FilterValues): Trace {
+  const key = `${values.type} ${values.frequency} ${values.Q} ${values.gain} ${values.detune}`
+  const kept = traced.get(key)
+  if (kept) return kept
   const found = samples(values, SEGMENTS.curve)
   const center = centerX(values)
   const { x, db } = found.find((s) => s.x === center)!
-  return { curve: found.map((s) => place(s.x, s.db)), at: place(x, db) }
+  const made = { curve: found.map((s) => place(s.x, s.db)), at: place(x, db) }
+  if (traced.size >= KEPT) traced.clear()
+  traced.set(key, made)
+  return made
 }
 
 /** Where on the picture the gain shows: the flat part of a shelf, or the top of a peak. */
@@ -91,7 +102,7 @@ function shapes(values: FilterValues, { palette, off, chosen, hover }: Look): Sh
       layer: 0,
       ...rectData(-PICTURE.wide, -PICTURE.level / 2, 2 * PICTURE.wide, PICTURE.level),
     },
-    { key: 'curve', color, layer: 1, ...ribbonData(curve, PICTURE.curve) },
+    { key: 'curve', color, layer: 1, ...lineData(curve, PICTURE.curve) },
     { key: 'frequency', color, layer: 2, ...discData(...at, PICTURE.dot, SEGMENTS.marker) },
     ...(values.type === 'lowshelf' || values.type === 'highshelf'
       ? [

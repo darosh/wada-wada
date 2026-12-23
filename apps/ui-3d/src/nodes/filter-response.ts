@@ -40,43 +40,126 @@ export const frequencyAt = (x: number) => LOW * (HIGH / LOW) ** within(x, 0, 1)
 export const xOf = (hz: number) =>
   within(Math.log(within(hz, LOW, HIGH) / LOW) / Math.log(HIGH / LOW), 0, 1)
 
-type Limits = Record<'frequency' | 'Q' | 'gain' | 'detune', { min: number; max: number }>
+/** What each value may be: the limits of the parameters of a biquad filter at 48 kHz. */
+const LIMITS = {
+  frequency: { min: 0, max: 24_000 },
+  Q: { min: -3.4028235e38, max: 3.4028235e38 },
+  gain: { min: -3.4028235e38, max: 1541.273 },
+  detune: { min: -153_600, max: 153_600 },
+}
+const NYQUIST = 24_000
 
-/** Never played: filters are only made in it, to be asked what they would do. */
-let context: OfflineAudioContext | undefined
-/** What each value may be, read once. */
-let limits: Limits | undefined
+/** A filter that only multiplies. */
+const gain = (g: number): Poly => ({ b: [g, 0, 0], a: [1, 0, 0] })
 
-/**
- * The gain in dB at each of these places of the axis. Each time asks a filter that is
- * new: a filter that has its values set again and again keeps a list of what was set,
- * and every answer takes longer than the one before.
- */
-export function responseAt(values: FilterValues, xs: readonly number[]): Float32Array {
-  context ??= new OfflineAudioContext(1, 1, 48_000)
-  if (!limits) {
-    const fresh = new BiquadFilterNode(context)
-    limits = {
-      frequency: { min: fresh.frequency.minValue, max: fresh.frequency.maxValue },
-      Q: { min: fresh.Q.minValue, max: fresh.Q.maxValue },
-      gain: { min: fresh.gain.minValue, max: fresh.gain.maxValue },
-      detune: { min: fresh.detune.minValue, max: fresh.detune.maxValue },
+interface Poly {
+  b: number[]
+  a: number[]
+}
+/** What a filter has to work out its coefficients: `f` from 0 to 1 of the way to the Nyquist frequency. */
+interface Terms {
+  f: number
+  Q: number
+  A: number
+  cos: number
+  sin: number
+}
+
+const PASS: Poly = { b: [1, 0, 0], a: [1, 0, 0] }
+const BLOCK: Poly = { b: [0, 0, 0], a: [1, 0, 0] }
+const inside = ({ f }: Terms) => f > 0 && f < 1
+
+/** The filters of a Q in dB: with their end of the axis, where they are a gain and no more. */
+const resonant =
+  (low: boolean) =>
+  (t: Terms): Poly => {
+    if (!inside(t)) return gain(low ? t.f : 1 - t.f)
+    const alpha = t.sin / (2 * 10 ** (t.Q / 20))
+    const beta = (1 + (low ? -t.cos : t.cos)) / 2
+    return { b: [beta, low ? 2 * beta : -2 * beta, beta], a: [1 + alpha, -2 * t.cos, 1 - alpha] }
+  }
+
+/** A filter of a Q that is a width, with what it is outside of the axis and at no width. */
+const narrow =
+  (outside: Poly, none: Poly, make: (alpha: number, t: Terms) => Poly) =>
+  (t: Terms): Poly => {
+    if (!inside(t)) return outside
+    return t.Q > 0 ? make(t.sin / (2 * t.Q), t) : none
+  }
+
+const shelf =
+  (low: boolean) =>
+  (t: Terms): Poly => {
+    const { f, A, cos } = t
+    if (!inside(t)) return f >= 1 === low ? gain(A * A) : PASS
+    // the slope of a shelf is fixed at 1
+    const k2 = 2 * Math.sqrt(A) * ((t.sin / 2) * Math.SQRT2)
+    const s = low ? 1 : -1
+    return {
+      b: [
+        A * (A + 1 - s * (A - 1) * cos + k2),
+        s * 2 * A * (A - 1 - s * (A + 1) * cos),
+        A * (A + 1 - s * (A - 1) * cos - k2),
+      ],
+      a: [
+        A + 1 + s * (A - 1) * cos + k2,
+        -s * 2 * (A - 1 + s * (A + 1) * cos),
+        A + 1 + s * (A - 1) * cos - k2,
+      ],
     }
   }
-  const taken = (name: keyof Limits) =>
-    Number.isFinite(values[name]) ? within(values[name], limits![name].min, limits![name].max) : 0
-  const probe = new BiquadFilterNode(context, {
-    type: values.type,
-    frequency: taken('frequency'),
+
+/**
+ * The coefficients of each type of biquad filter, as a browser makes them. Not divided by `a0`.
+ * Where `f` or `Q` is at an end the filter is a special one, and the browser says what each is.
+ */
+const FILTERS: Record<BiquadFilterType, (t: Terms) => Poly> = {
+  lowpass: resonant(true),
+  highpass: resonant(false),
+  bandpass: narrow(BLOCK, PASS, (alpha, { cos }) => ({
+    b: [alpha, 0, -alpha],
+    a: [1 + alpha, -2 * cos, 1 - alpha],
+  })),
+  notch: narrow(PASS, BLOCK, (alpha, { cos }) => ({
+    b: [1, -2 * cos, 1],
+    a: [1 + alpha, -2 * cos, 1 - alpha],
+  })),
+  allpass: narrow(PASS, gain(-1), (alpha, { cos }) => ({
+    b: [1 - alpha, -2 * cos, 1 + alpha],
+    a: [1 + alpha, -2 * cos, 1 - alpha],
+  })),
+  peaking: (t) =>
+    inside(t)
+      ? narrow(PASS, gain(t.A * t.A), (alpha, { A, cos }) => ({
+          b: [1 + alpha * A, -2 * cos, 1 - alpha * A],
+          a: [1 + alpha / A, -2 * cos, 1 - alpha / A],
+        }))(t)
+      : PASS,
+  lowshelf: shelf(true),
+  highshelf: shelf(false),
+}
+
+/**
+ * The gain in dB at each of these places of the axis. It is worked out and not asked of a
+ * `BiquadFilterNode`: asking each time of a node that is new leaks (a context that never renders
+ * never lets go of its nodes, about 37 KB each, and a view asks hundreds a second), and asking
+ * of one that is kept gets slower with every answer, as it keeps a list of what was set.
+ */
+export function responseAt(values: FilterValues, xs: readonly number[]): Float32Array {
+  const taken = (name: keyof typeof LIMITS) =>
+    Number.isFinite(values[name]) ? within(values[name], LIMITS[name].min, LIMITS[name].max) : 0
+  const hz = taken('frequency') * 2 ** (taken('detune') / 1200)
+  const f = within(hz / NYQUIST, 0, 1)
+  const { b, a } = FILTERS[values.type]({
+    f,
     Q: taken('Q'),
-    gain: taken('gain'),
-    detune: taken('detune'),
+    A: 10 ** (taken('gain') / 40),
+    cos: Math.cos(Math.PI * f),
+    sin: Math.sin(Math.PI * f),
   })
-  const frequencies = Float32Array.from(xs, frequencyAt)
-  const magnitude = new Float32Array(xs.length)
-  probe.getFrequencyResponse(frequencies, magnitude, new Float32Array(xs.length))
-  return magnitude.map((m) => {
-    const db = 20 * Math.log10(m)
+  return Float32Array.from(xs, (x) => {
+    const w = (Math.PI * frequencyAt(x)) / NYQUIST
+    const db = 20 * Math.log10(magnitude(b, w) / magnitude(a, w))
     // right on a very narrow resonance it is Infinity, which is the top
     return Number.isNaN(db) ? -RANGE : within(db, -RANGE, RANGE)
   })
@@ -135,12 +218,9 @@ interface Piece {
   middle: Sample
 }
 
-/** How much a piece asks for a sample: for how far it bends, and a little for its width. */
-const need = ({ from, to, middle }: Piece) => {
-  const width = to.x - from.x
-  if (width <= SEGMENTS.curveFinest) return -1
-  return Math.abs(middle.db - (from.db + to.db) / 2) + 2 * width
-}
+/** How much a piece asks for a sample: for how far its middle is off the line between its ends. */
+const need = ({ from, to, middle }: Piece) =>
+  to.x - from.x <= SEGMENTS.curveFinest ? -1 : Math.abs(middle.db - (from.db + to.db) / 2)
 
 /**
  * The curve as `count` samples, close together where it bends, and one right at the
@@ -168,9 +248,15 @@ export function sampled(
     [...new Set(center === undefined ? even : [...even, center])].toSorted((a, b) => a - b),
   )
   let open = pieces(found.slice(1).map((to, i) => [found[i]!, to]))
+  // up to `count`, and no more than the curve needs: a flat part is a few long pieces
   while (found.length < count) {
     open = open.toSorted((a, b) => need(b) - need(a))
-    const split = open.splice(0, Math.min(SEGMENTS.curveBatch, count - found.length))
+    const wanted = open.findIndex((piece) => need(piece) <= SEGMENTS.curveTolerance)
+    const split = open.splice(
+      0,
+      Math.min(SEGMENTS.curveBatch, count - found.length, wanted < 0 ? open.length : wanted),
+    )
+    if (!split.length) break
     found.push(...split.map((p) => p.middle))
     open.push(
       ...pieces(

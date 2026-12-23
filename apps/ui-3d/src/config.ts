@@ -37,8 +37,12 @@ export const SEGMENTS = {
   ballWireRows: 10,
   /** Points of the curve of a filter, and corners of a dot on a picture. */
   curve: 96,
-  /** Of those, how many start evenly spread, how many are added at once, and the least between two. */
-  curveStart: 24,
+  /**
+   * Of those, how many start evenly spread, how many are added at once, how far in dB a piece
+   * may be from the curve before it is split, and the least between two.
+   */
+  curveStart: 16,
+  curveTolerance: 0.08,
   curveBatch: 8,
   curveFinest: 1e-5,
   /** Pieces of the curve of a compressor. */

@@ -38,7 +38,7 @@ test('a narrow spike is never missed', () => {
   for (const Q of [30, 406, 1000])
     for (const frequency of [21, 603, 4321, 19_000]) {
       const found = samples({ ...narrow, Q, frequency }, 96)
-      expect(found).toHaveLength(96)
+      expect(found.length).toBeLessThanOrEqual(96)
       expect(Math.max(...found.map((s) => s.db))).toBeGreaterThan(-0.5)
       const notch = samples({ ...narrow, type: 'notch', Q, frequency }, 96)
       expect(Math.min(...notch.map((s) => s.db))).toBeLessThan(-20)
@@ -56,7 +56,7 @@ test('the centre is a sample, detune included', () => {
 test('samples rise along the axis, also beyond its ends', () => {
   for (const frequency of [0, 5, 20, 20_000, 1e6]) {
     const xs = samples({ ...narrow, frequency }, 96).map((s) => s.x)
-    expect(xs).toHaveLength(96)
+    expect(xs.length).toBeLessThanOrEqual(96)
     expect(xs.every((x, i) => i === 0 || x > xs[i - 1]!)).toBe(true)
     expect([xs[0], xs.at(-1)]).toEqual([0, 1])
   }
@@ -69,4 +69,23 @@ test('the dot of a resonance too high to be a number is at the top, not at the b
       const values = { ...lowpass, type, frequency, Q: 649 }
       expect(responseAt(values, [centerX(values)])[0], `${type} ${frequency}`).toBe(RANGE)
     }
+})
+
+test('a flat part of the curve is a few long pieces, a bend has more', () => {
+  const flat = samples({ ...lowpass, frequency: 20_000, Q: 0 }, 96)
+  const bent = samples({ ...lowpass, Q: 12 }, 96)
+  expect(flat.length).toBeLessThan(30)
+  expect(bent.length).toBeGreaterThan(flat.length)
+  // never further from the curve than a sample can tell
+  for (const values of [
+    lowpass,
+    { ...lowpass, Q: 12 },
+    { ...lowpass, type: 'peaking' as const, gain: 12 },
+  ]) {
+    const found = samples(values, 96)
+    const mids = found.slice(1).map((s, i) => (s.x + found[i]!.x) / 2)
+    const real = responseAt(values, mids)
+    for (const [i, db] of real.entries())
+      expect(Math.abs(db - (found[i]!.db + found[i + 1]!.db) / 2)).toBeLessThan(0.5)
+  }
 })
