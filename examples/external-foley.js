@@ -8,7 +8,7 @@ const cueKeys = Object.keys(cues)
 setInterval(() => {
   tick = (tick + 1) % cueKeys.length
   play(cueKeys[tick])
-  /** info */
+  /** @info */
   console.info(cueKeys[tick])
 }, 700)
 

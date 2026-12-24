@@ -196,10 +196,10 @@ test('a slider variable can be assigned, and is given a setter', () => {
 })
 
 test('a tagged console.info passes its arguments through __w.say, without a new line', () => {
-  const source = `/** info a */ console.info("x", 1)
+  const source = `/** @info a */ console.info("x", 1)
 console.info("plain")
 function f() {
-  /** info b */
+  /** @info b */
   console.info()
 }`
   const { code } = trace(section(source))
@@ -218,7 +218,7 @@ test('the arguments of a tagged console.info reach __w.say and console.info', ()
     n: (_: number, value: number) => value,
     say: (id: string, args: unknown[]) => (said.push([id, args]), args),
   }
-  const { code } = trace(section('/** info a */ console.info("x", ...[1, 2],)'))
+  const { code } = trace(section('/** @info a */ console.info("x", ...[1, 2],)'))
   const console = { info: (...args: unknown[]) => printed.push(args) }
   // eslint-disable-next-line typescript/no-implied-eval
   new Function('__w', 'console', code)(__w, console)

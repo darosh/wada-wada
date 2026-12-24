@@ -1,11 +1,19 @@
+/*
+  8-chord slow ambient scheduled with setInterval
+  CompositeSource (pad) and CompositeFX (reverb) usage example
+  inline @tip and @info usage example
+*/
+
 const ctx = new AudioContext()
 
-// ---------------------------------------------------------------------------
-// Bi-timbral CS-80 style pad voice.
-// Layer I:  three brassy saws -> high-pass -> resonant low-pass swell.
-// Layer II: two squares + a triangle an octave down -> softer, darker low-pass.
-// "layerMix" crossfades the two layers. Both filters track the pitch.
-// ---------------------------------------------------------------------------
+/*
+  Bi-timbral CS-80 style pad voice.
+  Layer I:  three brassy saws -> high-pass -> resonant low-pass swell.
+  Layer II: two squares + a triangle an octave down -> softer, darker low-pass.
+  `layerMix` crossfades the two layers. Both filters track the pitch.
+  @tip annotates every instance of the class
+*/
+/** @tip Voices */
 class Cs80Pad extends ConstantSourceNode {
   #output
 
@@ -110,11 +118,12 @@ class Cs80Pad extends ConstantSourceNode {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Long reverb: the impulse response is generated here, from seeded noise.
-// Decaying tail, darkening with time (air absorption), a few early reflections,
-// and different noise in each channel so that it is wide.
-// ---------------------------------------------------------------------------
+/*
+  Long reverb: the impulse response is generated from seeded noise.
+  Decaying tail, darkening with time (air absorption), a few early reflections,
+  and different noise in each channel so that it is wide.
+ */
+/** @tip Reverb */
 class LongReverb extends GainNode {
   #output
 
@@ -181,9 +190,9 @@ class LongReverb extends GainNode {
   }
 }
 
-// ---------------------------------------------------------------------------
-// The patch
-// ---------------------------------------------------------------------------
+/*
+  Patch and sequencing
+ */
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12)
 
 // Four voices, from the lowest up. Layer I is stronger in the low ones.
@@ -209,17 +218,20 @@ padBus.connect(reverb)
 reverb.connect(master)
 master.connect(ctx.destination)
 
-// Eight chords, 8 seconds each: Dm9  Bbmaj7  Gm7  Cmaj9  Fmaj7  Am7  Bbmaj7  A7sus4
-const chords = [
-  [50, 57, 60, 64],
-  [46, 53, 57, 62],
-  [43, 53, 58, 62],
-  [48, 55, 59, 62],
-  [41, 57, 60, 64],
-  [45, 55, 60, 64],
-  [46, 57, 62, 65],
-  [45, 55, 62, 64],
-]
+const chords = {
+  Dm9: [50, 57, 60, 64],
+  Bbmaj7: [46, 53, 57, 62],
+  Gm7: [43, 53, 58, 62],
+  Cmaj9: [48, 55, 59, 62],
+  Fmaj7: [41, 57, 60, 64],
+  Am7: [45, 55, 60, 64],
+  Bbmaj7: [46, 57, 62, 65],
+  A7sus4: [45, 55, 62, 64],
+}
+
+// Eight chords, 8 seconds each:
+const sequence = ['Dm9', 'Bbmaj7', 'Gm7', 'Cmaj9', 'Fmaj7', 'Am7', 'Bbmaj7', 'A7sus4' ]
+
 const SECONDS = 8
 const LEVEL = 0.06
 const voices = [v1, v2, v3, v4]
@@ -230,7 +242,12 @@ let next = 0
 let at = ctx.currentTime + 0.1
 const schedule = () => {
   while (at < ctx.currentTime + 3) {
-    const chord = chords[next % chords.length]
+    const chordName = sequence[next % sequence.length]
+    const chord = chords[chordName]
+    setTimeout(() => {
+      /** @info */
+      console.info(chordName)
+    }, (at - ctx.currentTime) * 1_000 + 300)
     voices.forEach((voice, i) => {
       const start = at + i * 0.15
       voice.frequency.setTargetAtTime(hz(chord[i]), start, 0.35 + i * 0.1)

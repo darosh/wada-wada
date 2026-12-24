@@ -862,7 +862,7 @@ export function eventChanges(document: string, graph: Graph, edit: Edit): Change
       if (edit.nodeType === 'MidiMonitor') return addMonitor(document)
       if (edit.nodeType === 'Tip') return addTip(document)
       if (edit.nodeType === 'Info')
-        return refuse('an info is made in the code: /** info name */ before a console.info')
+        return refuse('an info is made in the code: /** @info name */ before a console.info')
       if (edit.nodeType === 'Slider') return addSlider(document, program())
       return edit.nodeType === 'Instrument'
         ? addInstrument(document, program())

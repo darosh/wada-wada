@@ -3,7 +3,7 @@ setSource
 const ctx = new AudioContext();
 const osc = new OscillatorNode(ctx, { frequency: 220 });
 osc.connect(ctx.destination);
-/** info hello */
+/** @info hello */
 console.info("hi");
 console.info("plain");
 osc.start();

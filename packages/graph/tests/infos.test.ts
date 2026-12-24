@@ -17,7 +17,7 @@ import {
 } from '../src/index.ts'
 
 test('a tagged console.info is found, with where its parentheses are', () => {
-  const code = '/** info a */ console.info("x")'
+  const code = '/** @info a */ console.info("x")'
   const [found, ...rest] = infosIn(code)
   expect(rest).toEqual([])
   expect(found).toMatchObject({ id: 'a', line: 1, start: 0, end: code.length })
@@ -26,24 +26,24 @@ test('a tagged console.info is found, with where its parentheses are', () => {
 })
 
 test('a tagged call inside a function and a loop is found', () => {
-  const code = 'function f() {\n  for (;;) {\n    /** info b */\n    console.info(1)\n  }\n}'
+  const code = 'function f() {\n  for (;;) {\n    /** @info b */\n    console.info(1)\n  }\n}'
   expect(infosIn(code)).toMatchObject([{ id: 'b', line: 4 }])
 })
 
 test('a tag without an id is the id info, as in examples/external-foley.js', () => {
-  expect(infosIn('/** info */\nconsole.info(1)').map((c) => c.id)).toEqual(['info'])
+  expect(infosIn('/** @info */\nconsole.info(1)').map((c) => c.id)).toEqual(['info'])
 })
 
 test('two calls with one id are two entries', () => {
-  const code = '/** info a */ console.info(1)\n/** info a */ console.info(2)'
+  const code = '/** @info a */ console.info(1)\n/** @info a */ console.info(2)'
   expect(infosIn(code).map((c) => c.id)).toEqual(['a', 'a'])
 })
 
 test.each([
   '/** hello */ console.info(1)',
-  '/** info a b */ console.info(1)',
-  '/** info a */ console.log(1)',
-  '/** info a */ foo()',
+  '/** @info a b */ console.info(1)',
+  '/** @info a */ console.log(1)',
+  '/** @info a */ foo()',
   '/* info a */ console.info(1)',
   'console.info(1)',
 ])('%s is no info', (code) => {
@@ -51,11 +51,11 @@ test.each([
 })
 
 test('code that does not parse has no infos', () => {
-  expect(infosOf('/** info a */ console.info(')).toEqual([])
+  expect(infosOf('/** @info a */ console.info(')).toEqual([])
 })
 
 test('infosOf reads the index.js section and adds its offset', () => {
-  const document = '/** info a */ console.info("x")\n'
+  const document = '/** @info a */ console.info("x")\n'
   expect(infosOf(document).map((c) => c.id)).toEqual(['a'])
 })
 
@@ -63,9 +63,9 @@ test('infosOf reads the index.js section and adds its offset', () => {
 
 const block = (infos: unknown) => `/* @wada\n{\n  "infos": ${JSON.stringify(infos)}\n}\n*/\n`
 
-const tagged = `/** info a */ console.info(1)
-/** info b */ console.info(2)
-/** info a */ console.info(3)
+const tagged = `/** @info a */ console.info(1)
+/** @info b */ console.info(2)
+/** @info a */ console.info(3)
 `
 
 test('infoNodes makes one node per id, with the text it is given', () => {
@@ -195,7 +195,7 @@ test('deleting an info takes its tags out of the code, and leaves the calls', ()
   const code = `const ctx = new AudioContext()\nconst gain = new GainNode(ctx)\n${tagged}${block({ a: { to: ['gain'] }, b: {} })}`
   const next = edited(code, { type: 'delete', node: 'info:a' })
   expect(stripMeta(next).trimEnd()).toBe(
-    `const ctx = new AudioContext()\nconst gain = new GainNode(ctx)\nconsole.info(1)\n/** info b */ console.info(2)\nconsole.info(3)`,
+    `const ctx = new AudioContext()\nconst gain = new GainNode(ctx)\nconsole.info(1)\n/** @info b */ console.info(2)\nconsole.info(3)`,
   )
   expect(readMeta(next).meta!.infos).toEqual({ b: {} })
   expect(infosOf(next).map((c) => c.id)).toEqual(['b'])

@@ -7,7 +7,7 @@ A wada-wada file is ordinary JavaScript, readable and runnable without wada-wada
 | [`/// name` lines](#several-files-in-one) | anywhere              | splits the file into several virtual files         |
 | [`@instrument` JSDoc](#instruments)       | before a function     | marks a function that plays one note               |
 | [`@tip` JSDoc](#inline-tips)              | before a statement    | a text on the graph about that statement           |
-| [`/** info */` comment](#info-nodes)      | before `console.info` | shows what that call says on the graph             |
+| [`/** @info */` comment](#info-nodes)     | before `console.info` | shows what that call says on the graph             |
 | [`/* @wada */` blocks](#layout-blocks)    | at the very end       | where nodes sit in the views, groups and keyboards |
 
 The app does not parse the file into a structure of its own. It runs the code in a sandbox and sees which Web Audio nodes and connections the code makes. The source is read with a JavaScript parser only to link each node to its lines, and to edit them when you change the graph. The only part read as data is the JSON in the layout blocks.
@@ -178,10 +178,10 @@ const osc = new OscillatorNode(ctx, { detune: 7 })
 
 ## Info nodes
 
-A `/** info <id> */` comment right before a `console.info(…)` statement ties the call to the node `info:<id>`, which shows what the call said last, as a tip does. Without an id it is `info:info`.
+A `/** @info <id> */` comment right before a `console.info(…)` statement ties the call to the node `info:<id>`, which shows what the call said last, as a tip does. Without an id it is `info:info`.
 
 ```js
-/** info level */
+/** @info level */
 console.info('level', gain.gain.value)
 ```
 

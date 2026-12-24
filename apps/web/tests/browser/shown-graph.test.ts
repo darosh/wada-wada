@@ -3,7 +3,7 @@ import { expect, test } from 'vite-plus/test'
 import { infoNodes, withEvents } from '@wada-wada/graph'
 import { shownGraph } from '../../src/shown-graph.ts'
 
-const code = `/** info a */ console.info("x")\n`
+const code = `/** @info a */ console.info("x")\n`
 const graph = withEvents({ nodes: [], edges: [] }, code)
 const textOf = (shown: ReturnType<typeof shownGraph>) =>
   shown.nodes.map((n) => [n.id, n.event?.kind === 'info' ? n.event.text : undefined])

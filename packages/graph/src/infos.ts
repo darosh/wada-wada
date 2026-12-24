@@ -1,4 +1,4 @@
-// Info nodes: a `console.info` call with `/** info <id> */` right before it says its text on
+// Info nodes: a `console.info` call with `/** @info <id> */` right before it says its text on
 // the node `info:<id>`. See docs/superpowers/specs/2026-12-24-info-node-design.md.
 import { parse, type Comment } from 'acorn'
 import { splitFiles } from './files.ts'
@@ -20,7 +20,7 @@ export interface InfoCall {
 
 /** A tag without an id is the id `info`. */
 const DEFAULT_ID = 'info'
-const TAG = /^\*\s*info(?:\s+([A-Za-z0-9_-]+))?\s*$/
+const TAG = /^\*\s*@info(?:\s+([A-Za-z0-9_-]+))?\s*$/
 
 const isConsoleInfo = ({ expression }: AnyNode) =>
   expression.type === 'CallExpression' &&
@@ -44,7 +44,7 @@ function statements(node: AnyNode, found: AnyNode[] = []) {
  */
 export function infosIn(source: string, offset = 0, lineOffset = 0): InfoCall[] {
   // most documents have none, and are not parsed for it
-  if (!/\/\*\*\s*info\b/.test(source)) return []
+  if (!/\/\*\*\s*@info\b/.test(source)) return []
   const comments: Comment[] = []
   const ast = parse(source, {
     ecmaVersion: 'latest',
