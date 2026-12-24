@@ -62,7 +62,6 @@ const playPiano = (time, frequency, velocity = 0.7) => {
 
 /* @wada
 {
-  "version": 2,
   "keyboards": {
     "keys": {"instruments":["playPiano"]}
   },

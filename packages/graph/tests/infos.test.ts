@@ -61,8 +61,7 @@ test('infosOf reads the index.js section and adds its offset', () => {
 
 // --- nodes and cables ---
 
-const block = (infos: unknown) =>
-  `/* @wada\n{\n  "version": 2,\n  "infos": ${JSON.stringify(infos)}\n}\n*/\n`
+const block = (infos: unknown) => `/* @wada\n{\n  "infos": ${JSON.stringify(infos)}\n}\n*/\n`
 
 const tagged = `/** info a */ console.info(1)
 /** info b */ console.info(2)

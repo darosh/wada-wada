@@ -100,7 +100,7 @@ export function arrange(document: string, change: (meta: Arranged) => void) {
     collapsed,
   })
   for (const [name, group] of Object.entries(groups)) if (!group.members.length) delete groups[name]
-  const next: Meta = { ...meta, version: 2 }
+  const next: Meta = { ...meta }
   const lists = {
     nodes,
     cells,

@@ -174,7 +174,6 @@ export function forgetSliders(sliders: Record<string, MetaSlider>, id: string) {
 }
 
 export interface Meta {
-  version: number
   /** The places of a former 2D debug view, by node id. Kept, not used. */
   nodes?: Record<string, Position>
   /** In the 3D view, by node id: a cell as `[q, r]`. */
@@ -313,7 +312,8 @@ function checkNodes({
 
 function check(meta: unknown): asserts meta is Meta {
   if (!isRecord(meta)) throw new Error('it is not an object')
-  if (meta.version !== 1 && meta.version !== 2)
+  // the version is implicit: 1, and not written
+  if (meta.version !== undefined && meta.version !== 1)
     throw new Error(`unknown version ${JSON.stringify(meta.version)}`)
   const { nodes = {}, cells = {}, groups = {}, keyboards = {}, tips = {} } = meta
   const { collapsed = {} } = meta
@@ -387,13 +387,14 @@ function parse(document: string, blocks: Found[]): Meta {
     const block = blocks.find((b) => b.kind === kind)
     return block && JSON.parse(document.slice(block.from, block.close))
   }
-  const main = read('main') ?? { version: 2 }
+  const main = read('main') ?? {}
   const debug = read('debug')
   if (debug !== undefined && !isRecord(debug)) throw new Error('it is not an object')
   if (!isRecord(main)) throw new Error('it is not an object')
   const meta = { ...main, ...(debug?.nodes === undefined ? {} : { nodes: debug.nodes }) }
   check(meta)
-  return { ...meta, version: 2 }
+  const { version: _, ...rest } = meta
+  return rest
 }
 
 export function readMeta(document: string): MetaBlock {
@@ -441,7 +442,7 @@ export function writeMeta(document: string, meta: Meta): Change[] {
   if (error) throw new Error(error)
   const gap = start < document.length || !document ? '' : document.endsWith('\n') ? '\n' : '\n\n'
   const { nodes, ...main } = meta
-  let insert = gap + format('@wada', { ...main, version: 2 })
+  let insert = gap + format('@wada', main)
   if (nodes !== undefined) insert += format('@wada debug', { nodes })
   return [{ from: start, to: document.length, insert }]
 }

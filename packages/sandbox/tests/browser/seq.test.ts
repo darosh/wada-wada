@@ -160,7 +160,7 @@ play("beep", { beep }, { clock, autostart: false });
   ])
 
   // a keyboard is only in the metadata block: the run goes on, and the graph has it
-  const keyboard = `${code}/* @wada\n{\n  "version": 1,\n  "keyboards": { "keys": { "instrument": "beep" } }\n}\n*/\n`
+  const keyboard = `${code}/* @wada\n{\n  "keyboards": { "keys": { "instrument": "beep" } }\n}\n*/\n`
   const updated = sandbox!.update(keyboard)
   expect(updated?.graph.nodes.map((n) => n.id)).toContain('keyboard:keys')
   expect(updated?.graph.edges.map((e) => e.id)).toContain('keyboard:keys>instrument:beep')

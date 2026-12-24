@@ -168,7 +168,7 @@ test('a snapshot can leave the document out', async () => {
 
 test('the lines that are read are those of the code, not of the layout block', async () => {
   const { w } = setup()
-  w.setSource(`${code}\n/* @wada\n{\n  "version": 2\n}\n*/\n`, 'user')
+  w.setSource(`${code}\n/* @wada\n{}\n*/\n`, 'user')
   const lines = await wada().query!({ kind: 'line' })
   expect(lines.items.map((i: { id: string }) => i.id)).toEqual(['1', '2', '3', '4', '5'])
   expect(JSON.stringify(lines)).not.toContain('@wada')

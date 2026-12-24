@@ -11,3 +11,11 @@ setInterval(() => {
   /** info */
   console.info(cueKeys[tick])
 }, 700)
+
+/* @wada
+{
+  "infos": {
+    "info": {"to":["AnalyserNode#1"]}
+  }
+}
+*/

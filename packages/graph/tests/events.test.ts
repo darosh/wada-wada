@@ -74,14 +74,14 @@ test('only play from the runtime makes a sequence', () => {
 })
 
 test('keyboards come from the metadata block', () => {
-  const document = `${drums}/* @wada\n{\n  "version": 1,\n  "keyboards": { "keys": { "instrument": "playBass" } }\n}\n*/\n`
+  const document = `${drums}/* @wada\n{\n  "keyboards": { "keys": { "instrument": "playBass" } }\n}\n*/\n`
   const { nodes, edges } = eventsOf(document)
   expect(nodes.at(-1)).toMatchObject({ id: 'keyboard:keys', type: 'Keyboard' })
   expect(edges.at(-1)).toMatchObject({ id: 'keyboard:keys>instrument:playBass', sources: [] })
 })
 
 test('keyboards and pads have their entry of the block as source', () => {
-  const base = `${drums}/* @wada\n{\n  "version": 1,\n  "keyboards": {\n    "keys": {"instruments":["playKick"]},\n    "low": {}\n  },\n  "pads": {\n    "hits": {"instruments":["playBass"]}\n  }\n}\n*/\n`
+  const base = `${drums}/* @wada\n{\n  "keyboards": {\n    "keys": {"instruments":["playKick"]},\n    "low": {}\n  },\n  "pads": {\n    "hits": {"instruments":["playBass"]}\n  }\n}\n*/\n`
   const { nodes } = eventsOf(base)
   const text = (id: string) => {
     const { start, end } = nodes.find((n) => n.id === id)!.source!
@@ -91,7 +91,7 @@ test('keyboards and pads have their entry of the block as source', () => {
   expect(text('keyboard:low')).toBe('"low": {}')
   expect(text('pad:hits')).toBe('"hits": {"instruments":["playBass"]}')
   // the first form, written on one line, has none: nothing is guessed
-  const inline = `${drums}/* @wada\n{\n  "version": 1,\n  "keyboards": { "keys": {} }\n}\n*/\n`
+  const inline = `${drums}/* @wada\n{\n  "keyboards": { "keys": {} }\n}\n*/\n`
   expect(eventsOf(inline).nodes.at(-1)!.source).toBeUndefined()
 })
 
@@ -228,7 +228,7 @@ test('adding an instrument, a sequence and a keyboard', () => {
 })
 
 test('keyboards are connected and disconnected in the metadata block alone', () => {
-  const base = `${drums}/* @wada\n{\n  "version": 1,\n  "keyboards": { "keys": {} }\n}\n*/\n`
+  const base = `${drums}/* @wada\n{\n  "keyboards": { "keys": {} }\n}\n*/\n`
   const connected = run(base, {
     type: 'connect',
     from: 'keyboard:keys',
@@ -258,7 +258,7 @@ test('keyboards are connected and disconnected in the metadata block alone', () 
   const cut = run(both, { type: 'disconnect', edge: 'keyboard:keys>instrument:playKick' })
   expect(readMeta(cut).meta?.keyboards).toEqual({ keys: { instruments: ['playBass'] } })
   // keyboards of the first form are still read
-  const old = `${drums}/* @wada\n{\n  "version": 1,\n  "keyboards": { "keys": { "instrument": "playBass" } }\n}\n*/\n`
+  const old = `${drums}/* @wada\n{\n  "keyboards": { "keys": { "instrument": "playBass" } }\n}\n*/\n`
   expect(eventsOf(old).edges.at(-1)!.id).toBe('keyboard:keys>instrument:playBass')
   expect(
     readMeta(run(old, { type: 'connect', from: 'keyboard:keys', to: 'instrument:playKick' })).meta
@@ -301,7 +301,6 @@ test('deleting an instrument leaves the keyboards that played it with none', () 
 const hit = (time) => {};
 /* @wada
 {
-  "version": 1,
   "keyboards": { "keys": { "instrument": "hit" } }
 }
 */
@@ -319,7 +318,7 @@ const hit = (time) => {};
 })
 
 test('pads come from the metadata block, with a note of their own', () => {
-  const document = `${drums}/* @wada\n{\n  "version": 2,\n  "pads": { "kick": { "pitch": 36, "instruments": ["playKick"] }, "pad": {} }\n}\n*/\n`
+  const document = `${drums}/* @wada\n{\n  "pads": { "kick": { "pitch": 36, "instruments": ["playKick"] }, "pad": {} }\n}\n*/\n`
   const { nodes, edges } = eventsOf(document)
   expect(nodes.filter((n) => n.type === 'Pad')).toMatchObject([
     { id: 'pad:kick', outputs: 1, event: { kind: 'pad', pitch: 36 } },
@@ -375,13 +374,13 @@ test('pads are added, connected, set and deleted in the metadata block alone', (
 
 test('deleting an instrument leaves the pads that played it with none', () => {
   const alone = `/** @instrument */\nconst playKick = (time) => {};\n/** @instrument */\nconst playBass = (time) => {};\n`
-  const document = `${alone}/* @wada\n{\n  "version": 2,\n  "pads": { "p": { "pitch": 40, "instruments": ["playKick", "playBass"] } }\n}\n*/\n`
+  const document = `${alone}/* @wada\n{\n  "pads": { "p": { "pitch": 40, "instruments": ["playKick", "playBass"] } }\n}\n*/\n`
   const next = run(document, { type: 'delete', node: 'instrument:playKick' })
   expect(readMeta(next).meta?.pads).toEqual({ p: { pitch: 40, instruments: ['playBass'] } })
 })
 
 test('tips come from the metadata block, with their text found in it', () => {
-  const document = `${drums}/* @wada\n{\n  "version": 2,\n  "tips": {\n    "note": {"text":"Play \\"me\\""},\n    "tip2": {}\n  }\n}\n*/\n`
+  const document = `${drums}/* @wada\n{\n  "tips": {\n    "note": {"text":"Play \\"me\\""},\n    "tip2": {}\n  }\n}\n*/\n`
   const { nodes } = eventsOf(document)
   const tips = nodes.filter((n) => n.type === 'Tip')
   expect(tips).toMatchObject([
@@ -409,12 +408,12 @@ test('tips are added with their text written out, and deleted, in the metadata b
 })
 
 test('a broken tip makes the block ignored', () => {
-  const document = `${drums}/* @wada\n{\n  "version": 2,\n  "tips": { "a": { "text": 3 } }\n}\n*/\n`
+  const document = `${drums}/* @wada\n{\n  "tips": { "a": { "text": 3 } }\n}\n*/\n`
   expect(readMeta(document).error).toContain('"tips"')
 })
 
 test('MIDI inputs come from the metadata block, on every channel unless they have one', () => {
-  const document = `${drums}/* @wada\n{\n  "version": 2,\n  "midi": { "pedal": { "channel": 10, "instruments": ["playKick"] }, "midi": {} }\n}\n*/\n`
+  const document = `${drums}/* @wada\n{\n  "midi": { "pedal": { "channel": 10, "instruments": ["playKick"] }, "midi": {} }\n}\n*/\n`
   const { nodes, edges } = eventsOf(document)
   expect(nodes.filter((n) => n.type === 'MidiIn')).toMatchObject([
     { id: 'midi:pedal', outputs: 1, event: { kind: 'midi', channel: 10 } },
@@ -461,13 +460,13 @@ test('MIDI inputs are added, connected, set and deleted in the metadata block al
 
 test('deleting an instrument leaves the MIDI inputs that played it with none', () => {
   const alone = `/** @instrument */\nconst playKick = (time) => {};\n/** @instrument */\nconst playBass = (time) => {};\n`
-  const document = `${alone}/* @wada\n{\n  "version": 2,\n  "midi": { "m": { "channel": 2, "instruments": ["playKick", "playBass"] } }\n}\n*/\n`
+  const document = `${alone}/* @wada\n{\n  "midi": { "m": { "channel": 2, "instruments": ["playKick", "playBass"] } }\n}\n*/\n`
   const next = run(document, { type: 'delete', node: 'instrument:playKick' })
   expect(readMeta(next).meta?.midi).toEqual({ m: { channel: 2, instruments: ['playBass'] } })
 })
 
 test('a MIDI list that is not objects breaks the block', () => {
-  const document = `${drums}/* @wada\n{ "version": 2, "midi": { "m": { "channel": "x" } } }\n*/\n`
+  const document = `${drums}/* @wada\n{ "midi": { "m": { "channel": "x" } } }\n*/\n`
   expect(readMeta(document).error).toMatch(/"midi" must give an object/)
 })
 
@@ -586,7 +585,7 @@ test('a monitor shows a roll, or info with the name of the chord, which is kept 
   expect(
     refused(added, { type: 'setProp', node: 'monitor:monitor', prop: 'mode', value: 'x' }),
   ).toMatch(/roll or info/)
-  const broken = `${drums}/* @wada\n{ "version": 2, "monitors": { "m": { "mode": "x" } } }\n*/\n`
+  const broken = `${drums}/* @wada\n{ "monitors": { "m": { "mode": "x" } } }\n*/\n`
   expect(readMeta(broken).error).toMatch(/"monitors" must give/)
 })
 
@@ -643,7 +642,7 @@ test('thru is kept in the block only when it is off', () => {
   expect(
     refused(added, { type: 'setProp', node: 'keyboard:keys', prop: 'thru', value: 'x' }),
   ).toMatch(/on or off/)
-  const broken = `${drums}/* @wada\n{ "version": 2, "pads": { "p": { "thru": 1 } } }\n*/\n`
+  const broken = `${drums}/* @wada\n{ "pads": { "p": { "thru": 1 } } }\n*/\n`
   expect(readMeta(broken).error).toMatch(/"pads" must give/)
 })
 

@@ -79,7 +79,6 @@ const playGate = (time, velocity = 1) => {
 
 /* @wada
 {
-  "version": 2,
   "keyboards": {
     "keys": {"instruments":["playSynth"]}
   },

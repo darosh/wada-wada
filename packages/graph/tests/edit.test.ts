@@ -167,7 +167,6 @@ a.connect(new GainNode(ctx)).connect(ctx.destination);
 test('deleting a node also takes it out of the metadata block', () => {
   const block = `/* @wada
 {
-  "version": 1,
   "nodes": {
     "a": {"x":1,"y":2},
     "b": {"x":3,"y":4}
@@ -190,7 +189,6 @@ ${block}`
     true,
   )
   expect(readMeta(next).meta).toEqual({
-    version: 2,
     nodes: { a: { x: 1, y: 2 } },
     groups: { both: { members: ['a'] } },
   })
@@ -203,7 +201,7 @@ const b = new GainNode(ctx);
 `
   const on = graphOf(source, { a: 'new GainNode(ctx)', b: 'new GainNode(ctx)' })
   const first = edit(source, on, { type: 'place', cells: { a: [1, 0] } })
-  expect(readMeta(first).meta).toEqual({ version: 2, cells: { a: [1, 0] } })
+  expect(readMeta(first).meta).toEqual({ cells: { a: [1, 0] } })
   expect(first).not.toContain('@wada debug')
   const second = edit(first, on, { type: 'place', cells: { b: [2, -1] } })
   expect(readMeta(second).meta!.cells).toEqual({ a: [1, 0], b: [2, -1] })
@@ -222,7 +220,6 @@ const b = new GainNode(ctx);
   const cells = edit(source, on, { type: 'place', cells: { a: [1, 0], b: [2, 0] } })
   const first = edit(cells, on, { type: 'place', cells: { a: [0, 1] }, collapsed: true })
   expect(readMeta(first).meta).toEqual({
-    version: 2,
     cells: { a: [1, 0], b: [2, 0] },
     collapsed: { a: [0, 1] },
   })
@@ -230,15 +227,13 @@ const b = new GainNode(ctx);
   expect(readMeta(second).meta!.collapsed).toEqual({ a: [0, 1], b: [3, 0] })
   // none to place is to forget: only those of the view that it is for
   const reset = edit(second, on, { type: 'place', cells: {}, collapsed: true })
-  expect(readMeta(reset).meta).toEqual({ version: 2, cells: { a: [1, 0], b: [2, 0] } })
+  expect(readMeta(reset).meta).toEqual({ cells: { a: [1, 0], b: [2, 0] } })
   expect(readMeta(edit(second, on, { type: 'place', cells: {} })).meta!.cells).toBeUndefined()
   // a deleted node leaves both
   const gone = readMeta(edit(second, on, { type: 'delete', node: 'b' })).meta!
   expect(gone.cells).toEqual({ a: [1, 0] })
   expect(gone.collapsed).toEqual({ a: [0, 1] })
-  expect(readMeta(`${source}/* @wada\n{"version":2,"collapsed":{"a":[1]}}\n*/\n`).error).toContain(
-    'collapsed',
-  )
+  expect(readMeta(`${source}/* @wada\n{"collapsed":{"a":[1]}}\n*/\n`).error).toContain('collapsed')
 })
 
 test("nodes sharing their line can't have a parameter edited", () => {

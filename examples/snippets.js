@@ -201,7 +201,6 @@ envelope()
 
 /* @wada
 {
-  "version": 2,
   "tips": {
     "bank": {"text":"Oscillator bank"},
     "lfo": {"text":"LFO"},

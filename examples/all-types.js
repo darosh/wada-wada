@@ -171,7 +171,6 @@ registerProcessor('crusher', CrusherProcessor)
 
 /* @wada
 {
-  "version": 2,
   "keyboards": { "keys": { "instruments": ["playPluck", "midiout:out", "monitor:view"] } },
   "pads": { "gate": { "pitch": 60, "instruments": ["playPluck"] } },
   "midi": { "in": { "instruments": ["playPluck", "midiout:out", "monitor:view"] } },

@@ -32,7 +32,6 @@ level.connect(ctx.destination);
 
 /* @wada
 {
-  "version": 2,
   "sliders": {
     "loose": {},
     "driven": {"to":"level","param":"gain"}

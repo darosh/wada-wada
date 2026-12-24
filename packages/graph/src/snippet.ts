@@ -239,7 +239,7 @@ export function snippetOf(
     const cell = cells[named.get(name)!]
     if (cell) here[name] = cell
   }
-  const meta = Object.keys(here).length ? { version: 2, cells: here } : undefined
+  const meta = Object.keys(here).length ? { cells: here } : undefined
   const text = meta ? applyChanges(`${code}\n`, writeMeta(`${code}\n`, meta)) : `${code}\n`
   return { text, ids: [...taken.keys()].map((n) => named.get(n)!), skipped }
 }

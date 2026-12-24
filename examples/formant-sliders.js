@@ -112,7 +112,6 @@ vibrato.start()
 
 /* @wada
 {
-  "version": 2,
   "sliders": {
     "width": {"to":"width","param":"offset","min":0,"max":1}
   },

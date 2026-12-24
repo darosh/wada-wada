@@ -33,7 +33,7 @@ test('an oscillator added to the formant example while it plays is no new run, a
 }, 60_000)
 
 const block = `/* @wada
-{ "version": 2, "cells": { "osc": [0, 0], "gain": [2, 0], "destination": [4, 0] } }
+{ "cells": { "osc": [0, 0], "gain": [2, 0], "destination": [4, 0] } }
 */
 `
 

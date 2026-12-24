@@ -166,7 +166,7 @@ test('lines out of range, or text that does not parse, change nothing', async ()
   expect(w.code).toBe(code)
 })
 
-const block = '/* @wada\n{\n  "version": 2,\n  "cells": { "osc": [2, 3] }\n}\n*/\n'
+const block = '/* @wada\n{\n  "cells": { "osc": [2, 3] }\n}\n*/\n'
 
 /** A workspace whose document has a layout block at its end. */
 function placed() {
