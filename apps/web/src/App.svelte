@@ -1326,6 +1326,12 @@
   onrun={() => session.run(workspace.code)}
   onstop={() => session.stop()}
   onremove={() => removal && apply(removal)}
+  {editing}
+  left={sceneLeft}
+  onediting={() => {
+    editing = !editing
+    if (editing) void tick().then(() => editorView?.focus())
+  }}
   onmenu={(open) => (menuOpen = open)}
 />
 

@@ -22,8 +22,8 @@
      inkscape:deskcolor="#d1d1d1"
      showgrid="true"
      inkscape:zoom="27.97214"
-     inkscape:cx="13.352572"
-     inkscape:cy="13.602821"
+     inkscape:cx="11.457829"
+     inkscape:cy="12.458825"
      inkscape:current-layer="svg3">
     <inkscape:grid
        id="grid3"
@@ -107,4 +107,8 @@
      style="fill:none;stroke:#00ff00;stroke-width:0.999996px;stroke-linecap:round;stroke-linejoin:miter;stroke-opacity:1"
      d="m 12,6.622605 v 4.954519 M 10.018196,7 C 7.9843132,7.8047443 6.6211686,9.7787335 6.6216468,12.000968 6.6221915,14.970816 9.0301562,17.37792 12,17.377395 c 2.969843,5.24e-4 5.377807,-2.406579 5.378353,-5.376427 C 17.378831,9.7787335 16.015687,7.8047443 13.981805,7"
      sodipodi:nodetypes="ccccccc" />
+  <path
+     id="path9"
+     style="fill:none;stroke:#0000ff;stroke-width:0.999994"
+     d="M 13.719553,19.134405 20.592894,11.999999 13.719553,4.8655951 M 10.280447,19.134405 3.4071068,11.999999 10.280447,4.8655951" />
 </svg>

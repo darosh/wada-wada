@@ -28,12 +28,17 @@
     bypass?: 'off' | 'on' | 'mixed'
     mute?: 'off' | 'on' | 'mixed'
     solo?: 'off' | 'on' | 'mixed'
+    /** The code is shown: the button that hides it sits at the edge of what is left of the view. */
+    editing: boolean
+    /** Where the view starts: the width of the code while it is shown. */
+    left: number
     onbypass: () => void
     onmute: () => void
     onsolo: () => void
     onrun: () => void
     onstop: () => void
     onremove: () => void
+    onediting: () => void
     /** The menu is open, or was closed: the hud stays while it is open. */
     onmenu: (open: boolean) => void
   }
@@ -50,12 +55,15 @@
     bypass,
     mute,
     solo,
+    editing,
+    left,
     onbypass,
     onmute,
     onsolo,
     onrun,
     onstop,
     onremove,
+    onediting,
     onmenu,
   }: Props = $props()
 
@@ -333,6 +341,20 @@
       </div>
     {/each}
   {/if}
+  <!-- in the top left corner of the view, with no margin -->
+  <button
+    class="round corner"
+    data-action="editor"
+    title={editing ? 'Hide the code (Esc)' : 'Show the code (Esc)'}
+    style:left="{left}px"
+    onclick={onediting}
+  >
+    <svg viewBox="0 0 24 24">
+      <path
+        d="M 13.719553,19.134405 20.592894,11.999999 13.719553,4.8655951 M 10.280447,19.134405 3.4071068,11.999999 10.280447,4.8655951"
+      />
+    </svg>
+  </button>
   <div class="buttons">
     <!-- from the right: the menu, play and stop, add, mute, solo, bypass, remove -->
     <button
@@ -467,6 +489,11 @@
   .round.on {
     background: var(--button-bg-hover);
     color: var(--button-fg-hover);
+  }
+  /* out of the hud's own corner: the top left of the view */
+  .corner {
+    position: fixed;
+    top: 0;
   }
   .round:disabled {
     opacity: 0.3;
