@@ -32,6 +32,15 @@ export const isUndoKey = (event: KeyboardEvent) =>
   event.key.toLowerCase() === 'z' &&
   !typed(event)
 
+/** Shift+Escape anywhere but in the code: shows the editor if need be, and goes into it. */
+export const isFocusEditorKey = (event: KeyboardEvent) =>
+  event.key === 'Escape' &&
+  event.shiftKey &&
+  !event.ctrlKey &&
+  !event.metaKey &&
+  !event.altKey &&
+  !(event.target instanceof Element && event.target.closest('.monaco-editor'))
+
 /** The letters of the app. */
 const letters = {
   o: 'balls',
@@ -74,7 +83,7 @@ export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyA
   if (!keyboardSelected && event.key === ']') return 'next'
   if (event.ctrlKey || event.altKey) return
   if (isRunKey(event)) return 'run'
-  if (event.key === 'Escape') return 'escape'
+  if (event.key === 'Escape' && !event.shiftKey) return 'escape'
   if (event.key === 'Delete' || event.key === 'Backspace') return 'remove'
   // + is Shift and = on most layouts, - and _ are on one key
   if (event.key === '+' || event.key === '=') return 'floorUp'
