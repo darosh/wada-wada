@@ -43,7 +43,8 @@ function statements(node: AnyNode, found: AnyNode[] = []) {
  * `offset` is added to the positions and `lineOffset` to the lines.
  */
 export function infosIn(source: string, offset = 0, lineOffset = 0): InfoCall[] {
-  if (!source.includes('info')) return []
+  // most documents have none, and are not parsed for it
+  if (!/\/\*\*\s*info\b/.test(source)) return []
   const comments: Comment[] = []
   const ast = parse(source, {
     ecmaVersion: 'latest',
