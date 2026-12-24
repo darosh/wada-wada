@@ -69,6 +69,8 @@ export interface Live extends FrameStatus {
   clips: ClipLive[]
   /** The notes that clips made since the last call. */
   notes: ClipNote[]
+  /** What each tagged `console.info` said last, by id. */
+  says: Record<string, string>
 }
 
 export interface Update {

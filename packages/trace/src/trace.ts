@@ -7,6 +7,7 @@
 // __w.instrument("playKick", playKick, ["time", null], false), with the roles and `gate`
 // No newlines are added, so line numbers in errors stay correct.
 import {
+  infosIn,
   instrumentsIn,
   numberOf,
   type Section,
@@ -301,6 +302,16 @@ export function trace({ file, source, offset, lineOffset }: Section, ids?: Trace
       `;__w.instrument(${JSON.stringify(name)}, ${name}, ${roles}, ${gate});`,
     ])
   }
+
+  // a tagged `console.info(a, b)` says what it prints: `console.info(...__w.say("id", [a, b]))`.
+  // What is put in at the start of the arguments comes before what wraps the first one, and
+  // what closes comes after what closes the last one.
+  infosIn(source).forEach(({ id, open, close }, i) => {
+    const say = `...__w.say(${JSON.stringify(id)}, [`
+    if (open === close) return void inserts.push([open, 1, -1e9 + i, `${say}])`])
+    inserts.push([open, 1, -1e9 + i, say])
+    inserts.push([close, 0, 1 + i, '])'])
+  })
 
   // a slider variable can be assigned, and is given a setter: `let  ` is as long as `const`,
   // so columns stay

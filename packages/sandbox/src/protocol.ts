@@ -124,6 +124,8 @@ export interface FrameLive extends FrameStatus {
   clips: ClipLive[]
   /** The notes made by clips since the last call. */
   notes: ClipNote[]
+  /** What each tagged `console.info` said last, by id. */
+  says: Record<string, string>
   nodes: Record<string, NodeLive>
   /** By `<key>|<output>`. */
   scopes: Record<string, ScopeData>

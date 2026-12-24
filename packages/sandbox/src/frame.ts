@@ -82,6 +82,27 @@ export function frame(
   let runtimeUrl = ''
   // the notes that clips made, until the app asks for them
   const clipNotes: ClipNote[] = []
+  // what tagged `console.info` calls said last, by id
+  const said: Record<string, string> = {}
+  /** One argument of `console.info` as text: a string as it is, an object as JSON, and never an error. */
+  const formatted = (value: unknown): string => {
+    if (typeof value === 'string') return value
+    if (typeof value !== 'object' || value === null) return String(value)
+    try {
+      const seen = new WeakSet<object>()
+      return (
+        JSON.stringify(value, (_, inner) => {
+          if (typeof inner === 'bigint') return String(inner)
+          if (typeof inner !== 'object' || inner === null) return inner
+          if (seen.has(inner)) return '[Circular]'
+          seen.add(inner)
+          return inner
+        }) ?? Object.prototype.toString.call(value)
+      )
+    } catch {
+      return Object.prototype.toString.call(value)
+    }
+  }
   const MAX_NOTES = 4000 // nobody asks while the app is hidden, say
   const MAX_COPIES = 16 // a long loop must not flood the graph
   const MAX_VIA = 6 // calls that tell two paths apart, nearest first
@@ -198,6 +219,11 @@ export function frame(
       instruments.set(name, fn as (...args: unknown[]) => unknown)
       // what the runtime reads, see `TAG` in `@wada-wada/runtime/roles`
       Object.defineProperty(fn, Symbol.for('wada.instrument'), { value: { roles, gate } })
+    },
+    /** A tagged `console.info`: remembers its text, and gives its arguments back to print. */
+    say: (id: string, args: unknown[]) => {
+      said[id] = args.map(formatted).join(' ')
+      return args
     },
     // an instrument whose declaration is gone
     uninstrument: (name: string) => void instruments.delete(name),
@@ -1521,7 +1547,14 @@ export function frame(
         cycle: clock?.running ? Math.max(0, clock.cycle - clock.lookahead * clock.cps) : 0,
       }
     })
-    return { ...status(), clips: clipList, notes: clipNotes.splice(0), nodes: all, scopes: found }
+    return {
+      ...status(),
+      clips: clipList,
+      notes: clipNotes.splice(0),
+      says: { ...said },
+      nodes: all,
+      scopes: found,
+    }
   }
 
   /** Time shortly ahead, so the first samples of a note are not missed. */
@@ -1593,6 +1626,7 @@ export function frame(
       map.clear()
     for (const map of [instruments, voices, clips, voiced, firstCalled, files, madeBy]) map.clear()
     clipNotes.length = 0
+    for (const id of Object.keys(said)) delete said[id]
     lastClip = 0
     wasStopped.clear()
     runtimeUrl = ''
