@@ -1475,6 +1475,10 @@
     min-height: 0;
     display: flex;
   }
+  /* a shot is of the picture alone: no note and no name of the file (see scenario/page.ts) */
+  :global(body[data-shot]) :is(.notes, .flash) {
+    display: none;
+  }
   /* at the bottom, over everything: the corner below has the frame rate */
   .notes {
     position: absolute;

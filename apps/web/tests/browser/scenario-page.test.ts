@@ -71,13 +71,14 @@ describe('page commands of a scenario', () => {
   test('a screenshot is taken with the editor closed and the HUD gone, and the editor comes back', async () => {
     await userEvent.keyboard('{Escape}')
     await vi.waitFor(() => expect(one('.over').classList.contains('hidden')).toBe(false))
-    const seen: { name: string; hidden: boolean; hud: string }[] = []
+    const seen: { name: string; hidden: boolean; hud: string; notes: string }[] = []
     capture.__wadaCapture = {
       async shot(name) {
         seen.push({
           name,
           hidden: one('.over').classList.contains('hidden'),
           hud: getComputedStyle(one('.hud')).opacity,
+          notes: getComputedStyle(one('.notes')).display,
         })
       },
     }
@@ -86,8 +87,9 @@ describe('page commands of a scenario', () => {
     } finally {
       delete capture.__wadaCapture
     }
-    expect(seen).toEqual([{ name: 'first', hidden: true, hud: '0' }])
+    expect(seen).toEqual([{ name: 'first', hidden: true, hud: '0', notes: 'none' }])
     expect(one('.over').classList.contains('hidden')).toBe(false)
+    expect(getComputedStyle(one('.notes')).display).not.toBe('none')
     await userEvent.keyboard('{Escape}')
   }, 30_000)
 

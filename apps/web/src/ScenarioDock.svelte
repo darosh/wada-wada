@@ -47,8 +47,12 @@
           const was = editing
           page.ui('close editor')
           page.host.hush()
+          document.body.dataset.shot = ''
           await tick()
-          return () => page.ui(was ? 'open editor' : 'close editor')
+          return () => {
+            delete document.body.dataset.shot
+            page.ui(was ? 'open editor' : 'close editor')
+          }
         },
       }),
     })),
