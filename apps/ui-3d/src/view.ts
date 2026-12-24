@@ -66,6 +66,10 @@ export interface View {
   locateEntry(param: string): { x: number; y: number } | undefined
   /** Looks at all of the graph again, head on. */
   resetView(): void
+  /** Where the camera is, or none before the view is framed. */
+  pose(): Pose | undefined
+  /** Puts the camera at a pose at once, with no glide. Nothing before the view is framed. */
+  putAt(pose: Pose): void
   /** Whether the autopilot is filming, for tests. */
   autopiloting(): boolean
   /** Moves the selected nodes up or down by floors, to the same cells or else the nearest that fit them all. */
@@ -217,12 +221,22 @@ export async function createView(
     return { x, y, distance }
   }
 
+  /** Where the camera is now, none before it is framed. */
+  const poseNow = (): Pose | undefined =>
+    orbit && {
+      x: orbit.target.x,
+      y: orbit.target.y,
+      z: floorZ.value,
+      reach: reach.value,
+      tilt: tilt.value,
+      yaw: yaw.value,
+    }
+
   /** Puts the camera at a pose: where it looks, the floor, the tilt, the turn and the distance. */
   function putAt(pose: Pose) {
-    if (orbit) {
-      orbit.target.x = pose.x
-      orbit.target.y = pose.y
-    }
+    if (!orbit) return
+    orbit.target.x = pose.x
+    orbit.target.y = pose.y
     floorZ.jump(pose.z)
     tilt.jump(pose.tilt)
     yaw.jump(pose.yaw)
@@ -511,16 +525,8 @@ export async function createView(
     seen,
     hidden,
     framing,
-    pose: () =>
-      orbit && {
-        x: orbit.target.x,
-        y: orbit.target.y,
-        z: floorZ.value,
-        reach: reach.value,
-        tilt: tilt.value,
-        yaw: yaw.value,
-      },
-    putAt: (pose) => putAt(pose),
+    pose: poseNow,
+    putAt,
   })
 
   const panel = createPanel(element, {
@@ -905,6 +911,8 @@ export async function createView(
       return at && project(at)
     },
     resetView: () => frame(),
+    pose: poseNow,
+    putAt,
     autopiloting: () => film?.filming() ?? false,
     shiftFloor(by) {
       const ids = (state?.selected ?? []).filter((id) => scene.cells.has(id))

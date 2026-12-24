@@ -102,6 +102,16 @@
     view?.resetView()
   }
 
+  /** Where the camera is, or none before the view is framed. */
+  export function pose() {
+    return view?.pose()
+  }
+
+  /** Puts the camera at a pose, with no glide. */
+  export function putAt(pose: Parameters<NonNullable<typeof view>['putAt']>[0]) {
+    view?.putAt(pose)
+  }
+
   /** Where a node, or the middle of a link, is on screen, in pixels from the top left. */
   export function locate(id: string) {
     return view?.locate(id)
