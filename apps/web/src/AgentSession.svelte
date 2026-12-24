@@ -1,14 +1,12 @@
 <script lang="ts">
   // What the agent did in its latest session, call by call, for the user to follow along.
+  import Panel from './Panel.svelte'
   import { clearLog, onLog, readSession, type LogEntry, type Session } from './agent/log.ts'
 
   interface Props {
-    back: string
-    text: string
-    line: string
     onclose: () => void
   }
-  let { back, text, line, onclose }: Props = $props()
+  let { onclose }: Props = $props()
 
   let session = $state.raw<Session | undefined>(readSession())
   $effect(() => onLog(() => (session = readSession())))
@@ -68,21 +66,13 @@
   })
 </script>
 
-<aside
-  data-agent-session
-  style:--back={back}
-  style:--text={text}
-  style:--line={line}
-  aria-label="Agent session"
->
-  <header>
-    <strong>Agent session</strong>
+<Panel title="Agent session" {onclose} data-agent-session>
+  {#snippet actions()}
     <span class="since">
       {#if session}since {time(session.started)}, {session.entries.length} calls{:else}no calls yet{/if}
     </span>
-    <button onclick={clearLog} disabled={!session}>Clear</button>
-    <button onclick={onclose} aria-label="Close">✕</button>
-  </header>
+    <button class="go" onclick={clearLog} disabled={!session}>Clear</button>
+  {/snippet}
   <div class="list" bind:this={list}>
     {#each session?.entries ?? [] as entry (entry.at + entry.tool)}
       <div class="call" class:failed={!entry.ok}>
@@ -106,56 +96,42 @@
       <p>Nothing yet. Calls of an agent show up here as they come.</p>
     {/each}
   </div>
-</aside>
+</Panel>
 
 <style>
-  aside {
-    position: absolute;
-    bottom: 12px;
-    left: 12px;
-    z-index: 12;
-    display: flex;
-    flex-direction: column;
-    width: min(460px, calc(100vw - 24px));
-    max-height: 45vh;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--back) 94%, transparent);
-    color: var(--text);
-    font-size: 12px;
-    letter-spacing: 0;
-  }
-  header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
-    border-bottom: 1px solid var(--line);
-  }
   .since {
     flex: 1;
-    opacity: 0.6;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-dim);
+    font-size: 11px;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  button {
-    padding: 2px 8px;
-    border: 0;
-    border-radius: 6px;
+  .go {
+    padding: 4px 8px;
+    border: 1px solid var(--menu-rule);
+    border-radius: 4px;
     background: none;
     color: inherit;
     font: inherit;
     cursor: pointer;
   }
-  button:hover:not(:disabled) {
-    background: color-mix(in srgb, currentColor 15%, transparent);
+  .go:hover:not(:disabled) {
+    background: var(--row-hover);
   }
-  button:disabled {
-    opacity: 0.4;
+  .go:disabled {
+    opacity: 0.45;
     cursor: default;
   }
   .list {
+    min-height: 0;
     overflow: auto;
-    padding: 6px 10px 8px;
-    font-family: ui-monospace, monospace;
+    padding: 0 4px 4px;
+    font:
+      12px ui-monospace,
+      monospace;
   }
   .list p {
     margin: 8px 0;

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser/context'
 import { themeNames, themeOf } from '@wada-wada/ui-3d'
 import AgentSession from '../../src/AgentSession.svelte'
+import HotkeysPanel from '../../src/HotkeysPanel.svelte'
 import DeviceMenus from '../../src/DeviceMenus.svelte'
 import Optimizer from '../../src/Optimizer.svelte'
 import { LOG_KEY, logCall } from '../../src/agent/log.ts'
@@ -166,7 +167,7 @@ test('a faded panel is of the hud that sleeps', () => {
 
 // ---- AgentSession
 
-const agent = () => props({ back: '#000', text: '#fff', line: '#444', onclose: vi.fn() })
+const agent = () => props({ onclose: vi.fn() })
 
 test('with no calls it says so, and there is nothing to clear', () => {
   show(AgentSession, agent())
@@ -232,4 +233,19 @@ test('a call of one line has "1 line" and a call of one step has "1 step"', () =
   show(AgentSession, agent())
   expect(text()).toContain('1 step')
   expect(text()).toContain('1 line:')
+})
+
+// ---- HotkeysPanel
+
+test('the hotkeys are a table of keys of this platform, and it closes', async () => {
+  const state = props({ onclose: vi.fn() })
+  show(HotkeysPanel, state)
+  expect(text()).toContain('Hotkeys')
+  expect(text()).toContain('Play or stop')
+  expect(text()).toContain('Undo')
+  expect(document.querySelectorAll('kbd').length).toBeGreaterThan(20)
+  // Mod is told by the platform: never left as it is written in the list
+  expect(text()).not.toContain('Mod')
+  await userEvent.click(button('✕'))
+  expect(state.onclose).toHaveBeenCalledOnce()
 })

@@ -88,6 +88,7 @@ export interface MenuActions {
   toggle: (flag: Flag) => void
   setTheme: (theme: ThemeName) => void
   setFidelity: (value: number) => void
+  hotkeys: () => void
   github: () => void
 }
 
@@ -361,6 +362,7 @@ export function appMenu(s: MenuState, a: MenuActions): MenuItem[] {
     viewMenu(s, a),
     settingsMenu(s, a),
     { kind: 'rule' },
+    { kind: 'action', label: 'Hotkeys', hint: '?', run: a.hotkeys },
     { kind: 'action', label: 'GitHub', run: a.github },
   ]
 }

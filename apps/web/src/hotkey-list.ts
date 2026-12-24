@@ -1,0 +1,83 @@
+// Every key and gesture of the app, for the table of the hotkeys. `Mod` is ⌘ or Ctrl, by the
+// platform (see hotkeys.ts). The keys themselves are in keys.ts, Instruments.svelte and the 3D
+// view: keep this in step when one of them changes.
+
+export interface HotkeyRow {
+  /** The ways to do it: each is a combination, as `Mod+Z`. */
+  keys: string[]
+  what: string
+}
+
+export interface HotkeyGroup {
+  title: string
+  rows: HotkeyRow[]
+}
+
+export const HOTKEYS: HotkeyGroup[] = [
+  {
+    title: 'Run',
+    rows: [
+      { keys: ['Space', 'Shift+Enter'], what: 'Play or stop' },
+      { keys: ['Mod+Enter'], what: 'Apply the typed code' },
+      { keys: ['A'], what: 'Autopilot, the camera films by itself' },
+      { keys: ['B'], what: 'Bypass the selected nodes' },
+      { keys: ['M'], what: 'Mute the selected nodes' },
+      { keys: ['S'], what: 'Solo the selected nodes' },
+      { keys: ['R'], what: 'Scenario panel' },
+      { keys: ['?'], what: 'Show or hide these hotkeys' },
+    ],
+  },
+  {
+    title: 'Edit',
+    rows: [
+      { keys: ['Mod+Z'], what: 'Undo' },
+      { keys: ['Mod+C'], what: 'Copy the selected nodes as code' },
+      { keys: ['Mod+V'], what: 'Paste' },
+      { keys: ['Delete', 'Backspace'], what: 'Delete the selected node or cable' },
+      { keys: ['Esc'], what: 'Show or hide the editor' },
+      { keys: ['Shift+Esc'], what: 'Go into the code' },
+      { keys: ['[', ']'], what: 'Previous or next example, or local file' },
+    ],
+  },
+  {
+    title: 'View',
+    rows: [
+      { keys: ['F'], what: 'Fullscreen' },
+      { keys: ['T'], what: 'Next theme' },
+      { keys: ['C'], what: 'Collapse the composite nodes' },
+      { keys: ['L'], what: 'Labels' },
+      { keys: ['G'], what: 'Grid' },
+      { keys: ['D'], what: 'Debug, the technical boxes' },
+      { keys: ['W'], what: 'Wireframe' },
+      { keys: ['O'], what: 'Balls' },
+      { keys: ['P'], what: 'Compare the places of ports' },
+      { keys: ['+', '-'], what: 'A floor up or down' },
+    ],
+  },
+  {
+    title: 'Playing',
+    rows: [
+      { keys: ['A–L'], what: 'Notes of the selected keyboard' },
+      { keys: ['Z', 'X'], what: 'Octave down or up' },
+      { keys: ['Shift'], what: 'Hold the notes that are let go (Caps Lock too)' },
+    ],
+  },
+  {
+    title: 'Scenario recording',
+    rows: [
+      { keys: ['V'], what: 'Write the camera' },
+      { keys: ['X'], what: 'Write a screenshot' },
+    ],
+  },
+  {
+    title: 'Mouse',
+    rows: [
+      { keys: ['Right click', 'Alt'], what: 'Menu of the hexagon, held down' },
+      { keys: ['Alt+Scroll'], what: 'A floor up or down' },
+      { keys: ['Scroll'], what: 'Zoom' },
+      { keys: ['Shift+Click'], what: 'Add to the selection' },
+      { keys: ['Mod+Shift+Click'], what: 'Select the group' },
+      { keys: ['Arrows', 'Enter'], what: 'Walk the HUD of a node when it is open' },
+    ],
+  },
+]

@@ -119,3 +119,10 @@ test('v saves the camera and x takes a shot of a recording, unless they are note
   expect(keyAction(new KeyboardEvent('keydown', { key: 'v' }), true)).toBeUndefined()
   expect(keyAction(new KeyboardEvent('keydown', { key: 'x' }), true)).toBeUndefined()
 })
+
+test('? shows the hotkeys, with Shift as it is typed, also over a keyboard of the graph', () => {
+  expect(press('?', 'Slash', true)).toBe('hotkeys')
+  expect(keyAction(new KeyboardEvent('keydown', { key: '?', shiftKey: true }), true)).toBe(
+    'hotkeys',
+  )
+})

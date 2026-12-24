@@ -6,6 +6,8 @@
 <script lang="ts">
   // Run > Scenario…: a scenario is pasted here, or recorded. It floats, so the patch is seen. Neither
   // the run nor the recording is its own: they go on when the panel is closed.
+  import Panel from './Panel.svelte'
+
   interface Props {
     text: string
     /** The speed as the slider has it: a place in `SPEEDS`. */
@@ -40,11 +42,13 @@
   }: Props = $props()
 </script>
 
-<aside data-scenario data-link={link || undefined} aria-label="Scenario" style:--error={error}>
-  <header>
-    <strong>Scenario</strong>
-    <button onclick={onclose} aria-label="Close">✕</button>
-  </header>
+<Panel
+  title="Scenario"
+  {onclose}
+  data-scenario
+  data-link={link || undefined}
+  style="--error: {error}"
+>
   <textarea
     bind:value={text}
     readonly={running}
@@ -69,31 +73,9 @@
     {/if}
   </footer>
   {#if problem}<p data-scenario-status>{problem}</p>{/if}
-</aside>
+</Panel>
 
 <style>
-  /* as a menu of the hexagon: the same colours, of app.css */
-  aside {
-    position: absolute;
-    top: 12px;
-    left: 50%;
-    translate: -50% 0;
-    z-index: 11;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    width: min(440px, calc(100vw - 24px));
-    max-height: calc(100vh - 96px);
-    box-sizing: border-box;
-    padding: 8px;
-    border: 1px solid var(--menu-rule);
-    border-radius: 8px;
-    background: var(--menu-bg);
-    backdrop-filter: blur(6px);
-    color: var(--text);
-    font-size: 13px;
-  }
-  header,
   footer {
     display: flex;
     align-items: center;
@@ -105,9 +87,6 @@
     flex: 1;
     justify-content: flex-end;
     min-width: 0;
-  }
-  header strong {
-    padding-left: 4px;
   }
   textarea {
     height: 40vh;

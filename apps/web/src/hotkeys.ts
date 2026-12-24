@@ -9,10 +9,12 @@ const mac =
 
 const symbols: Record<string, string> = {
   Mod: '⌘',
+  Ctrl: '⌃',
   Shift: '⇧',
   Alt: '⌥',
   Enter: '↵',
   Delete: '⌫',
+  Backspace: '⌫',
 }
 const names: Record<string, string> = { Mod: 'Ctrl', Delete: 'Del' }
 
@@ -27,3 +29,7 @@ export function hotkey(...specs: string[]): string {
     })
     .join(' / ')
 }
+
+/** The caps of one key combination, each as it is written on this platform: `Mod+C` is ⌘ and C. */
+export const keycaps = (spec: string): string[] =>
+  spec.split('+').map((key) => (mac ? symbols[key] : names[key]) ?? key)

@@ -69,6 +69,7 @@ export type KeyAction =
   | 'next'
   | 'floorUp'
   | 'floorDown'
+  | 'hotkeys'
   | (typeof letters)[keyof typeof letters]
 
 /**
@@ -88,6 +89,8 @@ export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyA
   // + is Shift and = on most layouts, - and _ are on one key
   if (event.key === '+' || event.key === '=') return 'floorUp'
   if (event.key === '-' || event.key === '_') return 'floorDown'
+  // ? is Shift and / on most layouts
+  if (event.key === '?') return 'hotkeys'
   if (event.shiftKey || keyboardSelected) return
   return letterAction(event)
 }

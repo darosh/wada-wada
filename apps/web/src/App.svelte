@@ -81,6 +81,7 @@
   import Loader from './Loader.svelte'
   import ImportCard from './midi-import/ImportCard.svelte'
   import AgentSession from './AgentSession.svelte'
+  import HotkeysPanel from './HotkeysPanel.svelte'
   import { isRunKey, keyAction, isUndoKey, isApplyKey, isFocusEditorKey } from './keys.ts'
   import { installAgent } from './agent/index.ts'
   import { isInMeta } from './apply.ts'
@@ -224,6 +225,7 @@
   let agentBusy = $state(0)
   /** The list of what the agent did in its latest session. */
   let showAgent = $state(false)
+  let showHotkeys = $state(false)
   $effect(() => {
     // typing, or a change made in 3D: kept in a slot for the next visit
     const now = workspace.code
@@ -791,6 +793,7 @@
     labels: () => (labels = !labels),
     ports: () => (facingPorts = !facingPorts),
     theme: cycleTheme,
+    hotkeys: () => (showHotkeys = !showHotkeys),
     fullscreen: toggleFullscreen,
     collapse: () => workspace.toggleFold(),
     bypass,
@@ -972,6 +975,7 @@
     toggle: (flag: Flag) => flips[flag](),
     setTheme: (id) => (theme = id),
     setFidelity: (value) => (midiFidelity = value),
+    hotkeys: () => (showHotkeys = !showHotkeys),
     github: () => window.open(REPOSITORY, '_blank', 'noopener'),
   }
 
@@ -1376,12 +1380,11 @@
 {/if}
 
 {#if showAgent}
-  <AgentSession
-    back={themeOf(theme).background}
-    text={themeOf(theme).text}
-    line={themeOf(theme).grid}
-    onclose={() => (showAgent = false)}
-  />
+  <AgentSession onclose={() => (showAgent = false)} />
+{/if}
+
+{#if showHotkeys}
+  <HotkeysPanel onclose={() => (showHotkeys = false)} />
 {/if}
 
 {#if drop.hint}
