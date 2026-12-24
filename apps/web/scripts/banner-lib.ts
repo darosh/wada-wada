@@ -78,7 +78,7 @@ export function parseOptions(argv: string[]): Options {
     compression: 50,
     format: 'webp',
     out: './assets/banner',
-    scenario: 'apps/web/tests/scenarios/demo_banner.wada',
+    scenario: 'apps/web/scripts/banner.wada',
     shots: undefined,
     headed: false,
     url: undefined,
@@ -97,11 +97,17 @@ export const colorsFor = (compression: number) => Math.round(256 - (compression 
 
 const rate = (o: Options) => ['-framerate', `1000/${o.frame}`]
 
-/** ffmpeg arguments that scale the PNG files `frames` (a pattern) into `scaled` (a pattern). */
+/** The file of a shot: its number, so that they sort in the order of the scenario, and its name there. */
+export const shotFile = (n: number, name: string) =>
+  `${String(n).padStart(2, '0')}_${name.replace(/[^\w.-]+/g, '_') || 'shot'}.png`
+
+/** ffmpeg arguments that scale the PNG files of the folder `frames`, by their names, into `scaled` (a pattern). */
 export const scaleArgs = (frames: string, o: Options, scaled: string): string[] => [
   '-y',
+  '-pattern_type',
+  'glob',
   '-i',
-  frames,
+  `${frames}/*.png`,
   '-vf',
   `scale=iw*${o.scale}:-2`,
   scaled,

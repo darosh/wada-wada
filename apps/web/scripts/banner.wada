@@ -1,10 +1,11 @@
 # the banner of the app (`vp run banner`): four examples, three shots each, 12 in all. The theme
 # changes now and then, and the camera goes from a look from above to a look from the side.
-# It needs the whole app and a driver that takes the shots (apps/web/scripts/banner.ts): the other
-# harnesses skip it. The poses are `camera x y z reach tilt yaw`; x, y and reach are those that the
+# It needs the whole app and a driver that takes the shots (apps/web/scripts/banner.ts); it is not in
+# tests/scenarios, which the tests play. A shot is saved as its number and its name here.
+# The poses are `camera x y z reach tilt yaw`; x, y and reach are those that the
 # app frames an example with (the tilt and the turn stay as they were, so each example says them).
 # To change a pose: record in the app (`r`, Record), turn the camera, press v for its line, and x for a shot.
-close editor
+open editor
 theme neon
 
 # a chain of an oscillator, a filter and gains

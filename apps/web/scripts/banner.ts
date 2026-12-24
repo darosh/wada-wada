@@ -11,7 +11,7 @@ import { createServer } from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser } from 'playwright'
-import { gifArgs, parseOptions, scaleArgs, webpArgs, type Options } from './banner-lib.ts'
+import { gifArgs, parseOptions, scaleArgs, shotFile, webpArgs, type Options } from './banner-lib.ts'
 
 const root = fileURLToPath(new URL('../../..', import.meta.url))
 const web = fileURLToPath(new URL('..', import.meta.url))
@@ -75,7 +75,7 @@ const run = (tool: string, args: string[]) => {
   }
 }
 
-/** The file of a shot, by its number from 1: the order of the frames. */
+/** The scaled file of a frame, by its number from 1: the order of the frames. */
 const frameFile = (n: number) => `${String(n).padStart(2, '0')}.png`
 /** The pattern of ffmpeg for the files of a folder. */
 const pattern = (dir: string) => path.join(dir, '%02d.png')
@@ -107,7 +107,7 @@ async function play(o: Options, url: string, frames: string): Promise<number> {
     page.on('pageerror', (error) => console.warn(`page error: ${error.message}`))
     let taken = 0
     await page.exposeFunction('__wadaShotFile', async (name: string) => {
-      const file = path.join(frames, frameFile(++taken))
+      const file = path.join(frames, shotFile(++taken, name))
       await page.screenshot({ path: file })
       console.log(`shot ${taken}: ${name}`)
     })
@@ -194,7 +194,7 @@ async function main() {
     if (o.shots !== undefined && taken !== o.shots)
       throw new Failure(`the scenario took ${taken} shots, ${o.shots} were expected`)
     mkdirSync(path.dirname(o.out), { recursive: true })
-    run('ffmpeg', scaleArgs(pattern(frames), o, pattern(small)))
+    run('ffmpeg', scaleArgs(frames, o, pattern(small)))
     if (o.format === 'gif') {
       const gif = gifArgs(pattern(small), o, path.join(work, 'palette.png'))
       run('ffmpeg', gif.palette)

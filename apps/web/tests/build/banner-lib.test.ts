@@ -1,6 +1,13 @@
 // The options and the ffmpeg arguments of `vp run banner`: the parts of the driver without a browser.
 import { expect, test } from 'vite-plus/test'
-import { colorsFor, gifArgs, parseOptions, scaleArgs, webpArgs } from '../../scripts/banner-lib.ts'
+import {
+  colorsFor,
+  gifArgs,
+  parseOptions,
+  scaleArgs,
+  shotFile,
+  webpArgs,
+} from '../../scripts/banner-lib.ts'
 
 test('the defaults are the banner of the project', () => {
   expect(parseOptions([])).toEqual({
@@ -10,7 +17,7 @@ test('the defaults are the banner of the project', () => {
     compression: 50,
     format: 'webp',
     out: './assets/banner',
-    scenario: 'apps/web/tests/scenarios/demo_banner.wada',
+    scenario: 'apps/web/scripts/banner.wada',
     shots: undefined,
     headed: false,
     url: undefined,
@@ -79,9 +86,16 @@ test('the palette shrinks from 256 colors to 32 as the compression goes up', () 
   expect([0, 50, 100].map(colorsFor)).toEqual([256, 144, 32])
 })
 
-test('the frames are scaled by ffmpeg into a folder of their own', () => {
-  const args = scaleArgs('/t/%02d.png', parseOptions([]), '/t/small/%02d.png')
-  expect(args.join(' ')).toContain('-i /t/%02d.png')
+test('a shot is saved as its number and its name in the scenario', () => {
+  expect(shotFile(1, 'synth-flat')).toBe('01_synth-flat.png')
+  expect(shotFile(12, 'cs80-close')).toBe('12_cs80-close.png')
+  expect(shotFile(3, 'a b/c:d')).toBe('03_a_b_c_d.png')
+  expect(shotFile(4, '')).toBe('04_shot.png')
+})
+
+test('the frames are scaled by ffmpeg, in the order of their numbers, into a folder of their own', () => {
+  const args = scaleArgs('/t/frames', parseOptions([]), '/t/small/%02d.png')
+  expect(args.join(' ')).toContain('-pattern_type glob -i /t/frames/*.png')
   expect(args.join(' ')).toContain('scale=iw*0.5:-2')
   expect(args.at(-1)).toBe('/t/small/%02d.png')
 })

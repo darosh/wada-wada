@@ -110,23 +110,23 @@ and it turns a moment after the edit, so put `wait 1000` before `expect pending 
 
 ## Making a banner
 
-`vp run banner` plays `apps/web/tests/scenarios/demo_banner.wada` in the whole app, in the installed Chrome (set
+`vp run banner` plays `apps/web/scripts/banner.wada` in the whole app, in the installed Chrome (set
 `CHROME` if it is not in the macOS place), and makes `assets/banner.webp` or, with `--format gif`, `assets/banner.gif` of its
 `screenshot` steps. It needs `ffmpeg` (the scaling and the GIF) and, for WebP, `img2webp` (`brew install webp`). It starts a dev server of its own and stops it. Flags after the command replace those of the script:
 
-| Flag                                 | Default            |                                                                                                   |
-| ------------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------- |
-| `--size WxH`                         | `1600x1200`        | the window                                                                                        |
-| `--scale`                            | `0.5`              | the size of the output, as a part of the window                                                   |
-| `--frame`                            | `350`              | ms that each shot is shown                                                                        |
-| `--format`                           | `webp`             | `webp` or `gif`: one file per run                                                                 |
-| `--compression`                      | `50`               | 0 to 100: WebP quality is `100 - n`; the GIF has `256 - n * 2.24` colors, and less dither from 70 |
-| `--out`                              | `./assets/banner`  | the path of the files, without the extension                                                      |
-| `--scenario`                         | `demo_banner.wada` | the scenario to play                                                                              |
-| `--shots`                            |                    | fail unless the scenario takes this many shots                                                    |
-| `--headed`, `--url`, `--keep-frames` |                    | show the window; use an app that runs; keep the PNG files                                         |
+| Flag                                 | Default           |                                                                                                   |
+| ------------------------------------ | ----------------- | ------------------------------------------------------------------------------------------------- |
+| `--size WxH`                         | `1600x1200`       | the window                                                                                        |
+| `--scale`                            | `0.5`             | the size of the output, as a part of the window                                                   |
+| `--frame`                            | `350`             | ms that each shot is shown                                                                        |
+| `--format`                           | `webp`            | `webp` or `gif`: one file per run                                                                 |
+| `--compression`                      | `50`              | 0 to 100: WebP quality is `100 - n`; the GIF has `256 - n * 2.24` colors, and less dither from 70 |
+| `--out`                              | `./assets/banner` | the path of the files, without the extension                                                      |
+| `--scenario`                         | `banner.wada`     | the scenario to play                                                                              |
+| `--shots`                            |                   | fail unless the scenario takes this many shots                                                    |
+| `--headed`, `--url`, `--keep-frames` |                   | show the window; use an app that runs; keep the PNG files                                         |
 
-The shots are kept for you to look at: `apps/web/scripts/banner-work/frames/01.png` and on (full size; `small/` has
+The shots are kept for you to look at: `apps/web/scripts/banner-work/frames/01_synth-flat.png` and on, named by the shot's number and its name in the scenario (full size; `small/` has
 the scaled ones). The folder is made anew by each run and is not in git.
 
 To make the scenario by hand in the app: Record in the panel (`r`), do the edits, turn the camera and press `v` for

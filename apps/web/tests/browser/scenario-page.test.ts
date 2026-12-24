@@ -8,7 +8,7 @@ import { examplesByName } from '../../src/examples.ts'
 
 type Result = { ok: true } | { ok: false; line?: number; message: string }
 type Pose = { x: number; y: number; z: number; reach: number; tilt: number; yaw: number }
-const demo = import.meta.glob('../scenarios/demo_banner.wada', {
+const demo = import.meta.glob('../../scripts/banner.wada', {
   query: '?raw',
   import: 'default',
   eager: true,
