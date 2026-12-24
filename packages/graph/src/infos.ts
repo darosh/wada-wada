@@ -17,7 +17,9 @@ export interface InfoCall {
   close: number
 }
 
-const TAG = /^\*\s*info\s+([A-Za-z0-9_-]+)\s*$/
+/** A tag without an id is the id `info`. */
+const DEFAULT_ID = 'info'
+const TAG = /^\*\s*info(?:\s+([A-Za-z0-9_-]+))?\s*$/
 
 const isConsoleInfo = ({ expression }: AnyNode) =>
   expression.type === 'CallExpression' &&
@@ -50,8 +52,9 @@ export function infosIn(source: string, offset = 0, lineOffset = 0): InfoCall[] 
   }) as unknown as AnyNode
   const all = statements(ast).toSorted((a, b) => a.start - b.start)
   return comments.flatMap((comment): InfoCall[] => {
-    const id = comment.type === 'Block' ? TAG.exec(comment.value)?.[1] : undefined
-    if (!id) return []
+    const tag = comment.type === 'Block' ? TAG.exec(comment.value) : null
+    if (!tag) return []
+    const id = tag[1] ?? DEFAULT_ID
     const statement = all.find((s) => s.start >= comment.end)
     if (!statement || source.slice(comment.end, statement.start).trim()) return []
     if (!isConsoleInfo(statement)) return []

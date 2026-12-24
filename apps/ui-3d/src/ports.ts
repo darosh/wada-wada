@@ -3,7 +3,7 @@ import { centerOf, widthOf } from './footprint.ts'
 import type { Graph, GraphEdge, GraphNode } from '@wada-wada/graph'
 import type { Basis } from './basis.ts'
 import { NODE, PORT, TIP } from './config.ts'
-import { TIP_BOX } from './nodes/tip.ts'
+import { saysKind, TIP_BOX } from './nodes/tip.ts'
 import type { Vec3 } from './line.ts'
 
 export interface Port {
@@ -196,7 +196,7 @@ export const isNoteSink = (node: GraphNode) =>
 
 /** How a port is drawn: small for the cable of a tip, and square for notes. */
 function styleOf(node: GraphNode, id: string): Pick<Port, 'tip' | 'note'> {
-  if (node.event?.kind === 'tip') return { tip: 'from' }
+  if (saysKind(node.event?.kind)) return { tip: 'from' }
   return id === 'tip' ? { tip: 'to' } : { note: !!node.event && node.event.kind !== 'slider' }
 }
 

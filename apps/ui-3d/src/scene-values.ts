@@ -53,6 +53,8 @@ export function eventValues(
     }
     case 'tip':
       return { text: event.text }
+    case 'info':
+      return { text: event.text || '…' }
     case 'midi':
     case 'midiOut':
       return { channel: event.channel, device: event.device, active: down }
@@ -111,6 +113,11 @@ export function midiRefreshes(
 /** The values of a node that is not what its event says now, made so; none when they are. */
 function refreshed(event: GraphNode['event'], was: Values | undefined): Values | undefined {
   switch (event?.kind) {
+    // what the code said last: no rebuild, as the text comes many times a second
+    case 'info': {
+      const text = event.text || '…'
+      return was && was.text !== text ? { text } : undefined
+    }
     case 'clip':
       return was && was.autostart !== event.autostart
         ? { ...was, autostart: event.autostart }

@@ -3,6 +3,7 @@
 // the top and the bottom, and takes the place that is nearest to what it is linked to.
 import type { GraphNode } from '@wada-wada/graph'
 import { PORT, TECH, TIP } from '../config.ts'
+import { saysKind } from '../nodes/tip.ts'
 import { edgesAt, endsOf, isNoteSink, isNoteTaker, isVariable, type Edges } from '../ports.ts'
 import type { Placed } from './layout.ts'
 import { headerY, rowY, type BoxSize } from './size.ts'
@@ -158,7 +159,7 @@ export function techPortsOf(
       return { id, kind, side: 'left', x: 0, y: row < 0 ? headerY : rowY(row), connected }
     }
     const tip =
-      node.event?.kind === 'tip' && kind === 'out' ? 'from' : id === 'tip' ? 'to' : undefined
+      saysKind(node.event?.kind) && kind === 'out' ? 'from' : id === 'tip' ? 'to' : undefined
     return { id, kind, connected, note: note && !tip, tip, ...placed.get(id)! }
   })
 }

@@ -1,5 +1,6 @@
 // What a node can be wired to: its parameters, and which links fit.
 import type { GraphNode } from '@wada-wada/graph'
+import { saysKind } from './nodes/tip.ts'
 
 /** The parameters of a node, which a signal can modulate. */
 export const paramsOf = (node: GraphNode, known: readonly string[] = []): string[] =>
@@ -22,8 +23,8 @@ function notesFit(from: NonNullable<GraphNode['event']>, to: GraphNode, kind: 'i
 export function fits(from: GraphNode, to: GraphNode, kind: 'in' | 'param') {
   if (from.id === to.id) return false
   // a tip points at what it is about, and nothing goes into it
-  if (to.event?.kind === 'tip') return false
-  if (from.event?.kind === 'tip') return kind === 'in'
+  if (saysKind(to.event?.kind)) return false
+  if (saysKind(from.event?.kind)) return kind === 'in'
   // nothing goes into a slider, and it goes to a parameter alone
   if (to.event?.kind === 'slider') return false
   if (from.event?.kind === 'slider')

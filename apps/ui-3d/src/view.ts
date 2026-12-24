@@ -35,6 +35,7 @@ import { fits } from './connect.ts'
 import { boundsOf } from './frame-bounds.ts'
 import { createHud } from './hud.ts'
 import { onButton } from './nodes/clip.ts'
+import { saysText } from './nodes/tip.ts'
 import { createKnob, discOf } from './knob.ts'
 import type { ViewState } from './hud-text.ts'
 import { createPiano } from './piano.ts'
@@ -857,7 +858,7 @@ export async function createView(
       const id = nodeNear(at!)
       const node = id === undefined ? undefined : nodeOf(id)
       // a tip is not written in the code, so it can be about what no code can wire
-      const wirable = from.type === 'Tip' || !state?.unwired?.[id!]
+      const wirable = saysText(from.type) || !state?.unwired?.[id!]
       if (node && wirable && fits(from, node, 'in')) to = { node: node.id, port: 'in:0' }
     }
     if (to)

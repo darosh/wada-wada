@@ -39,6 +39,8 @@ export const kinds: Record<string, NodeKind> = {
   MidiOut: midiOut,
   MidiMonitor: monitor,
   Tip: tip,
+  // the same look: an info says what a tagged `console.info` said, and a tip what its text says
+  Info: tip,
   Slider: slider,
   Keyboard: keyboard,
   ConstantSourceNode: constant,

@@ -29,6 +29,10 @@ test('a tagged call inside a function and a loop is found', () => {
   expect(infosIn(code)).toMatchObject([{ id: 'b', line: 4 }])
 })
 
+test('a tag without an id is the id info, as in examples/external-foley.js', () => {
+  expect(infosIn('/** info */\nconsole.info(1)').map((c) => c.id)).toEqual(['info'])
+})
+
 test('two calls with one id are two entries', () => {
   const code = '/** info a */ console.info(1)\n/** info a */ console.info(2)'
   expect(infosIn(code).map((c) => c.id)).toEqual(['a', 'a'])
@@ -36,7 +40,6 @@ test('two calls with one id are two entries', () => {
 
 test.each([
   '/** hello */ console.info(1)',
-  '/** info */ console.info(1)',
   '/** info a b */ console.info(1)',
   '/** info a */ console.log(1)',
   '/** info a */ foo()',

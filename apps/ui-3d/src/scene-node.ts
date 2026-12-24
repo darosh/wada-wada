@@ -17,7 +17,7 @@ import { BALL, GRID, NODE, TIP } from './config.ts'
 import { placeAt, type Port } from './ports.ts'
 import { iconOf } from './nodes/icons.ts'
 import { NUMBER } from './nodes/slider.ts'
-import { TIP_BOX } from './nodes/tip.ts'
+import { saysText, TIP_BOX } from './nodes/tip.ts'
 import type { Shape } from './nodes/shape.ts'
 import type { Palette } from './theme.ts'
 import { edgesOf, ringDashes } from './line.ts'
@@ -165,7 +165,7 @@ export function keepPorts(kit: Kit, node: Node, ports: Port[]) {
 
 /** A tip that is about nothing shows where to take hold only when it is under the pointer or chosen. */
 export function showPorts(node: Node, ports: readonly Port[] = [], reached: boolean) {
-  if (node.type !== 'Tip') return
+  if (!saysText(node.type)) return
   for (const { id, connected } of ports) node.ports.get(id)!.mesh.visible = connected || reached
 }
 
@@ -195,7 +195,7 @@ export function createNode(
   // not the balls: picking skips what is not visible
   const hit = new Container3D({ eventMode: 'static' })
   // a tip has no ball: all of the rectangle between two sides of its cell is its own
-  const tip = type === 'Tip'
+  const tip = saysText(type)
   const reach = (GRID.cell * Math.sqrt(3)) / 2
   hit.hitVolume = tip
     ? new Box(

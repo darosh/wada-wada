@@ -38,7 +38,7 @@ import { kindOf } from './nodes/index.ts'
 import { DEFAULT as KEYBOARD, keyAt } from './nodes/keyboard.ts'
 import { WINDOW as MONITORED, type Played } from './nodes/monitor.ts'
 import { onPad } from './nodes/pad.ts'
-import { TIP_BOX } from './nodes/tip.ts'
+import { saysText, TIP_BOX } from './nodes/tip.ts'
 import type { NodeKind } from './nodes/kind.ts'
 import type { Shape } from './nodes/shape.ts'
 import { level, smooth } from './signal.ts'
@@ -451,7 +451,7 @@ export class Scene implements ViewScene {
   /** What a node shows, when its type shows more than a name and the values are known. */
   /** Whether a node is a tip, which is a rectangle and not a disc. */
   isTip(id: string) {
-    return this.#nodes.get(id)?.type === 'Tip'
+    return saysText(this.#nodes.get(id)?.type ?? '')
   }
 
   faceOf(id: string) {
@@ -523,7 +523,7 @@ export class Scene implements ViewScene {
         : this.#kit.text.label(say, fill)
       node.label.visible = !slider || chosen || this.#hovered.node === id
     }
-    if (node.type === 'Tip') this.#say(node, (values as { text: string }).text)
+    if (saysText(node.type)) this.#say(node, (values as { text: string }).text)
     this.#sketch(
       node,
       kind.shapes(values, {
@@ -831,7 +831,7 @@ export class Scene implements ViewScene {
     const { ring, width } = node
     node.phase = phase
     const half = width > 1 ? centerOf({ q: 0, r: 0 }, width).x : 0
-    const box = node.type === 'Tip' ? TIP_BOX : undefined
+    const box = saysText(node.type) ? TIP_BOX : undefined
     ring.geometry.positions = ringDashes(half, BALL.radius, phase, box)
   }
 

@@ -20,6 +20,12 @@ export const TIP_PIXELS = {
   height: Math.round(TIP_BOX.height * TIP.pixels),
 }
 
+/** Whether a node of this type says a text on a rectangle: a tip, or an info. */
+export const saysText = (type: string) => type === 'Tip' || type === 'Info'
+
+/** The same for the kind of the event of a node. */
+export const saysKind = (kind: string | undefined) => kind === 'tip' || kind === 'info'
+
 export interface Lettering {
   /** The size of the letters, in pixels. */
   size: number
