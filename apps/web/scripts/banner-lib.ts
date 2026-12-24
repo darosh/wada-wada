@@ -8,6 +8,8 @@ export interface Options {
   frame: number
   /** 0 to 100: higher is smaller and rougher. */
   compression: number
+  /** One format for a run: the file is `out` and this extension. */
+  format: 'gif' | 'webp'
   /** The path of the outputs, without `.gif` and `.webp`. */
   out: string
   scenario: string
@@ -55,6 +57,12 @@ const FLAGS: Record<string, (o: Options, next: () => string | undefined) => void
       'the compression',
     )
   },
+  '--format': (o, next) => {
+    const format = next()
+    if (format !== 'gif' && format !== 'webp')
+      throw new Error('--format (the format) is gif or webp')
+    o.format = format
+  },
   '--shots': (o, next) => void (o.shots = number('--shots', next())),
   '--out': (o, next) => void (o.out = next() ?? ''),
   '--scenario': (o, next) => void (o.scenario = next() ?? ''),
@@ -68,6 +76,7 @@ export function parseOptions(argv: string[]): Options {
     scale: 0.5,
     frame: 350,
     compression: 50,
+    format: 'webp',
     out: './assets/banner',
     scenario: 'apps/web/tests/scenarios/demo_banner.wada',
     shots: undefined,

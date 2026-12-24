@@ -4,7 +4,7 @@
 // The app runs in the installed Chrome, with the GPU, at the size of the flags. The scenario takes a
 // shot with `screenshot`, which calls `window.__wadaCapture.shot(name)`: this script puts that on the
 // page, and it saves what the window shows. ffmpeg scales the frames and makes the GIF, and
-// `img2webp` makes the animated WebP.
+// `img2webp` makes the animated WebP, as `--format` says (one of the two).
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer } from 'node:net'
@@ -145,13 +145,22 @@ async function play(o: Options, url: string, frames: string): Promise<number> {
   }
 }
 
+/** The options of the command line; what is wrong with them is told without a stack. */
+function options() {
+  try {
+    return parseOptions(process.argv.slice(2))
+  } catch (error) {
+    throw new Failure(error instanceof Error ? error.message : String(error))
+  }
+}
+
 async function main() {
-  const o = parseOptions(process.argv.slice(2))
+  const o = options()
   // relative paths are of the repository, wherever the script was started
   o.out = path.resolve(root, o.out)
   const scenario = path.resolve(root, o.scenario)
   need('ffmpeg', 'brew install ffmpeg')
-  need('img2webp', 'brew install webp')
+  if (o.format === 'webp') need('img2webp', 'brew install webp')
   if (!existsSync(scenario)) throw new Failure(`no scenario ${o.scenario}`)
   rmSync(work, { recursive: true, force: true })
   const [frames, small] = [path.join(work, 'frames'), path.join(work, 'small')]
@@ -186,13 +195,16 @@ async function main() {
       throw new Failure(`the scenario took ${taken} shots, ${o.shots} were expected`)
     mkdirSync(path.dirname(o.out), { recursive: true })
     run('ffmpeg', scaleArgs(pattern(frames), o, pattern(small)))
-    const palette = path.join(work, 'palette.png')
-    const gif = gifArgs(pattern(small), o, palette)
-    run('ffmpeg', gif.palette)
-    run('ffmpeg', gif.encode)
-    const files = Array.from({ length: taken }, (_, i) => path.join(small, frameFile(i + 1)))
-    run('img2webp', webpArgs(files, o))
-    for (const ext of ['gif', 'webp']) console.log(`${o.out}.${ext}  ${kb(`${o.out}.${ext}`)}`)
+    if (o.format === 'gif') {
+      const gif = gifArgs(pattern(small), o, path.join(work, 'palette.png'))
+      run('ffmpeg', gif.palette)
+      run('ffmpeg', gif.encode)
+    } else {
+      const files = Array.from({ length: taken }, (_, i) => path.join(small, frameFile(i + 1)))
+      run('img2webp', webpArgs(files, o))
+    }
+    const made = `${o.out}.${o.format}`
+    console.log(`${made}  ${kb(made)}`)
     console.log(`the shots are in ${frames}`)
   } finally {
     stopServer()

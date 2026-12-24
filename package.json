@@ -12,7 +12,7 @@
     "prepare": "vp config",
     "preview": "vp build  apps/web && vp preview apps/web",
     "deploy": "bash scripts/deploy.sh",
-    "banner": "vpx apps/web/scripts/banner.ts --size 1600x1200 --scale 0.5 --frame 350 --compression 50 --scenario apps/web/tests/scenarios/demo_banner.wada --out ./assets/banner",
+    "banner": "vpx apps/web/scripts/banner.ts --size 1600x1200 --scale 0.5 --frame 350 --compression 50 --format webp --scenario apps/web/tests/scenarios/demo_banner.wada --out ./assets/banner",
     "cloc": "pnpx cloc . --match-f=\"\\.(test|spec).ts$\" --exclude-dir=dist,node_modules --read-lang-def=./scripts/wada.cloc --include-lang=\"TypeScript,JavaScript,Svelte,Wada,Markdown,JSON\" && pnpx cloc . --not-match-f=\"\\.(test|spec).ts$\" --exclude-dir=dist,node_modules --read-lang-def=./scripts/wada.cloc --include-lang=\"TypeScript,JavaScript,Svelte,Wada,Markdown,JSON\"",
     "test:coverage": "vp test --coverage",
     "test:ui": "vp test --ui --standalone --watch --coverage"
