@@ -375,3 +375,21 @@ test('select names a node by its alias too', async () => {
     message: expect.stringContaining('whole app'),
   })
 })
+
+test('show and hide go to the page, which only the whole app has', async () => {
+  const seen: unknown[] = []
+  const f = fake({
+    async page(action) {
+      seen.push(action)
+    },
+  })
+  expect(await go('show hud\nhide info', f.target)).toEqual({ ok: true })
+  expect(seen).toEqual([
+    { do: 'hud', show: true },
+    { do: 'info', show: false },
+  ])
+  expect(await go('hide hud', fake().target)).toMatchObject({
+    ok: false,
+    message: expect.stringContaining('whole app'),
+  })
+})

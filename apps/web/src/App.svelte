@@ -1232,6 +1232,7 @@
   {recorder}
   {editing}
   {theme}
+  {info}
   error={themeOf(theme).error}
   {say}
   page={{
@@ -1247,6 +1248,8 @@
       filenames,
       load,
       select,
+      hud: hud.pinTo,
+      info: (show) => (info = show),
       ids: () => [...session.graph.nodes, ...shown.edges].map((n) => n.id),
       view: () => view3d,
       hush,

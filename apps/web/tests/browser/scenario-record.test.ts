@@ -195,6 +195,21 @@ test('a selection is recorded by the alias of a node that the recording added, a
   expect(parse(text).ok).toBe(true)
 })
 
+test('the info is recorded when it is shown or hidden, once for each change', () => {
+  const { recorder } = make()
+  recorder.page({ do: 'info', show: false })
+  recorder.record()
+  recorder.page({ do: 'info', show: false })
+  recorder.page({ do: 'info', show: true })
+  recorder.page({ do: 'info', show: true })
+  recorder.page({ do: 'info', show: false })
+  const text = recorder.stop()
+  expect(text.split('\n').filter((l) => /^(show|hide) info$/.test(l))).toEqual([
+    'show info',
+    'hide info',
+  ])
+})
+
 test('the page is not recorded while nothing records, and the shots count again in a new one', () => {
   const { recorder } = make()
   recorder.page({ do: 'screenshot' })

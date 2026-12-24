@@ -267,6 +267,12 @@ function pageCommand(line: number, verb: string, args: Token[]): Command | undef
       action: { do: 'screenshot', ...(args[0] ? { name: args[0].text } : {}) },
     }
   }
+  if (verb === 'show' || verb === 'hide') {
+    const what = args[0]?.text
+    if (args.length !== 1 || (what !== 'hud' && what !== 'info'))
+      throw new Error(`${verb} takes hud or info`)
+    return { line, kind: 'page', action: { do: what, show: verb === 'show' } }
+  }
   if (verb === 'select') {
     if (args.length !== 1) throw new Error('select takes a node, or none')
     const node = args[0]!.text

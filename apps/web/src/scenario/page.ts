@@ -26,6 +26,10 @@ export interface PageHost {
   select(id: string | undefined): void
   /** The ids of the nodes and cables that can be selected. */
   ids(): string[]
+  /** Pins the HUD shown or hidden; none lets it go, to come and go with what the user does. */
+  hud(show: boolean | undefined): void
+  /** Shows or hides the facts of the selected node. */
+  info(show: boolean): void
   view(): { pose(): Pose | undefined; putAt(pose: Pose): void } | undefined
   /** Takes away what is over the picture, and gives what brings it back. */
   bare(): Promise<() => void>
@@ -55,6 +59,10 @@ export function pageActions(host: PageHost) {
       if (action.node !== undefined && !host.ids().includes(action.node))
         return `no node or cable ${action.node}`
       host.select(action.node)
+    } else if (action.do === 'hud') {
+      host.hud(action.show)
+    } else if (action.do === 'info') {
+      host.info(action.show)
     } else if (action.do === 'camera') {
       const view = host.view()
       if (!view?.pose()) return 'there is no camera yet: nothing is shown'

@@ -68,6 +68,10 @@ const pages: PageAction[] = [
   { do: 'select', node: 'a>b' },
   { do: 'select', node: 'tip:my tip' },
   { do: 'select' },
+  { do: 'hud', show: true },
+  { do: 'hud', show: false },
+  { do: 'info', show: true },
+  { do: 'info', show: false },
 ]
 
 test.each(pages)('a page command is read back as it was written: %o', (action) => {

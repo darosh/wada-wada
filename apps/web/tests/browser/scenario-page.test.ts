@@ -24,6 +24,7 @@ const play = (text: string): Promise<Result> =>
   ).wada.scenario.play(text)
 const view = () =>
   (one('[data-view="3d"]') as HTMLElement & { view: { pose(): Pose | undefined } }).view
+const opacity = () => getComputedStyle(one('.hud')).opacity
 const codeBackground = () => getComputedStyle(one('.code')).getPropertyValue('--code-bg').trim()
 const capture = window as unknown as {
   __wadaCapture?: { shot(name: string): Promise<void> }
@@ -154,6 +155,46 @@ describe('page commands of a scenario', () => {
     const text = scenario.stop()
     log.mockRestore()
     expect(text).toMatch(new RegExp(`^select ${id}$`, 'm'))
+  }, 30_000)
+
+  test('show info and hide info show the facts of the selected node', async () => {
+    const start = 'close editor\nload example composite-synth\nselect osc\n'
+    expect(await play(`${start}show info\nwait 600`)).toEqual({ ok: true })
+    await vi.waitFor(() => expect(document.querySelector('[data-info]')).not.toBeNull())
+    expect(await play(`${start}hide info\nwait 600`)).toEqual({ ok: true })
+    await vi.waitFor(() => expect(document.querySelector('[data-info]')).toBeNull())
+  }, 30_000)
+
+  test('while recording, the info shown or hidden is written', async () => {
+    const scenario = (window as any).wada.scenario as { record(): void; stop(): string }
+    await play('hide info')
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    scenario.record()
+    await play('show info')
+    await play('hide info')
+    const text = scenario.stop()
+    log.mockRestore()
+    expect(text.split('\n').filter((l) => /^(show|hide) info$/.test(l))).toEqual([
+      'show info',
+      'hide info',
+    ])
+  }, 30_000)
+
+  test('hide hud and show hud keep the HUD as they say, also in a shot, until the run ends', async () => {
+    const seen: string[] = []
+    capture.__wadaCapture = {
+      async shot() {
+        seen.push(opacity())
+      },
+    }
+    try {
+      expect(await play('hide hud\nscreenshot a\nshow hud\nscreenshot b')).toEqual({ ok: true })
+    } finally {
+      delete capture.__wadaCapture
+    }
+    expect(seen).toEqual(['0', '1'])
+    // the run is over: the HUD is as it always is, awake until it has been idle
+    await vi.waitFor(() => expect(opacity()).toBe('1'))
   }, 30_000)
 
   test('while recording, t, v and x write the theme, the camera and a shot, and not otherwise', async () => {

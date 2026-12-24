@@ -14,14 +14,15 @@
     recorder: Recorder
     /** The code is shown: the recorder is told of it. */
     editing: boolean
-    /** The theme is recorded when it changes. */
+    /** The theme and the info are recorded when they change. */
     theme: string
+    info: boolean
     /** The colour of an error, of the theme. */
     error: string
     /** Puts a message on the page, or takes it away when empty: how a run ended. */
     say: (message: string) => void
   }
-  let { page, recorder, editing, theme, error, say }: Props = $props()
+  let { page, recorder, editing, theme, info, error, say }: Props = $props()
 
   $effect(() => {
     const action = editing ? 'open editor' : 'close editor'
@@ -31,6 +32,11 @@
   $effect(() => {
     const name = theme
     untrack(() => recorder.page({ do: 'theme', name }))
+  })
+
+  $effect(() => {
+    const show = info
+    untrack(() => recorder.page({ do: 'info', show }))
   })
 
   let shown = $state(false)
@@ -114,6 +120,8 @@
       return { ok: false, line: 0, message: String(thrown) }
     } finally {
       running = undefined
+      // what a scenario pinned is let go: the HUD goes on as the user's doing
+      page.host.hud(undefined)
     }
   }
 

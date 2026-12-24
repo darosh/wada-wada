@@ -34,6 +34,10 @@ export type PageAction =
   | { do: 'loadExample'; name: string }
   /** Selects a node (or a cable, or a tip), which shows its signal; none clears the selection. */
   | { do: 'select'; node?: string }
+  /** The HUD is shown or hidden, whatever the user does or does not, until the run ends. */
+  | { do: 'hud'; show: boolean }
+  /** The facts of the selected node, which are hidden unless asked for. */
+  | { do: 'info'; show: boolean }
 
 export type Command = { line: number } & (
   | { kind: 'step'; step: Step; as?: string; try: boolean }
