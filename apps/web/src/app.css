@@ -82,3 +82,50 @@ body {
   display: flex;
   flex-direction: column;
 }
+
+/* the tooltip: a menu in miniature, see tooltip.ts */
+.wada-tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  box-sizing: border-box;
+  max-width: 280px;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 8px;
+  border: 1px solid var(--menu-rule);
+  border-radius: 6px;
+  background: var(--menu-bg);
+  backdrop-filter: blur(6px);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease-out;
+  will-change: transform, opacity;
+}
+.wada-tip.on {
+  opacity: 1;
+}
+/* from one target to the next: the move is the only thing that is not instant */
+.wada-tip.slide {
+  transition:
+    opacity 0.12s ease-out,
+    transform 0.18s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.wada-tip kbd {
+  font: inherit;
+  color: var(--text-dim);
+}
+.wada-tip kbd[hidden] {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wada-tip,
+  .wada-tip.slide {
+    transition: none;
+  }
+}

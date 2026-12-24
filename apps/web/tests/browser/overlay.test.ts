@@ -153,7 +153,7 @@ registerProcessor('noise', Noise)
   })
 
   test('the hexagon opens a menu, of switches with their keys, and an example goes into the address', async () => {
-    await reveal('View', 'Nodes')
+    await reveal('View')
     const item = (label: string) => one(`[data-menu-item="${label}"]`)
     expect(item('Grid').getAttribute('aria-checked')).toBe('true')
     expect(item('Grid').textContent).toContain('G')

@@ -18,8 +18,6 @@
     additions?: MenuItem[]
     /** Why a node cannot be removed, or empty when it can, or `undefined` when none is selected. */
     removable: boolean
-    /** What the remove button says it does, or why it cannot. */
-    removeTitle?: string
     /** The buttons that there is room for; the rest are left out. */
     fits: Set<Sacrificed>
     /** Something is selected: there is a button to remove it. */
@@ -28,8 +26,6 @@
     bypass?: 'off' | 'on' | 'mixed'
     mute?: 'off' | 'on' | 'mixed'
     solo?: 'off' | 'on' | 'mixed'
-    /** The code is shown: the button that hides it sits at the edge of what is left of the view. */
-    editing: boolean
     /** Where the view starts: the width of the code while it is shown. */
     left: number
     onbypass: () => void
@@ -49,13 +45,11 @@
     items,
     additions,
     removable,
-    removeTitle = 'Remove',
     fits,
     selected,
     bypass,
     mute,
     solo,
-    editing,
     left,
     onbypass,
     onmute,
@@ -345,7 +339,8 @@
   <button
     class="round corner"
     data-action="editor"
-    title={editing ? 'Hide the code (Esc)' : 'Show the code (Esc)'}
+    title="Editor (Esc)"
+    data-tip-side="right"
     style:left="{left}px"
     onclick={onediting}
   >
@@ -381,7 +376,7 @@
         class="round"
         class:on={which === 'add'}
         data-action="add-node"
-        title="Add a node"
+        title="Add node"
         aria-expanded={which === 'add'}
         disabled={!additions}
         onclick={() => toggle(which !== 'add', 'add')}
@@ -437,7 +432,7 @@
       <button
         class="round"
         data-action="remove-selected"
-        title={removeTitle}
+        title="Delete (Del)"
         disabled={!removable}
         onclick={onremove}
       >

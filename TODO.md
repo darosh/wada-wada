@@ -49,7 +49,7 @@
 - [x] do not close on local delete
 - [x] sub-menu positioning fix
 - [x] bypass for in/out devices? no split/merge
-- [ ] add proper tooltip
+- [x] add proper tooltip
 - [x] perspective camera zoom under mouse
 - [ ] autorotate
 - [x] prefetch assets
@@ -141,10 +141,11 @@ Types of node the browser has (see the list in the README) that show only a labe
 - [x] remove version 1 support, make current 1 and implicit
 - [x] hud btns gap
 - [x] doc tip/info directives
+- [x] reorg view menu
 - [ ] reorg examples
 - [x] banner
 - [ ] hotkeys help
-- [ ] tooltip
+- [x] tooltip
 - [x] edit btn
 - [ ] tip selecting bug
 - [ ] inline tip compound better target?

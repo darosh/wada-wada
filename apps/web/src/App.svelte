@@ -1317,7 +1317,6 @@
   items={menu}
   {additions}
   {removable}
-  removeTitle={whyKept ? `Cannot remove: ${whyKept}` : 'Remove'}
   selected={workspace.selected.length > 0}
   bypass={bypassState}
   mute={muteState}
@@ -1328,7 +1327,6 @@
   onrun={() => session.run(workspace.code)}
   onstop={() => session.stop()}
   onremove={() => removal && apply(removal)}
-  {editing}
   left={sceneLeft}
   onediting={() => {
     editing = !editing

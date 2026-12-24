@@ -2,6 +2,9 @@ import { type Component, mount } from 'svelte'
 import './app.css'
 import App from './App.svelte'
 import { loadExamples } from './examples.ts'
+import { installTooltip } from './tooltip.ts'
+
+installTooltip()
 
 await loadExamples()
 

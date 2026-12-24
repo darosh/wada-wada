@@ -37,7 +37,7 @@ const pointer = (type: string, { x, y }: { x: number; y: number }, buttons = 0) 
   )
 }
 const menu = async (label: string) => {
-  await reveal('View', 'Panels')
+  await reveal('View')
   await userEvent.click(one(`[data-menu-item="${label}"]`))
   await userEvent.keyboard('{Escape}')
 }
