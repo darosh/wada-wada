@@ -9,8 +9,9 @@ export interface InfoCall {
   id: string
   /** The line of the call. */
   line: number
-  /** Start of the comment, and end of the call. */
+  /** Start of the comment, where the call starts, and where the call ends. */
   start: number
+  from: number
   end: number
   /** Just after the `(` of the call, and where its `)` is. */
   open: number
@@ -66,6 +67,7 @@ export function infosIn(source: string, offset = 0, lineOffset = 0): InfoCall[] 
         id,
         line: statement.loc!.start.line + lineOffset,
         start: comment.start + offset,
+        from: statement.start + offset,
         end: call.end + offset,
         open: open + offset,
         close: close + offset,

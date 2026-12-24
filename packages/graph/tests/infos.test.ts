@@ -7,6 +7,7 @@ import {
   infoNodes,
   infosIn,
   infosOf,
+  isMetaEdit,
   readMeta,
   stripMeta,
   withEvents,
@@ -189,4 +190,24 @@ test('an info is placed in the block, and nothing else changes', () => {
 
 test('an info cannot be added from the menu', () => {
   expect(() => edited(codeWithGain, { type: 'add', nodeType: 'Info' })).toThrow()
+})
+
+test('deleting an info takes its tags out of the code, and leaves the calls', () => {
+  const code = `const ctx = new AudioContext()\nconst gain = new GainNode(ctx)\n${tagged}${block({ a: { to: ['gain'] }, b: {} })}`
+  const next = edited(code, { type: 'delete', node: 'info:a' })
+  expect(stripMeta(next).trimEnd()).toBe(
+    `const ctx = new AudioContext()\nconst gain = new GainNode(ctx)\nconsole.info(1)\n/** info b */ console.info(2)\nconsole.info(3)`,
+  )
+  expect(readMeta(next).meta!.infos).toEqual({ b: {} })
+  expect(infosOf(next).map((c) => c.id)).toEqual(['b'])
+})
+
+test('deleting an info with no tag in the code is refused', () => {
+  expect(() => edited(codeWithGain, { type: 'delete', node: 'info:zzz' })).toThrow()
+})
+
+test('deleting an info changes the code, the other edits of an info only the block', () => {
+  expect(isMetaEdit({ type: 'delete', node: 'info:a' })).toBe(false)
+  expect(isMetaEdit({ type: 'delete', node: 'tip:a' })).toBe(true)
+  expect(isMetaEdit({ type: 'connect', from: 'info:a', to: 'gain' })).toBe(true)
 })

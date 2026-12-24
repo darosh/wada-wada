@@ -26,6 +26,7 @@ import {
   type MetaClip,
   type MetaKeyboard,
 } from './meta.ts'
+import { infosOf } from './infos.ts'
 import { eventTypes, isEventNode, type Graph, type GraphNode } from './model.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
 import { append, arrange, audioContext, lineOf, refuse, remove, without } from './text.ts'
@@ -58,7 +59,8 @@ export function isMetaEdit(edit: Edit): boolean {
     case 'disconnect':
       return sends(edit.edge)
     case 'delete':
-      return sends(edit.node)
+      // the tags of an info are in the code, which must run again
+      return sends(edit.node) && !edit.node.startsWith('info:')
     case 'setParam':
       // the value of a slider is in the code, its range in the block
       if (edit.node.startsWith(SLIDER_PREFIX)) return edit.param !== 'value'
@@ -946,6 +948,18 @@ function deleteEvent(
       delete cells[id]
       without(groups, [id])
     })
+
+  // an info is the tags of its calls: without them the calls stay and say nothing
+  if (node!.type === 'Info') {
+    const tags = infosOf(document).filter((call) => call.id === name)
+    if (!tags.length) refuse(`there is no tag of ${id} in the code`)
+    return [
+      ...tags.map((call): Change => ({ from: call.start, to: call.from, insert: '' })),
+      ...tidy(document, id, id, ({ infos }) => {
+        delete infos[name]
+      }),
+    ]
+  }
 
   if (node!.type === 'Tip')
     return arrange(document, ({ tips, nodes, cells, groups }) => {
