@@ -1,12 +1,14 @@
 # File format
 
-A wada-wada file is ordinary JavaScript, readable and runnable without wada-wada. wada-wada adds three optional things on top, all of them comments:
+A wada-wada file is ordinary JavaScript, readable and runnable without wada-wada. wada-wada adds a few optional things on top, all of them comments:
 
-| Part                                      | Where             | Holds                                              |
-| ----------------------------------------- | ----------------- | -------------------------------------------------- |
-| [`/// name` lines](#several-files-in-one) | anywhere          | splits the file into several virtual files         |
-| [`@instrument` JSDoc](#instruments)       | before a function | marks a function that plays one note               |
-| [`/* @wada */` blocks](#layout-blocks)    | at the very end   | where nodes sit in the views, groups and keyboards |
+| Part                                      | Where                 | Holds                                              |
+| ----------------------------------------- | --------------------- | -------------------------------------------------- |
+| [`/// name` lines](#several-files-in-one) | anywhere              | splits the file into several virtual files         |
+| [`@instrument` JSDoc](#instruments)       | before a function     | marks a function that plays one note               |
+| [`@tip` JSDoc](#inline-tips)              | before a statement    | a text on the graph about that statement           |
+| [`/** info */` comment](#info-nodes)      | before `console.info` | shows what that call says on the graph             |
+| [`/* @wada */` blocks](#layout-blocks)    | at the very end       | where nodes sit in the views, groups and keyboards |
 
 The app does not parse the file into a structure of its own. It runs the code in a sandbox and sees which Web Audio nodes and connections the code makes. The source is read with a JavaScript parser only to link each node to its lines, and to edit them when you change the graph. The only part read as data is the JSON in the layout blocks.
 
@@ -160,6 +162,35 @@ class Rectify extends Shaper {
 - A node of a subclass does not take the label of its parent: each class names itself. A class without one keeps the hub.
 - The text is drawn on one line. A long one gets smaller letters, and past the smallest size it is cut with an ellipsis.
 
+## Inline tips
+
+A `/** @tip text */` comment is a tip node on the graph, a text for whoever reads it, which does nothing. The nodes are `tip:@1`, `tip:@2`… in the order of the code (a tip of the [metadata block](#layout-blocks) has a name of its own instead).
+
+```js
+/** @tip The detune makes it thick. */
+const osc = new OscillatorNode(ctx, { detune: 7 })
+```
+
+- It is about the first node that the statement right below it makes, or the next node in the code when that makes none. When the statement is a class, it is about every instance of it.
+- The text is the rest of the comment, with the leading `*` of its lines taken away. Only comments in the main file (`index.js`) count.
+- Picking the tip alone in the 3D view selects its text in the editor.
+- Changing its text edits the comment, and deleting the node deletes the comment (and its line, when nothing else is on it). Its cables are not edited: what it is about is where the comment is.
+
+## Info nodes
+
+A `/** info <id> */` comment right before a `console.info(…)` statement ties the call to the node `info:<id>`, which shows what the call said last, as a tip does. Without an id it is `info:info`.
+
+```js
+/** info level */
+console.info('level', gain.gain.value)
+```
+
+- The node exists when such a call exists in the main file (`index.js`). A `console.info` without the comment does nothing on the graph, and other `console` methods are not used.
+- Several calls with the same id go to the same node, and the latest one wins. The text is only known while the code runs and is never written into the file; it is empty until the call is made, and starts over with a new run.
+- Arguments are joined as `console.log` does: a string as it is, an object as JSON. The call still prints to the browser console.
+- The node takes a place in `cells` and cables to what it is about, which are kept in `infos` of the [metadata block](#layout-blocks): `{ "level": { "to": [node ids] } }`.
+- Nothing adds one from a menu: write the comment and the call.
+
 ## Layout blocks
 
 Comments at the very end of the file, after all sections, with only whitespace between them. Each starts at the beginning of a line with `/* @wada`, and holds JSON.
@@ -188,6 +219,7 @@ Comments at the very end of the file, after all sections, with only whitespace b
 | `monitors`  | `@wada` | name to `{ "mode"?: "roll" \| "info" }`, roll without. The node is `monitor:<name>`, a live view of the notes sent to it, as bars that move left. A cable to it is its id, `monitor:<name>`, in the `instruments` of the keyboard, pad or MIDI input that sends to it                                                                                                                                                                                                                                                                                              |
 | `clips`     | `@wada` | name of a sequence in the code to `{ "instruments": [node ids] }`: the cables of a `play()` clip to nodes that are not in the code, `keyboard:<name>`, `pad:<name>`, `monitor:<name>` and `midiout:<name>`. The name is the variable of the clip (`const beat = play(…)` is `beat`), or `#1`, `#2` for those without one, in the order of the code. The cables to instruments are in the code, in the voices of `play()`. A cable here sends each note of the clip, as it is made, and does not make a sound of its own (see [the routing](#app-specific-routing)) |
 | `tips`      | `@wada` | name to `{ "text"?: string, "to"?: node ids }`. The node is `tip:<name>`, a text on the graph that does nothing. `to` is what it is about: a cable to each, which carries nothing, and an id that no node has is left alone. The text is `!` without `text`. Clicking it opens the code at its text                                                                                                                                                                                                                                                                |
+| `infos`     | `@wada` | id of an [info node](#info-nodes) to `{ "to"?: node ids }`: the cable to each node it is about, as for `tips`. Its text is not here, it comes from the running code                                                                                                                                                                                                                                                                                                                                                                                                |
 | `sliders`   | `@wada` | name to `{ "to"?: node id, "param"?: string, "min"?: number, "max"?: number, "step"?: number }`, a **Parameter slider**. The node is `slider:<name>`. It controls the parameter `param` of the node `to`: dragging it rewrites that number in the code. The range is 0 to 1 without `min` and `max` or when `min` is not below `max`, and the step a hundredth of the range                                                                                                                                                                                        |
 | other keys  | either  | kept as they are                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
