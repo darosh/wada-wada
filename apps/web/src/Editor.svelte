@@ -11,6 +11,8 @@
     generation: number
     /** Pieces to mark, the first one is scrolled to. */
     marks: { start: number; end: number }[]
+    /** A text to type over: it is selected, and not only marked. */
+    pick?: { start: number; end: number }
     /** It is on screen: from the first time on, Monaco is there. */
     shown: boolean
     theme: ThemeName
@@ -27,6 +29,7 @@
     value,
     generation,
     marks,
+    pick,
     shown,
     theme,
     onchange,
@@ -222,6 +225,7 @@
   })
 
   let revealed = ''
+  let was = ''
   $effect(() => {
     const found = marks
     // after the text that they are of
@@ -246,6 +250,28 @@
     })
     marked.set(ranges.map(({ range }) => ({ range, options: { inlineClassName: 'linked' } })))
     const key = ranges.map((m) => m.start).join()
+    // the text of a tip is selected, once each time it is picked
+    const picked = pick && length >= pick.end ? `${pick.start}` : ''
+    if (pick && picked && picked !== was) {
+      const [start, end] = [model.getPositionAt(pick.start), model.getPositionAt(pick.end)]
+      // a cursor that is already in the text is what picked the tip: it stays where it is
+      const cursor = editor.getSelection()
+      const inside =
+        !!cursor &&
+        model.getOffsetAt(cursor.getStartPosition()) >= pick.start &&
+        model.getOffsetAt(cursor.getEndPosition()) <= pick.end
+      const range = new library.monaco.Range(
+        start.lineNumber,
+        start.column,
+        end.lineNumber,
+        end.column,
+      )
+      if (!inside) {
+        editor.setSelection(range)
+        editor.revealRangeInCenterIfOutsideViewport(range)
+      }
+    }
+    was = picked
     // A selection made in the code stays where it is: the user is looking at it. One made in 3D
     // leaves the code alone while its first line is in view, or else brings that line to the top.
     if (ranges[0] && key !== revealed && !editor.hasTextFocus()) {

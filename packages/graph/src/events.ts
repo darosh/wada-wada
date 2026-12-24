@@ -3,6 +3,7 @@
 // of `@wada-wada/runtime`, and a keyboard is in the metadata block. Their cables are
 // `"event"` edges, from what sends notes to the instrument that plays them.
 import { infosOf } from './infos.ts'
+import { inlineTipsOf, type InlineTip } from './inline-tips.ts'
 import { instrumentsOf, type Instrument } from './instruments.ts'
 import {
   KEYBOARD_PITCH,
@@ -321,14 +322,36 @@ function tipText(document: string, name: string): { start: number; end: number }
  * running or parsing the code.
  */
 export function tipsOf(document: string): GraphNode[] {
-  return Object.entries(readMeta(document).meta?.tips ?? {}).map(([name, tip]) => {
+  const written = Object.entries(readMeta(document).meta?.tips ?? {}).map(([name, tip]) => {
     const at = tipText(document, name)
     return {
       ...make(tipId(name), 'Tip', 0, 0),
       ...(at ? { source: site(document, at.start, at.end, 'declare') } : {}),
       event: { kind: 'tip', text: tip.text ?? TIP_TEXT },
-    }
+    } as GraphNode
   })
+  const inline = inlineTipsOf(document).map((tip): GraphNode => ({
+    ...make(tipId(tip.name), 'Tip', 0, 0),
+    source: site(document, tip.textStart, tip.textEnd, 'declare'),
+    event: { kind: 'tip', text: tip.text || TIP_TEXT },
+  }))
+  return [...written, ...inline]
+}
+
+/**
+ * The nodes that an inline tip is about: all the instances of the class below it, or else the
+ * first node of the statement below it, or else the next node.
+ */
+function aboutInline(tip: InlineTip, nodes: readonly GraphNode[]): GraphNode[] {
+  if (tip.className) return nodes.filter((n) => n.type === tip.className)
+  const code = nodes
+    .filter((n) => n.type !== 'Tip' && n.type !== 'Info' && n.source?.file === 'index.js')
+    .toSorted((a, b) => a.source!.start - b.source!.start)
+  const { below } = tip
+  const first =
+    code.find((n) => below && n.source!.start >= below.start && n.source!.start < below.end) ??
+    code.find((n) => n.source!.start >= tip.end)
+  return first ? [first] : []
 }
 
 /**
@@ -368,25 +391,33 @@ function infoCables(document: string, nodes: readonly GraphNode[]): GraphEdge[] 
   )
 }
 
+/** The cable of a tip to a node that it is about. */
+const tipCable = (name: string, id: string): GraphEdge => ({
+  id: `${tipId(name)}>${id}`,
+  from: tipId(name),
+  to: id,
+  kind: 'tip',
+  output: 0,
+  input: 0,
+  sources: [],
+  live: 0,
+  total: 0,
+})
+
 /** The cables of tips to what they are about: of the tips and the nodes that there are. */
 function tipCables(document: string, nodes: readonly GraphNode[]): GraphEdge[] {
   const ids = new Set(nodes.filter((n) => n.type !== 'Tip' && n.type !== 'Info').map((n) => n.id))
   const tips = new Set(nodes.filter((n) => n.type === 'Tip').map((n) => n.id))
-  return Object.entries(readMeta(document).meta?.tips ?? {}).flatMap(([name, { to = [] }]) =>
-    [...new Set(to)]
-      .filter((id) => tips.has(tipId(name)) && ids.has(id))
-      .map((id): GraphEdge => ({
-        id: `${tipId(name)}>${id}`,
-        from: tipId(name),
-        to: id,
-        kind: 'tip',
-        output: 0,
-        input: 0,
-        sources: [],
-        live: 0,
-        total: 0,
-      })),
+  const written = Object.entries(readMeta(document).meta?.tips ?? {}).flatMap(
+    ([name, { to = [] }]) =>
+      [...new Set(to)]
+        .filter((id) => tips.has(tipId(name)) && ids.has(id))
+        .map((id) => tipCable(name, id)),
   )
+  const inline = inlineTipsOf(document).flatMap((tip) => {
+    return aboutInline(tip, nodes).map((about) => tipCable(tip.name, about.id))
+  })
+  return [...written, ...inline]
 }
 
 /** The Variable sliders of the code. */

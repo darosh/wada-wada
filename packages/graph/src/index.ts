@@ -17,6 +17,7 @@ export {
 } from './events.ts'
 export * from './files.ts'
 export * from './infos.ts'
+export * from './inline-tips.ts'
 export * from './instruments.ts'
 export * from './labels.ts'
 export * from './links.ts'

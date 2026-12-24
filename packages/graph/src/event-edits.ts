@@ -23,6 +23,7 @@ import {
 import { eventTypes, isEventNode, type Graph, type GraphNode } from './model.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
 import { deleteEvent } from './event-deletes.ts'
+import { inlineTipsOf, isInlineName } from './inline-tips.ts'
 import { entryOf, instrumentOf, nameOf, replaying } from './event-names.ts'
 import { append, arrange, audioContext, refuse, remove } from './text.ts'
 import { splitFiles } from './files.ts'
@@ -460,6 +461,12 @@ function setDevice(document: string, id: string, prop: string, value: unknown): 
   if (id.startsWith('tip:')) {
     if (prop !== 'text') refuse(`a tip has no ${prop}`)
     if (typeof value !== 'string') refuse('the text of a tip is a text')
+    if (isInlineName(nameOf(id))) {
+      const tip = inlineTipsOf(document).find((t) => t.name === nameOf(id))
+      if (!tip) refuse(`there is no node ${id}`)
+      // a one-line comment, as the text in it is: the lines of a longer one are put in one
+      return [{ from: tip!.textStart, to: tip!.textEnd, insert: value.replace(/\*\//g, '* /') }]
+    }
     return arrange(document, ({ tips }) => {
       tips[nameOf(id)] = { ...(tips[nameOf(id)] ?? refuse(`there is no node ${id}`)), text: value }
     })
@@ -598,6 +605,7 @@ function connectTip(document: string, source: GraphNode, target: GraphNode): Cha
   if (source.type !== 'Tip' || target.type === 'Tip')
     refuse('a connection goes from a tip to what it is about')
   const name = nameOf(source.id)
+  if (isInlineName(name)) refuse('a tip in the code is about the node below it: move the comment')
   if (readMeta(document).meta?.tips?.[name]?.to?.includes(target.id)) refuse('already connected')
   return arrange(document, ({ tips }) => {
     tips[name] = { ...tips[name], to: [...(tips[name]?.to ?? []), target.id] }
@@ -727,6 +735,8 @@ function disconnectEvent(
       const left = to.filter((id) => id !== edge!.to)
       infos[nameOf(edge!.from)] = left.length ? { ...rest, to: left } : rest
     })
+  if (edge!.kind === 'tip' && isInlineName(nameOf(edge!.from)))
+    return refuse('a tip in the code is about the node below it: move the comment')
   if (edge!.kind === 'tip')
     return arrange(document, ({ tips }) => {
       const { to = [], ...rest } = tips[nameOf(edge!.from)] ?? {}

@@ -131,3 +131,63 @@ test('a tip is about a slider as about any node', () => {
   )
   expect(tips(next)!.sl).toEqual({ text: 'Sl', to: ['slider:level'] })
 })
+
+const inline = `const ctx = new AudioContext()
+/** @tip Keep it low */
+const gain = new GainNode(ctx)
+const out = new GainNode(ctx)
+`
+const at = (text: string, find: string) => ({
+  ...gain,
+  id: find,
+  key: find,
+  source: { ...gain.source!, start: text.indexOf(find), end: text.indexOf(find) + find.length },
+})
+
+test('a /** @tip */ comment is a tip about the first node of the statement below it', () => {
+  const nodes = [at(inline, 'gain'), at(inline, 'out')]
+  const graph = withEvents({ nodes, edges: [] }, inline)
+  expect(graph.nodes.find((n) => n.id === 'tip:@1')?.event).toEqual({
+    kind: 'tip',
+    text: 'Keep it low',
+  })
+  expect(graph.edges.map((e) => e.id)).toEqual(['tip:@1>gain'])
+})
+
+test('an inline tip is about the first node of a statement that makes several', () => {
+  const doc = `/** @tip Oscillator */\nconst osc = new Tone.Oscillator({\n  type: 'custom',\n})\n`
+  const nodes = [at(doc, 'Tone.Oscillator'), at(doc, 'custom')]
+  const graph = withEvents({ nodes: nodes.toReversed(), edges: [] }, doc)
+  expect(graph.edges.map((e) => e.id)).toEqual(['tip:@1>Tone.Oscillator'])
+})
+
+test('an inline tip with no node in the statement below is about the next node', () => {
+  const doc = `/** @tip Hello */\nlet n = 1\nconst g = new GainNode(ctx)\n`
+  const graph = withEvents({ nodes: [at(doc, 'g')], edges: [] }, doc)
+  expect(graph.edges.map((e) => e.id)).toEqual(['tip:@1>g'])
+})
+
+test('the text of an inline tip is changed in its comment, and its mark is that text', () => {
+  const graph = graphOf(inline)
+  const tip = graph.nodes.find((n) => n.id === 'tip:@1')!
+  expect(inline.slice(tip.source!.start, tip.source!.end)).toBe('Keep it low')
+  const next = edited(inline, { type: 'setProp', node: 'tip:@1', prop: 'text', value: 'Louder' })
+  expect(next).toBe(inline.replace('Keep it low', 'Louder'))
+})
+
+test('an inline tip is deleted with its comment, and its cable is not edited', () => {
+  expect(edited(inline, { type: 'delete', node: 'tip:@1' })).toBe(
+    inline.replace('/** @tip Keep it low */\n', ''),
+  )
+  expect(() => edited(inline, { type: 'connect', from: 'tip:@1', to: 'gain' })).toThrow('below')
+})
+
+test('an inline tip above a class is about every instance of it', () => {
+  const doc = `/** @tip Wobbles */\nexport class Tremolo extends GainNode {}\nconst a = new Tremolo(ctx)\nconst b = new Tremolo(ctx)\nconst c = new GainNode(ctx)\n`
+  const of = (id: string, type: string) => ({ ...at(doc, id), type })
+  const graph = withEvents(
+    { nodes: [of('a', 'Tremolo'), of('b', 'Tremolo'), of('c', 'GainNode')], edges: [] },
+    doc,
+  )
+  expect(graph.edges.map((e) => e.id)).toEqual(['tip:@1>a', 'tip:@1>b'])
+})

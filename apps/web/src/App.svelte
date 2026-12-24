@@ -355,6 +355,16 @@
 
   // while a run is under way, the graph on screen may be of the text before it
   const linked = $derived(session.ready && !edited)
+  /** The text of a tip that is picked alone, for the user to type over: selected in the code. */
+  const typeOver = $derived.by(() => {
+    const [id, ...more] = workspace.selected
+    const { source } =
+      (id?.startsWith('tip:') && !more.length && tips.find((t) => t.id === id)) || {}
+    if (!id || !source) return undefined
+    // the text of a tip of the block is a string: inside its quotes, so typing keeps them
+    const quoted = +!id.startsWith('tip:@')
+    return { start: source.start + quoted, end: source.end - quoted }
+  })
   const marks = $derived(
     workspace.selected.flatMap((id) =>
       id.startsWith('tip:')
@@ -1136,6 +1146,7 @@
         value={workspace.code}
         {generation}
         {marks}
+        pick={typeOver}
         onchange={(next) => workspace.typed(next)}
         onescape={() => (editing = false)}
         onrun={toggleRun}

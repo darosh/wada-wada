@@ -3,6 +3,7 @@ import type { Change } from './changes.ts'
 import { instrumentOf, nameOf, replaying } from './event-names.ts'
 import { clipSites } from './events.ts'
 import { infosOf } from './infos.ts'
+import { inlineTipsOf, isInlineName } from './inline-tips.ts'
 import type { Instrument } from './instruments.ts'
 import {
   forgetInfos,
@@ -181,6 +182,12 @@ export function deleteEvent(
   }
   if (type === 'Slider' && node!.event?.kind === 'slider' && node!.event.variable)
     return refuse('a Variable slider is removed in the code')
+  // an inline tip is its comment, which goes with its line when nothing else is on it
+  if (type === 'Tip' && isInlineName(name)) {
+    const tip =
+      inlineTipsOf(document).find((t) => t.name === name) ?? refuse(`there is no node ${id}`)
+    return [remove(document, tip!), ...tidy(document, id)]
+  }
   if (type in KEPT) {
     const list = KEPT[type as keyof typeof KEPT]
     return arrange(document, (meta) => {
