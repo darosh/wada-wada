@@ -112,12 +112,12 @@ export function midiRefreshes(
 
 /** The values of a node that is not what its event says now, made so; none when they are. */
 function refreshed(event: GraphNode['event'], was: Values | undefined): Values | undefined {
+  // what the code said last: no rebuild, as the text comes many times a second
+  if (event?.kind === 'info') {
+    const text = event.text || '…'
+    return was && was.text !== text ? { text } : undefined
+  }
   switch (event?.kind) {
-    // what the code said last: no rebuild, as the text comes many times a second
-    case 'info': {
-      const text = event.text || '…'
-      return was && was.text !== text ? { text } : undefined
-    }
     case 'clip':
       return was && was.autostart !== event.autostart
         ? { ...was, autostart: event.autostart }

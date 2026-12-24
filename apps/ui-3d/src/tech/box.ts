@@ -88,10 +88,12 @@ export class TechBox {
         billboardMode: 'none',
       })
     this.#header = line(headerY)
-    this.rows = size.rows.map((name, i) => ({ sprite: line(rowY(i)), name }))
+    // a tip or an info has lines of text where the others have params, named by nothing
+    const names = size.text ? Array.from({ length: size.text }, () => '') : size.rows
+    this.rows = names.map((name, i) => ({ sprite: line(rowY(i)), name }))
     // a line across the middle of the row between the header and the params
     const across = (TECH.pad + TECH.header + TECH.separator / 2) * TECH.row
-    this.#rule = size.rows.length
+    this.#rule = names.length
       ? new Mesh3D({
           geometry: new Geometry3D({
             positions: new Float32Array([
@@ -161,11 +163,27 @@ export class TechBox {
     const row = this.rows[index]
     if (!row) return false
     this.#values[index] = value
-    const { key, texture } = this.#text.line(row.name, value, fill, this.#size.width)
+    // a line of text is all on the left
+    const { key, texture } = this.#size.text
+      ? this.#text.line(value, '', fill, this.#size.width)
+      : this.#text.line(row.name, value, fill, this.#size.width)
     if (key === row.key) return false
     this.#fit(row.sprite, texture)
     row.key = key
     return true
+  }
+
+  /** Whether the box has lines of text, which no param is written on. */
+  get texty() {
+    return this.#size.text > 0
+  }
+
+  /** Writes the lines of a text, and says whether any is other than it was. */
+  setText(lines: readonly string[], fill = this.#ink) {
+    let changed = false
+    for (let i = 0; i < this.rows.length; i++)
+      changed = this.setRow(i, lines[i] ?? '', fill) || changed
+    return changed
   }
 
   /** Where a point of the box is in the world: in rows from its top left, y down. */

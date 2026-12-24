@@ -464,6 +464,7 @@ export async function createView(
     // no note goes on without something to let it go
     if (!state.playing || (piano.id !== undefined && !scene.centers.has(piano.id))) piano.cancel()
     scene.refreshMidi(state.graph)
+    if (technical) tech.refreshMidi(state.graph)
     scene.setLocked(state.locked ?? {})
     scene.show(state.selected, state.wireframe ?? false, state.balls ?? false)
     scene.setLabels(state.labels ? (state.classLabels ?? {}) : {})

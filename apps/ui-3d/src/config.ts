@@ -530,6 +530,9 @@ export const TECH = {
   separator: 1,
   /** Characters kept for a value, so that a new value never changes the size. */
   valueChars: 8,
+  /** The room for the text of a tip or an info: letters in a line, and lines. It never changes the size. */
+  textChars: 24,
+  textRows: 3,
   /** The least free rows between two boxes, and the rows that one world unit of the honeycomb is. */
   gap: 3,
   scale: 10,

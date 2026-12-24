@@ -1,6 +1,6 @@
 // The technical scene: every node a box on the row grid, with its params listed.
 import { Container3D, FlatMaterial, Geometry3D, Mesh3D, type Pointer3DEvent } from '@pixi/3d'
-import type { Graph, GraphEdge, NodeLive } from '@wada-wada/graph'
+import type { Graph, GraphEdge, GraphNode, NodeLive } from '@wada-wada/graph'
 import type { Renderer } from 'pixi.js'
 import { FLOORS, NODE, SEGMENTS, TECH, TIP } from '../config.ts'
 import type { Hex } from '../hex.ts'
@@ -20,7 +20,7 @@ import { boxLoop, dashed, lengthOf, loopsOf, rounded, smoothedSteps, type Point 
 import { placeBoxes, placeSteps } from './layout.ts'
 import { finish, type Steps } from './steps.ts'
 import { normalOf, outsideOf, techPortsOf, type Around, type TechPort } from './ports.ts'
-import { sizeOf } from './size.ts'
+import { saidOf, sizeOf, textLines } from './size.ts'
 import { TechText } from './text.ts'
 
 /** A number as a few characters, the most that a row keeps room for. */
@@ -156,6 +156,7 @@ export class TechScene implements ViewScene {
         { name: spaced(node.id), type: typeName(node.type) },
         this.#look(node.id, node.type),
       )
+      this.#say(box, node)
       const z = this.zOf(this.floorOf(node.id))
       box.group.position.z = z
       box.hit.on('pointerdown', (event: Pointer3DEvent) => this.onpress?.(node.id, event))
@@ -542,6 +543,8 @@ export class TechScene implements ViewScene {
     for (const [id, box] of this.#boxes) {
       // what is being changed by hand is not written over
       if (id === this.#holding) continue
+      // a text is written by `refreshMidi`, from the graph
+      if (box.texty) continue
       const params = nodes[id]?.params
       const ink = this.#look(id, types.get(id)!).text
       for (const [i, row] of box.rows.entries()) {
@@ -666,7 +669,20 @@ export class TechScene implements ViewScene {
   isLocked(id: string, name: string) {
     return this.#locked[id]?.includes(name) ?? false
   }
-  refreshMidi() {}
+  /** Writes what a tip or an info says on its box. */
+  #say(box: TechBox, node: GraphNode) {
+    const said = saidOf(node)
+    if (said === undefined) return false
+    return box.setText(textLines(said, TECH.textChars, TECH.textRows))
+  }
+
+  /** The text of the tips and infos follows the graph: an info says something new many times a second. */
+  refreshMidi({ nodes }: Graph) {
+    for (const node of nodes) {
+      const box = this.#boxes.get(node.id)
+      if (box && this.#say(box, node)) this.changes++
+    }
+  }
   forget() {
     this.#signals = {}
   }
