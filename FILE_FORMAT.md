@@ -93,6 +93,7 @@ registerProcessor(
 - Text before the first marker is `index.js`. A file without markers is a single `index.js`. When a name comes twice, the last one wins: a `/// index.js` marker overrides the text before the first marker, which may then be a header comment.
 - The marker must start the line and have one name after it.
 - Layout blocks belong to the whole document, and are removed before it is split.
+- **The name of the file.** A `/// name` line with nothing but space before it starts the main file, and `name` is what the app calls the file: in Save, in the Local menu and in the corner after a load. It takes the place of the name of the example or of the dropped file. Without it, or with `/// index.js`, the file has no name of its own. Inside, the main file is still `index.js`.
 - Only `index.js` is read for instruments and shown as a graph.
 - Outside wada-wada such a file runs as one script, so the sections would have to be saved as separate files first. Whether to keep this or to use real files is still open.
 

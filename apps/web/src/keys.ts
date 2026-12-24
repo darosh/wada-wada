@@ -71,16 +71,14 @@ export type KeyAction =
 
 /**
  * Space and Shift+Enter run and stop. Escape shows or hides the editor over the 3D view. Delete removes the selected node or cable. `o` the balls, `w` the wireframe and `g` the
- * grid, `l` the labels of classes, `t` the theme, `[` and `]` load the example before and after, `b` bypasses, `m` mutes and `s` solos, and `p` compares the
+ * grid, `l` the labels of classes, `t` the theme, `[` and `]` load the example or local file before and after, `b` bypasses, `m` mutes and `s` solos, and `p` compares the
  * places of ports, for now, and `f` goes full screen, `c` collapses the nodes that are made of others, and `r` shows or hides the panel of
  * scenarios, to run or record one, and `d` swaps the discs for the technical boxes, and `a` starts and ends the autopilot, which films the patch by itself. With a keyboard of the graph selected the letters are notes.
  */
 export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyAction | undefined {
   if (event.repeat || event.metaKey || typed(event)) return
-  // some layouts need Alt or AltGr for a bracket. A stray one must not load another file
-  // while a keyboard is played
-  if (!keyboardSelected && event.key === '[') return 'previous'
-  if (!keyboardSelected && event.key === ']') return 'next'
+  const step = bracketAction(event, keyboardSelected)
+  if (step) return step
   if (event.ctrlKey || event.altKey) return
   if (isRunKey(event)) return 'run'
   if (event.key === 'Escape' && !event.shiftKey) return 'escape'
@@ -90,6 +88,15 @@ export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyA
   if (event.key === '-' || event.key === '_') return 'floorDown'
   if (event.shiftKey || keyboardSelected) return
   return letterAction(event)
+}
+
+/**
+ * Some layouts need Alt or AltGr for a bracket. A stray one must not load another file while a
+ * keyboard is played.
+ */
+function bracketAction(event: KeyboardEvent, keyboardSelected: boolean): KeyAction | undefined {
+  if (keyboardSelected) return
+  return event.key === '[' ? 'previous' : event.key === ']' ? 'next' : undefined
 }
 
 /** `D` without Shift is Caps Lock, and a layout without Latin letters has d on that key. */

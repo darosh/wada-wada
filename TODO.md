@@ -133,8 +133,12 @@ Types of node the browser has (see the list in the README) that show only a labe
 ## Dogfooding
 
 - [x] shift+esc should focus editing
-- [ ] set name of local file
+- [x] set name of local file
+- [x] show file name
+- [x] cycle local files
 - [x] tip as inline directive
 - [x] tip node click should select text
 - [x] remove version 1 support, make current 1 and implicit
 - [x] hud btns gap
+- [ ] doc tip/info directives
+- [ ] reorg examples

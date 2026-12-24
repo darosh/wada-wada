@@ -160,6 +160,7 @@ function localMenu(s: MenuState, a: MenuActions): MenuItem {
   return {
     kind: 'menu',
     label: 'Local',
+    hint: hotkey('[', ']'),
     items: [
       ...(s.slots.length
         ? s.slots.map(({ n, filename }) => ({

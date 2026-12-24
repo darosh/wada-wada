@@ -15,6 +15,7 @@
     compositeTypes,
     type CompositeType,
     constructorProps,
+    fileLabel,
     nodeTypes,
     paramEditing,
     sliderEdit,
@@ -30,6 +31,7 @@
     type NodeType,
   } from '@wada-wada/graph'
   import { scopeId, type ScopeTarget } from '@wada-wada/sandbox'
+  import { NameFlash } from './name-flash.svelte.ts'
   import { recall, remember } from './preferences.ts'
   import {
     SLOT_LIMIT,
@@ -143,12 +145,16 @@
   /** The 3D view is laying out the boxes. */
   let laying = $state(false)
   let filename = $state(restored ? restored.filename : first ? filenames[first]! : 'new.js')
+  /** What the user calls the file: its `/// name` line when it has one, else where it came from. */
+  const shownName = $derived(fileLabel(workspace.code) ?? filename)
+  const flashed = new NameFlash()
+  const flash = () => flashed.show(slot !== undefined ? `local #${slot}: ${shownName}` : shownName)
   /** The slots that are kept, for the menu. */
   let slotList = $state.raw<{ n: number; filename: string }[]>([])
   function refreshSlots() {
     slotList = listSlots().flatMap((n) => {
       const found = readSlot(n)
-      return found ? [{ n, filename: found.filename }] : []
+      return found ? [{ n, filename: fileLabel(found.code) ?? found.filename }] : []
     })
   }
   refreshSlots()
@@ -747,14 +753,21 @@
       )
   }
 
-  /** Loads the example before or after this one, going round at the ends. */
+  /** Loads the example or local file before or after this one: one ring, going round at the ends. */
   function step(by: 1 | -1) {
-    const names = Object.keys(examples)
-    if (!names.length) return
-    const at = names.indexOf(name)
-    // after an opened file, from the first or the last
+    const ring = [
+      ...Object.keys(examples).map((example) => ({ example })),
+      ...slotList.map(({ n }) => ({ n })),
+    ]
+    if (!ring.length) return
+    const at = ring.findIndex((r) =>
+      'n' in r ? r.n === slot : slot === undefined && r.example === name,
+    )
+    // from nowhere, from the first or the last
     const from = at < 0 && by < 0 ? 0 : at
-    pick(names[(from + by + names.length) % names.length]!)
+    const next = ring[(from + by + ring.length) % ring.length]!
+    if ('n' in next) openSlot(next.n)
+    else pick(next.example)
   }
 
   /** Shows the code, to type in, or hides it. */
@@ -864,6 +877,7 @@
     recorder.loaded(next)
     workspace.history = []
     filename = file
+    flash()
     generation++
     workspace.refused = ''
     workspace.selected = []
@@ -874,6 +888,7 @@
   onMount(() => {
     if (!AUTO_RUN) void session.warmup(workspace.code)
     wake()
+    flash()
     if (hello) say(hello)
     document.addEventListener('fullscreenchange', onfullscreen)
     addEventListener('hashchange', onhash)
@@ -946,7 +961,7 @@
   const menuActions: MenuActions = {
     create,
     openFile: () => fileInput?.click(),
-    save: () => downloadText(filename, workspace.code),
+    save: () => downloadText(shownName, workspace.code),
     share: () => void shareScript(workspace.code).then(say),
     openSlot,
     deleteSlot,
@@ -1072,7 +1087,7 @@
     facingPorts,
     theme,
     title:
-      slot !== undefined ? `Local #${slot}: ${filename}` : name ? `Example: ${name}` : filename,
+      slot !== undefined ? `Local #${slot}: ${shownName}` : name ? `Example: ${name}` : shownName,
     hud: showFps && (awake || menuOpen),
     autopilot,
     autopilotFx,
@@ -1329,6 +1344,11 @@
   {:else if session.pending}<span class="note">Run again to hear all changes.</span>{/if}
 </div>
 
+<!-- outside .notes: its transform would make the corner that of the notes -->
+{#if flashed.text}{#key flashed.count}<span class="flash" data-flash>
+      {flashed.text}
+    </span>{/key}{/if}
+
 {#if drop.importing}
   <ImportCard
     state={drop.importing}
@@ -1416,6 +1436,25 @@
   .over .code {
     pointer-events: auto;
     background: color-mix(in srgb, var(--code-bg) 94%, transparent);
+  }
+  .flash {
+    position: fixed;
+    top: 16px;
+    right: 20px;
+    /* over the loader (9) */
+    z-index: 10;
+    color: var(--text);
+    pointer-events: none;
+    animation: flash-out 2.5s ease-in forwards;
+  }
+  @keyframes flash-out {
+    0%,
+    60% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
   }
   .note {
     padding: 12px 20px;

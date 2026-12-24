@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test'
-import { splitFiles, trace } from '../src/index.ts'
+import { fileLabel, splitFiles, trace } from '../src/index.ts'
 
 const section = (source: string) => ({ file: 'index.js', source, offset: 0, lineOffset: 0 })
 
@@ -68,6 +68,21 @@ test('the last section of a name wins: a marked index.js overrides the text befo
   const sections = splitFiles('// header\n/// index.js\na();\n/// w.js\nb();')
   expect(sections.map((s) => s.file)).toEqual(['index.js', 'w.js'])
   expect(sections[0]!.source).toBe('a();\n')
+})
+
+test('a first marker with nothing before it names the main file, which stays index.js inside', () => {
+  const document = '\n/// song.js\na();\n/// w.js\nb();'
+  expect(fileLabel(document)).toBe('song.js')
+  const sections = splitFiles(document)
+  expect(sections.map((s) => s.file)).toEqual(['index.js', 'w.js'])
+  expect(sections[0]!.source).toBe('a();\n')
+  expect(sections[0]!.offset).toBe(document.indexOf('a();'))
+})
+
+test('no name of its own: no marker, text before it, or index.js', () => {
+  expect(fileLabel('a();')).toBeUndefined()
+  expect(fileLabel('// header\n/// song.js\na();')).toBeUndefined()
+  expect(fileLabel('/// index.js\na();')).toBeUndefined()
 })
 
 test('numbers inside functions can be changed, the others stay as they are', () => {
