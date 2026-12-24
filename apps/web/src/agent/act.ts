@@ -502,9 +502,9 @@ export async function act(
     )
   const steps: StepResult[] = []
   for (const step of input.steps) {
-    // a step may name what the one before it made
-    if (steps.length && !(await settled(w)))
-      return fail('timeout', 'the graph did not catch up with the last step')
+    // a step may name what the one before it made, and the first one may come right after a load
+    // that started a warm-up: an edit is refused while the session is not ready
+    if (!(await settled(w))) return fail('timeout', 'the graph did not catch up with the last step')
     w.applied = []
     let result = await takeStep(w, step, hooks)
     // numbers that a change of the text put in place on what plays: the step waits for them to show

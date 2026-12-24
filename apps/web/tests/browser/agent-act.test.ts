@@ -47,6 +47,20 @@ test('a node is added and connected in one call, once the graph has it', async (
   expect(w.code).toContain('gain.connect(ctx.destination)')
 }, 30_000)
 
+test('the first step waits for the warm-up that a new file starts', async () => {
+  const session = new Session()
+  const w = new Workspace(session, code)
+  await session.warmup(code)
+  // what a load does: the text is another one, and the graph is on its way
+  const other = code.replace('220', '330')
+  w.code = other
+  void session.warmup(other)
+  const result = await act(w, { steps: [{ action: 'add', nodeType: 'GainNode' }] })
+  if (!result.ok) throw new Error(result.error.message)
+  expect(result.steps[0]).toMatchObject({ ok: true })
+  expect(w.code).toContain('new GainNode(ctx)')
+}, 30_000)
+
 test('a name that fits several nodes is not guessed, and the step is not made', async () => {
   const w = bare(['a/env', 'b/env', 'destination'])
   const result = await act(w, { steps: [{ action: 'delete', node: 'env' }] })
