@@ -800,6 +800,11 @@
     const action = keyAction(event, keyboards.length > 0)
     // meant for the editor that is on its way: none of them is to change anything
     if (editing && !editorView?.ready() && action !== 'escape') return
+    perform(action, event)
+  }
+
+  /** What a key asks for, when it asks for something. */
+  function perform(action: ReturnType<typeof keyAction>, event: KeyboardEvent) {
     if (action === 'run') toggleRun()
     else if (action && action in switches) switches[action as keyof typeof switches]()
     else if (action === 'floorUp') view3d?.shiftFloor(1)
@@ -807,9 +812,7 @@
     else if (action === 'previous') step(-1)
     else if (action === 'next') step(1)
     else if (action === 'escape') toggleEditor(event)
-    else if (action === 'remove') {
-      if (removable && removal) apply(removal)
-    }
+    else if (action === 'remove' && removable && removal) apply(removal)
   }
 
   /** Chrome clicks a focused button when Space is let go. */

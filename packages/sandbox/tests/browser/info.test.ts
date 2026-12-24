@@ -1,9 +1,14 @@
 // What tagged `console.info` calls say, as `live().says`.
-import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vite-plus/test'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { connect, live, reset, run } from './frame-harness.ts'
 
 beforeAll(() => connect())
+// the traced code prints as console.info would: keep that out of the test output
+beforeEach(() => {
+  vi.spyOn(console, 'info').mockImplementation(() => undefined)
+})
 afterEach(async () => {
+  vi.restoreAllMocks()
   await reset()
 })
 afterAll(async () => {

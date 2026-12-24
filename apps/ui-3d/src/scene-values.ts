@@ -110,28 +110,31 @@ export function midiRefreshes(
   return out
 }
 
+/** The values with one of them set, when there are values and it is not what is set. */
+function changed(was: Values | undefined, key: string, value: unknown): Values | undefined {
+  return was && was[key] !== value ? { ...was, [key]: value } : undefined
+}
+
 /** The values of a node that is not what its event says now, made so; none when they are. */
 function refreshed(event: GraphNode['event'], was: Values | undefined): Values | undefined {
   // what the code said last: no rebuild, as the text comes many times a second
-  if (event?.kind === 'info') {
-    const text = event.text || '…'
-    return was && was.text !== text ? { text } : undefined
-  }
   switch (event?.kind) {
+    case 'info': {
+      const text = event.text || '…'
+      return was && was.text !== text ? { text } : undefined
+    }
     case 'clip':
-      return was && was.autostart !== event.autostart
-        ? { ...was, autostart: event.autostart }
-        : undefined
+      return changed(was, 'autostart', event.autostart)
     case 'midi':
     case 'midiOut':
       return was?.channel === event.channel && was.device === event.device
         ? undefined
         : { ...was, channel: event.channel, device: event.device }
     case 'monitor':
-      return was && was.mode !== event.mode ? { ...was, mode: event.mode } : undefined
+      return changed(was, 'mode', event.mode)
     case 'keyboard':
     case 'pad':
-      return was && was.thru !== event.thru ? { ...was, thru: event.thru } : undefined
+      return changed(was, 'thru', event.thru)
   }
 }
 

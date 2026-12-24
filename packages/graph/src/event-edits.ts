@@ -2,7 +2,7 @@
 // Keyboards are only in the metadata block, so editing them needs no new run.
 import type { Change } from './changes.ts'
 import type { Edit } from './edit.ts'
-import { clipSites, instrumentId, type ClipSite, sliderId } from './events.ts'
+import { clipSites, type ClipSite, sliderId } from './events.ts'
 import { instrumentsOf, type Instrument } from './instruments.ts'
 import {
   KEYBOARD_SPAN,
@@ -15,21 +15,16 @@ import {
   PAD_PREFIX,
   isNodeEntry,
   TIP_TEXT,
-  forgetInfos,
-  forgetTips,
-  tipsPointAt,
   playedBy,
   readMeta,
   SLIDER_PREFIX,
   sliderRange,
-  type Meta,
-  type MetaClip,
-  type MetaKeyboard,
 } from './meta.ts'
-import { infosOf } from './infos.ts'
 import { eventTypes, isEventNode, type Graph, type GraphNode } from './model.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
-import { append, arrange, audioContext, lineOf, refuse, remove, without } from './text.ts'
+import { deleteEvent } from './event-deletes.ts'
+import { entryOf, instrumentOf, nameOf, replaying } from './event-names.ts'
+import { append, arrange, audioContext, refuse, remove } from './text.ts'
 import { splitFiles } from './files.ts'
 import { variableSlidersOf } from './sliders.ts'
 import { stripMeta } from './meta.ts'
@@ -83,29 +78,12 @@ const sends = (id: string) =>
   id.startsWith('info:') ||
   id.startsWith(SLIDER_PREFIX)
 
-/** A keyboard that plays these, with nothing written for none. */
-const playing = (instruments: string[]) => (instruments.length ? { instruments } : {})
-
-/** A keyboard with other instruments, and the rest of it as it was. */
-function replaying(keyboard: MetaKeyboard, instruments: string[]): MetaKeyboard {
-  const { instruments: _, instrument: __, ...rest } = keyboard
-  return { ...rest, ...playing(instruments) }
-}
-
-const nameOf = (id: string) => id.slice(id.indexOf(':') + 1)
-
-/** What a sender has in its list for what it plays: an instrument by name, a MIDI output by id. */
-const entryOf = (id: string) => (isNodeEntry(id) ? id : nameOf(id))
-
 /** A name for what is new, which no variable has. */
 const fresh = (program: Program, base: string) => {
   let name = base
   for (let i = 2; program.names.has(name); i++) name = `${base}${i}`
   return name
 }
-
-const instrumentOf = (instruments: Instrument[], id: string) =>
-  instruments.find((i) => instrumentId(i.name) === id)
 
 /** The word for an instrument in a pattern: `playKick` is `kick`. */
 const wordFor = (name: string) => {
@@ -637,39 +615,18 @@ function connectInfo(document: string, source: GraphNode, target: GraphNode): Ch
   })
 }
 
-function connectEvent(
+/** A sequence plays one more instrument: a voice is written, or the voices are changed. */
+function connectClip(
   document: string,
-  program: () => Program,
-  graph: Graph,
+  program: Program,
   instruments: Instrument[],
-  edit: Extract<Edit, { type: 'connect' }>,
+  instrument: Instrument,
+  from: string,
 ): Change[] {
-  const { from, to } = edit
-  const source = graph.nodes.find((n) => n.id === from)
-  const target = graph.nodes.find((n) => n.id === to)
-  if (!source || !target) refuse(`there is no node ${source ? to : from}`)
-  // a tip is about any node, a slider included: it is looked at before the slider is
-  if (source!.type === 'Info' || target!.type === 'Info')
-    return connectInfo(document, source!, target!)
-  if (source!.type === 'Tip' || target!.type === 'Tip')
-    return connectTip(document, source!, target!)
-  if (source!.type === 'Slider' || target!.type === 'Slider')
-    return connectSlider(document, source!, target!, edit)
-  const sender = checkConnect(graph, source!, target!)
-
-  if (sender)
-    return connectSender(
-      document,
-      source!.type,
-      from,
-      target!.type === 'Instrument' ? instrumentOf(instruments, to)!.name : to,
-    )
-  const instrument = instrumentOf(instruments, to)!
-
-  const clip = clipSites(program()).find((c) => c.id === from) ?? refuse(`there is no node ${from}`)
+  const clip = clipSites(program).find((c) => c.id === from) ?? refuse(`there is no node ${from}`)
   if (!clip!.voices) refuse(`${nameOf(from)} has no voices`)
   // an instrument below the sequence is moved above it, if what it uses is there already
-  const reorder = raise(document, program(), instrument, clip!, nameOf(from))
+  const reorder = raise(document, program, instrument, clip!, nameOf(from))
   // `play("c3 e3", null)` has nothing: a pitched instrument plays all notes, others get a word
   if (clip!.none && instrument.pitch)
     return [
@@ -703,6 +660,38 @@ function connectEvent(
   let word = wordFor(instrument.name)
   for (let i = 2; taken.has(word); i++) word = `${wordFor(instrument.name)}${i}`
   return [addVoice(document, clip!, word, instrument.name), ...reorder]
+}
+
+function connectEvent(
+  document: string,
+  program: () => Program,
+  graph: Graph,
+  instruments: Instrument[],
+  edit: Extract<Edit, { type: 'connect' }>,
+): Change[] {
+  const { from, to } = edit
+  const source = graph.nodes.find((n) => n.id === from)
+  const target = graph.nodes.find((n) => n.id === to)
+  if (!source || !target) refuse(`there is no node ${source ? to : from}`)
+  // a tip is about any node, a slider included: it is looked at before the slider is
+  if (source!.type === 'Info' || target!.type === 'Info')
+    return connectInfo(document, source!, target!)
+  if (source!.type === 'Tip' || target!.type === 'Tip')
+    return connectTip(document, source!, target!)
+  if (source!.type === 'Slider' || target!.type === 'Slider')
+    return connectSlider(document, source!, target!, edit)
+  const sender = checkConnect(graph, source!, target!)
+
+  if (sender)
+    return connectSender(
+      document,
+      source!.type,
+      from,
+      target!.type === 'Instrument' ? instrumentOf(instruments, to)!.name : to,
+    )
+  const instrument = instrumentOf(instruments, to)!
+
+  return connectClip(document, program(), instruments, instrument, from)
 }
 
 /** A pad or a MIDI input plays one instrument less. */
@@ -813,182 +802,6 @@ function disconnectVoice(program: Program, edge: { from: string; to: string }): 
     else merged.push(change)
   }
   return merged
-}
-
-const listsInstrument = (p: { instruments?: string[] }, instrument?: string) =>
-  instrument !== undefined && !!p.instruments?.includes(instrument)
-
-/** Whether a list of pads or MIDI inputs has one that plays the instrument. */
-const holds = (list: Record<string, { instruments?: string[] }> | undefined, instrument?: string) =>
-  Object.values(list ?? {}).some((p) => listsInstrument(p, instrument))
-
-/** What a list of pads or MIDI inputs plays is without the instrument. */
-function letGo(list: Record<string, { instruments?: string[] }>, instrument?: string) {
-  for (const [name, was] of Object.entries(list)) {
-    if (!listsInstrument(was, instrument)) continue
-    const { instruments: _, ...rest } = was
-    const left = was.instruments!.filter((i) => i !== instrument)
-    list[name] = left.length ? { ...rest, instruments: left } : rest
-  }
-}
-
-/** Whether the block has an entry of a sequence that is the deleted node, or sends to it. */
-function clipsSending(meta: Meta | undefined, id: string, instrument?: string): boolean {
-  const clips = meta?.clips ?? {}
-  if (id.startsWith('clip:') && clips[nameOf(id)]) return true
-  return (
-    instrument !== undefined &&
-    Object.values(clips).some((c) => c.instruments?.includes(instrument))
-  )
-}
-
-/** Takes a deleted sequence out of the block, and a deleted node out of what sequences send to. */
-function forgetClips(clips: Record<string, MetaClip>, id: string, instrument?: string) {
-  if (id.startsWith('clip:')) delete clips[nameOf(id)]
-  for (const [name, clip] of Object.entries(clips)) {
-    const left = (clip.instruments ?? []).filter((i) => i !== instrument)
-    if (left.length === (clip.instruments ?? []).length) continue
-    if (left.length) clips[name] = { ...clip, instruments: left }
-    else delete clips[name]
-  }
-}
-
-/**
- * Takes the place and groups of a deleted node out of the metadata block, and lets the
- * keyboards that played it have none. Nothing when the block has nothing to change.
- */
-function tidy(
-  document: string,
-  id: string,
-  instrument?: string,
-  drop?: Parameters<typeof arrange>[1],
-): Change[] {
-  const { meta } = readMeta(document)
-  const played = Object.entries(meta?.keyboards ?? {}).filter(
-    ([, k]) => instrument !== undefined && playedBy(k).includes(instrument),
-  )
-  const listing = [meta?.pads, meta?.midi].some((list) => holds(list, instrument))
-  const sent = clipsSending(meta, id, instrument)
-  const listed =
-    tipsPointAt(meta, id) ||
-    Object.values(meta?.infos ?? {}).some((info) => info.to?.includes(id)) ||
-    meta?.nodes?.[id] ||
-    meta?.cells?.[id] ||
-    Object.values(meta?.groups ?? {}).some((g) => g.members.includes(id))
-  if (!drop && !listed && !played.length && !listing && !sent) return []
-  return arrange(document, (meta) => {
-    const { nodes, cells, groups, keyboards, pads, midi, clips, tips, infos } = meta
-    drop?.(meta)
-    forgetTips(tips, id)
-    forgetInfos(infos, id)
-    forgetClips(clips, id, instrument)
-    delete nodes[id]
-    delete cells[id]
-    without(groups, [id])
-    for (const [keys, keyboard] of played)
-      keyboards[keys] = replaying(
-        keyboard,
-        playedBy(keyboard).filter((i) => i !== instrument),
-      )
-    for (const list of [pads, midi]) letGo(list, instrument)
-  })
-}
-
-function deleteEvent(
-  document: string,
-  program: () => Program,
-  graph: Graph,
-  instruments: Instrument[],
-  id: string,
-): Change[] {
-  const node = graph.nodes.find((n) => n.id === id) ?? refuse(`there is no node ${id}`)
-  const name = nameOf(id)
-
-  // the senders that played it have none
-  if (node!.type === 'Keyboard')
-    return tidy(document, id, id, ({ keyboards }) => {
-      delete keyboards[name]
-    })
-
-  if (node!.type === 'Pad')
-    return tidy(document, id, id, ({ pads }) => {
-      delete pads[name]
-    })
-
-  if (node!.type === 'MidiOut')
-    // the senders that played it have none
-    return tidy(document, id, id, ({ midiOut }) => {
-      delete midiOut[name]
-    })
-
-  if (node!.type === 'MidiMonitor')
-    return tidy(document, id, id, ({ monitors }) => {
-      delete monitors[name]
-    })
-
-  if (node!.type === 'MidiIn')
-    return arrange(document, ({ midi, nodes, cells, groups, tips, infos }) => {
-      delete midi[name]
-      forgetTips(tips, id)
-      forgetInfos(infos, id)
-      delete nodes[id]
-      delete cells[id]
-      without(groups, [id])
-    })
-
-  if (node!.type === 'Slider' && node!.event?.kind === 'slider' && node!.event.variable)
-    return refuse('a Variable slider is removed in the code')
-
-  if (node!.type === 'Slider')
-    return arrange(document, ({ sliders, tips, infos, nodes, cells, groups }) => {
-      delete sliders[name]
-      forgetTips(tips, id)
-      forgetInfos(infos, id)
-      delete nodes[id]
-      delete cells[id]
-      without(groups, [id])
-    })
-
-  // an info is the tags of its calls: without them the calls stay and say nothing
-  if (node!.type === 'Info') {
-    const tags = infosOf(document).filter((call) => call.id === name)
-    if (!tags.length) refuse(`there is no tag of ${id} in the code`)
-    return [
-      ...tags.map((call): Change => ({ from: call.start, to: call.from, insert: '' })),
-      ...tidy(document, id, id, ({ infos }) => {
-        delete infos[name]
-      }),
-    ]
-  }
-
-  if (node!.type === 'Tip')
-    return arrange(document, ({ tips, nodes, cells, groups }) => {
-      delete tips[name]
-      delete nodes[id]
-      delete cells[id]
-      without(groups, [id])
-    })
-
-  const usedAt = (variable: string, from: number, to: number) => {
-    for (const { identifier } of program().top.get(variable)?.references ?? []) {
-      const at = (identifier as unknown as AnyNode).start
-      if (at < from || at >= to) refuse(`${variable} is also used on line ${lineOf(document, at)}`)
-    }
-  }
-
-  if (node!.type === 'Clip') {
-    const clip = clipSites(program()).find((c) => c.id === id) ?? refuse(`there is no node ${id}`)
-    if (clip!.variable) usedAt(clip!.variable, clip!.statement.start, clip!.statement.end)
-    if (clip!.statement.type === 'VariableDeclaration' && clip!.statement.declarations.length > 1)
-      refuse('declared together with other variables')
-    return [remove(document, clip!.statement), ...tidy(document, id)]
-  }
-
-  const instrument = instrumentOf(instruments, id) ?? refuse(`there is no node ${id}`)
-  const users = graph.edges.filter((e) => e.to === id && e.from.startsWith('clip:'))
-  if (users.length) refuse(`${nameOf(users[0]!.from)} plays it`)
-  usedAt(instrument!.name, instrument!.start, instrument!.end)
-  return [remove(document, instrument!), ...tidy(document, id, instrument!.name)]
 }
 
 /** Whether an edit is about instruments, sequences, keyboards or pads. */

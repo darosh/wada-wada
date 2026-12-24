@@ -3,6 +3,23 @@ import { page, userEvent } from 'vite-plus/test/browser/context'
 import { createView } from '../../src/index.ts'
 import { drone, idle, laidOut, mount, pinView } from './view-helpers.ts'
 
+const note = (type: string, kind: 'tip' | 'info', text: string) => ({
+  id: `${kind}:a`,
+  key: `${kind}:a`,
+  type,
+  params: {},
+  props: {},
+  instances: { created: 0, alive: 0, started: 0, ended: 0 },
+  event: { kind, text },
+})
+
+const withNote = (type: string, kind: 'tip' | 'info', text: string) =>
+  ({
+    ...idle,
+    technical: true,
+    graph: { ...drone, nodes: [...drone.nodes, note(type, kind, text)] },
+  }) as never
+
 pinView()
 
 test('d swaps the discs for boxes, which can be picked, and back', async () => {
@@ -89,21 +106,6 @@ test('a tip and an info write their text in the box, and an info follows what it
     await laidOut(onbuilding)
     return page.elementLocator(canvas).screenshot({ save: false })
   }
-  const note = (type: string, kind: 'tip' | 'info', text: string) => ({
-    id: `${kind}:a`,
-    key: `${kind}:a`,
-    type,
-    params: {},
-    props: {},
-    instances: { created: 0, alive: 0, started: 0, ended: 0 },
-    event: { kind, text },
-  })
-  const withNote = (type: string, kind: 'tip' | 'info', text: string) =>
-    ({
-      ...idle,
-      technical: true,
-      graph: { ...drone, nodes: [...drone.nodes, note(type, kind, text)] },
-    }) as never
   view.update(withNote('Info', 'info', ''))
   const empty = await picture()
   view.update(withNote('Info', 'info', 'Mind the gap'))
