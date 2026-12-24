@@ -73,6 +73,7 @@ A `run` is started from a click, as a browser wants; it is silent.
 - `select <node>`, `select none`: selects a node, a cable (`a>b`) or a tip, which shows its signal in the pictures along the bottom (the scopes), or clears the selection. It is the same as a click, and a node that the scenario added can be named by its alias. The recorder writes it for a click on a node. Only for the whole app.
 - `show hud`, `hide hud`: pins the HUD (the buttons and the frame rate) shown or hidden, whatever the user does or does not: the 4 seconds of idleness do not hide it, and a `screenshot` keeps it as it is. When the run ends the HUD goes back to coming and going with the user. Without a pin a shot hides it. Only for the whole app.
 - `show info`, `hide info`: shows or hides the facts of the selected node (the top right corner), which are hidden unless asked for. It is the setting of the menu (Show info), so it stays as set after the run. The recorder writes it when it is changed. Only for the whole app.
+- `show debug`, `hide debug`: shows or hides the debug view of the 3D view (the technical boxes in place of the discs), as the menu (Debug) and the key `d` do. It is not kept after a reload. The recorder writes it when it is changed. Only for the whole app.
 - `load example <name>`: opens the example of that name (`examples/` without `.js`, as the `[` and `]` keys do). Only for the whole app.
 - `wait <ms>`: waits. With `speed` it is shorter or longer.
 - `speed <factor>`: from here on `wait` lasts `ms / factor`, on top of the speed that the player has. For a demo.

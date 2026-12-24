@@ -160,7 +160,7 @@ test('select takes a node, or none', () => {
   expect(errors('select a b')[0]!.message).toContain('select')
 })
 
-test('show and hide take the hud or the info', () => {
+test('show and hide take the hud, the info or the debug', () => {
   expect(commands('show hud')[0]).toEqual({
     line: 1,
     kind: 'page',
@@ -169,6 +169,8 @@ test('show and hide take the hud or the info', () => {
   expect(commands('hide hud')[0]).toMatchObject({ action: { do: 'hud', show: false } })
   expect(commands('show info')[0]).toMatchObject({ action: { do: 'info', show: true } })
   expect(commands('hide info')[0]).toMatchObject({ action: { do: 'info', show: false } })
+  expect(commands('show debug')[0]).toMatchObject({ action: { do: 'debug', show: true } })
+  expect(commands('hide debug')[0]).toMatchObject({ action: { do: 'debug', show: false } })
   expect(errors('show')[0]!.message).toContain('show')
   expect(errors('hide scopes')[0]!.message).toContain('hide')
   expect(errors('show hud now')[0]!.message).toContain('show')

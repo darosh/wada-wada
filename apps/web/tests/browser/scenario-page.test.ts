@@ -165,6 +165,21 @@ describe('page commands of a scenario', () => {
     await vi.waitFor(() => expect(document.querySelector('[data-info]')).toBeNull())
   }, 30_000)
 
+  test('while recording, the debug shown or hidden is written', async () => {
+    const scenario = (window as any).wada.scenario as { record(): void; stop(): string }
+    await play('hide debug')
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    scenario.record()
+    await play('show debug')
+    await play('hide debug')
+    const text = scenario.stop()
+    log.mockRestore()
+    expect(text.split('\n').filter((l) => /^(show|hide) debug$/.test(l))).toEqual([
+      'show debug',
+      'hide debug',
+    ])
+  }, 30_000)
+
   test('while recording, the info shown or hidden is written', async () => {
     const scenario = (window as any).wada.scenario as { record(): void; stop(): string }
     await play('hide info')

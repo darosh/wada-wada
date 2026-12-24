@@ -1233,6 +1233,7 @@
   {editing}
   {theme}
   {info}
+  debug={technical}
   error={themeOf(theme).error}
   {say}
   page={{
@@ -1250,6 +1251,7 @@
       select,
       hud: hud.pinTo,
       info: (show) => (info = show),
+      debug: (show) => (technical = show),
       ids: () => [...session.graph.nodes, ...shown.edges].map((n) => n.id),
       view: () => view3d,
       hush,

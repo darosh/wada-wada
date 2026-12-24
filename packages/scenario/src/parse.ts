@@ -269,8 +269,8 @@ function pageCommand(line: number, verb: string, args: Token[]): Command | undef
   }
   if (verb === 'show' || verb === 'hide') {
     const what = args[0]?.text
-    if (args.length !== 1 || (what !== 'hud' && what !== 'info'))
-      throw new Error(`${verb} takes hud or info`)
+    if (args.length !== 1 || (what !== 'hud' && what !== 'info' && what !== 'debug'))
+      throw new Error(`${verb} takes hud, info or debug`)
     return { line, kind: 'page', action: { do: what, show: verb === 'show' } }
   }
   if (verb === 'select') {

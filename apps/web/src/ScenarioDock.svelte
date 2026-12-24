@@ -17,12 +17,13 @@
     /** The theme and the info are recorded when they change. */
     theme: string
     info: boolean
+    debug: boolean
     /** The colour of an error, of the theme. */
     error: string
     /** Puts a message on the page, or takes it away when empty: how a run ended. */
     say: (message: string) => void
   }
-  let { page, recorder, editing, theme, info, error, say }: Props = $props()
+  let { page, recorder, editing, theme, info, debug, error, say }: Props = $props()
 
   $effect(() => {
     const action = editing ? 'open editor' : 'close editor'
@@ -37,6 +38,11 @@
   $effect(() => {
     const show = info
     untrack(() => recorder.page({ do: 'info', show }))
+  })
+
+  $effect(() => {
+    const show = debug
+    untrack(() => recorder.page({ do: 'debug', show }))
   })
 
   let shown = $state(false)

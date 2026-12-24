@@ -38,6 +38,8 @@ export type PageAction =
   | { do: 'hud'; show: boolean }
   /** The facts of the selected node, which are hidden unless asked for. */
   | { do: 'info'; show: boolean }
+  /** The debug view of the 3D view (the technical boxes in place of the discs). */
+  | { do: 'debug'; show: boolean }
 
 export type Command = { line: number } & (
   | { kind: 'step'; step: Step; as?: string; try: boolean }

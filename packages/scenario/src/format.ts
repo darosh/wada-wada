@@ -63,7 +63,7 @@ export function formatStep(step: Step, as?: string): string {
 /** A command of the page as a line. */
 export function formatPage(action: PageAction): string {
   if (action.do === 'theme') return `theme ${word(action.name)}`
-  if (action.do === 'hud' || action.do === 'info')
+  if (action.do === 'hud' || action.do === 'info' || action.do === 'debug')
     return `${action.show ? 'show' : 'hide'} ${action.do}`
   if (action.do === 'select')
     return `select ${action.node === undefined ? 'none' : word(action.node)}`

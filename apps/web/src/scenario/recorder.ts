@@ -118,6 +118,7 @@ export class Recorder {
   /** The theme and whether the info is shown, known also while nothing is recorded. */
   #theme: string | undefined
   #info: boolean | undefined
+  #debug: boolean | undefined
   /** The shots of this recording: they are named by their number. */
   #shots = 0
 
@@ -252,6 +253,10 @@ export class Recorder {
     if (action.do === 'info') {
       if (action.show === this.#info) return
       this.#info = action.show
+    }
+    if (action.do === 'debug') {
+      if (action.show === this.#debug) return
+      this.#debug = action.show
     }
     if (!this.#recording) return
     this.#line(formatPage(this.#named(action)))
