@@ -1,0 +1,13 @@
+# a tagged console.info is a node of the graph, an Info, and an untagged one is none
+setSource
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 220 });
+osc.connect(ctx.destination);
+/** info hello */
+console.info("hi");
+console.info("plain");
+osc.start();
+end
+run
+expect node info:hello type Info
+expect no node info:plain

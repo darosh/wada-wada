@@ -589,7 +589,12 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
   clipCables(readMeta(document).meta, nodes, outs, (from, to) => cable(from, to, []))
   const variables = variableNodes(document)
   const taken = new Set(variables.map((n) => n.id))
-  nodes.push(...tipsOf(document), ...variables, ...sliderNodes(document, taken))
+  nodes.push(
+    ...tipsOf(document),
+    ...infoNodes(document),
+    ...variables,
+    ...sliderNodes(document, taken),
+  )
   return { nodes, edges }
 }
 

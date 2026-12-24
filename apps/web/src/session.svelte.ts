@@ -79,6 +79,8 @@ export class Session {
   graph = $state.raw<Graph>(emptyGraph())
   live = $state.raw<Record<string, NodeLive>>({})
   scopes = $state.raw<Record<string, ScopeData>>({})
+  /** What each tagged `console.info` of the code said last, by id. */
+  says = $state.raw<Record<string, string>>({})
   errors = $state.raw<string[]>([])
   playing = $state(false)
 
@@ -402,6 +404,7 @@ export class Session {
       this.graph = graph
       this.live = {}
     }
+    this.says = {}
     this.errors = []
     this.instruments = []
     this.clips = []
@@ -499,6 +502,7 @@ export class Session {
         this.#passNotes(live.notes, live.clips)
         if (JSON.stringify(live.clips) !== JSON.stringify(this.clips)) this.clips = live.clips
         this.scopes = live.scopes
+        if (JSON.stringify(live.says) !== JSON.stringify(this.says)) this.says = live.says
         if (live.errors.length !== this.errors.length) this.errors = live.errors
         await new Promise((r) => setTimeout(r, INTERVAL))
       }

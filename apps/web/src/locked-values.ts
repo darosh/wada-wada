@@ -43,7 +43,7 @@ const fixedParam = fixedBy(paramEditing, 'param')
 const fixedProp = fixedBy(propEditing, 'prop')
 
 /** Nodes that are not in the code: nothing of them is fixed there. */
-const OUTSIDE = new Set(['Pad', 'Keyboard', 'MidiIn', 'MidiOut', 'MidiMonitor', 'Tip'])
+const OUTSIDE = new Set(['Pad', 'Keyboard', 'MidiIn', 'MidiOut', 'MidiMonitor', 'Tip', 'Info'])
 
 /** A Parameter slider is off without a target, or with one that cannot be changed. */
 function sliderLocks(session: Session, editor: Editor | undefined, id: string) {

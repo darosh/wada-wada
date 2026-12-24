@@ -29,6 +29,7 @@ export const isInMeta = (id: string) =>
   id.startsWith('midiout:') ||
   id.startsWith('monitor:') ||
   id.startsWith('tip:') ||
+  id.startsWith('info:') ||
   id.startsWith('slider:')
 
 /** The id of the keyboard or pad that an `add` wrote to the block at the end of the document. */

@@ -21,6 +21,7 @@
     propEditing,
     readMeta,
     tipsOf,
+    infoNodes,
     removalReason,
     sourcesOf,
     wiringReason,
@@ -358,9 +359,11 @@
     workspace.selected.flatMap((id) =>
       id.startsWith('tip:')
         ? (tips.find((t) => t.id === id)?.source ?? [])
-        : linked
-          ? sourcesOf(shown, id)
-          : [],
+        : id.startsWith('info:')
+          ? (infos.find((t) => t.id === id)?.source ?? [])
+          : linked
+            ? sourcesOf(shown, id)
+            : [],
     ),
   )
 
@@ -407,12 +410,20 @@
   )
   /** The tips are always those of the text, as they need no run. */
   const tips = $derived(tipsOf(workspace.code))
+  /** The infos are those of the tags in the text, with what the running code said. */
+  const infos = $derived(infoNodes(workspace.code, session.says))
   const shown = $derived.by(() => {
     const { nodes } = session.graph
     // not before the graph is there: alone they would be laid out on a bare grid, under the loader
     const waiting = !!session.loading || (!session.ready && !nodes.length)
     return collapseGraph(
-      shownGraph(session.graph, workspace.code, waiting ? [] : tips, workspace.deleted),
+      shownGraph(
+        session.graph,
+        workspace.code,
+        waiting ? [] : tips,
+        workspace.deleted,
+        waiting ? [] : infos,
+      ),
       workspace.folded ? session.graph.nodes.filter((n) => n.members).map((n) => n.id) : [],
     )
   })
