@@ -43,7 +43,7 @@
     if (middle - half >= left + CLEAR && middle + half <= screen - right - CLEAR) {
       return { left: middle - half, right: screen - middle - half }
     }
-    return { left, right: right + 16 }
+    return { left, right: right + 12 }
   })
 
   type Part = (typeof parts)[number]

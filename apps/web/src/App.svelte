@@ -273,7 +273,7 @@
   let screenWidth = $state(innerWidth)
   let panel = $state(Math.min(1024, Math.round(innerWidth / 3)))
   /** The left of the screen: the code, the frame rate. The hud gives up buttons to leave it room. */
-  const leftEdge = $derived((editing ? panel : 0) + (showFps ? 64 : 0))
+  const leftEdge = $derived((editing ? panel : 0) + (showFps ? 60 : 0))
   /** The buttons and the frame rate are there, until the user has done nothing for a while. */
   let awake = $state(true)
   let menuOpen = $state(false)
