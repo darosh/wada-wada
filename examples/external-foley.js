@@ -1,10 +1,13 @@
-import {play, set} from 'https://cdn.jsdelivr.net/npm/@foleyjs/core'
+import {play, set, cues} from 'https://cdn.jsdelivr.net/npm/@foleyjs/core'
 
 set({ volume: 2, theme: "default" });
 
 let tick = 0
+const cueKeys = Object.keys(cues)
 
 setInterval(() => {
-  tick = (tick + 1) % 4
-  play(tick ? "tick" : "bell", { pitch: 4, volume: 0.3 });
+  tick = (tick + 1) % cueKeys.length
+  play(cueKeys[tick])
+  /** info */
+  console.info(cueKeys[tick])
 }, 700)
