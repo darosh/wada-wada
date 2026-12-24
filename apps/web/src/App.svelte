@@ -77,7 +77,7 @@
   import Loader from './Loader.svelte'
   import ImportCard from './midi-import/ImportCard.svelte'
   import AgentSession from './AgentSession.svelte'
-  import { isRunKey, keyAction, isUndoKey } from './keys.ts'
+  import { isRunKey, keyAction, isUndoKey, isApplyKey } from './keys.ts'
   import { installAgent } from './agent/index.ts'
   import { isInMeta } from './apply.ts'
   import { variableParams } from './live-params.ts'
@@ -779,6 +779,11 @@
     if (isUndoKey(event)) {
       event.preventDefault()
       undo()
+      return
+    }
+    if (isApplyKey(event)) {
+      event.preventDefault()
+      workspace.applyTyped()
       return
     }
     const action = keyAction(event, keyboards.length > 0)

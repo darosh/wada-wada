@@ -16,6 +16,14 @@ export const isRunKey = (event: KeyboardEvent) =>
   !typed(event) &&
   (event.code === 'Space' ? !event.shiftKey : event.key === 'Enter' && event.shiftKey)
 
+/** Mod+Enter outside the fields applies the typed code. In the code the editor has its own. */
+export const isApplyKey = (event: KeyboardEvent) =>
+  (event.metaKey || event.ctrlKey) &&
+  !event.shiftKey &&
+  !event.altKey &&
+  event.key === 'Enter' &&
+  !typed(event)
+
 /** Mod+Z outside the fields, which keep their own undo. */
 export const isUndoKey = (event: KeyboardEvent) =>
   (event.metaKey || event.ctrlKey) &&
