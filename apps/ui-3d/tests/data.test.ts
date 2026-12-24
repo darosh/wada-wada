@@ -115,11 +115,26 @@ test('a buffer source shows its peaks, and nothing without a buffer', () => {
     }),
   )!
   const shapes = buffer.shapes(values, look)
-  expect(shapes).toHaveLength(3)
-  const high = shapes.map((s) => Math.max(...s.positions.filter((_, i) => i % 3 === 1)))
+  expect(shapes).toHaveLength(5)
+  const high = shapes.slice(0, 3).map((s) => Math.max(...s.positions.filter((_, i) => i % 3 === 1)))
   expect(high[1]).toBeGreaterThan(high[0]!)
   expect(high[2]).toBeGreaterThan(0)
   expect(buffer.anchors(values).map((a) => a.text)).toEqual(['1.50 s'])
+})
+
+const shapesOf = (peaks: number[]) =>
+  buffer.shapes(buffer.read(live({ peaks, settings: {} }))!, look)
+
+test('the picture of a buffer is the same on both sides, and its caps keep their mesh', () => {
+  const spans = (peaks: number[]) => {
+    const xs = shapesOf(peaks).flatMap((s) => [...s.positions].filter((_, i) => i % 3 === 0))
+    return [Math.min(...xs), Math.max(...xs)] as const
+  }
+  const [from, to] = spans([1, 1, 1, 1])
+  expect(from + to).toBeCloseTo(0)
+  const [top, bottom] = [shapesOf([1, 0.2, 0.7]).at(-2)!, shapesOf([0, 0, 0]).at(-1)!]
+  expect(top.positions).toHaveLength(bottom.positions.length)
+  expect(top.indices).toEqual(bottom.indices)
 })
 
 test('a convolver shows the matrix that is in action, and its name without one', () => {

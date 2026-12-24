@@ -458,7 +458,11 @@ export const PICTURE = {
   dot: 9 * part,
   end: 8 * part,
   /** How much of the room of a bar of a waveform is filled. */
-  filled: 0.6,
+  filled: 0.3,
+  /** How much of its room the cap of a peak is wide, about the middle of the stripe: 1 reaches the caps beside it. */
+  cap: 0.6,
+  /** The thickness of a cap, and half the height of a stripe of silence: `level` for the buffer only. */
+  capHigh: 4 * part,
   /** The width of the mark of the type in use, and of the others. */
   /** From the end of the axis to where the gain of a shelf is shown, 0 to 1. */
   shelf: 0.06,

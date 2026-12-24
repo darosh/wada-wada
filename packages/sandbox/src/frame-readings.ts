@@ -79,12 +79,13 @@ export function readings() {
 
   /** The peaks of each buffer, found once. */
   const peaksFound = new WeakMap<AudioBuffer, number[]>()
+  const PEAKS = 24
   const peaksOf = (buffer: AudioBuffer) => {
     let found = peaksFound.get(buffer)
     if (!found) {
       const data = buffer.getChannelData(0)
-      found = Array.from({ length: 48 }, (_, i) =>
-        peakOf(data.subarray((i * data.length) / 48, ((i + 1) * data.length) / 48)),
+      found = Array.from({ length: PEAKS }, (_, i) =>
+        peakOf(data.subarray((i * data.length) / PEAKS, ((i + 1) * data.length) / PEAKS)),
       )
       peaksFound.set(buffer, found)
     }
