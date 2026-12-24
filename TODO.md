@@ -65,7 +65,7 @@
 - [ ] turn snippets into composites?
 - [x] instrument could select code in the comment
 - [x] gate trigger fix
-- [ ] ~~missing monaco theme colors?~~ (I forgot the repro steps :-)
+- [x] ~~missing monaco theme colors?~~ (I forgot the repro steps :-) (it was F12!)
 - [ ] ~~add both types analyzer nodes to play-sample~~
 - [ ] ~~pad and keyboard rounded corners~~
 - [x] allow tip connections
