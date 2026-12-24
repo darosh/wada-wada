@@ -1,4 +1,5 @@
 // What an agent finds on the page: `window.wada`, for an agent to drive the page.
+import type { RunResult } from '@wada-wada/scenario'
 import type { Workspace } from '../workspace.svelte.ts'
 import { act, type Step } from './act.ts'
 import { describe } from './describe.ts'
@@ -31,6 +32,8 @@ export interface ScenarioConsole {
   view(): string
   /** Shows the scenario panel, with what was recorded. */
   open(): void
+  /** Plays a text as the panel does, at the speed (1 by default), and gives how it ended. */
+  play(text: string, options?: { speed?: number }): Promise<RunResult>
 }
 
 /** The tools of the API, as `window.wada` has them. */

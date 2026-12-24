@@ -63,6 +63,7 @@
   import Info from './Info.svelte'
   import Optimizer from './Optimizer.svelte'
   import ScenarioDock from './ScenarioDock.svelte'
+  import { HudWake } from './hud-wake.svelte.ts'
   import { Recorder } from './scenario/recorder.ts'
   import { LayoutSearch } from './layout-search.svelte.ts'
   import Scopes from './Scopes.svelte'
@@ -280,8 +281,8 @@
   let panel = $state(Math.min(1024, Math.round(innerWidth / 3)))
   /** The left of the screen: the code, the frame rate. The hud gives up buttons to leave it room. */
   const leftEdge = $derived((editing ? panel : 0) + (showFps ? 60 : 0))
-  /** The buttons and the frame rate are there, until the user has done nothing for a while. */
-  let awake = $state(true)
+  const hud = new HudWake()
+  const { wake, hush } = hud
   let menuOpen = $state(false)
   let fullscreen = $state(!!document.fullscreenElement)
   let view3d = $state<View3d>()
@@ -851,19 +852,6 @@
     if (isRunKey(event)) event.preventDefault()
   }
 
-  let sleep: ReturnType<typeof setTimeout> | undefined
-  /** Anything the user does: the buttons stay for 4 seconds more. */
-  function wake() {
-    awake = true
-    clearTimeout(sleep)
-    sleep = setTimeout(() => (awake = false), 4000)
-  }
-
-  /** What is over the picture goes at once, and comes back with the next thing that the user does. */
-  function hush() {
-    clearTimeout(sleep)
-    awake = false
-  }
   // a camera that films by itself is for the picture alone: it starts with the HUD gone
   $effect(() => {
     if (autopilot && session.playing) untrack(hush)
@@ -894,7 +882,7 @@
     addEventListener('hashchange', onhash)
     if (!openShared()) openLinked()
     return () => {
-      clearTimeout(sleep)
+      hud.stop()
       document.removeEventListener('fullscreenchange', onfullscreen)
       removeEventListener('hashchange', onhash)
     }
@@ -1088,10 +1076,10 @@
     theme,
     title:
       slot !== undefined ? `Local #${slot}: ${shownName}` : name ? `Example: ${name}` : shownName,
-    hud: showFps && (awake || menuOpen),
+    hud: showFps && (hud.awake || menuOpen),
     autopilot,
     autopilotFx,
-    faded: !awake && !menuOpen,
+    faded: !hud.awake && !menuOpen,
     inset: editing ? panel : 0,
     names,
     types,
@@ -1248,6 +1236,15 @@
     create,
     reload: () => load(fresh, 'new.js'),
     ui: (action) => (editing = action === 'open editor'),
+    host: {
+      themeNames,
+      setTheme: (name) => (theme = name as ThemeName),
+      examples,
+      filenames,
+      load,
+      view: () => view3d,
+      hush,
+    },
   }}
 />
 
@@ -1258,7 +1255,7 @@
     left={editing ? panel : 0}
     oncancel={search.cancel}
     onclose={search.run.error ? search.cancel : search.close}
-    faded={!awake && !menuOpen}
+    faded={!hud.awake && !menuOpen}
   />
 {/if}
 {#if info && lead !== undefined}
@@ -1268,7 +1265,7 @@
     id={lead}
     theme={themeOf(theme)}
     kept={whyKept}
-    faded={!awake && !menuOpen}
+    faded={!hud.awake && !menuOpen}
   />
 {/if}
 {#if scoped && lead !== undefined && (leadData || midiLead)}
@@ -1305,7 +1302,7 @@
   theme={themeOf(theme)}
   fits={hudFits}
   playing={session.playing && !session.silent}
-  faded={!awake}
+  faded={!hud.awake}
   items={menu}
   {additions}
   {removable}

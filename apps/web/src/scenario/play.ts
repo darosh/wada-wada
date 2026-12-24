@@ -1,5 +1,11 @@
 // A scenario of the panel, run in the app, in a file of its own.
-import { run, type RunOptions, type Scenario, type UiAction } from '@wada-wada/scenario'
+import {
+  run,
+  type PageAction,
+  type RunOptions,
+  type Scenario,
+  type UiAction,
+} from '@wada-wada/scenario'
 import { tick } from 'svelte'
 import type { Workspace } from '../workspace.svelte.ts'
 import { workspaceTarget } from './target.ts'
@@ -17,6 +23,8 @@ export interface PlayerPage {
   reload(): void
   /** Shows or hides the code. */
   ui(action: UiAction): void
+  /** Does a command of the page, or says why it cannot. */
+  page(action: PageAction): Promise<string | void>
 }
 
 export function createPlayer(page: PlayerPage) {
@@ -50,6 +58,11 @@ export function createPlayer(page: PlayerPage) {
       async ui(action) {
         page.ui(action)
         await tick()
+      },
+      async page(action) {
+        const why = await page.page(action)
+        await tick()
+        return why
       },
     })
     try {

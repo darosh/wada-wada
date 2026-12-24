@@ -27,8 +27,8 @@ test('there are scenarios', () => {
 
 for (const [path, text] of Object.entries(files)) {
   const name = path.split('/').pop()!
-  // the code panel is the page's: those scenarios are for the whole app (scenarios-app.test.ts)
-  const wholeApp = /^\s*(open|close) editor\b/m.test(text)
+  // the code panel, the theme, the camera and the shots are the page's: those scenarios are for the whole app (scenarios-app.test.ts)
+  const wholeApp = /^\s*((open|close) editor|theme|camera|screenshot|load example)\b/m.test(text)
   const define = wholeApp ? test.skip : test
   define(
     name,

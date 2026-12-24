@@ -11,6 +11,7 @@ export interface TargetOptions {
   /** Makes each call of `act`, as for a test that gives it the click that a run needs. */
   around?: <T>(steps: Step[], call: () => Promise<T>) => Promise<T>
   ui?: Target['ui']
+  page?: Target['page']
 }
 
 function unwrap<T extends object>(
@@ -22,7 +23,7 @@ function unwrap<T extends object>(
 
 export function workspaceTarget(
   w: Workspace,
-  { hooks, around = (_steps, call) => call(), ui }: TargetOptions = {},
+  { hooks, around = (_steps, call) => call(), ui, page }: TargetOptions = {},
 ): Target {
   return {
     act: (input) => {
@@ -37,5 +38,6 @@ export function workspaceTarget(
     restartReason: () => w.session.restartReason,
     code: () => w.code,
     ...(ui ? { ui } : {}),
+    ...(page ? { page } : {}),
   }
 }

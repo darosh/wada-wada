@@ -1,15 +1,16 @@
 <script lang="ts">
   // The scenario panel, and what is there while it is closed: the run of a scenario, and the recorder.
-  import { packText, parse, unpackText } from '@wada-wada/scenario'
-  import { onDestroy, untrack } from 'svelte'
+  import { packText, parse, unpackText, type RunResult } from '@wada-wada/scenario'
+  import { onDestroy, tick, untrack } from 'svelte'
   import ScenarioPanel, { SPEEDS } from './ScenarioPanel.svelte'
   import { copyLink } from './browser.ts'
   import type { ScenarioConsole } from './agent/index.ts'
+  import { pageActions, type PageParts } from './scenario/page.ts'
   import { createPlayer, type PlayerPage } from './scenario/play.ts'
   import type { Recorder } from './scenario/recorder.ts'
 
   interface Props {
-    page: PlayerPage
+    page: Omit<PlayerPage, 'page'> & { host: PageParts }
     recorder: Recorder
     /** The code is shown: the recorder is told of it. */
     editing: boolean
@@ -29,7 +30,22 @@
   /** The text of the panel: kept while it is closed. */
   let text = $state('')
   // the page is the same one for as long as it is there
-  const play = createPlayer(untrack(() => page))
+  const play = createPlayer(
+    untrack(() => ({
+      ...page,
+      page: pageActions({
+        ...page.host,
+        // the code and what is over the picture are gone while a shot is taken
+        async bare() {
+          const was = editing
+          page.ui('close editor')
+          page.host.hush()
+          await tick()
+          return () => page.ui(was ? 'open editor' : 'close editor')
+        },
+      }),
+    })),
+  )
 
   let speed = $state(SPEEDS.indexOf(1))
   let link = $state('')
@@ -59,17 +75,23 @@
     return running ? [line] : recorded ? ['Recording a scenario'] : []
   }
 
-  async function start() {
-    const parsed = parse(text)
+  function start() {
+    return void go(text, () => SPEEDS[speed]!)
+  }
+
+  /** Plays a text, and says how it ended on the page: the panel's button, and the console. */
+  async function go(source: string, speedOf: () => number): Promise<RunResult> {
+    const parsed = parse(source)
     problem = parsed.ok ? '' : parsed.errors.map((e) => `line ${e.line}: ${e.message}`).join('\n')
-    if (!parsed.ok) return
-    const lines = text.split(/\r?\n/)
+    if (!parsed.ok)
+      return { ok: false, line: parsed.errors[0]!.line, message: parsed.errors[0]!.message }
+    const lines = source.split(/\r?\n/)
     const controller = (running = new AbortController())
     line = 'Scenario'
     say('')
     try {
       const result = await play(parsed.scenario, {
-        speed: () => SPEEDS[speed]!,
+        speed: speedOf,
         signal: controller.signal,
         onLine: (c) => (line = `line ${c.line}: ${lines[c.line - 1]!.trim()}`),
       })
@@ -80,8 +102,10 @@
             ? 'Scenario stopped'
             : `Scenario, line ${result.line}: ${result.message}`,
       )
+      return result
     } catch (thrown) {
       say(`Scenario: ${String(thrown)}`)
+      return { ok: false, line: 0, message: String(thrown) }
     } finally {
       running = undefined
     }
@@ -127,6 +151,7 @@
       stop: () => print(recorder.stop()),
       view: () => print(recorder.view()),
       open: () => open(recorder.view()),
+      play: (source, options) => go(source, () => options?.speed ?? 1),
     }
   }
 </script>

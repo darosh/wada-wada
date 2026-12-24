@@ -37,7 +37,9 @@ describe('scenarios in the whole app', () => {
 
   for (const [path, text] of Object.entries(files)) {
     const name = path.split('/').pop()!
-    test(
+    // the theme, the camera and the shots are done by the page itself: scenario-page.test.ts and the banner
+    const define = /^\s*(theme|camera|screenshot|load example)\b/m.test(text) ? test.skip : test
+    define(
       name,
       async () => {
         const parsed = parse(text)
