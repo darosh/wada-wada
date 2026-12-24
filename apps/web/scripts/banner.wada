@@ -32,10 +32,19 @@ hide hud
 camera -0.433 0.75 0 38.813 0 0
 screenshot multi-a
 
+theme candy
+show hud
+show info
+open editor
+load example composite-fx
+show debug
+select output
+screenshot compo-a
+hide debug
+
 theme bw
 hide hud
 close editor
-load example composite-fx
 camera -4.33 0 0 15.655 0 0
 select output
-screenshot compo-a
+screenshot compo-b
