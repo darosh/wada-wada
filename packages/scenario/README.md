@@ -69,7 +69,8 @@ A `run` is started from a click, as a browser wants; it is silent.
 - `open editor`, `close editor`: show or hide the code over the view, as Escape does. Only for the whole app (`apps/web/tests/browser/scenarios-app.test.ts`); the bare-workspace harness skips a scenario that has them.
 - `theme <name>`: sets the theme of the app (the names of `t`). Only for the whole app.
 - `camera <x> <y> <z> <reach> <tilt> <yaw>`: puts the 3D camera at a pose, with no glide. Only for the whole app. The recorder writes it for the hotkey `v`.
-- `screenshot [name]`: closes the editor, lets the HUD fade, and takes the picture of the window through `window.__wadaCapture.shot(name)`, which a driver provides (`vp run banner`). With none, it does nothing. The recorder writes it for the hotkey `x`.
+- `screenshot [name]`: lets the HUD fade, hides the notes and the name of the file, and takes the picture of the window through `window.__wadaCapture.shot(name)`, which a driver provides (`vp run banner`). The code is shown or hidden as the scenario has it: put `open editor` or `close editor` before. With no driver it does nothing. The recorder writes it for the hotkey `x`.
+- `select <node>`, `select none`: selects a node, a cable (`a>b`) or a tip, which shows its signal in the pictures along the bottom (the scopes), or clears the selection. It is the same as a click, and a node that the scenario added can be named by its alias. The recorder writes it for a click on a node. Only for the whole app.
 - `load example <name>`: opens the example of that name (`examples/` without `.js`, as the `[` and `]` keys do). Only for the whole app.
 - `wait <ms>`: waits. With `speed` it is shorter or longer.
 - `speed <factor>`: from here on `wait` lasts `ms / factor`, on top of the speed that the player has. For a demo.

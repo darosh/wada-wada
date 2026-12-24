@@ -148,3 +148,14 @@ test('open editor and close editor are commands of the page', () => {
   expect(errors('open window')).toHaveLength(1)
   expect(errors('open')).toHaveLength(1)
 })
+
+test('select takes a node, or none', () => {
+  expect(commands('select osc')[0]).toEqual({
+    line: 1,
+    kind: 'page',
+    action: { do: 'select', node: 'osc' },
+  })
+  expect(commands('select none')[0]).toEqual({ line: 1, kind: 'page', action: { do: 'select' } })
+  expect(errors('select')[0]!.message).toContain('select')
+  expect(errors('select a b')[0]!.message).toContain('select')
+})

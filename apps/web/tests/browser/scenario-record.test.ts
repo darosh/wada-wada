@@ -182,6 +182,19 @@ test('the theme, the camera and the shots are recorded as lines of the page', ()
   expect(parse(text).ok).toBe(true)
 })
 
+test('a selection is recorded by the alias of a node that the recording added, and none clears it', async () => {
+  const { w, recorder } = await playing()
+  recorder.record()
+  // the recording has the node it added as the alias `$id`
+  const id = w.addNode('GainNode')!
+  recorder.page({ do: 'select', node: 'osc' })
+  recorder.page({ do: 'select', node: id })
+  recorder.page({ do: 'select' })
+  const text = recorder.stop()
+  expect(starting(text, 'select ')).toEqual(['select osc', `select $${id}`, 'select none'])
+  expect(parse(text).ok).toBe(true)
+})
+
 test('the page is not recorded while nothing records, and the shots count again in a new one', () => {
   const { recorder } = make()
   recorder.page({ do: 'screenshot' })

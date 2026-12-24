@@ -42,17 +42,12 @@
       ...page,
       page: pageActions({
         ...page.host,
-        // the code and what is over the picture are gone while a shot is taken
+        // what is over the picture is gone while a shot is taken; the code is as the scenario has it
         async bare() {
-          const was = editing
-          page.ui('close editor')
           page.host.hush()
           document.body.dataset.shot = ''
           await tick()
-          return () => {
-            delete document.body.dataset.shot
-            page.ui(was ? 'open editor' : 'close editor')
-          }
+          return () => void delete document.body.dataset.shot
         },
       }),
     })),

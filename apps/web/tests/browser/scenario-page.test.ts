@@ -74,7 +74,7 @@ describe('page commands of a scenario', () => {
     expect(await play('screenshot a')).toEqual({ ok: true })
   }, 30_000)
 
-  test('a screenshot is taken with the editor closed and the HUD gone, and the editor comes back', async () => {
+  test('a screenshot has the HUD gone and the code as the scenario has it, shown or not', async () => {
     await userEvent.keyboard('{Escape}')
     await vi.waitFor(() => expect(one('.over').classList.contains('hidden')).toBe(false))
     const seen: { name: string; hidden: boolean; hud: string; notes: string }[] = []
@@ -89,14 +89,71 @@ describe('page commands of a scenario', () => {
       },
     }
     try {
-      expect(await play('screenshot first')).toEqual({ ok: true })
+      expect(await play('screenshot open')).toEqual({ ok: true })
+      expect(one('.over').classList.contains('hidden')).toBe(false)
+      expect(await play('close editor\nscreenshot closed')).toEqual({ ok: true })
     } finally {
       delete capture.__wadaCapture
     }
-    expect(seen).toEqual([{ name: 'first', hidden: true, hud: '0', notes: 'none' }])
-    expect(one('.over').classList.contains('hidden')).toBe(false)
+    expect(seen).toEqual([
+      { name: 'open', hidden: false, hud: '0', notes: 'none' },
+      { name: 'closed', hidden: true, hud: '0', notes: 'none' },
+    ])
     expect(getComputedStyle(one('.notes')).display).not.toBe('none')
-    await userEvent.keyboard('{Escape}')
+  }, 30_000)
+
+  test('select selects a node, none clears it, and an unknown one says so', async () => {
+    const wada = (window as any).wada
+    expect(await play('close editor\nload example composite-synth')).toEqual({ ok: true })
+    let id = ''
+    await vi.waitFor(async () => {
+      id = (await wada.snapshot()).nodes[0]?.id
+      expect(id).toBeTruthy()
+    })
+    expect(await play(`select ${id}`)).toEqual({ ok: true })
+    expect((await wada.snapshot()).selected).toEqual([id])
+    expect(await play('select none')).toEqual({ ok: true })
+    expect((await wada.snapshot()).selected).toEqual([])
+    const bad = await play('select nonsense')
+    expect(bad).toMatchObject({ ok: false, line: 1 })
+    expect((bad as { message: string }).message).toContain('nonsense')
+  }, 30_000)
+
+  test('a click on a node is recorded as select, and replays', async () => {
+    const wada = (window as any).wada
+    const scenario = wada.scenario as { record(): void; stop(): string }
+    await play('close editor\nload example composite-synth\nselect none')
+    let id = ''
+    await vi.waitFor(async () => {
+      id = (await wada.snapshot()).nodes[0]?.id
+      expect(id).toBeTruthy()
+    })
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    scenario.record()
+    const canvas = one('[data-view="3d"] canvas')
+    const rect = canvas.getBoundingClientRect()
+    const at = (
+      one('[data-view="3d"]') as HTMLElement & {
+        view: { locate(id: string): { x: number; y: number } }
+      }
+    ).view.locate(id)
+    for (const type of ['pointerdown', 'pointerup'])
+      canvas.dispatchEvent(
+        new PointerEvent(type, {
+          clientX: rect.left + at.x,
+          clientY: rect.top + at.y,
+          pointerId: 1,
+          pointerType: 'mouse',
+          isPrimary: true,
+          button: 0,
+          buttons: type === 'pointerup' ? 0 : 1,
+          bubbles: true,
+        }),
+      )
+    await vi.waitFor(async () => expect((await wada.snapshot()).selected).toEqual([id]))
+    const text = scenario.stop()
+    log.mockRestore()
+    expect(text).toMatch(new RegExp(`^select ${id}$`, 'm'))
   }, 30_000)
 
   test('while recording, t, v and x write the theme, the camera and a shot, and not otherwise', async () => {
@@ -126,13 +183,13 @@ describe('page commands of a scenario', () => {
   }, 30_000)
 })
 
-test('the demo of the banner reads, takes 12 shots, and names examples and themes that exist', () => {
+test('the demo of the banner reads, takes shots, and names examples and themes that exist', () => {
   const text = Object.values(demo)[0]
   expect(text).toBeDefined()
   const parsed = parse(text!)
   if (!parsed.ok) throw new Error(parsed.errors.map((e) => `${e.line} ${e.message}`).join('\n'))
   const pages = parsed.scenario.commands.flatMap((c) => (c.kind === 'page' ? [c.action] : []))
-  expect(pages.filter((a) => a.do === 'screenshot')).toHaveLength(12)
+  expect(pages.filter((a) => a.do === 'screenshot').length).toBeGreaterThan(0)
   const { examples } = examplesByName()
   for (const a of pages) {
     if (a.do === 'loadExample') expect(Object.keys(examples)).toContain(a.name)

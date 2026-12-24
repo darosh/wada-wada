@@ -267,6 +267,11 @@ function pageCommand(line: number, verb: string, args: Token[]): Command | undef
       action: { do: 'screenshot', ...(args[0] ? { name: args[0].text } : {}) },
     }
   }
+  if (verb === 'select') {
+    if (args.length !== 1) throw new Error('select takes a node, or none')
+    const node = args[0]!.text
+    return { line, kind: 'page', action: { do: 'select', ...(node === 'none' ? {} : { node }) } }
+  }
   if (verb === 'load') {
     if (args.length !== 2 || args[0]!.text !== 'example')
       throw new Error('load takes example and a name')

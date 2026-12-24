@@ -182,12 +182,20 @@ async function doUi(action: UiAction, target: Target): Promise<string | undefine
 }
 
 /** Asks the page for a theme, a camera, a shot or an example. A shot is none where nothing takes it. */
-async function doPage(action: PageAction, target: Target): Promise<string | undefined> {
+async function doPage(
+  action: PageAction,
+  target: Target,
+  aliases: Map<string, string>,
+): Promise<string | undefined> {
   if (!target.page) {
     if (action.do === 'screenshot') return undefined
     return `'${action.do}' needs the whole app: this target is only the document`
   }
-  return (await target.page(action)) || undefined
+  const resolved =
+    action.do === 'select' && action.node !== undefined
+      ? { ...action, node: aliases.get(action.node) ?? action.node }
+      : action
+  return (await target.page(resolved)) || undefined
 }
 
 /** Takes a step. The failure it ends the run with, if it does not hold. */
@@ -242,7 +250,7 @@ async function perform(
 ) {
   if (command.kind === 'reset') state.baseline = await target.restarts()
   else if (command.kind === 'ui') return doUi(command.action, target)
-  else if (command.kind === 'page') return doPage(command.action, target)
+  else if (command.kind === 'page') return doPage(command.action, target, aliases)
   else if (command.kind === 'step') return takeStep(command, target, aliases, state)
   else if (command.kind === 'expect')
     return settled(resolveExpectation(command.expect, aliases), target, state, sleep)

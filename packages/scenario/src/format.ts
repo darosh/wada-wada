@@ -63,6 +63,8 @@ export function formatStep(step: Step, as?: string): string {
 /** A command of the page as a line. */
 export function formatPage(action: PageAction): string {
   if (action.do === 'theme') return `theme ${word(action.name)}`
+  if (action.do === 'select')
+    return `select ${action.node === undefined ? 'none' : word(action.node)}`
   if (action.do === 'loadExample') return `load example ${word(action.name)}`
   if (action.do === 'screenshot')
     return action.name === undefined ? 'screenshot' : `screenshot ${word(action.name)}`

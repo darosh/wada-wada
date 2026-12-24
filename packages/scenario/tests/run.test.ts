@@ -351,3 +351,27 @@ test('the pause before a step is also before a page command', async () => {
   })
   expect(waits.filter((ms) => ms === 500)).toHaveLength(2)
 })
+
+test('select names a node by its alias too', async () => {
+  const seen: unknown[] = []
+  const f = fake({
+    async act({ steps }) {
+      return { ok: true, steps: steps.map(() => ({ ok: true, created: 'gain3' })) }
+    },
+    async page(action) {
+      seen.push(action)
+    },
+  })
+  expect(await go('add GainNode as g\nselect g\nselect osc\nselect none', f.target)).toEqual({
+    ok: true,
+  })
+  expect(seen).toEqual([
+    { do: 'select', node: 'gain3' },
+    { do: 'select', node: 'osc' },
+    { do: 'select' },
+  ])
+  expect(await go('select osc', fake().target)).toMatchObject({
+    ok: false,
+    message: expect.stringContaining('whole app'),
+  })
+})

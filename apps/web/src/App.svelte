@@ -641,6 +641,7 @@
 
   /** A click in either view. `add` is with Shift. */
   function select(id: string | undefined, add = false) {
+    if (!add) recorder.page({ do: 'select', node: id })
     // the text of a tip is only in the code: it is shown there
     if (id?.startsWith('tip:') && !add && !editing) {
       editing = true
@@ -1245,6 +1246,8 @@
       examples,
       filenames,
       load,
+      select,
+      ids: () => [...session.graph.nodes, ...shown.edges].map((n) => n.id),
       view: () => view3d,
       hush,
     },

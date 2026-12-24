@@ -65,6 +65,9 @@ const pages: PageAction[] = [
   { do: 'screenshot' },
   { do: 'screenshot', name: 'first shot' },
   { do: 'loadExample', name: 'cs-80' },
+  { do: 'select', node: 'a>b' },
+  { do: 'select', node: 'tip:my tip' },
+  { do: 'select' },
 ]
 
 test.each(pages)('a page command is read back as it was written: %o', (action) => {

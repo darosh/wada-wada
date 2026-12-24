@@ -32,6 +32,8 @@ export type PageAction =
   | { do: 'camera'; pose: Pose }
   | { do: 'screenshot'; name?: string }
   | { do: 'loadExample'; name: string }
+  /** Selects a node (or a cable, or a tip), which shows its signal; none clears the selection. */
+  | { do: 'select'; node?: string }
 
 export type Command = { line: number } & (
   | { kind: 'step'; step: Step; as?: string; try: boolean }

@@ -249,13 +249,16 @@ export class Recorder {
       this.#theme = action.name
     }
     if (!this.#recording) return
-    this.#line(
-      formatPage(
-        action.do === 'screenshot'
-          ? { do: 'screenshot', name: action.name ?? `shot${++this.#shots}` }
-          : action,
-      ),
-    )
+    this.#line(formatPage(this.#named(action)))
+  }
+
+  /** The action as a line has it: a shot with the name of its number, a selected node by its alias. */
+  #named(action: PageAction): PageAction {
+    if (action.do === 'screenshot')
+      return { do: 'screenshot', name: action.name ?? `shot${++this.#shots}` }
+    if (action.do === 'select' && action.node !== undefined)
+      return { do: 'select', node: this.#ref(action.node) }
+    return action
   }
 
   /** The camera as it is now, for the line `camera`; nothing if there is no camera. */

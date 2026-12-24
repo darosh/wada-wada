@@ -22,8 +22,12 @@ export interface PageHost {
   examples: Record<string, string>
   filenames: Record<string, string>
   load(code: string, filename: string): void
+  /** Selects what a click does: a node, a cable or a tip; none clears the selection. */
+  select(id: string | undefined): void
+  /** The ids of the nodes and cables that can be selected. */
+  ids(): string[]
   view(): { pose(): Pose | undefined; putAt(pose: Pose): void } | undefined
-  /** Hides the code and what is over the picture; gives what puts the code back. */
+  /** Takes away what is over the picture, and gives what brings it back. */
   bare(): Promise<() => void>
 }
 
@@ -47,6 +51,10 @@ export function pageActions(host: PageHost) {
       if (code === undefined)
         return `unknown example "${action.name}": ${Object.keys(host.examples).join(', ')}`
       host.load(code, host.filenames[action.name]!)
+    } else if (action.do === 'select') {
+      if (action.node !== undefined && !host.ids().includes(action.node))
+        return `no node or cable ${action.node}`
+      host.select(action.node)
     } else if (action.do === 'camera') {
       const view = host.view()
       if (!view?.pose()) return 'there is no camera yet: nothing is shown'
