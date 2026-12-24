@@ -8,8 +8,10 @@ import {
   infosIn,
   infosOf,
   readMeta,
+  stripMeta,
   withEvents,
   withTipCables,
+  type Edit,
   type Graph,
 } from '../src/index.ts'
 
@@ -125,4 +127,63 @@ test('a deleted node is no longer what an info is about', () => {
   const graph: Graph = withEvents({ nodes: [gainNode], edges: [] }, code)
   const next = applyChanges(code, editChanges(code, graph, { type: 'delete', node: 'gain' }))
   expect(readMeta(next).meta!.infos).toEqual({ a: { to: ['gone'] } })
+})
+
+// --- edits ---
+
+const codeWithGain = `const ctx = new AudioContext()\nconst gain = new GainNode(ctx)\n${tagged}`
+const gainAt = (code: string) => ({
+  id: 'gain',
+  key: 'gain',
+  type: 'GainNode',
+  instances: { created: 1, alive: 1, started: 0, ended: 0 },
+  source: {
+    file: 'index.js',
+    start: code.indexOf('new GainNode'),
+    end: code.indexOf('(ctx)\n') + 5,
+    line: 2,
+    kind: 'call' as const,
+    variable: 'gain',
+    literals: [],
+  },
+  params: {},
+  props: {},
+})
+const graphOf = (code: string): Graph => {
+  const graph = withEvents({ nodes: [gainAt(code)], edges: [] }, code)
+  const nodes = [...graph.nodes, ...infoNodes(code)]
+  return { nodes, edges: withTipCables(code, nodes, graph.edges) }
+}
+const edited = (document: string, edit: Edit) =>
+  applyChanges(document, editChanges(document, graphOf(document), edit))
+const infosOfMeta = (document: string) => readMeta(document).meta!.infos
+
+test('a cable from an info to a node is put in the block, once', () => {
+  const next = edited(codeWithGain, { type: 'connect', from: 'info:a', to: 'gain' })
+  expect(infosOfMeta(next)).toEqual({ a: { to: ['gain'] } })
+  expect(() => edited(next, { type: 'connect', from: 'info:a', to: 'gain' })).toThrow(
+    'already connected',
+  )
+})
+
+test('an info is not connected to an info, a tip, or from a node', () => {
+  const both = `${tagged}${block({})}`.replace('console.info(2)', 'console.info(2)')
+  expect(() => edited(both, { type: 'connect', from: 'info:a', to: 'info:b' })).toThrow()
+  expect(() => edited(codeWithGain, { type: 'connect', from: 'gain', to: 'info:a' })).toThrow()
+})
+
+test('a cable of an info is taken away', () => {
+  const connected = edited(codeWithGain, { type: 'connect', from: 'info:a', to: 'gain' })
+  const next = edited(connected, { type: 'disconnect', edge: 'info:a>gain' })
+  expect(infosOfMeta(next)).toEqual({ a: {} })
+})
+
+test('an info is placed in the block, and nothing else changes', () => {
+  const next = edited(codeWithGain, { type: 'place', cells: { 'info:a': [2, 1] } })
+  expect(readMeta(next).meta!.cells).toEqual({ 'info:a': [2, 1] })
+  expect(stripMeta(next).trimEnd()).toBe(stripMeta(codeWithGain).trimEnd())
+})
+
+test('an info cannot be added from the menu', () => {
+  expect(() => edited(codeWithGain, { type: 'add', nodeType: 'Info' })).toThrow()
 })

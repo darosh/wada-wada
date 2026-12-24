@@ -78,6 +78,7 @@ const sends = (id: string) =>
   id.startsWith('midiout:') ||
   id.startsWith('monitor:') ||
   id.startsWith('tip:') ||
+  id.startsWith('info:') ||
   id.startsWith(SLIDER_PREFIX)
 
 /** A keyboard that plays these, with nothing written for none. */
@@ -623,6 +624,17 @@ function connectTip(document: string, source: GraphNode, target: GraphNode): Cha
   })
 }
 
+/** An info is about one node more. */
+function connectInfo(document: string, source: GraphNode, target: GraphNode): Change[] {
+  if (source.type !== 'Info' || target.type === 'Info' || target.type === 'Tip')
+    refuse('a connection goes from an info to what it is about')
+  const name = nameOf(source.id)
+  if (readMeta(document).meta?.infos?.[name]?.to?.includes(target.id)) refuse('already connected')
+  return arrange(document, ({ infos }) => {
+    infos[name] = { ...infos[name], to: [...(infos[name]?.to ?? []), target.id] }
+  })
+}
+
 function connectEvent(
   document: string,
   program: () => Program,
@@ -635,6 +647,8 @@ function connectEvent(
   const target = graph.nodes.find((n) => n.id === to)
   if (!source || !target) refuse(`there is no node ${source ? to : from}`)
   // a tip is about any node, a slider included: it is looked at before the slider is
+  if (source!.type === 'Info' || target!.type === 'Info')
+    return connectInfo(document, source!, target!)
   if (source!.type === 'Tip' || target!.type === 'Tip')
     return connectTip(document, source!, target!)
   if (source!.type === 'Slider' || target!.type === 'Slider')
@@ -716,6 +730,12 @@ function disconnectEvent(
   id: string,
 ): Change[] {
   const edge = graph.edges.find((e) => e.id === id) ?? refuse(`there is no cable ${id}`)
+  if (edge!.kind === 'tip' && edge!.from.startsWith('info:'))
+    return arrange(document, ({ infos }) => {
+      const { to = [], ...rest } = infos[nameOf(edge!.from)] ?? {}
+      const left = to.filter((id) => id !== edge!.to)
+      infos[nameOf(edge!.from)] = left.length ? { ...rest, to: left } : rest
+    })
   if (edge!.kind === 'tip')
     return arrange(document, ({ tips }) => {
       const { to = [], ...rest } = tips[nameOf(edge!.from)] ?? {}
@@ -1004,6 +1024,8 @@ export function eventChanges(document: string, graph: Graph, edit: Edit): Change
       if (edit.nodeType === 'MidiOut') return addMidiOut(document)
       if (edit.nodeType === 'MidiMonitor') return addMonitor(document)
       if (edit.nodeType === 'Tip') return addTip(document)
+      if (edit.nodeType === 'Info')
+        return refuse('an info is made in the code: /** info name */ before a console.info')
       if (edit.nodeType === 'Slider') return addSlider(document, program())
       return edit.nodeType === 'Instrument'
         ? addInstrument(document, program())
