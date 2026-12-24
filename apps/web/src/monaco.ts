@@ -26,7 +26,7 @@ typescript.javascriptDefaults.setCompilerOptions({
 typescript.javascriptDefaults.setDiagnosticsOptions({
   // what is imported comes from a CDN or the sandbox: there is nothing to find here.
   // And the code runs as a module, with `await` at its top, also without an import.
-  diagnosticCodesToIgnore: [1375, 1378, 2306, 2307, 2792, 7016],
+  diagnosticCodesToIgnore: [1375, 1378, 2306, 2307, 2792, 7016, 2556],
   noSuggestionDiagnostics: true,
 })
 
