@@ -5,6 +5,7 @@ import { eventChanges } from './event-edits.ts'
 import {
   readMeta,
   forgetSliders,
+  forgetInfos,
   forgetTips,
   tipsPointAt,
   type NodeCell,
@@ -674,14 +675,16 @@ function removeAndForget(document: string, program: Program, graph: Graph, node:
   const { meta } = readMeta(document)
   const listed =
     tipsPointAt(meta, node) ||
+    Object.values(meta?.infos ?? {}).some((info) => info.to?.includes(node)) ||
     Object.values(meta?.sliders ?? {}).some((s) => s.to === node) ||
     meta?.nodes?.[node] ||
     meta?.cells?.[node] ||
     meta?.collapsed?.[node] ||
     Object.values(meta?.groups ?? {}).some((g) => g.members.includes(node))
   if (!listed) return removed
-  const forget = arrange(document, ({ nodes, cells, groups, collapsed, tips, sliders }) => {
+  const forget = arrange(document, ({ nodes, cells, groups, collapsed, tips, infos, sliders }) => {
     forgetTips(tips, node)
+    forgetInfos(infos, node)
     forgetSliders(sliders, node)
     delete collapsed[node]
     delete nodes[node]

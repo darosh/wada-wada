@@ -61,6 +61,7 @@ type Arranged = Required<
     | 'monitors'
     | 'clips'
     | 'tips'
+    | 'infos'
     | 'sliders'
     | 'collapsed'
   >
@@ -80,6 +81,7 @@ export function arrange(document: string, change: (meta: Arranged) => void) {
   const monitors = { ...meta?.monitors }
   const clips = { ...meta?.clips }
   const tips = { ...meta?.tips }
+  const infos = { ...meta?.infos }
   const sliders = { ...meta?.sliders }
   const collapsed = { ...meta?.collapsed }
   change({
@@ -93,6 +95,7 @@ export function arrange(document: string, change: (meta: Arranged) => void) {
     monitors,
     clips,
     tips,
+    infos,
     sliders,
     collapsed,
   })
@@ -109,6 +112,7 @@ export function arrange(document: string, change: (meta: Arranged) => void) {
     monitors,
     clips,
     tips,
+    infos,
     sliders,
     collapsed,
   }

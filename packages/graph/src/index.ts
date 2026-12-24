@@ -9,6 +9,8 @@ export {
   instrumentId,
   keyboardId,
   tipId,
+  infoId,
+  infoNodes,
   sliderId,
   tipsOf,
   withTipCables,

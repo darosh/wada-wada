@@ -48,6 +48,7 @@ export const eventTypes = [
   'MidiOut',
   'MidiMonitor',
   'Tip',
+  'Info',
   'Slider',
 ] as const
 export type EventType = (typeof eventTypes)[number]
@@ -85,6 +86,8 @@ export type EventInfo =
   | { kind: 'monitor'; mode: 'roll' | 'info' }
   /** A tip says its text. It sends and takes nothing. */
   | { kind: 'tip'; text: string }
+  /** An info says what a tagged `console.info` said last. It sends and takes nothing. */
+  | { kind: 'info'; text: string }
   /**
    * A slider. A Parameter slider controls the parameter `param` of the node `to`; a
    * Variable slider the `const` `variable`, whose number is `value`.

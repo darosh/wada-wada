@@ -15,6 +15,7 @@ import {
   PAD_PREFIX,
   isNodeEntry,
   TIP_TEXT,
+  forgetInfos,
   forgetTips,
   tipsPointAt,
   playedBy,
@@ -848,14 +849,16 @@ function tidy(
   const sent = clipsSending(meta, id, instrument)
   const listed =
     tipsPointAt(meta, id) ||
+    Object.values(meta?.infos ?? {}).some((info) => info.to?.includes(id)) ||
     meta?.nodes?.[id] ||
     meta?.cells?.[id] ||
     Object.values(meta?.groups ?? {}).some((g) => g.members.includes(id))
   if (!drop && !listed && !played.length && !listing && !sent) return []
   return arrange(document, (meta) => {
-    const { nodes, cells, groups, keyboards, pads, midi, clips, tips } = meta
+    const { nodes, cells, groups, keyboards, pads, midi, clips, tips, infos } = meta
     drop?.(meta)
     forgetTips(tips, id)
+    forgetInfos(infos, id)
     forgetClips(clips, id, instrument)
     delete nodes[id]
     delete cells[id]
@@ -902,9 +905,10 @@ function deleteEvent(
     })
 
   if (node!.type === 'MidiIn')
-    return arrange(document, ({ midi, nodes, cells, groups, tips }) => {
+    return arrange(document, ({ midi, nodes, cells, groups, tips, infos }) => {
       delete midi[name]
       forgetTips(tips, id)
+      forgetInfos(infos, id)
       delete nodes[id]
       delete cells[id]
       without(groups, [id])
@@ -914,9 +918,10 @@ function deleteEvent(
     return refuse('a Variable slider is removed in the code')
 
   if (node!.type === 'Slider')
-    return arrange(document, ({ sliders, tips, nodes, cells, groups }) => {
+    return arrange(document, ({ sliders, tips, infos, nodes, cells, groups }) => {
       delete sliders[name]
       forgetTips(tips, id)
+      forgetInfos(infos, id)
       delete nodes[id]
       delete cells[id]
       without(groups, [id])

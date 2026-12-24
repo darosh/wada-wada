@@ -1,5 +1,17 @@
 import { expect, test } from 'vite-plus/test'
-import { infosIn, infosOf } from '../src/index.ts'
+import {
+  applyChanges,
+  editChanges,
+  forgetInfos,
+  infoId,
+  infoNodes,
+  infosIn,
+  infosOf,
+  readMeta,
+  withEvents,
+  withTipCables,
+  type Graph,
+} from '../src/index.ts'
 
 test('a tagged console.info is found, with where its parentheses are', () => {
   const code = '/** info a */ console.info("x")'
@@ -39,4 +51,78 @@ test('code that does not parse has no infos', () => {
 test('infosOf reads the index.js section and adds its offset', () => {
   const document = '/** info a */ console.info("x")\n'
   expect(infosOf(document).map((c) => c.id)).toEqual(['a'])
+})
+
+// --- nodes and cables ---
+
+const block = (infos: unknown) =>
+  `/* @wada\n{\n  "version": 2,\n  "infos": ${JSON.stringify(infos)}\n}\n*/\n`
+
+const tagged = `/** info a */ console.info(1)
+/** info b */ console.info(2)
+/** info a */ console.info(3)
+`
+
+test('infoNodes makes one node per id, with the text it is given', () => {
+  const nodes = infoNodes(tagged, { a: 'hello' })
+  expect(nodes.map((n) => [n.id, n.type, n.event])).toEqual([
+    ['info:a', 'Info', { kind: 'info', text: 'hello' }],
+    ['info:b', 'Info', { kind: 'info', text: '' }],
+  ])
+  expect(infoId('a')).toBe('info:a')
+  expect(nodes[0]!.source).toMatchObject({ line: 1 })
+})
+
+test('an infos entry without a tagged call makes no node', () => {
+  expect(infoNodes(`console.info(1)\n${block({ zzz: {} })}`)).toEqual([])
+})
+
+const gain = { id: 'gain1', key: 'gain1', type: 'GainNode' } as never
+
+test('the cables of an info go to the nodes there are', () => {
+  const document = `${tagged}${block({ a: { to: ['gain1', 'gone'] } })}`
+  const nodes = [...infoNodes(document), gain]
+  const edges = withTipCables(document, nodes, [])
+  expect(edges).toMatchObject([{ id: 'info:a>gain1', from: 'info:a', to: 'gain1', kind: 'tip' }])
+})
+
+test('the cable of an info needs the node of the info', () => {
+  const document = `console.info(1)\n${block({ a: { to: ['gain1'] } })}`
+  expect(withTipCables(document, [gain], [])).toEqual([])
+})
+
+test('infos that are not objects of nodes are refused', () => {
+  for (const infos of [[], { a: 1 }, { a: { to: 'x' } }, { a: { to: [1] } }])
+    expect(readMeta(block(infos)).error).toBeTruthy()
+  expect(readMeta(block({ a: { to: ['x'] } })).error).toBeUndefined()
+})
+
+test('forgetInfos takes a node out of what infos are about', () => {
+  const infos = { a: { to: ['x', 'y'] }, b: { to: ['x'] } }
+  forgetInfos(infos, 'x')
+  expect(infos).toEqual({ a: { to: ['y'] }, b: {} })
+})
+
+test('a deleted node is no longer what an info is about', () => {
+  const code = `const ctx = new AudioContext()\nconst gain = new GainNode(ctx)\n${tagged}${block({ a: { to: ['gain', 'gone'] } })}`
+  const gainNode = {
+    id: 'gain',
+    key: 'gain',
+    type: 'GainNode',
+    instances: { created: 1, alive: 1, started: 0, ended: 0 },
+    source: {
+      file: 'index.js',
+      start: code.indexOf('new GainNode'),
+      end: code.indexOf('(ctx)\n') + 5,
+      line: 2,
+      kind: 'call' as const,
+      variable: 'gain',
+      literals: [],
+    },
+    params: {},
+    props: {},
+  }
+  const graph: Graph = withEvents({ nodes: [gainNode], edges: [] }, code)
+  const next = applyChanges(code, editChanges(code, graph, { type: 'delete', node: 'gain' }))
+  expect(readMeta(next).meta!.infos).toEqual({ a: { to: ['gone'] } })
 })

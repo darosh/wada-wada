@@ -133,6 +133,21 @@ export function forgetTips(tips: Record<string, MetaTip>, id: string) {
   }
 }
 
+/** An Info of the graph: what a tagged `console.info` says. Its text is not kept, only what it is about. */
+export interface MetaInfo {
+  /** The ids of the nodes that it is about: a cable to each, which carries nothing. */
+  to?: string[]
+}
+
+/** Takes a node out of what infos are about. */
+export function forgetInfos(infos: Record<string, MetaInfo>, id: string) {
+  for (const [name, { to, ...rest }] of Object.entries(infos)) {
+    if (!to?.includes(id)) continue
+    const left = to.filter((other) => other !== id)
+    infos[name] = left.length ? { ...rest, to: left } : rest
+  }
+}
+
 /** A Parameter slider of the graph: it controls one parameter of a node. */
 export interface MetaSlider {
   /** The id of the node, and the name of its parameter. */
@@ -182,6 +197,8 @@ export interface Meta {
   clips?: Record<string, MetaClip>
   /** By name, the node is `tip:<name>`. */
   tips?: Record<string, MetaTip>
+  /** By the id of the tag in the code, the node is `info:<id>`. */
+  infos?: Record<string, MetaInfo>
   /** By name, the node is `slider:<name>`. */
   sliders?: Record<string, MetaSlider>
   /** Anything else is kept as it is. */
@@ -211,6 +228,18 @@ function checkTips(tips: unknown) {
     )
   )
     throw new Error(`"tips" must give a text and nodes for each name`)
+}
+
+function checkInfos(infos: unknown) {
+  if (
+    !isRecord(infos) ||
+    !Object.values(infos).every(
+      (t) =>
+        isRecord(t) &&
+        (t.to === undefined || (Array.isArray(t.to) && t.to.every((id) => typeof id === 'string'))),
+    )
+  )
+    throw new Error(`"infos" must give nodes for each id`)
 }
 
 function checkSliders(sliders: unknown) {
@@ -319,6 +348,7 @@ function check(meta: unknown): asserts meta is Meta {
     throw new Error(`"keyboards" must give an object for each name`)
   checkNodes(meta)
   checkTips(tips)
+  checkInfos(meta.infos ?? {})
   checkSliders(meta.sliders ?? {})
 }
 

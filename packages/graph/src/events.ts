@@ -2,6 +2,7 @@
 // observed: an instrument is a JSDoc declaration, a sequence is a top-level `play(…)`
 // of `@wada-wada/runtime`, and a keyboard is in the metadata block. Their cables are
 // `"event"` edges, from what sends notes to the instrument that plays them.
+import { infosOf } from './infos.ts'
 import { instrumentsOf, type Instrument } from './instruments.ts'
 import {
   KEYBOARD_PITCH,
@@ -34,6 +35,7 @@ export const midiId = (name: string) => `midi:${name}`
 export const midiOutId = (name: string) => `midiout:${name}`
 export const monitorId = (name: string) => `monitor:${name}`
 export const tipId = (name: string) => `tip:${name}`
+export const infoId = (id: string) => `info:${id}`
 export const sliderId = (name: string) => `slider:${name}`
 
 /** One entry of the voices of a pattern: `{ kick: playKick }` or `{ playKick }`. */
@@ -329,9 +331,46 @@ export function tipsOf(document: string): GraphNode[] {
   })
 }
 
+/**
+ * The infos of a document: one node for each id of a tagged `console.info`. `says` is what
+ * each said last, which the running code knows and the document does not.
+ */
+export function infoNodes(document: string, says: Readonly<Record<string, string>> = {}) {
+  const nodes = new Map<string, GraphNode>()
+  for (const call of infosOf(document))
+    if (!nodes.has(call.id))
+      nodes.set(call.id, {
+        ...make(infoId(call.id), 'Info', 0, 0),
+        source: site(document, call.start, call.end, 'declare'),
+        event: { kind: 'info', text: says[call.id] ?? '' },
+      })
+  return [...nodes.values()]
+}
+
+/** The cables of infos to what they are about: of the infos and the nodes that there are. */
+function infoCables(document: string, nodes: readonly GraphNode[]): GraphEdge[] {
+  const ids = new Set(nodes.filter((n) => n.type !== 'Info' && n.type !== 'Tip').map((n) => n.id))
+  const infos = new Set(nodes.filter((n) => n.type === 'Info').map((n) => n.id))
+  return Object.entries(readMeta(document).meta?.infos ?? {}).flatMap(([name, { to = [] }]) =>
+    [...new Set(to)]
+      .filter((id) => infos.has(infoId(name)) && ids.has(id))
+      .map((id): GraphEdge => ({
+        id: `${infoId(name)}>${id}`,
+        from: infoId(name),
+        to: id,
+        kind: 'tip',
+        output: 0,
+        input: 0,
+        sources: [],
+        live: 0,
+        total: 0,
+      })),
+  )
+}
+
 /** The cables of tips to what they are about: of the tips and the nodes that there are. */
 function tipCables(document: string, nodes: readonly GraphNode[]): GraphEdge[] {
-  const ids = new Set(nodes.filter((n) => n.type !== 'Tip').map((n) => n.id))
+  const ids = new Set(nodes.filter((n) => n.type !== 'Tip' && n.type !== 'Info').map((n) => n.id))
   const tips = new Set(nodes.filter((n) => n.type === 'Tip').map((n) => n.id))
   return Object.entries(readMeta(document).meta?.tips ?? {}).flatMap(([name, { to = [] }]) =>
     [...new Set(to)]
@@ -407,6 +446,7 @@ export const withTipCables = (
 ) => [
   ...edges.filter((e) => e.kind !== 'tip' && e.kind !== 'control'),
   ...tipCables(document, nodes),
+  ...infoCables(document, nodes),
   ...sliderCables(document, nodes),
 ]
 
