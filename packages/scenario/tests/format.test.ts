@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test'
-import { formatStep, parse, type Step } from '../src/index.ts'
+import { formatPage, formatStep, parse, type PageAction, type Step } from '../src/index.ts'
 
 const samples: [Step, string?][] = [
   [{ action: 'add', nodeType: 'GainNode' }],
@@ -57,4 +57,17 @@ test('formatStep is the inverse of parse', () => {
 test('formatStep refuses what a file cannot hold', () => {
   expect(() => formatStep({ action: 'setSource', code: 'a\n  end \n' })).toThrow(/end/)
   expect(() => formatStep({ action: 'ungroup', name: 'a"b' })).toThrow(/"/)
+})
+
+const pages: PageAction[] = [
+  { do: 'theme', name: 'neon' },
+  { do: 'camera', pose: { x: 1.5, y: -2, z: 0, reach: 312.125, tilt: 45, yaw: -10 } },
+  { do: 'screenshot' },
+  { do: 'screenshot', name: 'first shot' },
+  { do: 'loadExample', name: 'cs-80' },
+]
+
+test.each(pages)('a page command is read back as it was written: %o', (action) => {
+  const parsed = parse(formatPage(action))
+  expect(parsed.ok && parsed.scenario.commands).toEqual([{ line: 1, kind: 'page', action }])
 })

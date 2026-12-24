@@ -16,12 +16,30 @@ export type Expectation =
 /** What a scenario asks of the page itself, which only a target that is the whole app can do. */
 export type UiAction = 'open editor' | 'close editor'
 
+/** Where the camera is: what it looks at, the floor's height, its distance, tilt and turn. */
+export interface Pose {
+  x: number
+  y: number
+  z: number
+  reach: number
+  tilt: number
+  yaw: number
+}
+
+/** What a scenario asks of the page that is more than showing the code: only the whole app does it. */
+export type PageAction =
+  | { do: 'theme'; name: string }
+  | { do: 'camera'; pose: Pose }
+  | { do: 'screenshot'; name?: string }
+  | { do: 'loadExample'; name: string }
+
 export type Command = { line: number } & (
   | { kind: 'step'; step: Step; as?: string; try: boolean }
   | { kind: 'wait'; ms: number }
   | { kind: 'speed'; factor: number }
   | { kind: 'reset' }
   | { kind: 'ui'; action: UiAction }
+  | { kind: 'page'; action: PageAction }
   | { kind: 'expect'; expect: Expectation }
 )
 

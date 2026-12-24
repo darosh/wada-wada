@@ -309,3 +309,45 @@ test('expect pending looks again until the app says so', async () => {
   expect(await go('expect pending true', target, { sleep: async () => {} })).toEqual({ ok: true })
   expect(await go('expect pending false', target)).toMatchObject({ ok: false, line: 1 })
 })
+
+test('commands of the page go to the target in order, and a failure ends the run with its reason', async () => {
+  const seen: unknown[] = []
+  const f = fake({
+    async page(action) {
+      seen.push(action)
+      if (action.do === 'theme' && action.name === 'bad') return 'unknown theme "bad"'
+    },
+  })
+  const text = 'theme neon\ncamera 0 0 0 100 0 0\nscreenshot a\nload example cs-80'
+  expect(await go(text, f.target)).toEqual({ ok: true })
+  expect(seen.map((a) => (a as { do: string }).do)).toEqual([
+    'theme',
+    'camera',
+    'screenshot',
+    'loadExample',
+  ])
+  expect(await go('theme bad\nscreenshot', f.target)).toEqual({
+    ok: false,
+    line: 1,
+    message: 'unknown theme "bad"',
+  })
+})
+
+test('a target that is only the document refuses the page, except a screenshot, which is none', async () => {
+  expect(await go('theme neon', fake().target)).toMatchObject({
+    ok: false,
+    line: 1,
+    message: expect.stringContaining('whole app'),
+  })
+  expect(await go('screenshot a', fake().target)).toEqual({ ok: true })
+})
+
+test('the pause before a step is also before a page command', async () => {
+  const waits: number[] = []
+  const f = fake({ page: async () => undefined })
+  await go('theme neon\nscreenshot', f.target, {
+    pause: 500,
+    sleep: async (ms: number) => void waits.push(ms),
+  })
+  expect(waits.filter((ms) => ms === 500)).toHaveLength(2)
+})

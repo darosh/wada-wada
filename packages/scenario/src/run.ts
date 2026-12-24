@@ -1,4 +1,4 @@
-import type { Command, Expectation, Scenario, Step, UiAction } from './types.ts'
+import type { Command, Expectation, PageAction, Scenario, Step, UiAction } from './types.ts'
 
 interface Failure {
   code: string
@@ -36,6 +36,8 @@ export interface Target {
   restartReason?(): string | Promise<string>
   /** Does something to the page itself. Only a target that is the whole app has it. */
   ui?(action: UiAction): Promise<void>
+  /** Does a thing of the page that only the whole app can: a theme, the camera, a shot. A text is why it could not. */
+  page?(action: PageAction): Promise<string | void>
 }
 
 export interface RunOptions {
@@ -179,6 +181,15 @@ async function doUi(action: UiAction, target: Target): Promise<string | undefine
   return undefined
 }
 
+/** Asks the page for a theme, a camera, a shot or an example. A shot is none where nothing takes it. */
+async function doPage(action: PageAction, target: Target): Promise<string | undefined> {
+  if (!target.page) {
+    if (action.do === 'screenshot') return undefined
+    return `'${action.do}' needs the whole app: this target is only the document`
+  }
+  return (await target.page(action)) || undefined
+}
+
 /** Takes a step. The failure it ends the run with, if it does not hold. */
 async function takeStep(
   command: Extract<Command, { kind: 'step' }>,
@@ -231,6 +242,7 @@ async function perform(
 ) {
   if (command.kind === 'reset') state.baseline = await target.restarts()
   else if (command.kind === 'ui') return doUi(command.action, target)
+  else if (command.kind === 'page') return doPage(command.action, target)
   else if (command.kind === 'step') return takeStep(command, target, aliases, state)
   else if (command.kind === 'expect')
     return settled(resolveExpectation(command.expect, aliases), target, state, sleep)
@@ -272,7 +284,8 @@ export async function run(
   for (const command of scenario.commands) {
     if (signal?.aborted) return stopped(command.line)
     options.onLine?.(command)
-    if (pause && (command.kind === 'step' || command.kind === 'ui')) await rest(pause)
+    if (pause && (command.kind === 'step' || command.kind === 'ui' || command.kind === 'page'))
+      await rest(pause)
     if (command.kind === 'wait') await rest(command.ms)
     if (signal?.aborted) return stopped(command.line)
     if (command.kind === 'speed') own = command.factor

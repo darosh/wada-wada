@@ -1,4 +1,4 @@
-import type { Command, Expectation, ParseError, Scenario, Step } from './types.ts'
+import type { Command, Expectation, ParseError, Pose, Scenario, Step } from './types.ts'
 
 interface Token {
   text: string
@@ -244,6 +244,36 @@ function expectation(args: Token[]): Expectation {
   return parser(args)
 }
 
+const POSE = ['x', 'y', 'z', 'reach', 'tilt', 'yaw'] as const
+
+/** The commands of the page that are no editor: the theme, the camera, a shot, an example. */
+function pageCommand(line: number, verb: string, args: Token[]): Command | undefined {
+  if (verb === 'theme') {
+    if (args.length !== 1) throw new Error('theme takes a name')
+    return { line, kind: 'page', action: { do: 'theme', name: args[0]!.text } }
+  }
+  if (verb === 'camera') {
+    if (args.length !== POSE.length) throw new Error(`camera takes ${POSE.join(' ')}`)
+    const pose = Object.fromEntries(
+      POSE.map((name, i) => [name, number(args[i], `camera ${name}`)]),
+    )
+    return { line, kind: 'page', action: { do: 'camera', pose: pose as unknown as Pose } }
+  }
+  if (verb === 'screenshot') {
+    if (args.length > 1) throw new Error('screenshot takes a name, or none')
+    return {
+      line,
+      kind: 'page',
+      action: { do: 'screenshot', ...(args[0] ? { name: args[0].text } : {}) },
+    }
+  }
+  if (verb === 'load') {
+    if (args.length !== 2 || args[0]!.text !== 'example')
+      throw new Error('load takes example and a name')
+    return { line, kind: 'page', action: { do: 'loadExample', name: args[1]!.text } }
+  }
+}
+
 /** The commands that are no step: waiting, speed, the page, counting, expecting. */
 function control(line: number, verb: string, args: Token[]): Command | undefined {
   if (verb === 'wait') {
@@ -260,6 +290,8 @@ function control(line: number, verb: string, args: Token[]): Command | undefined
       throw new Error(`${verb} takes editor`)
     return { line, kind: 'ui', action }
   }
+  const page = pageCommand(line, verb, args)
+  if (page) return page
   if (verb === 'reset') {
     if (args.length !== 1 || args[0]!.text !== 'restart') throw new Error('reset takes restart')
     return { line, kind: 'reset' }

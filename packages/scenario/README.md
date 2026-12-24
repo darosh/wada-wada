@@ -67,6 +67,10 @@ A `run` is started from a click, as a browser wants; it is silent.
 ## Other commands
 
 - `open editor`, `close editor`: show or hide the code over the view, as Escape does. Only for the whole app (`apps/web/tests/browser/scenarios-app.test.ts`); the bare-workspace harness skips a scenario that has them.
+- `theme <name>`: sets the theme of the app (the names of `t`). Only for the whole app.
+- `camera <x> <y> <z> <reach> <tilt> <yaw>`: puts the 3D camera at a pose, with no glide. Only for the whole app. The recorder writes it for the hotkey `v`.
+- `screenshot [name]`: closes the editor, lets the HUD fade, and takes the picture of the window through `window.__wadaCapture.shot(name)`, which a driver provides (`vp run banner`). With none, it does nothing. The recorder writes it for the hotkey `x`.
+- `load example <name>`: opens the example of that name (`examples/` without `.js`, as the `[` and `]` keys do). Only for the whole app.
 - `wait <ms>`: waits. With `speed` it is shorter or longer.
 - `speed <factor>`: from here on `wait` lasts `ms / factor`, on top of the speed that the player has. For a demo.
 - `reset restart`: counts restarts from here.

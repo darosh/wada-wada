@@ -1,5 +1,5 @@
 // The inverse of `parse` for steps: a step as the lines of a scenario.
-import type { Step } from './types.ts'
+import type { PageAction, Step } from './types.ts'
 
 const NUMBER_OR_BOOLEAN = /^(-?\d+(\.\d+)?|true|false)$/
 
@@ -58,4 +58,14 @@ export function formatStep(step: Step, as?: string): string {
   ].join(' ')
   if (step.action !== 'setSource' && step.action !== 'setLines') return head
   return [head, ...body(step.code as string), 'end'].join('\n')
+}
+
+/** A command of the page as a line. */
+export function formatPage(action: PageAction): string {
+  if (action.do === 'theme') return `theme ${word(action.name)}`
+  if (action.do === 'loadExample') return `load example ${word(action.name)}`
+  if (action.do === 'screenshot')
+    return action.name === undefined ? 'screenshot' : `screenshot ${word(action.name)}`
+  const { x, y, z, reach, tilt, yaw } = action.pose
+  return `camera ${[x, y, z, reach, tilt, yaw].map(word).join(' ')}`
 }
