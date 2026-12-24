@@ -6,6 +6,8 @@ Live demo: https://darosh.github.io/wada-wada
 
 **Supported:** Chrome and other Chromium-based browsers, on a desktop. Elsewhere, iPad included, parts do not work yet.
 
+![wada-wada web app screenshots](./assets/banner.webp)
+
 ## Contents
 
 - [Usage](#usage)

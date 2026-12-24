@@ -142,3 +142,9 @@ Types of node the browser has (see the list in the README) that show only a labe
 - [x] hud btns gap
 - [x] doc tip/info directives
 - [ ] reorg examples
+- [x] banner
+- [ ] hotkeys help
+- [ ] tooltip
+- [x] edit btn
+- [ ] tip selecting bug
+- [ ] inline tip compound better target?

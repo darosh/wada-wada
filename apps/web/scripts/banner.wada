@@ -1,61 +1,41 @@
-# the banner of the app (`vp run banner`): four examples, three shots each, 12 in all. The theme
-# changes now and then, and the camera goes from a look from above to a look from the side.
-# It needs the whole app and a driver that takes the shots (apps/web/scripts/banner.ts); it is not in
-# tests/scenarios, which the tests play. A shot is saved as its number and its name here.
-# The poses are `camera x y z reach tilt yaw`; x, y and reach are those that the
-# app frames an example with (the tilt and the turn stay as they were, so each example says them).
-# To change a pose: record in the app (`r`, Record), turn the camera, press v for its line, and x for a shot.
-open editor
-theme neon
+# v: camera
+# x: shot
 
-# a chain of an oscillator, a filter and gains
-load example composite-synth
-run
-wait 2500
-camera -3.464 1.5 0 17.516 0 0
-screenshot synth-flat
-camera -3.464 1.5 0 14.9 50 25
-screenshot synth-tilted
-theme therapy
-camera -3.464 1.5 0 13.1 55 -30
-screenshot synth-close
-
-# a keyboard that plays it
+hide info
+show hud
 theme candy
-load example play-piano
-run
-wait 2500
-camera -3.464 -0.75 0 17.516 0 0
-screenshot piano-flat
-camera -3.464 -0.75 0 14.9 50 25
-screenshot piano-tilted
-theme bw
-camera -3.464 -0.75 0 13.1 55 -30
-screenshot piano-close
-
-# a branching voice
-theme matrix
-load example formant
-run
-wait 2500
-camera -6.062 0 0 28.228 0 0
-screenshot formant-flat
-camera -6.062 0 0 24 50 25
-screenshot formant-tilted
-theme honey
-camera -6.062 0 0 22 55 -30
-screenshot formant-close
-
-# a whole synthesizer
-theme neon
 load example cs-80
+open editor
+camera -10.9 -0.61 -0 95.269 0 0
+screenshot cs-a
+
+close editor
+select destination
 run
-wait 3000
-camera -1.732 -0.75 0 95.27 0 0
-screenshot cs80-flat
-camera -1.732 -0.75 0 80 40 -20
-screenshot cs80-tilted
-theme candy
-camera -1.732 -0.75 0 60 45 30
-screenshot cs80-close
+camera -4.049 -5.5 -0 50.073 60 0
+screenshot cs-b
 stop
+
+theme neon
+show hud
+show info
+load example play-piano
+camera -3.464 -0.75 0 13.33 60 0
+select keyboard:keys
+screenshot piano-a
+
+theme matrix
+load example multichannel-drums
+open editor
+run
+hide hud
+camera -0.433 0.75 0 38.813 0 0
+screenshot multi-a
+
+theme bw
+hide hud
+close editor
+load example composite-fx
+camera -4.33 0 0 15.655 0 0
+select output
+screenshot compo-a
