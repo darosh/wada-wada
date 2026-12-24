@@ -108,6 +108,27 @@ No restart does not say that an edit is heard: a value that other code reads, su
 only in the text until the next `run`. `expect pending` tells the two apart. It stays `true` until that run,
 and it turns a moment after the edit, so put `wait 1000` before `expect pending false`.
 
+## Making a banner
+
+`vp run banner` plays `apps/web/tests/scenarios/demo_banner.wada` in the whole app, in the installed Chrome (set
+`CHROME` if it is not in the macOS place), and makes `assets/banner.gif` and `assets/banner.webp` of its
+`screenshot` steps. It needs `ffmpeg` (the scaling and the GIF) and `img2webp` (`brew install webp`, the animated
+WebP). It starts a dev server of its own and stops it. Flags after the command replace those of the script:
+
+| Flag                                 | Default            |                                                                                                   |
+| ------------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------- |
+| `--size WxH`                         | `1600x1200`        | the window                                                                                        |
+| `--scale`                            | `0.5`              | the size of the output, as a part of the window                                                   |
+| `--frame`                            | `350`              | ms that each shot is shown                                                                        |
+| `--compression`                      | `50`               | 0 to 100: WebP quality is `100 - n`; the GIF has `256 - n * 2.24` colors, and less dither from 70 |
+| `--out`                              | `./assets/banner`  | the path of the files, without the extension                                                      |
+| `--scenario`                         | `demo_banner.wada` | the scenario to play                                                                              |
+| `--shots`                            |                    | fail unless the scenario takes this many shots                                                    |
+| `--headed`, `--url`, `--keep-frames` |                    | show the window; use an app that runs; keep the PNG files                                         |
+
+To make the scenario by hand in the app: Record in the panel (`r`), do the edits, turn the camera and press `v` for
+its line, press `x` for a shot. A theme change is written by itself.
+
 ## Writing one from a patch
 
 To turn an existing patch into a scenario, start with its smallest working form:

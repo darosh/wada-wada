@@ -1,5 +1,6 @@
 // The commands of a scenario that need the whole page (theme, camera, shot, example), played by
 // `window.wada.scenario.play`, the way the driver of the banner plays them.
+import { parse } from '@wada-wada/scenario'
 import { themeNames, themeOf } from '@wada-wada/ui-3d'
 import { beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser/context'
@@ -7,6 +8,11 @@ import { examplesByName } from '../../src/examples.ts'
 
 type Result = { ok: true } | { ok: false; line?: number; message: string }
 type Pose = { x: number; y: number; z: number; reach: number; tilt: number; yaw: number }
+const demo = import.meta.glob('../scenarios/demo_banner.wada', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>
 const one = (selector: string) => {
   const element = document.querySelector<HTMLElement>(selector)
   if (!element) throw new Error(`no ${selector}`)
@@ -118,4 +124,18 @@ describe('page commands of a scenario', () => {
   test('a text that does not parse says the line', async () => {
     expect(await play('run\ncamera 1 2')).toMatchObject({ ok: false, line: 2 })
   }, 30_000)
+})
+
+test('the demo of the banner reads, takes 12 shots, and names examples and themes that exist', () => {
+  const text = Object.values(demo)[0]
+  expect(text).toBeDefined()
+  const parsed = parse(text!)
+  if (!parsed.ok) throw new Error(parsed.errors.map((e) => `${e.line} ${e.message}`).join('\n'))
+  const pages = parsed.scenario.commands.flatMap((c) => (c.kind === 'page' ? [c.action] : []))
+  expect(pages.filter((a) => a.do === 'screenshot')).toHaveLength(12)
+  const { examples } = examplesByName()
+  for (const a of pages) {
+    if (a.do === 'loadExample') expect(Object.keys(examples)).toContain(a.name)
+    if (a.do === 'theme') expect(themeNames).toContain(a.name)
+  }
 })
