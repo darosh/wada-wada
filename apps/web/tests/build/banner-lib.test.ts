@@ -13,7 +13,6 @@ test('the defaults are the banner of the project', () => {
     shots: undefined,
     headed: false,
     url: undefined,
-    keepFrames: false,
   })
 })
 
@@ -38,7 +37,6 @@ test('each flag is read, and the last of a flag wins', () => {
     '--headed',
     '--url',
     'http://localhost:1/',
-    '--keep-frames',
   ])
   expect(o).toEqual({
     size: { width: 800, height: 600 },
@@ -50,7 +48,6 @@ test('each flag is read, and the last of a flag wins', () => {
     shots: 3,
     headed: true,
     url: 'http://localhost:1/',
-    keepFrames: true,
   })
 })
 
@@ -62,6 +59,8 @@ test.each([
   [['--size', '800'], 'size'],
   [['--frame', '5'], 'frame'],
   [['--nonsense'], '--nonsense'],
+  // the frames are always kept, in the folder of the driver
+  [['--keep-frames'], '--keep-frames'],
   [['--scale'], 'scale'],
 ])('bad input %j says which flag', (argv, word) => {
   expect(() => parseOptions(argv)).toThrow(word)

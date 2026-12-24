@@ -6,9 +6,8 @@
 // page, and it saves what the window shows. ffmpeg scales the frames and makes the GIF, and
 // `img2webp` makes the animated WebP.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser } from 'playwright'
@@ -16,6 +15,8 @@ import { gifArgs, parseOptions, scaleArgs, webpArgs, type Options } from './bann
 
 const root = fileURLToPath(new URL('../../..', import.meta.url))
 const web = fileURLToPath(new URL('..', import.meta.url))
+/** The shots and what is made of them, kept to look at: made anew by each run, not in git. */
+const work = fileURLToPath(new URL('./banner-work', import.meta.url))
 
 class Failure extends Error {}
 
@@ -152,9 +153,9 @@ async function main() {
   need('ffmpeg', 'brew install ffmpeg')
   need('img2webp', 'brew install webp')
   if (!existsSync(scenario)) throw new Failure(`no scenario ${o.scenario}`)
-  const work = mkdtempSync(path.join(tmpdir(), 'wada-banner-'))
+  rmSync(work, { recursive: true, force: true })
   const [frames, small] = [path.join(work, 'frames'), path.join(work, 'small')]
-  for (const dir of [frames, small]) mkdirSync(dir)
+  for (const dir of [frames, small]) mkdirSync(dir, { recursive: true })
   let server: ChildProcess | undefined
   const stopServer = () => {
     // the group: `vp` starts the server as a process of its own
@@ -192,10 +193,9 @@ async function main() {
     const files = Array.from({ length: taken }, (_, i) => path.join(small, frameFile(i + 1)))
     run('img2webp', webpArgs(files, o))
     for (const ext of ['gif', 'webp']) console.log(`${o.out}.${ext}  ${kb(`${o.out}.${ext}`)}`)
+    console.log(`the shots are in ${frames}`)
   } finally {
     stopServer()
-    if (o.keepFrames) console.log(`the frames are in ${work}`)
-    else rmSync(work, { recursive: true, force: true })
   }
 }
 

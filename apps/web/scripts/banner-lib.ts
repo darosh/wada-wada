@@ -16,7 +16,6 @@ export interface Options {
   headed: boolean
   /** An app that already runs: the driver starts none. */
   url: string | undefined
-  keepFrames: boolean
 }
 
 const number = (flag: string, value: string | undefined) => {
@@ -34,7 +33,6 @@ const within = (flag: string, n: number, low: number, high: number, what: string
 /** What each flag does to the options: it reads its value with `next`. */
 const FLAGS: Record<string, (o: Options, next: () => string | undefined) => void> = {
   '--headed': (o) => void (o.headed = true),
-  '--keep-frames': (o) => void (o.keepFrames = true),
   '--size': (o, next) => {
     const [, w, h] = /^(\d+)x(\d+)$/.exec(next() ?? '') ?? []
     if (!w) throw new Error('--size takes WIDTHxHEIGHT, such as 1600x1200')
@@ -75,7 +73,6 @@ export function parseOptions(argv: string[]): Options {
     shots: undefined,
     headed: false,
     url: undefined,
-    keepFrames: false,
   }
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i]!

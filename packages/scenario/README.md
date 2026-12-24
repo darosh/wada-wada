@@ -126,6 +126,9 @@ WebP). It starts a dev server of its own and stops it. Flags after the command r
 | `--shots`                            |                    | fail unless the scenario takes this many shots                                                    |
 | `--headed`, `--url`, `--keep-frames` |                    | show the window; use an app that runs; keep the PNG files                                         |
 
+The shots are kept for you to look at: `apps/web/scripts/banner-work/frames/01.png` and on (full size; `small/` has
+the scaled ones). The folder is made anew by each run and is not in git.
+
 To make the scenario by hand in the app: Record in the panel (`r`), do the edits, turn the camera and press `v` for
 its line, press `x` for a shot. A theme change is written by itself.
 

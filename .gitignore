@@ -10,6 +10,9 @@ docs/
 # Certificates of the dev server, with a private key
 .cert/
 
+# The shots of the banner, made by `vp run banner`
+apps/web/scripts/banner-work/
+
 # Temp
 examples/dev/*.js
 labs/
