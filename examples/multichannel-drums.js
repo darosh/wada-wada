@@ -1,16 +1,18 @@
-// Drum set on 8 channels
+/*
+  Drum set on 8 channels
+  @wada-wada/runtime `Clock` and `play` mini-notation usage example
+ */
 
-// Every drum has an output channel of its own, to record each one apart in a DAW. Choose
-// an output device with 8 channels or more on the destination node (an interface, or
-// a virtual one such as BlackHole 16ch), and the channels reach the DAW as they are:
-//
-//   1 kick   2 snare   3 hat   4 open hat   5 clap   6 low tom   7 high tom   8 ride
-//
-// On a stereo device only channels 1 and 2 are heard, kick and snare.
-//
-// The destination is asked for 16 channels, and the drums use the first 8. With exactly 8,
-// Chrome on macOS took the output for 7.1 surround, and only 6 of them reached BlackHole 16ch
-// in order. From 9 channels on, each channel goes through as it is.
+/*
+  Every drum has an output channel of its own, to record each one apart in a DAW. Choose
+  an output device with 8 channels or more on the destination node (an interface, or
+  a virtual one such as BlackHole 16ch), and the channels reach the DAW as they are:
+    1 kick   2 snare   3 hat   4 open hat   5 clap   6 low tom   7 high tom   8 ride
+  On a stereo device only channels 1 and 2 are heard, kick and snare.
+  The destination is asked for 16 channels, and the drums use the first 8. With exactly 8,
+  Chrome on macOS took the output for 7.1 surround, and only 6 of them reached BlackHole 16ch
+  in order. From 9 channels on, each channel goes through as it is.
+ */
 
 import { Clock, play } from '@wada-wada/runtime'
 

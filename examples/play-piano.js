@@ -1,6 +1,4 @@
-// Based on piano tone in "Bach: Sinfonia No. 1" from Web Audio Studio: https://app.webaudio.studio/
-
-// Instrument played from the UI.
+// Example of instrument played from the UI.
 
 const ctx = new AudioContext()
 
@@ -8,6 +6,7 @@ const bus = new GainNode(ctx, { gain: 0.5 })
 bus.connect(ctx.destination)
 
 // The tone of a piano string: a strong fundamental and quieter overtones
+// Based on piano tone in "Bach: Sinfonia No. 1" from Web Audio Studio: https://app.webaudio.studio/
 const pianoTone = new PeriodicWave(ctx, {
   imag: [0, 1, 0.5, 0.3, 0.2, 0.12, 0.08, 0.05],
 })

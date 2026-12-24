@@ -1,9 +1,12 @@
-// A composite node: several built-in nodes that behave as one.
-// It extends GainNode, so it is a real AudioNode: whatever connects *to* it
-// reaches its own input, with no prototype patching. Only the output is
-// redirected, to a final gain that is also the mix level of the whole node.
+/*
+  A composite node: several built-in nodes that behave as one.
+  It extends GainNode, so it is a real AudioNode: whatever connects *to* it
+  reaches its own input, with no prototype patching. Only the output is
+  redirected, to a final gain that is also the mix level of the whole node.
+  Press C for collapsed view.
+*/
 
-/** Reports the range and default a param is meant to be used with. The param stays a real, connectable AudioParam. */
+/* Reports the range and default a param is meant to be used with. The param stays a real, connectable AudioParam. */
 function range(param, min, max, value) {
   Object.defineProperty(param, 'minValue', { value: min, enumerable: true })
   Object.defineProperty(param, 'maxValue', { value: max, enumerable: true })
