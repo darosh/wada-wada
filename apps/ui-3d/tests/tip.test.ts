@@ -73,7 +73,7 @@ test('an info is a kind of node with the look of a tip', async () => {
   expect(kinds.Info).toBe(kinds.Tip)
 })
 
-test('an info points at what it is about, as a tip does, and nothing goes into it', async () => {
+test('an info points at what it is about, as a tip does, and only a tip or an info goes into one', async () => {
   const { fits } = await import('../src/connect.ts')
   const info = make('Info', { kind: 'info', text: '' })
   const tip = make('Tip', { kind: 'tip', text: '' })
@@ -81,7 +81,8 @@ test('an info points at what it is about, as a tip does, and nothing goes into i
   expect(fits(info, gain, 'in')).toBe(true)
   expect(fits(info, gain, 'param')).toBe(false)
   expect(fits(gain, info, 'in')).toBe(false)
-  expect(fits(tip, info, 'in')).toBe(false)
+  expect(fits(tip, info, 'in')).toBe(true)
+  expect(fits(info, tip, 'in')).toBe(true)
 })
 
 test('the view is not rebuilt when the text of an info changes', async () => {

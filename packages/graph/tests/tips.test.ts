@@ -80,7 +80,18 @@ test('a tip is connected and disconnected in the metadata block alone', () => {
 test('a tip is connected only once, and only from the tip', () => {
   expect(refused('tip:main', 'gain')).toThrow('already connected')
   expect(refused('gain', 'tip:main')).toThrow('from a tip')
-  expect(refused('tip:main', 'tip:loose')).toThrow('from a tip')
+  expect(refused('tip:main', 'tip:main')).toThrow('from a tip')
+})
+
+test('a tip is about another tip, and the cable is taken away as any other', () => {
+  const on = edited(code, { type: 'connect', from: 'tip:loose', to: 'tip:main' })
+  expect(tips(on)!.loose).toEqual({ text: 'Loose', to: ['tip:main'] })
+  expect(graphOf(on).edges.map((e) => e.id)).toContain('tip:loose>tip:main')
+  expect(() => edited(on, { type: 'connect', from: 'tip:loose', to: 'tip:main' })).toThrow(
+    'already connected',
+  )
+  const off = edited(on, { type: 'disconnect', edge: 'tip:loose>tip:main' })
+  expect(tips(off)!.loose).toEqual({ text: 'Loose' })
 })
 
 test('the cable of a tip can be removed as any other', () => {

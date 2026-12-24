@@ -602,7 +602,7 @@ function checkConnect(graph: Graph, source: GraphNode, target: GraphNode): boole
 
 /** A tip is about one node more. */
 function connectTip(document: string, source: GraphNode, target: GraphNode): Change[] {
-  if (source.type !== 'Tip' || target.type === 'Tip')
+  if (source.type !== 'Tip' || target.id === source.id)
     refuse('a connection goes from a tip to what it is about')
   const name = nameOf(source.id)
   if (isInlineName(name)) refuse('a tip in the code is about the node below it: move the comment')
@@ -614,7 +614,7 @@ function connectTip(document: string, source: GraphNode, target: GraphNode): Cha
 
 /** An info is about one node more. */
 function connectInfo(document: string, source: GraphNode, target: GraphNode): Change[] {
-  if (source.type !== 'Info' || target.type === 'Info' || target.type === 'Tip')
+  if (source.type !== 'Info' || target.id === source.id)
     refuse('a connection goes from an info to what it is about')
   const name = nameOf(source.id)
   if (readMeta(document).meta?.infos?.[name]?.to?.includes(target.id)) refuse('already connected')
@@ -682,9 +682,8 @@ function connectEvent(
   const target = graph.nodes.find((n) => n.id === to)
   if (!source || !target) refuse(`there is no node ${source ? to : from}`)
   // a tip is about any node, a slider included: it is looked at before the slider is
-  if (source!.type === 'Info' || target!.type === 'Info')
-    return connectInfo(document, source!, target!)
-  if (source!.type === 'Tip' || target!.type === 'Tip')
+  if (source!.type === 'Info') return connectInfo(document, source!, target!)
+  if (source!.type === 'Tip' || target!.type === 'Tip' || target!.type === 'Info')
     return connectTip(document, source!, target!)
   if (source!.type === 'Slider' || target!.type === 'Slider')
     return connectSlider(document, source!, target!, edit)

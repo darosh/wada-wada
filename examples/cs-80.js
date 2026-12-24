@@ -1,7 +1,8 @@
 /*
-  8-chord slow ambient scheduled with setInterval
+  Slow ambient pad progression scheduled with setInterval.
   CompositeSource (pad) and CompositeFX (reverb) usage example
-  inline @tip and @info usage example
+  inline @tip and @info usage example.
+  Press C for collapsing the composite nodes.
 */
 
 const ctx = new AudioContext()
@@ -267,3 +268,13 @@ voices.forEach((voice) => {
 })
 schedule()
 setInterval(schedule, 500)
+
+/* @wada
+{
+  "tips": {
+    "tip": {"text":"Chord","to":["info:info"]},
+    "tip2": {"text":"Pan","to":["pan1","pan2","pan3","pan4"]},
+    "tip3": {"text":"Bus","to":["padBus"]}
+  }
+}
+*/

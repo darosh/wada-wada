@@ -38,6 +38,19 @@ describe('wiring', () => {
     expect(fits(keys, b, 'in')).toBe(false)
   })
 
+  test('a tip or an info goes to another tip or info, and nothing else goes into one', () => {
+    const tip = node({ id: 't', type: 'Tip', event: { kind: 'tip', text: 'x' } })
+    const info = node({ id: 'i', type: 'Info', event: { kind: 'info', text: '' } })
+    const gain = node({ id: 'g' })
+    expect(fits(tip, node({ ...tip, id: 'u' }), 'in')).toBe(true)
+    expect(fits(tip, info, 'in')).toBe(true)
+    expect(fits(info, tip, 'in')).toBe(true)
+    expect(fits(tip, tip, 'in')).toBe(false)
+    expect(fits(tip, gain, 'in')).toBe(true)
+    expect(fits(gain, tip, 'in')).toBe(false)
+    expect(fits(tip, info, 'param')).toBe(false)
+  })
+
   test('notes go from keyboards, pads, MIDI inputs and sequences to a MIDI output', () => {
     const out = node({ id: 'o', event: { kind: 'midiOut', channel: 1, device: '' } })
     const keys = node({ id: 'k', event: { kind: 'keyboard', pitch: 60, range: 1, thru: true } })

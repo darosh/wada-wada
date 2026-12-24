@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vite-plus/test'
+import type { GraphNode } from '@wada-wada/graph'
 import { createView } from '../../src/index.ts'
 import { edge, node } from '../graph.ts'
 import { frames, idle, mount, pinView, pointer } from './view-helpers.ts'
@@ -56,3 +57,33 @@ test('let go on nothing connects nothing', async () => {
   expect(onconnect).not.toHaveBeenCalled()
   view.destroy()
 })
+
+const text = (id: string, type: 'Tip' | 'Info'): GraphNode => ({
+  ...node(id, type, 0, 0),
+  event: type === 'Tip' ? { kind: 'tip', text: id } : { kind: 'info', text: id },
+})
+
+for (const technical of [true, false])
+  test(`a cable from a tip goes to a tip or an info (${technical ? 'technical' : '3D'} view)`, async () => {
+    const onconnect = vi.fn()
+    const element = mount()
+    const view = await createView(element, { onselect: vi.fn(), onconnect })
+    const texts = {
+      nodes: [text('tip:a', 'Tip'), text('tip:b', 'Tip'), text('info:c', 'Info'), node('g')],
+      edges: [],
+    }
+    view.update({ ...idle, graph: texts, technical, connectable: true })
+    await frames(3)
+    const canvas = element.querySelector('canvas')!
+    for (const id of ['tip:b', 'info:c']) {
+      onconnect.mockClear()
+      const from = view.locatePort('tip:a', 'out:0')!
+      pointer(canvas, 'pointerdown', from)
+      pointer(canvas, 'pointermove', view.locate(id)!)
+      await frames(3)
+      const over = view.locate(id)!
+      pointer(canvas, 'pointerup', over)
+      expect(onconnect).toHaveBeenCalledWith('tip:a', id, undefined)
+    }
+    view.destroy()
+  })

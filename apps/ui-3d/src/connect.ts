@@ -22,8 +22,8 @@ function notesFit(from: NonNullable<GraphNode['event']>, to: GraphNode, kind: 'i
  */
 export function fits(from: GraphNode, to: GraphNode, kind: 'in' | 'param') {
   if (from.id === to.id) return false
-  // a tip points at what it is about, and nothing goes into it
-  if (saysKind(to.event?.kind)) return false
+  // a tip points at what it is about, and only a tip or an info goes into one
+  if (saysKind(to.event?.kind)) return saysKind(from.event?.kind) && kind === 'in'
   if (saysKind(from.event?.kind)) return kind === 'in'
   // nothing goes into a slider, and it goes to a parameter alone
   if (to.event?.kind === 'slider') return false

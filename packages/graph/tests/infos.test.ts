@@ -169,10 +169,20 @@ test('a cable from an info to a node is put in the block, once', () => {
   )
 })
 
-test('an info is not connected to an info, a tip, or from a node', () => {
+test('an info is connected to an info, and not to itself or from a node', () => {
   const both = `${tagged}${block({})}`.replace('console.info(2)', 'console.info(2)')
-  expect(() => edited(both, { type: 'connect', from: 'info:a', to: 'info:b' })).toThrow()
+  expect(infosOfMeta(edited(both, { type: 'connect', from: 'info:a', to: 'info:b' }))).toEqual({
+    a: { to: ['info:b'] },
+  })
+  expect(() => edited(both, { type: 'connect', from: 'info:a', to: 'info:a' })).toThrow()
   expect(() => edited(codeWithGain, { type: 'connect', from: 'gain', to: 'info:a' })).toThrow()
+})
+
+test('a tip is about an info, and the cable shows', () => {
+  const code = `${tagged}/* @wada\n{"tips":{"t":{"text":"T"}}}\n*/\n`
+  const next = edited(code, { type: 'connect', from: 'tip:t', to: 'info:a' })
+  expect(readMeta(next).meta!.tips).toEqual({ t: { text: 'T', to: ['info:a'] } })
+  expect(graphOf(next).edges.map((e) => e.id)).toContain('tip:t>info:a')
 })
 
 test('a cable of an info is taken away', () => {

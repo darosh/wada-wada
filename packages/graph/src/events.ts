@@ -372,11 +372,11 @@ export function infoNodes(document: string, says: Readonly<Record<string, string
 
 /** The cables of infos to what they are about: of the infos and the nodes that there are. */
 function infoCables(document: string, nodes: readonly GraphNode[]): GraphEdge[] {
-  const ids = new Set(nodes.filter((n) => n.type !== 'Info' && n.type !== 'Tip').map((n) => n.id))
+  const ids = new Set(nodes.map((n) => n.id))
   const infos = new Set(nodes.filter((n) => n.type === 'Info').map((n) => n.id))
   return Object.entries(readMeta(document).meta?.infos ?? {}).flatMap(([name, { to = [] }]) =>
     [...new Set(to)]
-      .filter((id) => infos.has(infoId(name)) && ids.has(id))
+      .filter((id) => infos.has(infoId(name)) && ids.has(id) && id !== infoId(name))
       .map((id): GraphEdge => ({
         id: `${infoId(name)}>${id}`,
         from: infoId(name),
@@ -406,12 +406,12 @@ const tipCable = (name: string, id: string): GraphEdge => ({
 
 /** The cables of tips to what they are about: of the tips and the nodes that there are. */
 function tipCables(document: string, nodes: readonly GraphNode[]): GraphEdge[] {
-  const ids = new Set(nodes.filter((n) => n.type !== 'Tip' && n.type !== 'Info').map((n) => n.id))
+  const ids = new Set(nodes.map((n) => n.id))
   const tips = new Set(nodes.filter((n) => n.type === 'Tip').map((n) => n.id))
   const written = Object.entries(readMeta(document).meta?.tips ?? {}).flatMap(
     ([name, { to = [] }]) =>
       [...new Set(to)]
-        .filter((id) => tips.has(tipId(name)) && ids.has(id))
+        .filter((id) => tips.has(tipId(name)) && ids.has(id) && id !== tipId(name))
         .map((id) => tipCable(name, id)),
   )
   const inline = inlineTipsOf(document).flatMap((tip) => {
