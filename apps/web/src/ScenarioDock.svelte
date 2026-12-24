@@ -14,16 +14,23 @@
     recorder: Recorder
     /** The code is shown: the recorder is told of it. */
     editing: boolean
+    /** The theme is recorded when it changes. */
+    theme: string
     /** The colour of an error, of the theme. */
     error: string
     /** Puts a message on the page, or takes it away when empty: how a run ended. */
     say: (message: string) => void
   }
-  let { page, recorder, editing, error, say }: Props = $props()
+  let { page, recorder, editing, theme, error, say }: Props = $props()
 
   $effect(() => {
     const action = editing ? 'open editor' : 'close editor'
     untrack(() => recorder.ui(action))
+  })
+
+  $effect(() => {
+    const name = theme
+    untrack(() => recorder.page({ do: 'theme', name }))
   })
 
   let shown = $state(false)

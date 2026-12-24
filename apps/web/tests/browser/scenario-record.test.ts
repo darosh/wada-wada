@@ -163,6 +163,38 @@ test('the editor is recorded, and a body keeps the layout block', () => {
   expect(text).toContain(w.code.slice(w.code.indexOf('//')).trimEnd())
 })
 
+test('the theme, the camera and the shots are recorded as lines of the page', () => {
+  const { recorder } = make()
+  recorder.page({ do: 'theme', name: 'neon' })
+  recorder.record()
+  recorder.page({ do: 'theme', name: 'neon' })
+  recorder.page({ do: 'theme', name: 'paper' })
+  recorder.page({ do: 'theme', name: 'paper' })
+  recorder.camera({ x: 1.23456, y: 2, z: 0, reach: 300.5, tilt: 45, yaw: -10 })
+  recorder.camera(undefined)
+  recorder.page({ do: 'screenshot' })
+  recorder.page({ do: 'screenshot' })
+  const text = recorder.stop()
+  expect(starting(text, 'theme ')).toEqual(['theme paper'])
+  expect(starting(text, 'camera ')).toEqual(['camera 1.235 2 0 300.5 45 -10'])
+  expect(starting(text, 'screenshot')).toEqual(['screenshot shot1', 'screenshot shot2'])
+  expect(text.indexOf('end\n')).toBeLessThan(text.indexOf('theme paper'))
+  expect(parse(text).ok).toBe(true)
+})
+
+test('the page is not recorded while nothing records, and the shots count again in a new one', () => {
+  const { recorder } = make()
+  recorder.page({ do: 'screenshot' })
+  recorder.camera({ x: 0, y: 0, z: 0, reach: 1, tilt: 0, yaw: 0 })
+  expect(recorder.view()).toBe('')
+  recorder.record()
+  recorder.page({ do: 'screenshot' })
+  recorder.stop()
+  recorder.record()
+  recorder.page({ do: 'screenshot' })
+  expect(starting(recorder.stop(), 'screenshot')).toEqual(['screenshot shot1'])
+})
+
 test('nothing is recorded before record, and view gives the last recording', () => {
   const { w, recorder } = make()
   expect(recorder.view()).toBe('')

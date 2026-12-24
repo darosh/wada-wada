@@ -1,7 +1,14 @@
 // What is done to a patch, written as a scenario. The workspace tells of the edits and the session
 // of what starts, stops and is muted, whoever did them: the user or an agent.
 import { readMeta, tipsOf, type Edit } from '@wada-wada/graph'
-import { formatStep, type Step, type UiAction } from '@wada-wada/scenario'
+import {
+  formatPage,
+  formatStep,
+  type PageAction,
+  type Pose,
+  type Step,
+  type UiAction,
+} from '@wada-wada/scenario'
 import { codeOf } from '../agent/layout.ts'
 import { linesOf } from '../agent/snapshot.ts'
 import fresh from '../example-new.js?raw'
@@ -80,6 +87,9 @@ export function sourceStep(before: string, after: string): Step {
   return made === now ? step : whole
 }
 
+/** A number of a pose to the thousandth: enough for a camera, short in a line. */
+const round = (n: number) => Math.round(n * 1000) / 1000
+
 type Fields = Extract<Edit, { type: 'setParam' }>
 
 export class Recorder {
@@ -105,6 +115,10 @@ export class Recorder {
   #untouched = false
   /** Whether the code is shown: known also while nothing is recorded. */
   #editor = false
+  /** The theme, known also while nothing is recorded. */
+  #theme: string | undefined
+  /** The shots of this recording: they are named by their number. */
+  #shots = 0
 
   readonly #w: Workspace
 
@@ -135,6 +149,7 @@ export class Recorder {
     for (const node of session.bypassed) this.#push({ action: 'bypass', node, on: true })
     if (this.#editor) this.#line('open editor')
     this.#untouched = true
+    this.#shots = 0
   }
 
   /** Ends the recording, and gives its text. */
@@ -225,6 +240,39 @@ export class Recorder {
     if (open === this.#editor) return
     this.#editor = open
     if (this.#recording) this.#line(action)
+  }
+
+  /** The theme was changed, or the camera or a shot is wanted: a line of the page, while recording. */
+  page(action: PageAction) {
+    if (action.do === 'theme') {
+      if (action.name === this.#theme) return
+      this.#theme = action.name
+    }
+    if (!this.#recording) return
+    this.#line(
+      formatPage(
+        action.do === 'screenshot'
+          ? { do: 'screenshot', name: action.name ?? `shot${++this.#shots}` }
+          : action,
+      ),
+    )
+  }
+
+  /** The camera as it is now, for the line `camera`; nothing if there is no camera. */
+  camera(pose: Pose | undefined) {
+    if (!pose) return
+    const [x, y, z, reach, tilt, yaw] = [
+      pose.x,
+      pose.y,
+      pose.z,
+      pose.reach,
+      pose.tilt,
+      pose.yaw,
+    ].map(round)
+    this.page({
+      do: 'camera',
+      pose: { x: x!, y: y!, z: z!, reach: reach!, tilt: tilt!, yaw: yaw! },
+    })
   }
 
   /** Writes what was typed since the last entry, which no edit told of. */

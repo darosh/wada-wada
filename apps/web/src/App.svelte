@@ -797,6 +797,8 @@
     solo,
     scenario: () => scenarios?.toggle(),
     autopilot: () => (autopilot = !autopilot),
+    camera: () => recorder.camera(view3d?.pose()),
+    screenshot: () => recorder.page({ do: 'screenshot' }),
   }
 
   function toggleRun() {
@@ -1228,6 +1230,7 @@
   bind:this={scenarios}
   {recorder}
   {editing}
+  {theme}
   error={themeOf(theme).error}
   {say}
   page={{

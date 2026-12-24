@@ -111,3 +111,11 @@ test('r shows the scenario panel, unless it is a note', () => {
   expect(press('r', 'KeyR')).toBe('scenario')
   expect(keyAction(new KeyboardEvent('keydown', { key: 'r' }), true)).toBeUndefined()
 })
+
+test('v saves the camera and x takes a shot of a recording, unless they are notes or have Shift', () => {
+  expect(press('v', 'KeyV')).toBe('camera')
+  expect(press('x', 'KeyX')).toBe('screenshot')
+  expect(press('V', 'KeyV', true)).toBeUndefined()
+  expect(keyAction(new KeyboardEvent('keydown', { key: 'v' }), true)).toBeUndefined()
+  expect(keyAction(new KeyboardEvent('keydown', { key: 'x' }), true)).toBeUndefined()
+})
