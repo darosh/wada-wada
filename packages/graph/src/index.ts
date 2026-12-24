@@ -14,6 +14,7 @@ export {
   withTipCables,
 } from './events.ts'
 export * from './files.ts'
+export * from './infos.ts'
 export * from './instruments.ts'
 export * from './labels.ts'
 export * from './links.ts'
