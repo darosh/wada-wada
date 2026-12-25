@@ -918,3 +918,4 @@ export function unknownRequests(
       return !seen.has(key) && seen.add(key)
     })
 }
+export type { HostRequest } from '@wada-wada/trace'

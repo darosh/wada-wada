@@ -82,6 +82,7 @@
   import ImportCard from './midi-import/ImportCard.svelte'
   import AgentSession from './AgentSession.svelte'
   import HotkeysPanel from './HotkeysPanel.svelte'
+  import PermissionDialog from './PermissionDialog.svelte'
   import { isRunKey, keyAction, isUndoKey, isApplyKey, isFocusEditorKey } from './keys.ts'
   import { installAgent } from './agent/index.ts'
   import { isInMeta } from './apply.ts'
@@ -1381,6 +1382,13 @@
 
 {#if showAgent}
   <AgentSession onclose={() => (showAgent = false)} />
+{/if}
+
+{#if session.asking}
+  <PermissionDialog
+    requests={session.asking}
+    onanswer={(decision, lines) => session.answer(decision, lines)}
+  />
 {/if}
 
 {#if showHotkeys}

@@ -12,16 +12,30 @@ import {
   type ScopeData,
 } from '@wada-wada/graph'
 import {
+  allows,
   createSandbox,
+  lineFor,
+  parsePolicy,
+  unknownRequests,
   type ClipLive,
   type ClipNote,
+  type HostRequest,
   type Note,
+  type PolicyLine,
   type Progress,
   type Sandbox,
   type ScopeTarget,
 } from '@wada-wada/sandbox'
 
+import { addLine, currentPolicy } from './policy-store.ts'
+
 const INTERVAL = 70 // ms between live updates
+/** How often a run is started again because it was refused hosts, before it is left with the errors. */
+const HOST_RESTARTS = 5
+
+export type HostDecision = 'once' | 'always' | 'deny'
+
+const hostKey = (r: HostRequest) => `${r.role === 'media' ? 'media ' : ''}${lineFor(r.url)}`
 
 /**
  * The clips of the runtime with the sequences of the graph that they are. A clip is known
@@ -83,6 +97,14 @@ export class Session {
   says = $state.raw<Record<string, string>>({})
   errors = $state.raw<string[]>([])
   playing = $state(false)
+  /** Hosts outside the security policy that a run is held for, until `answer`. */
+  asking = $state.raw<HostRequest[]>()
+  #answered?: (decision: HostDecision | undefined) => void
+  /** Allowed for this run only: kept over the restarts and live edits of it. */
+  #once: PolicyLine[] = []
+  /** Refused by the user, for the rest of this session. */
+  #denied = new Set<string>()
+  #hostRestarts = 0
 
   /** How many times a document was run on this session: a live edit is not one, a restart is. */
   restarts = 0
@@ -151,7 +173,7 @@ export class Session {
   async #warmBeside(source: string, running: Sandbox) {
     let warming: Sandbox | undefined
     try {
-      warming = this.#warming = createSandbox(source, { warmup: true })
+      warming = this.#warming = createSandbox(source, { warmup: true, ...this.#hosts() })
       const { graph } = await warming.warm()
       if (this.#warming !== warming || this.#sandbox !== running) return
       this.#skeleton = this.#over = { sandbox: warming, source, graph }
@@ -238,8 +260,117 @@ export class Session {
     this.#halt()
   }
 
+  /** False if the run was ended while it waited for the hosts that its text asks of. */
+  async #permit(source: string) {
+    const unknown = this.#unknown(source)
+    return !unknown.length || (await this.#ask(unknown)) !== undefined
+  }
+
+  /** What changes while it plays, as the app shows it. */
+  #show(live: Awaited<ReturnType<Sandbox['live']>>) {
+    this.blocked = live.blocked
+    this.live = withClips(live.nodes, this.graph, live.clips)
+    this.#passNotes(live.notes, live.clips)
+    if (JSON.stringify(live.clips) !== JSON.stringify(this.clips)) this.clips = live.clips
+    this.scopes = live.scopes
+    if (JSON.stringify(live.says) !== JSON.stringify(this.says)) this.says = live.says
+    if (live.errors.length !== this.errors.length) this.errors = live.errors
+  }
+
+  /** A run that somebody asked for: nothing is allowed for it yet. */
+  #newRun() {
+    this.journal?.transport({ action: 'run' })
+    this.#once = []
+    this.#hostRestarts = 0
+  }
+
+  /** Asks about hosts, and waits. `undefined` if the run was ended meanwhile. */
+  #ask(requests: HostRequest[]) {
+    this.#cancelAsk()
+    this.asking = requests
+    return new Promise<HostDecision | undefined>((resolve) => (this.#answered = resolve))
+  }
+
+  #cancelAsk() {
+    const done = this.#answered
+    this.#answered = undefined
+    this.asking = undefined
+    done?.(undefined)
+  }
+
+  /**
+   * The answer to what `asking` holds. `lines` are the policy lines for the hosts, as the user
+   * edited them: kept for good (`always`), or for this run (`once`). `deny` runs without them.
+   */
+  answer(decision: HostDecision, lines: string[]) {
+    const requests = this.asking
+    if (!requests) return
+    if (decision === 'deny') for (const r of requests) this.#denied.add(hostKey(r))
+    else {
+      const { lines: parsed } = parsePolicy(lines.join('\n'))
+      if (decision === 'always') for (const l of parsed) addLine(l.media ? `media ${l.url}` : l.url)
+      else this.#once.push(...parsed)
+    }
+    const done = this.#answered
+    this.#answered = undefined
+    this.asking = undefined
+    done?.(decision)
+  }
+
+  #hosts() {
+    return { policy: currentPolicy(), once: this.#once }
+  }
+
+  /** What a script asks of hosts that nothing allows or refused yet. */
+  #unknown(source: string) {
+    return unknownRequests(source, currentPolicy(), this.#once).filter(
+      (r) => !this.#denied.has(hostKey(r)),
+    )
+  }
+
+  /** Requests that the frame refused, which nothing allows or refused yet. */
+  #refused(refused: readonly { url: string; directive: string }[]) {
+    const all = [...currentPolicy(), ...this.#once]
+    const seen = new Set<string>()
+    return refused
+      .filter(({ url }) => /^https?:/.test(url))
+      .map(({ url, directive }): HostRequest => ({
+        url,
+        role: directive.startsWith('script')
+          ? 'script'
+          : directive.startsWith('media')
+            ? 'media'
+            : 'connect',
+        start: 0,
+        end: 0,
+      }))
+      .filter((r) => !allows(all, r.url, r.role) && !this.#denied.has(hostKey(r)))
+      .filter((r) => !seen.has(hostKey(r)) && seen.add(hostKey(r)))
+  }
+
+  /**
+   * The frame refused hosts that the scan did not see: asks, and runs again with the answer.
+   * True if it did, and the caller is done.
+   */
+  async #restartForHosts(
+    refused: readonly { url: string; directive: string }[],
+    source: string,
+    silent: boolean,
+  ) {
+    const more = this.#refused(refused)
+    if (!more.length || this.#hostRestarts >= HOST_RESTARTS) return false
+    this.#hostRestarts++
+    const decision = await this.#ask(more)
+    // a denied host is not asked again, and the run goes on as it is
+    if (decision === undefined) return true
+    if (decision === 'deny') return false
+    void this.run(source, true, silent)
+    return true
+  }
+
   /** Ends what plays and what warms up, as before another run. */
   #halt() {
+    this.#cancelAsk()
     this.#warming?.dispose()
     this.#warming = undefined
     this.loading = undefined
@@ -425,7 +556,13 @@ export class Session {
     let sandbox: Sandbox | undefined
     let skeleton: Skeleton | undefined
     try {
-      sandbox = this.#warming = this.#last = createSandbox(source, { warmup: true })
+      sandbox =
+        this.#warming =
+        this.#last =
+          createSandbox(source, {
+            warmup: true,
+            ...this.#hosts(),
+          })
       const found: Skeleton = { sandbox, source, graph: emptyGraph() }
       skeleton = this.#skeleton = found
       this.instruments = [...sandbox.instruments]
@@ -463,7 +600,7 @@ export class Session {
    */
   async run(source: string, keep = false, silent = false) {
     // one that keeps the graph is made by the app after an edit: nobody asked for it
-    if (!keep) this.journal?.transport({ action: 'run' })
+    if (!keep) this.#newRun()
     this.restarts++
     this.restartReason = this.#why
     this.#why = ''
@@ -475,14 +612,27 @@ export class Session {
     this.#over =
       this.#skeleton?.source === source && !this.#skeleton.renamed ? this.#skeleton : undefined
     this.#reset(source, keep, this.#merged(emptyGraph()))
+    // hosts outside the policy are asked about before anything runs
+    if (!(await this.#permit(source))) return
     let sandbox: Sandbox | undefined
     try {
-      sandbox = this.#sandbox = this.#last = createSandbox(source, { sink: this.sink, silent, mix })
+      sandbox =
+        this.#sandbox =
+        this.#last =
+          createSandbox(source, {
+            sink: this.sink,
+            silent,
+            mix,
+            ...this.#hosts(),
+          })
       this.instruments = [...sandbox.instruments]
       this.silent = silent
       this.playing = true
       if (!this.#over && sandbox.instruments.length) void this.#warmBeside(source, sandbox)
-      let { graph, version, errors } = await sandbox.run()
+      const first = await sandbox.run()
+      if (this.#sandbox !== sandbox) return
+      if (await this.#restartForHosts(first.refused, source, silent)) return
+      let { graph, version, errors } = first
       this.graph = this.#merged(graph)
       this.#learn(source)
       this.#sendMix()
@@ -497,13 +647,8 @@ export class Session {
           this.#sendMix()
           continue // the live values are keyed by the old graph
         }
-        this.blocked = live.blocked
-        this.live = withClips(live.nodes, this.graph, live.clips)
-        this.#passNotes(live.notes, live.clips)
-        if (JSON.stringify(live.clips) !== JSON.stringify(this.clips)) this.clips = live.clips
-        this.scopes = live.scopes
-        if (JSON.stringify(live.says) !== JSON.stringify(this.says)) this.says = live.says
-        if (live.errors.length !== this.errors.length) this.errors = live.errors
+        if (await this.#restartForHosts(live.refused, source, silent)) return
+        this.#show(live)
         await new Promise((r) => setTimeout(r, INTERVAL))
       }
     } catch (error) {
