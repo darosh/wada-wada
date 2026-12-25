@@ -1372,9 +1372,6 @@
     state={drop.importing}
     written={drop.written}
     refused={drop.refused}
-    back={themeOf(theme).background}
-    text={themeOf(theme).text}
-    line={themeOf(theme).grid}
     accent={themeOf(theme).categories.misc.ring}
     oncancel={drop.cancel}
     onclose={drop.close}

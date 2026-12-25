@@ -2,6 +2,7 @@
   // What happens to a dropped MIDI file, stage by stage, and what came of it.
   import { duration, eta } from './eta.ts'
   import { STAGES, type ImportState } from './client.ts'
+  import Panel from '../Panel.svelte'
 
   interface Props {
     state: ImportState
@@ -9,14 +10,12 @@
     written?: number
     /** Why they could not be, from the workspace. */
     refused?: string
-    back: string
-    text: string
-    line: string
+    /** The colour of the marks and the bars: the accent of the 3D theme. */
     accent: string
     oncancel: () => void
     onclose: () => void
   }
-  let { state, written, refused, back, text, line, accent, oncancel, onclose }: Props = $props()
+  let { state, written, refused, accent, oncancel, onclose }: Props = $props()
 
   const LABELS = {
     read: 'Read the file',
@@ -45,20 +44,16 @@
   }
 </script>
 
-<div
-  class="card"
-  role="dialog"
-  aria-label="MIDI import"
+<Panel
+  id="midi-import"
+  place="top-right"
+  width={380}
+  title={state.file.name}
+  onclose={running ? oncancel : onclose}
   data-import
-  style:--back={back}
-  style:--text={text}
-  style:--line={line}
-  style:--accent={accent}
+  style="--accent: {accent}"
 >
-  <header>
-    <strong title={state.file.name}>{state.file.name}</strong>
-    <span class="dim">{kilobytes} kB</span>
-  </header>
+  <p class="dim">{kilobytes} kB</p>
 
   <ol>
     <li class="done" data-stage="dropped"><span class="mark">✓</span> Dropped</li>
@@ -125,38 +120,9 @@
       <button onclick={onclose} data-action="import-close">Close</button>
     {/if}
   </footer>
-</div>
+</Panel>
 
 <style>
-  .card {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    z-index: 20;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    width: min(380px, calc(100vw - 24px));
-    max-height: calc(100vh - 24px);
-    overflow: auto;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--back);
-    color: var(--text);
-    font-size: 13px;
-    letter-spacing: 0;
-  }
-  header {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  header strong {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   ol {
     margin: 0;
     padding: 0;
@@ -184,7 +150,7 @@
     height: 4px;
     margin: 3px 0 0 1.4em;
     border-radius: 2px;
-    background: var(--line);
+    background: var(--menu-rule);
   }
   .bar i {
     display: block;
@@ -236,10 +202,10 @@
   }
   button {
     padding: 3px 12px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--menu-rule);
     border-radius: 8px;
     background: transparent;
-    color: var(--text);
+    color: inherit;
     font: inherit;
     cursor: pointer;
   }

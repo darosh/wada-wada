@@ -2,6 +2,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test'
 import HotkeysPanel from '../../src/HotkeysPanel.svelte'
+import ImportCard from '../../src/midi-import/ImportCard.svelte'
 import SecurityPanel from '../../src/SecurityPanel.svelte'
 import { forgetPlaces } from '../../src/panel-places.svelte.ts'
 
@@ -81,4 +82,22 @@ test('with an id it is where it was left, and a double click on the header bring
   header('Hotkeys').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
   flushSync()
   expect(rect('Hotkeys').left).toBeCloseTo(home.left, 0)
+})
+
+test('the import card is a panel: it starts at the top right and is dragged', () => {
+  show(ImportCard, {
+    state: {
+      file: { name: 'song.mid', size: 4096 },
+      stages: { read: { done: 0, total: 1, from: 0, ms: 0 } },
+      current: 'read',
+    },
+    accent: '#f0f',
+    oncancel() {},
+  })
+  const r = rect('song.mid')
+  expect(r.right).toBeCloseTo(window.innerWidth - 12, 0)
+  expect(r.top).toBeCloseTo(12, 0)
+  expect(document.querySelector('[data-import]')).toBe(panel('song.mid'))
+  drag('song.mid', -80, 40)
+  expect(rect('song.mid').right).toBeCloseTo(window.innerWidth - 12 - 80, 0)
 })
