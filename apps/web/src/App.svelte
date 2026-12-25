@@ -646,7 +646,6 @@
   /** A click in either view. `add` is with Shift. */
   function select(id: string | undefined, add = false) {
     if (!add) recorder.page({ do: 'select', node: id })
-    if (!add && id) session.openGuiOf(id)
     // the text of a tip is only in the code: it is shown there
     if (id?.startsWith('tip:') && !add && !editing) {
       editing = true
@@ -1133,6 +1132,7 @@
     noteLog.off(node, note)
     voices.up(`${node} ${note}`)
   }}
+  onopen={(node) => session.openGuiOf(node)}
   onclip={(node) => {
     const clip = session.live[node]?.clip
     if (clip)
@@ -1385,7 +1385,7 @@
 {/if}
 
 <SecurityLayer {session} />
-<WamLayer {session} />
+<WamLayer {session} onsave={(node, state) => workspace.apply({ type: 'setState', node, state })} />
 
 {#if showHotkeys}
   <HotkeysPanel onclose={() => (showHotkeys = false)} />

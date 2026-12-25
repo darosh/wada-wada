@@ -6,6 +6,7 @@ import { FLOORS, NODE, SEGMENTS, TECH, TIP } from '../config.ts'
 import type { Hex } from '../hex.ts'
 import type { ViewState } from '../hud-text.ts'
 import { namedGroupsOf } from '../group.ts'
+import { valueText } from '../nodes/worklet.ts'
 import { typeName } from '../labels.ts'
 import { spaced } from '../view-tags.ts'
 import { glow, portShapes } from '../scene-shapes.ts'
@@ -24,7 +25,12 @@ import { saidOf, sizeOf, textLines } from './size.ts'
 import { TechText } from './text.ts'
 
 /** A number as a few characters, the most that a row keeps room for. */
-export const figure = (value: number) => {
+export const figure = (value: number, meta?: NodeLive['params'][string]) => {
+  // a choice by its name and a switch as on and off, as the parameter says what its values are
+  if (meta?.type === 'choice' || meta?.type === 'boolean') {
+    const named = valueText(value, { ...meta, type: meta.type })
+    return named.length > TECH.valueChars ? `${named.slice(0, TECH.valueChars - 1)}…` : named
+  }
   const text = String(Number(value.toPrecision(4)))
   return text.length > TECH.valueChars ? value.toExponential(1) : text
 }
@@ -549,7 +555,8 @@ export class TechScene implements ViewScene {
       const ink = this.#look(id, types.get(id)!).text
       for (const [i, row] of box.rows.entries()) {
         const value = params?.[row.name]?.value
-        if (box.setRow(i, value === undefined ? '' : figure(value), ink)) this.changes++
+        if (box.setRow(i, value === undefined ? '' : figure(value, params?.[row.name]), ink))
+          this.changes++
       }
     }
     this.#text.prune(
@@ -662,7 +669,7 @@ export class TechScene implements ViewScene {
   showValue(id: string, name: string, value: number) {
     const box = this.#boxes.get(id)
     const i = box?.rows.findIndex((r) => r.name === name) ?? -1
-    if (box && i >= 0) box.setRow(i, figure(value))
+    if (box && i >= 0) box.setRow(i, figure(value, this.#signals[id]?.params[name]))
   }
 
   /** Whether a param cannot be changed. */

@@ -110,6 +110,8 @@ export interface Sandbox {
   setProp(node: string, prop: string, value: Primitive, keep: boolean): Promise<string | undefined>
   /** Opens or closes the GUI of a module, one at a time. Answers why not, if it cannot. */
   gui(node: string, open: boolean): Promise<string | undefined>
+  /** The state of a module as it is now (what `getState` says), or nothing when it has none to give. */
+  state(node: string): Promise<unknown>
   /** The frame is over this place of the page, for the GUI that is open; none: out of sight. */
   place(place: Place | undefined): void
   /**
@@ -313,11 +315,16 @@ const PLACE =
   'z-index:2147483647'
 const OVER = `${PLACE};border:0;margin:0;opacity:0`
 
+/** What `gui` answers for a module that has none to show. */
+export const NO_GUI = 'no gui'
+
 export interface Place {
   x: number
   y: number
   width: number
   height: number
+  /** The layer of the frame: above the window that it is over, which is below the menu. */
+  layer?: number
 }
 
 /**
@@ -327,8 +334,8 @@ export interface Place {
 export const frameStyleOf = (placed: Place | undefined, face: boolean) => {
   if (face) return OVER
   if (!placed) return HIDDEN
-  const { x, y, width, height } = placed
-  return `position:fixed;left:${x}px;top:${y}px;width:${width}px;height:${height}px;border:0;margin:0;z-index:12`
+  const { x, y, width, height, layer = 12 } = placed
+  return `position:fixed;left:${x}px;top:${y}px;width:${width}px;height:${height}px;border:0;margin:0;color-scheme:dark;z-index:${layer}`
 }
 /** A quoted URL of a library. */
 const LIBRARY_URL =
@@ -902,6 +909,10 @@ export function createSandbox(
       return key
         ? ask<string | undefined>({ type: 'gui', key, open })
         : 'no node is there to show a GUI of'
+    },
+    state: async (node) => {
+      const key = graph.nodes.find((n) => n.id === node)?.key
+      return key ? ask<unknown>({ type: 'state', key }) : undefined
     },
     setMix: async (next) => {
       mixed = next

@@ -13,10 +13,15 @@ const normal = (csp: string) =>
 const lines = (text: string) => parsePolicy(text).lines
 
 describe('parsePolicy', () => {
-  test('the defaults are valid and give the CSP that the sandbox had, with inline styles', () => {
+  test('the defaults are valid and give the CSP that the sandbox had, and more for a GUI', () => {
     const { lines, errors } = parsePolicy(DEFAULT_POLICY)
     expect(errors).toEqual([])
-    expect(normal(cspOf(lines))).toEqual(normal(`${OLD_CSP}; style-src 'unsafe-inline'`))
+    // what a GUI needs is in other directives: styles, images and fonts
+    const old = cspOf(lines)
+      .split('; ')
+      .filter((d) => !/^(style|img|font)-src/.test(d))
+      .join('; ')
+    expect(normal(old)).toEqual(normal(OLD_CSP))
   })
 
   test.each([

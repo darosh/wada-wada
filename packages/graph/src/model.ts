@@ -23,6 +23,9 @@ export interface SourceSite extends SourceRange {
   literals: SourceLiteral[]
 }
 
+/** What the values of a parameter of a Web Audio Module are: `int`, `boolean` and `choice` are whole numbers. */
+export type ParamType = 'float' | 'int' | 'boolean' | 'choice'
+
 /** Kinds of connection between nodes, see doc/concept/graph-model.md. */
 export type EdgeKind = 'audio' | 'modulation' | 'event' | 'tip' | 'control'
 
@@ -115,6 +118,8 @@ export interface GraphNode {
    * as `AbuelaNode, WamNode, AudioWorkletNode`. Not there for a browser class.
    */
   bases?: string[]
+  /** A Web Audio Module, which has parameters of its own and may have a GUI. */
+  wam?: boolean
   /** Where it is created. For a destination, where its context is created. */
   source?: SourceSite
   /** The library objects it is part of, outermost first, such as a synth. */
@@ -182,7 +187,20 @@ export interface NodeLive {
    * Parameters of the newest instance. A parameter with a connected modulator
    * reports only its own value, without what comes in over the cable.
    */
-  params: Record<string, { value: number; default: number; min?: number; max?: number }>
+  params: Record<
+    string,
+    {
+      value: number
+      default: number
+      min?: number
+      max?: number
+      /** Of a parameter of a Web Audio Module: what its values are, as it says (`float` if it does not). */
+      type?: ParamType
+      /** For a `choice`, the name of each value, by its number. */
+      choices?: string[]
+      units?: string
+    }
+  >
   /** Properties of the newest instance, such as `type` or `curve`. */
   settings: Record<string, Setting>
   /** The output right now. Only measured for nodes with a single instance. */

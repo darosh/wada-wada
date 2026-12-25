@@ -113,3 +113,41 @@ test('a panel that grows is moved so that it stays on the screen', async () => {
   await vi.waitFor(() => expect(rect('Wide').right).toBeLessThanOrEqual(window.innerWidth - 11))
   expect(rect('Wide').left).toBeGreaterThanOrEqual(11)
 })
+
+// ---- what is above what
+
+const layer = (name: string) => Number(panel(name).style.zIndex)
+const press = (name: string) =>
+  header(name).dispatchEvent(
+    new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1 }),
+  )
+
+test('the panel that opened last is on top, and one that is pressed comes to the top', () => {
+  show(HotkeysPanel)
+  show(SecurityPanel)
+  expect(layer('Security policy')).toBeGreaterThan(layer('Hotkeys'))
+  press('Hotkeys')
+  flushSync()
+  expect(layer('Hotkeys')).toBeGreaterThan(layer('Security policy'))
+  press('Security policy')
+  flushSync()
+  expect(layer('Security policy')).toBeGreaterThan(layer('Hotkeys'))
+})
+
+test('a layer is given up with the panel, and the ones left keep their order', () => {
+  const first = show(HotkeysPanel)
+  show(SecurityPanel)
+  void unmount(first)
+  mounted.splice(mounted.indexOf(first), 1)
+  flushSync()
+  expect(layer('Security policy')).toBe(11)
+})
+
+test('however many are open, all of them are below the menu', () => {
+  for (let n = 0; n < 24; n++) show(HotkeysPanel)
+  const layers = [...document.querySelectorAll<HTMLElement>('aside[aria-label="Hotkeys"]')].map(
+    (a) => Number(a.style.zIndex),
+  )
+  expect(Math.max(...layers)).toBeLessThan(40)
+  expect(Math.min(...layers)).toBeGreaterThanOrEqual(11)
+})

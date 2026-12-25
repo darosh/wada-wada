@@ -44,3 +44,22 @@ made.connect(ctx.destination)
   const gain = graph.nodes.find((n) => n.type === 'GainNode')!
   expect(gain.source).toBeDefined()
 })
+
+test('the node that a module gives as its own is one, whatever it extends; one inside it is not', async () => {
+  sandbox = createSandbox(`const ctx = new AudioContext()
+class Delay extends GainNode {
+  get module() { return { audioNode: wam } }
+  getParameterInfo() { return Promise.resolve({}) }
+  getParameterValues() { return Promise.resolve({}) }
+  setParameterValues() { return Promise.resolve() }
+}
+const wam = new Delay(ctx)
+const inner = new Delay(ctx)
+const plain = new GainNode(ctx)
+wam.connect(plain).connect(ctx.destination)
+`)
+  await fromClick(() => sandbox!.run())
+  const { graph } = await sandbox.snapshot()
+  expect(graph.nodes.filter((n) => n.type === 'Delay').map((n) => !!n.wam)).toEqual([true, false])
+  expect(graph.nodes.find((n) => n.type === 'GainNode')).not.toHaveProperty('wam')
+})

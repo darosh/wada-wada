@@ -74,6 +74,7 @@ Live demo: https://darosh.github.io/wada-wada
 - Plain JavaScript files that also run without wada-wada. See [File format](#file-format)
 - Examples, open and save, and edited scripts kept in the browser
 - Libraries imported from a CDN, and worklets in the same file
+- Web Audio Modules (WAM) can be loaded by `import(url)` see [WAM.md](./WAM.md) and the example [`external-wam.js`](./examples/external-wam.js)
 - A choice of output device, with as many channels as it has
 
 ### Agents and scenarios

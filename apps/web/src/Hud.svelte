@@ -312,6 +312,7 @@
 <div
   class="hud"
   class:faded={faded && !open}
+  class:open
   style:--button-fg="color-mix(in srgb, {theme.text} 40%, transparent)"
   style:--button-fg-hover={theme.selected}
   style:--button-bg="transparent"
@@ -453,6 +454,10 @@
     align-items: flex-end;
     gap: 8px;
     transition: opacity 0.4s;
+  }
+  /* its menu is over everything: the loading, the panels and the frames of their GUIs (11 to 38) */
+  .hud.open {
+    z-index: 40;
   }
   /* still there for a pointer that comes back: the first move brings it up */
   .faded {

@@ -52,6 +52,7 @@ export type Request =
   | { type: 'set'; key: string; param: string; value: number }
   /** The GUI of a module is made or ended. Answered with why not, if it could not be made. */
   | { type: 'gui'; key: string; open: boolean }
+  | { type: 'state'; key: string }
   /** Answered with why the browser refuses the value, if it does. */
   | { type: 'setProp'; key: string; prop: string; value: Primitive; keep: boolean }
   /** New values for numbers of the code, by id. Answered with the ids read only once. */

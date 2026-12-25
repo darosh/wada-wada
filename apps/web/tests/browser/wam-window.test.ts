@@ -2,6 +2,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser/context'
+import HotkeysPanel from '../../src/HotkeysPanel.svelte'
 import WamLayer from '../../src/WamLayer.svelte'
 import { forgetPlaces } from '../../src/panel-places.svelte.ts'
 import { Session } from '../../src/session.svelte.ts'
@@ -60,6 +61,7 @@ registerProcessor(moduleId, P)
 const PLAIN = `const ctx = new AudioContext()\nconst g = new GainNode(ctx)\ng.connect(ctx.destination)\n`
 
 let session: Session
+const saved: { node: string; state: any }[] = []
 let layer: object | undefined
 afterEach(() => {
   if (layer) void unmount(layer)
@@ -71,6 +73,7 @@ afterEach(() => {
 const frame = () => document.querySelector<HTMLIFrameElement>('iframe[title="wada-wada sandbox"]')!
 const windowEl = () => document.querySelector<HTMLElement>('[data-wam-window]')
 const slot = () => document.querySelector<HTMLElement>('[data-wam-slot]')!
+const layerOf = (el: Element) => Number(getComputedStyle(el).zIndex)
 const near = (a: DOMRect, b: DOMRect) =>
   (['left', 'top', 'width', 'height'] as const).every((k) => Math.abs(a[k] - b[k]) < 2)
 
@@ -78,7 +81,16 @@ async function started(code: string) {
   session = new Session()
   void session.run(code)
   await vi.waitFor(() => expect(session.ready).toBe(true), { timeout: 15000 })
-  layer = mount(WamLayer, { target: document.body, props: { session } })
+  layer = mount(WamLayer, {
+    target: document.body,
+    props: {
+      session,
+      onsave: (node: string, state: unknown) => {
+        saved.push({ node, state })
+        return true
+      },
+    },
+  })
   return (
     session.graph.nodes.find((n) => n.bases?.includes('WamNode'))?.id ?? session.graph.nodes[0]!.id
   )
@@ -153,3 +165,77 @@ test('a node that is no module opens nothing, and a rerun closes the window', as
   await vi.waitFor(() => expect(windowEl()).toBeNull(), { timeout: 15000 })
   expect(frame().getBoundingClientRect().width).toBe(1)
 }, 60_000)
+
+test('the frame is one layer above its window, and it follows the window as the others are touched', async () => {
+  const id = await started(MODULE)
+  session.openGuiOf(id)
+  await vi.waitFor(() =>
+    expect(near(frame().getBoundingClientRect(), slot().getBoundingClientRect())).toBe(true),
+  )
+  await vi.waitFor(() => expect(layerOf(frame())).toBe(layerOf(windowEl()!) + 1))
+  // another panel, opened later, is over the window and over its frame
+  const other = mount(HotkeysPanel, { target: document.body, props: { onclose() {} } })
+  try {
+    await vi.waitFor(() =>
+      expect(layerOf(document.querySelector('[data-hotkeys]')!)).toBeGreaterThan(layerOf(frame())),
+    )
+    // and it stays there: the window does not take the top again by itself
+    await new Promise((r) => setTimeout(r, 300))
+    expect(layerOf(document.querySelector('[data-hotkeys]')!)).toBeGreaterThan(layerOf(frame()))
+    // a click on the module again brings the window, and so its frame, over it
+    session.openGuiOf(id)
+    await vi.waitFor(() =>
+      expect(layerOf(frame())).toBeGreaterThan(layerOf(document.querySelector('[data-hotkeys]')!)),
+    )
+    expect(layerOf(frame())).toBeLessThan(40)
+  } finally {
+    void unmount(other)
+  }
+}, 40_000)
+
+test('nothing plays, no window: a click on a module opens none', async () => {
+  session = new Session()
+  await session.warmup(MODULE)
+  layer = mount(WamLayer, {
+    target: document.body,
+    props: {
+      session,
+      onsave: (node: string, state: unknown) => {
+        saved.push({ node, state })
+        return true
+      },
+    },
+  })
+  const id = session.graph.nodes.find((n) => n.bases?.includes('WamNode'))?.id
+  expect(id).toBeDefined()
+  session.openGuiOf(id!)
+  await new Promise((r) => setTimeout(r, 200))
+  expect(windowEl()).toBeNull()
+  expect(document.body.textContent).not.toContain('run the code')
+}, 40_000)
+
+test('a module that has no GUI has the bar of its state, and no body, nor a message', async () => {
+  const id = await started(
+    MODULE.replace('async createGui() {', 'async createGui() { return undefined\n'),
+  )
+  session.openGuiOf(id)
+  await vi.waitFor(() => expect(session.guiNone).toBe(true))
+  expect(windowEl()).not.toBeNull()
+  expect(document.querySelector('[data-wam-bar]')).not.toBeNull()
+  expect(document.querySelector('[data-wam-slot]')).toBeNull()
+  expect(document.body.textContent).not.toContain('No GUI')
+  expect(document.body.textContent).not.toContain('undefined')
+}, 40_000)
+
+test('Save gives the state of the module as it is now, to be written in the code', async () => {
+  const id = await started(MODULE)
+  session.openGuiOf(id)
+  await vi.waitFor(() => expect(document.querySelector('[data-wam-bar]')).not.toBeNull())
+  await session.setParam(id, 'gain', 0.31)
+  saved.length = 0
+  ;(document.querySelector('[data-action="save-state"]') as HTMLElement).click()
+  await vi.waitFor(() => expect(saved).toHaveLength(1))
+  expect(saved[0]!.node).toBe(id)
+  expect(saved[0]!.state.parameterValues.gain.value).toBeCloseTo(0.31, 2)
+  await vi.waitFor(() => expect(document.body.textContent).toContain('saved in the code'))
+}, 40_000)

@@ -21,6 +21,8 @@ export interface ReportNode {
   type: string
   /** The classes of a class of the code, its own first, down to the first of the browser. */
   bases?: string[]
+  /** A Web Audio Module: it has the functions of one, whatever it extends. */
+  wam?: boolean
   site?: number
   part?: ReportPart
   /** The calls that led to its function, as sites, outermost first. Only in setup code. */
@@ -216,6 +218,7 @@ export function buildGraph(input: Report, sites: SourceSite[]): Graph {
         key: node.key,
         type: node.type,
         ...(node.bases ? { bases: node.bases } : {}),
+        ...(node.wam ? { wam: true } : {}),
         source,
         inputs: node.inputs,
         outputs: node.outputs,

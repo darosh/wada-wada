@@ -242,6 +242,11 @@ export function frame(
     restop: (name: string, made: ClipLike) => {
       if (wasStopped.delete(name)) made.stop()
     },
+    // `wamParam` of the library: a node that makes a parameter of a module of an AudioParam
+    wamParam: (source: AudioNode, meter: AudioNode, target: AudioNode, id: string) => {
+      bridges.push({ source, meter, target: new WeakRef(target), id })
+      version++
+    },
     note: (
       clip: ClipLike & { clock?: { context: { currentTime: number } } },
       {
@@ -330,6 +335,13 @@ export function frame(
   const nodes = new Map<string, ReportNode>()
   const edges = new Map<string, ReportEdge>()
   const instances = new WeakMap<AudioNode, Instance>()
+  /** What `wamParam` made: the node to connect to, one that reads it, and the parameter it is for. */
+  const bridges: {
+    source: AudioNode
+    meter: AudioNode
+    target: WeakRef<AudioNode>
+    id: string
+  }[] = []
   const paramOwner = new WeakMap<AudioParam, { instance: Instance; name: string }>()
   // a retired context keeps its place, because destinations are known by index
   const contexts: {
@@ -495,7 +507,17 @@ export function frame(
 
   /** What a Web Audio Module says of its parameters: they are not AudioParams. */
   interface WamState {
-    info: Record<string, { min: number; max: number; default: number }>
+    info: Record<
+      string,
+      {
+        min: number
+        max: number
+        default: number
+        type: 'float' | 'int' | 'boolean' | 'choice'
+        choices?: string[]
+        units?: string
+      }
+    >
     values: Record<string, number>
   }
   const wams = new WeakMap<AudioNode, WamState>()
@@ -519,10 +541,24 @@ export function frame(
     const silence = new Promise<undefined>((resolve) => later(() => resolve(undefined), 2000))
     Promise.race([node.getParameterInfo(), silence])
       .then((infos: Record<string, any> | undefined) => {
-        if (!infos) return
+        // not answered yet, as the module is still starting: it is asked again a moment later
+        if (!infos || !Object.keys(infos).length) {
+          later(() => wams.delete(audioNode), 1000)
+          return
+        }
         const report = instances.get(audioNode)?.node
         for (const [id, i] of Object.entries(infos)) {
-          found.info[id] = { min: i.minValue, max: i.maxValue, default: i.defaultValue }
+          const type = ['int', 'boolean', 'choice'].includes(i.type) ? i.type : 'float'
+          found.info[id] = {
+            min: i.minValue,
+            max: i.maxValue,
+            default: i.defaultValue,
+            type,
+            ...(type === 'choice' && Array.isArray(i.choices)
+              ? { choices: i.choices.map(String) }
+              : {}),
+            ...(typeof i.units === 'string' && i.units ? { units: i.units } : {}),
+          }
           // the node of the graph has them too, as it has those of a worklet
           if (report) report.params[id] ??= { calls: {}, sites: [] }
         }
@@ -550,7 +586,9 @@ export function frame(
     const wam = wamOf(audioNode)
     const info = wam?.info[id]
     if (!wam || !info) return false
-    const held = Math.min(info.max, Math.max(info.min, value))
+    // whole numbers for what is counted, on and off, and a choice
+    const whole = info.type === 'float' ? value : Math.round(value)
+    const held = Math.min(info.max, Math.max(info.min, whole))
     wam.values[id] = held
     const done = (audioNode as any).setParameterValues({
       [id]: { id, value: held, normalized: false },
@@ -575,25 +613,44 @@ export function frame(
     }
     box.remove()
   }
+  /** The state of a module, which its node gives: plain data, as it is written in the code. */
+  const stateOf = async (key: string) => {
+    const audioNode = latest.get(key)?.deref() as any
+    if (!isWam(audioNode) || typeof audioNode.getState !== 'function') return undefined
+    const silence = new Promise<undefined>((resolve) => later(() => resolve(undefined), 2000))
+    try {
+      const state = await Promise.race([audioNode.getState(), silence])
+      return state === undefined ? undefined : JSON.parse(JSON.stringify(state))
+    } catch {
+      return undefined
+    }
+  }
+  // what is answered when there is nothing to show; the same as NO_GUI of the index
+  const NO_GUI = 'no gui'
   const openGui = async (key: string) => {
     const audioNode = latest.get(key)?.deref() as any
     const module = audioNode?.module
     if (shown?.key === key) return
     closeGui()
-    if (typeof module?.createGui !== 'function') return 'this module has no GUI'
+    if (typeof module?.createGui !== 'function') return NO_GUI
     const silence = new Promise<never>((_, reject) =>
       later(() => reject(new Error('the module did not make its GUI in 3 seconds')), 3000),
     )
-    let gui: HTMLElement
+    let gui: unknown
     try {
       gui = await Promise.race([module.createGui(), silence])
     } catch (error) {
       return String((error as Error)?.message ?? error)
     }
+    // a module may have the method and no GUI: it gives nothing, which is no element to show
+    if (!(gui instanceof Node)) return NO_GUI
+    // dark, as the page is: the controls of a GUI that sets no colours, and its scrollbars, are not white
+    document.documentElement.style.colorScheme = 'dark'
     document.body.style.cssText = 'margin:0;background:transparent;overflow:auto'
     const box = document.createElement('div')
     box.dataset.gui = key
-    box.style.display = 'inline-block'
+    // a block, as the room that a line leaves under an inline box makes the page taller, and scrolls
+    box.style.cssText = 'display:block;width:max-content'
     box.append(gui)
     document.body.append(box)
     const measure = () => {
@@ -602,7 +659,7 @@ export function frame(
     }
     const watch = new ResizeObserver(measure)
     watch.observe(box)
-    shown = { key, module, gui, box, watch }
+    shown = { key, module, gui: gui as HTMLElement, box, watch }
     measure()
   }
   const wamParamsOf = (audioNode: AudioNode): NodeLive['params'] => {
@@ -610,7 +667,15 @@ export function frame(
     return Object.fromEntries(
       Object.entries(wam?.info ?? {}).map(([id, i]) => [
         id,
-        { value: wam!.values[id] ?? i.default, default: i.default, min: i.min, max: i.max },
+        {
+          value: wam!.values[id] ?? i.default,
+          default: i.default,
+          min: i.min,
+          max: i.max,
+          type: i.type,
+          ...(i.choices ? { choices: i.choices } : {}),
+          ...(i.units ? { units: i.units } : {}),
+        },
       ]),
     )
   }
@@ -711,12 +776,19 @@ export function frame(
     return names.length > 1 ? { bases: names } : undefined
   }
 
+  /**
+   * Where a node is made. For a note of a library object, the object matters and not the line
+   * playing it. A module is where it is made: the line of `createInstance`, also when its class
+   * is in the code.
+   */
+  const madeAt = (audioNode: AudioNode, owner?: { site?: number }) =>
+    owner ? owner.site : isWam(audioNode) && waiting.length ? waiting.at(-1) : site()
+
   function register<T extends AudioNode>(audioNode: T): T {
     if (instances.has(audioNode) || !heard(audioNode.context)) return audioNode
     const type = audioNode.constructor.name
     const { path, owner } = library?.creating() ?? {}
-    // for a note of a library object, the object matters and not the line playing it
-    const at = owner ? owner.site : site()
+    const at = madeAt(audioNode, owner)
     const from = owner ? `of ${at ?? owner.type}` : (at ?? '?')
     const base = path ? `${from}:${type}:${path}` : `${from}:${type}`
     const { key, calls, voice } =
@@ -1492,15 +1564,53 @@ export function frame(
     }
   }
 
+  /**
+   * The node that a Web Audio Module gives as its own, which is known once the module is made: a
+   * module may have other nodes with its functions inside it, such as that of its parameters, and
+   * those are no modules. It is not by what the node extends, as only some are a `WamNode`.
+   */
+  const markModules = () => {
+    for (const [key, ref] of latest) {
+      const audioNode = ref.deref() as any
+      const node = nodes.get(key)
+      if (!node || node.wam || !audioNode || !isWam(audioNode)) continue
+      if (audioNode.module?.audioNode !== audioNode) continue
+      node.wam = true
+      version++
+    }
+  }
+
+  /**
+   * A `wamParam` is a node and a meter that stand in for a parameter of a module: the graph has
+   * what is connected to it connected to that parameter, and nothing of them.
+   */
+  const withBridges = (report: Report): Report => {
+    let { nodes, edges } = report
+    for (const { source, meter, target, id } of bridges) {
+      const keyOf = (audioNode: AudioNode | undefined) =>
+        audioNode && instances.get(audioNode)?.node.key
+      const [from, through, to] = [keyOf(source), keyOf(meter), keyOf(target.deref())]
+      if (!from || !through || !to) continue
+      nodes = nodes.filter((n) => n.key !== from && n.key !== through)
+      edges = edges
+        .filter((e) => e.from !== from)
+        .flatMap((e) =>
+          e.to === from ? (e.param === 'offset' ? [{ ...e, to, param: id }] : []) : [e],
+        )
+    }
+    return { ...report, nodes, edges }
+  }
+
   const state = (): FrameState => {
     adapt((l) => l.label())
+    markModules()
     const report: Report = {
       contexts: contexts.map((c) => ({ site: c.site, retired: c.retired })),
       nodes: [...nodes.values()],
       edges: [...edges.values()],
       reached: [...reached],
     }
-    return { ...status(), report }
+    return { ...status(), report: withBridges(report) }
   }
 
   /** What a node shows as a picture besides its values. */
@@ -1798,7 +1908,8 @@ export function frame(
     wasStopped.clear()
     runtimeUrl = ''
     reached.clear()
-    for (const list of [contexts, errors, refused, stack, changed, reads, waiting]) list.length = 0
+    for (const list of [contexts, errors, refused, stack, changed, reads, waiting, bridges])
+      list.length = 0
     gated.clear()
     joins = []
     mix = { muted: [], soloed: [], bypassed: [] }
@@ -1884,6 +1995,7 @@ export function frame(
     if (request.type === 'reset') return reset()
     if (request.type === 'set') return set(request.key, request.param, request.value)
     if (request.type === 'gui') return request.open ? openGui(request.key) : closeGui()
+    if (request.type === 'state') return stateOf(request.key)
     if (request.type === 'setProp')
       return setProp(request.key, request.prop, request.value, request.keep)
     if (request.type === 'variable') return setVariable(request.name, request.value)

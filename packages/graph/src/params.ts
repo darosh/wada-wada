@@ -120,7 +120,10 @@ export function declarationOf(
   program: Program,
   source: SourceSite,
 ): { statement: AnyNode; name: string } | undefined {
-  const creation = program.at(source.start, source.end)
+  let creation = program.at(source.start, source.end)
+  // `const wam = await Module.createInstance(…)`: what is awaited is where it is made
+  while (creation && program.parent(creation)?.type === 'AwaitExpression')
+    creation = program.parent(creation)
   const declarator = creation && program.parent(creation)
   if (declarator?.type !== 'VariableDeclarator' || declarator.id.type !== 'Identifier') return
   const statement = program.parent(declarator)!
@@ -129,7 +132,8 @@ export function declarationOf(
 }
 
 /** Whether a node is of a Web Audio Module, by what its class extends. */
-export const isModule = (node?: GraphNode) => !!node?.bases?.includes('WamNode')
+export const isModule = (node?: GraphNode) =>
+  !!node && (!!node.wam || !!node.bases?.includes('WamNode'))
 
 const noParamEdit = (reason: string): ParamEditing => ({ inputs: [], reason, live: false })
 

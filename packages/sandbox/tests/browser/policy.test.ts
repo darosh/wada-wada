@@ -58,10 +58,20 @@ test('an unknown request that a run allowed once is not unknown', () => {
   expect(unknownRequests(SCRIPT, defaults, parsePolicy('https://unpkg.com/\n').lines)).toEqual([])
 })
 
-test('the CSP allows inline styles and nothing else that a style could fetch', () => {
-  const csp = cspOf(defaults)
-  expect(csp).toContain(`style-src 'unsafe-inline'`)
-  expect(csp).not.toMatch(/img-src|font-src/)
+test('the CSP has what a GUI is made of: inline styles, and images and fonts of the hosts of code', () => {
+  const csp = cspOf([
+    ...defaults,
+    ...parsePolicy('https://mod.example/x/\nmedia https://snd.example/m/\n').lines,
+  ])
+  const of = (name: string) => csp.split('; ').find((d) => d.startsWith(`${name} `))!
+  expect(of('style-src')).toBe(`style-src 'unsafe-inline'`)
+  expect(of('img-src')).toContain('data:')
+  expect(of('img-src')).toContain('https://mod.example/x/')
+  expect(of('font-src')).toContain('https://mod.example/x/')
+  // a source of samples is no source of pictures
+  expect(csp).toContain('media-src')
+  expect(of('img-src')).not.toContain('snd.example')
+  expect(of('font-src')).not.toContain('snd.example')
   expect(csp).toContain(`default-src 'none'`)
 })
 

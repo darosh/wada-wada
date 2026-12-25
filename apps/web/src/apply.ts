@@ -73,6 +73,8 @@ function isRamped(code: string, graph: Graph, edit: Edit) {
   // the note of a pad and the keys of a keyboard are in the metadata block, not in what plays
   if (edit.type === 'setParam' && isInMeta(edit.node)) return false
   if (edit.type === 'setParam') return paramEditing(code, graph, edit.node, edit.param).live
+  // the module plays with what is written
+  if (edit.type === 'setState') return true
   if (edit.type === 'setProp') return propEditing(code, graph, edit.node, edit.prop).live
   return false
 }

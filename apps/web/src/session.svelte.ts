@@ -2,6 +2,7 @@
 import {
   emptyGraph,
   mixGroups,
+  isModule,
   nodesOf,
   withSkeleton,
   type Graph,
@@ -25,6 +26,7 @@ import {
   type Progress,
   type Sandbox,
   type ScopeTarget,
+  NO_GUI,
 } from '@wada-wada/sandbox'
 
 import { addLine, currentPolicy } from './policy-store.ts'
@@ -96,6 +98,10 @@ export class Session {
   guiNode = $state<string | undefined>()
   guiSize = $state.raw<{ width: number; height: number } | undefined>()
   guiWhy = $state<string | undefined>()
+  /** The module of the window has no GUI: the window is only the bar of its state. */
+  guiNone = $state(false)
+  /** Counts the clicks on a module: the window of one that is open comes to the front. */
+  guiTouched = $state(0)
   scopes = $state.raw<Record<string, ScopeData>>({})
   /** What each tagged `console.info` of the code said last, by id. */
   says = $state.raw<Record<string, string>>({})
@@ -415,6 +421,7 @@ export class Session {
     this.#sandbox?.dispose()
     this.#sandbox = undefined
     this.guiNode = this.guiSize = this.guiWhy = undefined
+    this.guiNone = false
     this.playing = false
     this.blocked = false
     this.scopes = {}
@@ -544,30 +551,41 @@ export class Session {
 
   /** The GUI of a node has a window, if the node is a module. */
   openGuiOf(node: string) {
-    if (this.graph.nodes.find((n) => n.id === node)?.bases?.includes('WamNode'))
+    // nothing plays, nothing has a state or a GUI: a window of nothing is no use
+    if (this.#sandbox && isModule(this.graph.nodes.find((n) => n.id === node)))
       void this.#openGui(node)
   }
 
   async #openGui(node: string) {
     if (this.guiNode && this.guiNode !== node) this.closeGui()
+    this.guiTouched++
     this.guiNode = node
     this.guiWhy = undefined
-    const sandbox = this.#sandbox
-    const why = sandbox
-      ? await sandbox.gui(node, true).catch((error: Error) => error.message)
-      : 'run the code to see it'
-    if (this.guiNode === node && why) this.guiWhy = why
+    this.guiNone = false
+    const why = await this.#sandbox?.gui(node, true).catch((error: Error) => error.message)
+    if (this.guiNode !== node) return
+    // no GUI, only the bar; a failure of one that there is gets to be read
+    if (why === NO_GUI) this.guiNone = true
+    else if (why) this.guiWhy = why
   }
 
   closeGui() {
     const node = this.guiNode
     this.guiNode = this.guiSize = this.guiWhy = undefined
+    this.guiNone = false
     this.#sandbox?.place(undefined)
     if (node) void this.#sandbox?.gui(node, false).catch(() => {})
   }
 
+  /** The state of a module as it is now: nothing when it has none, or nothing plays. */
+  stateOf(node: string): Promise<unknown> {
+    return this.#sandbox?.state(node).catch(() => undefined) ?? Promise.resolve(undefined)
+  }
+
   /** The frame lies over this place, for the GUI that is open. */
-  placeGui(place: { x: number; y: number; width: number; height: number } | undefined) {
+  placeGui(
+    place: { x: number; y: number; width: number; height: number; layer?: number } | undefined,
+  ) {
     this.#sandbox?.place(place)
   }
 

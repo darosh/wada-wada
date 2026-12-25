@@ -1,7 +1,7 @@
 // Edit commands from a view of the graph, turned into changes of the text. What
 // can't be done safely is refused with the reason, never guessed.
 import { applyChanges, type Change } from './changes.ts'
-import { eventChanges } from './event-edits.ts'
+import { eventChanges, runtimeNames } from './event-edits.ts'
 import {
   readMeta,
   forgetSliders,
@@ -33,6 +33,7 @@ import {
 } from './text.ts'
 import type { EventType } from './model.ts'
 import { pasteSnippet } from './snippet.ts'
+import { setState } from './state-edit.ts'
 
 export * from './params.ts'
 
@@ -41,6 +42,8 @@ export type Edit =
   | { type: 'set'; field: Field; value: number }
   /** Sets a parameter that no line sets yet. */
   | { type: 'setParam'; node: string; param: string; value: number }
+  /** Writes the state of a module, as it is now, in the call that makes it: where it starts from. */
+  | { type: 'setState'; node: string; state: unknown }
   /** Sets a property such as `type`, whether or not a line sets it. */
   | { type: 'setProp'; node: string; prop: string; value: Primitive }
   | { type: 'add'; nodeType: NodeType | EventType | CompositeType }
@@ -106,6 +109,9 @@ const number = (value: number) => {
 const nodeOf = (graph: Graph, id: string) =>
   graph.nodes.find((n) => n.id === id) ?? refuse(`there is no node ${id}`)
 
+/** The call in `await call`, or the node itself. */
+const awaited = (node: AnyNode): AnyNode => (node.type === 'AwaitExpression' ? node.argument : node)
+
 /** How top-level code can name a node, and the context it belongs to. */
 function reference(program: Program, node: GraphNode) {
   const source = node.source ?? refuse(`${node.id} has no source`)
@@ -136,6 +142,13 @@ function reference(program: Program, node: GraphNode) {
   const { statement, name } = found!
   global(name)
   const creation = program.at(source.start, source.end)!
+  if (isModule(node)) {
+    // the node is what the module gives, and its context is the second argument of `createInstance`
+    const call = awaited(creation)
+    const owner = call.arguments?.[1] as AnyNode | undefined
+    const context = owner?.type === 'Identifier' ? (owner.name as string) : undefined
+    return { text: `${name}.audioNode`, context, statement, name }
+  }
   const owner =
     creation.type === 'NewExpression' ? creation.arguments[0] : (creation.callee.object as AnyNode)
   const context = owner?.type === 'Identifier' ? (owner.name as string) : undefined
@@ -357,15 +370,22 @@ function connect(
   const b = placeOf(program, target)
   if (a.context !== b.context) refuse('they may belong to different AudioContexts')
 
+  const changes: Change[] = []
   let destination = b.text
-  if (param)
+  if (param && isModule(target)) {
+    // a parameter of a module is no AudioParam: `wamParam` of the library makes one that is
+    if (graph.edges.some((e) => e.to === to && e.param === param))
+      refuse(`${param} is already moved by another node`)
+    const names = runtimeNames(document, program, ['wamParam'], changes)
+    destination = `${names.wamParam}(${b.text}, ${JSON.stringify(param)})`
+  } else if (param)
     destination =
       target.type === 'AudioWorkletNode'
         ? `${b.text}.parameters.get(${JSON.stringify(param)})`
         : `${b.text}.${param}`
 
   const { after, indent } = connectionPlace(document, program, a, b)
-  return [insertAfter(document, after, `${indent}${a.text}.connect(${destination});`)]
+  return [...changes, insertAfter(document, after, `${indent}${a.text}.connect(${destination});`)]
 }
 
 /**
@@ -718,6 +738,8 @@ function changes(document: string, graph: Graph, edit: Edit): Change[] {
       return setParam(document, graph, edit)
     case 'setProp':
       return setProp(document, graph, edit)
+    case 'setState':
+      return setState(document, graph, edit.node, edit.state)
   }
   const program = parseProgram(document)
   switch (edit.type) {

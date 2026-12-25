@@ -76,8 +76,11 @@ export function cspOf(lines: PolicyLine[], once: PolicyLine[] = []): string {
     `connect-src blob: ${list(connect)}`,
     `media-src ${list(media)}`.trimEnd(),
     `script-src 'unsafe-inline' blob: ${list(code)} 'wasm-unsafe-eval'`,
-    // the GUI of a module is made of elements with styles; no image, font or request can come of them
+    // the GUI of a module is made of elements with styles, and of images and fonts of its own host:
+    // one that may run code here, and may be fetched from already (connect-src)
     `style-src 'unsafe-inline'`,
+    `img-src blob: data: ${list(code)}`,
+    `font-src ${list(code)}`.trimEnd(),
   ].join('; ')
 }
 

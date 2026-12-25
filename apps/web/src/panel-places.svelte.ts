@@ -17,8 +17,13 @@ export const KEEP = 48
 export const CASCADE = 28
 const MARGIN = 12
 
+/** The first layer of the panels, and the last: the menu of the hexagon is above (40). */
+export const FIRST_LAYER = 11
+export const LAST_LAYER = 37
+
 const kept = new Map<string, Point>()
-const open = new Set<symbol>()
+/** The panels that are open, the one that was opened or touched last at the end. */
+const order = $state<symbol[]>([])
 
 /** The first place: at the top, in the middle or at the right, `index` cascades from there. */
 export function firstPlace(first: First, width: number, viewport: Viewport, index = 0): Point {
@@ -45,11 +50,27 @@ export function fit(at: Point, width: number, viewport: Viewport): Point {
 /** A panel is open: its token, and how many were open before it. */
 export function enter(): { token: symbol; index: number } {
   const token = Symbol('panel')
-  const index = open.size
-  open.add(token)
+  const index = order.length
+  order.push(token)
   return { token, index }
 }
-export const leave = (token: symbol) => open.delete(token)
+export function leave(token: symbol) {
+  const at = order.indexOf(token)
+  if (at >= 0) order.splice(at, 1)
+}
+/** The panel was touched: it is above the others. */
+export function raise(token: symbol) {
+  const at = order.indexOf(token)
+  if (at < 0 || at === order.length - 1) return
+  order.splice(at, 1)
+  order.push(token)
+}
+/**
+ * The layer of a panel: the next one up for each that is touched later. The layer above it is
+ * what is over it, such as the frame of a GUI, and so they go in twos.
+ */
+export const layerOf = (token: symbol) =>
+  Math.min(LAST_LAYER, FIRST_LAYER + 2 * Math.max(0, order.indexOf(token)))
 
 export const recall = (id: string | undefined) => (id === undefined ? undefined : kept.get(id))
 export const remember = (id: string | undefined, at: Point) => {
@@ -57,5 +78,5 @@ export const remember = (id: string | undefined, at: Point) => {
 }
 export const forgetPlaces = () => {
   kept.clear()
-  open.clear()
+  order.length = 0
 }

@@ -100,13 +100,14 @@ const startOf = (document: string) =>
   splitFiles(stripMeta(document)).find((s) => s.file === 'index.js')?.offset ?? 0
 
 /** How the code names things of the runtime, with an import line for those it does not have. */
-function runtimeNames(
+export type RuntimeName = 'play' | 'Clock' | 'wamParam'
+export function runtimeNames(
   document: string,
   program: Program,
-  wanted: ('play' | 'Clock')[],
+  wanted: RuntimeName[],
   changes: Change[],
-): Partial<Record<'play' | 'Clock', string>> {
-  const found: Partial<Record<'play' | 'Clock', string>> = {}
+): Partial<Record<RuntimeName, string>> {
+  const found: Partial<Record<RuntimeName, string>> = {}
   for (const statement of program.body) {
     if (statement.type !== 'ImportDeclaration' || statement.source.value !== RUNTIME) continue
     for (const specifier of statement.specifiers as AnyNode[])

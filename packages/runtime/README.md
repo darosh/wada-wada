@@ -39,6 +39,12 @@ Options: `clock`, or `ctx` (and `cps`) to use a clock shared by the context; `qu
 
 When `globalThis.__w.note` exists, as in wada-wada, each event is also reported to it: `(clip, { note, time, length })`, with `time` in seconds of the audio clock. The note is the note of the word, or for a map of instruments the n-th key counted up from C1 (24). It is not an argument of the instrument. Without `__w` nothing is called.
 
+### `wamParam(node, id, options?): AudioParam`
+
+A parameter of a Web Audio Module, as an `AudioParam`, for a node to be connected to: `lfo.connect(wamParam(tremolo.audioNode, 'speed'))`. A module's parameters are values that it is told, and not `AudioParam`s, so this is one of a node of the library, which is read `rate` times a second (default 100), and what it says is told to the module.
+
+As for any `AudioParam`, what comes in is added to the value of the param itself, which is the value that the module's parameter had when this was made; set `.value` to say another. The sum is held to the range of the parameter, and is a whole number for a parameter that is one (`int`, `boolean`, `choice`). It is for a slow movement, a tremolo or a sweep: not for a signal that makes a sound.
+
 ### Mini-notation
 
 A pattern is text. One cycle is divided between its steps; a step is a word (the name of an instrument, or a note such as `c3`, `f#4`, `bb2` for one instrument that takes a note), or a group.

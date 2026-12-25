@@ -73,9 +73,17 @@ test('the parameters of a module are in the params of its node, with their range
     Object.keys(graph.nodes.find((n) => n.bases?.includes('WamNode'))!.params).toSorted(),
   ).toEqual(['gain', 'mode', 'weird id.1'])
   const params = await wamParams()
-  expect(params.gain).toEqual({ value: 0.5, default: 0.5, min: 0, max: 1 })
-  expect(params.mode).toEqual({ value: 0, default: 0, min: 0, max: 2 })
-  expect(params['weird id.1']).toEqual({ value: 2, default: 2, min: 0, max: 10 })
+  expect(params.gain).toEqual({ value: 0.5, default: 0.5, min: 0, max: 1, type: 'float' })
+  // what a parameter says of its values: here, that they are the names of a choice
+  expect(params.mode).toEqual({
+    value: 0,
+    default: 0,
+    min: 0,
+    max: 2,
+    type: 'choice',
+    choices: ['a', 'b', 'c'],
+  })
+  expect(params['weird id.1']).toEqual({ value: 2, default: 2, min: 0, max: 10, type: 'float' })
 })
 
 test('a node that never answers for its parameters has none, and live is not held up', async () => {
@@ -98,4 +106,18 @@ test('a parameter that is set is held to its range, and is what the node says ne
   await vi.waitFor(async () => expect((await wamParams()).gain?.value).toBe(0.9))
   await sandbox.setParam(id, 'gain', 7)
   await vi.waitFor(async () => expect((await wamParams()).gain?.value).toBe(1))
+})
+
+test('a choice is set by a whole number, whatever the value that comes', async () => {
+  sandbox = createSandbox(module_())
+  await fromClick(() => sandbox!.run())
+  await vi.waitFor(async () => expect(Object.keys(await wamParams())).toContain('mode'), {
+    timeout: 8000,
+  })
+  const { graph } = await sandbox.snapshot()
+  const id = graph.nodes.find((n) => n.bases?.includes('WamNode'))!.id
+  await sandbox.setParam(id, 'mode', 1.4)
+  await vi.waitFor(async () => expect((await wamParams()).mode?.value).toBe(1))
+  await sandbox.setParam(id, 'mode', 1.6)
+  await vi.waitFor(async () => expect((await wamParams()).mode?.value).toBe(2))
 })

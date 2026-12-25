@@ -77,6 +77,7 @@ const isCustom = (type: string) =>
 export interface NodeFacts {
   bases?: readonly string[]
   members?: readonly string[]
+  wam?: boolean
 }
 
 /**
@@ -90,8 +91,9 @@ const isWorklet = (facts?: NodeFacts) =>
 export const kindOf = (type: string, facts?: NodeFacts): NodeKind | undefined => {
   if (kinds[type]) return kinds[type]
   if (!isCustom(type)) return undefined
+  // a module is a sun, also when it is made of nodes of its own
+  if (facts?.wam || facts?.bases?.includes('WamNode')) return wam
   if (facts?.members?.length) return composite
-  if (facts?.bases?.includes('WamNode')) return wam
   return isWorklet(facts) ? worklet : composite
 }
 

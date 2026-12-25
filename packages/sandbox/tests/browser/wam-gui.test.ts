@@ -1,7 +1,7 @@
 // The GUI of a module is made in the frame, where its node is, when it is asked for.
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser/context'
-import { createSandbox, frameStyleOf } from '../../src/index.ts'
+import { createSandbox, frameStyleOf, NO_GUI } from '../../src/index.ts'
 import { fromClick } from './click.ts'
 
 const SDK = 'https://cdn.jsdelivr.net/npm/@webaudiomodules/sdk@0.0.12/dist/index.js'
@@ -98,9 +98,15 @@ test('closing it destroys it, and nothing of it is left', async () => {
   expect(await gui()).toBeUndefined()
 })
 
+test('a module whose createGui gives nothing has no GUI: it is not shown as "undefined"', async () => {
+  const empty = await start(module_('async createGui() {}'))
+  expect(await sandbox!.gui(empty, true)).toBe(NO_GUI)
+  expect(await gui()).toBeUndefined()
+})
+
 test('a module without a GUI, and one that fails to make it, say why and leave nothing', async () => {
   const none = await start(module_('createGui = undefined'))
-  expect(await sandbox!.gui(none, true)).toMatch(/no GUI/)
+  expect(await sandbox!.gui(none, true)).toBe(NO_GUI)
   expect(await gui()).toBeUndefined()
   sandbox!.dispose()
   const broken = await start(module_(`async createGui() { throw new Error('boom') }`))
@@ -178,4 +184,8 @@ test('the button of a blocked audio keeps the frame, and the place waits for the
   expect(frameStyleOf(place, true)).toContain('left:50%')
   expect(frameStyleOf(undefined, false)).toContain('opacity:0')
   expect(frameStyleOf(place, false)).not.toContain('opacity:0')
+})
+
+test('the frame over a GUI is of a dark page, as the one it is in, and so is transparent', () => {
+  expect(frameStyleOf({ x: 1, y: 2, width: 3, height: 4 }, false)).toContain('color-scheme:dark')
 })

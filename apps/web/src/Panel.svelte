@@ -8,7 +8,9 @@
     enter,
     fit,
     firstPlace,
+    layerOf,
     leave,
+    raise,
     recall,
     remember,
     type First,
@@ -23,6 +25,8 @@
     place?: First
     /** Its width, at most. */
     width?: number
+    /** The layer that it is in, which changes as it and the others are touched. */
+    layer?: number
     /** What is in the header between the title and the close button. */
     actions?: Snippet
     children: Snippet
@@ -33,6 +37,7 @@
     id,
     place = 'top-center',
     width: wanted = 480,
+    layer = $bindable(),
     actions,
     children,
     onclose,
@@ -48,6 +53,12 @@
   /* svelte-ignore state_referenced_locally */
   let at = $state<Point>(clamp(recall(id) ?? first(), widthNow(), viewport()))
   onDestroy(() => leave(here.token))
+  const mine = $derived(layerOf(here.token))
+  $effect(() => {
+    layer = mine
+  })
+  /** Puts it above the others: when it is pressed on, and by the one that shows it again. */
+  export const bringUp = () => raise(here.token)
   // a panel that grows, such as the window of a GUI, is not left over the edge
   $effect(() => {
     const next = fit(
@@ -93,6 +104,8 @@
   style:left="{at.x}px"
   style:top="{at.y}px"
   style:width="{widthNow()}px"
+  style:z-index={mine}
+  onpointerdowncapture={bringUp}
   {...rest}
 >
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -116,7 +129,6 @@
   /* as a menu of the hexagon: the same colours, of app.css */
   aside {
     position: fixed;
-    z-index: 11;
     display: flex;
     flex-direction: column;
     gap: 8px;

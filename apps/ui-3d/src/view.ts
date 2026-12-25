@@ -124,6 +124,8 @@ export async function createView(
     onrelease?: (node: string, note: number) => void
     /** A clip was clicked while the code runs, to start or stop it. */
     onclip?: (node: string) => void
+    /** A node was clicked on its disc, not around it, where it is selected. */
+    onopen?: (node: string) => void
   },
 ): Promise<View> {
   let themed: ThemeName = 'neon'
@@ -761,6 +763,14 @@ export async function createView(
     }
     if (onButton(at)) options.onclip?.(id)
   }
+  /** A click on the disc of a node opens it, and none on the selection area around it does. */
+  function openTapped(id: string, event: Pointer3DEvent) {
+    if (event.shiftKey || technical) return
+    const disc = discOf(view, scene, id)
+    if (!disc) return
+    const { x, y } = event.global
+    if (Math.hypot(x - disc.middle.x, y - disc.middle.y) <= disc.radius) options.onopen?.(id)
+  }
   view.on('pointertap', (event: Pointer3DEvent) => {
     // a value was changed: wherever it was let go, that is no click
     if (event.button !== 0 || knob.dragged || techEdit.dragged || piano.played) return
@@ -771,6 +781,7 @@ export async function createView(
     const cell = id === undefined ? clickedCell(event.global) : scene.cells.get(id)
     if (cell) pointed = cell
     if (id !== undefined && state?.playing && !event.shiftKey) clipTapped(id, event.global)
+    if (id !== undefined) openTapped(id, event)
     if (id !== undefined && event.shiftKey && (event.ctrlKey || event.metaKey) && joinGroup(id))
       return
     options.onselect(id, id !== undefined && event.shiftKey)
