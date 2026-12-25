@@ -21,7 +21,9 @@ import {
 import { argumentsFor, type Note } from '@wada-wada/runtime/roles'
 import {
   planExtension,
+  requestsOf,
   splitFiles,
+  type HostRequest,
   trace,
   type SourceNumber,
   type SourceString,
@@ -32,6 +34,7 @@ import { frame } from './frame.ts'
 import { readings } from './frame-readings.ts'
 import { taps } from './frame-taps.ts'
 import { libraries } from './libraries.ts'
+import { allows, cspOf, DEFAULT_POLICY, lineFor, parsePolicy, type PolicyLine } from './policy.ts'
 import type { ClipLive, ClipNote, FrameLive, FrameState, FrameStatus, Request } from './protocol.ts'
 
 export type { ClipLive, ClipNote, Note }
@@ -190,6 +193,10 @@ export interface SandboxOptions {
    * letting it use the device. Moving to or from the default needs a new sandbox.
    */
   sink?: string
+  /** The hosts that the code may load from, see `policy.ts`. The default policy if not given. */
+  policy?: PolicyLine[]
+  /** More hosts for this sandbox only, not part of the policy. */
+  once?: PolicyLine[]
   /**
    * Nothing is sent to the output, but everything is measured as if it were: the contexts
    * the code makes have no output device. For checking a patch with nobody listening. A
@@ -206,23 +213,20 @@ export interface SandboxOptions {
   keep?: boolean
 }
 
+const DEFAULT_LINES = parsePolicy(DEFAULT_POLICY).lines
+
 /** What user code imports to get patterns and clocks, see `packages/runtime`. */
 const RUNTIME = '@wada-wada/runtime'
 
-// Libraries may be imported from these CDNs, and no other host is allowed. User code
-// can still send data to them in a URL. See doc/concept/architecture.md.
+// Libraries may be imported from the hosts of the security policy, and no other host is allowed.
+// User code can still send data to them in a URL. See doc/concept/architecture.md and `policy.ts`.
 // Libraries such as Tone.js `fetch` their own blob URLs to load worklets.
-const LIBRARIES = 'https://cdnjs.cloudflare.com/ajax/libs/ https://cdn.jsdelivr.net/npm/'
-// Samples may be fetched, or played by an <audio> element, from this path of freesound's CDN (it sends CORS headers).
-const SAMPLES = 'https://cdn.freesound.org/previews/'
-// Open dev tools ask for the source map that a library names: next to its file, or here for
-// the files that jsDelivr minifies. So the libraries may be fetched too, not only imported.
-const SOURCE_MAPS = 'https://cdn.jsdelivr.net/sm/'
-const CSP = `default-src 'none'; connect-src blob: ${SAMPLES} ${LIBRARIES} ${SOURCE_MAPS}; media-src ${SAMPLES}; script-src 'unsafe-inline' blob: ${LIBRARIES} 'wasm-unsafe-eval'`
 
 // `import()` is written as text, because bundlers rewrite it in real code.
 const text = (fn: unknown) => String(fn).replaceAll('</script', '<\\/script')
-const page = () => `<!doctype html><meta http-equiv="Content-Security-Policy" content="${CSP}">
+const page = (
+  csp: string,
+) => `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}">
 <script>(${text(frame)})((url) => import(url), ${text(libraries)}, ${text(mixOf)}, ${text(readings)}, ${text(taps)})</script>`
 
 /**
@@ -243,7 +247,9 @@ function prepare(document: string, ids?: TraceIds) {
   /** index.js with its numbers and strings blanked out. */
   let shape = ''
   const files: Record<string, string> = {}
+  const requests: HostRequest[] = []
   for (const section of splitFiles(stripMeta(document))) {
+    requests.push(...requestsOf(section.source))
     if (section.file !== 'index.js') {
       files[section.file] = section.source.trimEnd()
       continue
@@ -274,7 +280,7 @@ function prepare(document: string, ids?: TraceIds) {
     makes,
     connects,
     // what comes from a URL can make nodes of its own
-    foreign: /\b(from|import)\s*\(?\s*['"`]https?:/.test(document),
+    foreign: requests.some((r) => r.role === 'script'),
     shape,
     files,
     document,
@@ -311,6 +317,8 @@ let spare: Frame | undefined
 
 /** An iframe with its channel. It outlives a sandbox when it is kept. */
 interface Frame {
+  /** The policy that the page of the frame was made with: it cannot change. */
+  csp: string
   iframe: HTMLIFrameElement
   port: MessagePort
   /** By id of the request. */
@@ -326,7 +334,7 @@ interface Frame {
   park(): void
 }
 
-function createFrame(sink?: string): Frame {
+function createFrame(csp: string, sink?: string): Frame {
   const iframe = document.createElement('iframe')
   // A browser lets only a page of a real origin use an output device, so a sandbox
   // with a device shares the origin of the app. Without one it has none of its own.
@@ -335,7 +343,7 @@ function createFrame(sink?: string): Frame {
   iframe.style.cssText = HIDDEN
   iframe.title = 'wada-wada sandbox'
   iframe.tabIndex = -1
-  iframe.srcdoc = page()
+  iframe.srcdoc = page(csp)
 
   const channel = new MessageChannel()
   const port = channel.port1
@@ -356,6 +364,7 @@ function createFrame(sink?: string): Frame {
   document.body.append(iframe)
 
   const frame: Frame = {
+    csp,
     iframe,
     port,
     waiting,
@@ -530,6 +539,8 @@ export function createSandbox(
     libraryTweaks = true,
     warmup = false,
     sink,
+    policy = DEFAULT_LINES,
+    once = [],
     silent = false,
     mix,
     keep,
@@ -541,9 +552,10 @@ export function createSandbox(
   // runs after the imports, before anything else. No newline: line numbers stay.
   code = `__w.start();${code}${current.tail}`
 
-  const usable = !warmup && !sink ? spare : undefined
+  const csp = cspOf(policy, once)
+  const usable = !warmup && !sink && spare?.csp === csp ? spare : undefined
   if (usable) spare = undefined
-  const host = usable ?? createFrame(sink)
+  const host = usable ?? createFrame(csp, sink)
   const { iframe, port, waiting, ready } = host
   // a library that was loaded by an earlier run has to be loaded anew
   const run_ = host.runs++
@@ -886,3 +898,23 @@ export function createSandbox(
   }
 }
 export * from './policy.ts'
+
+/**
+ * What the document asks of other hosts that the policy (and `once`) does not allow: one request for
+ * each place that a line would be added for, with the first URL that asked for it.
+ */
+export function unknownRequests(
+  document: string,
+  policy: PolicyLine[] = DEFAULT_LINES,
+  once: PolicyLine[] = [],
+): HostRequest[] {
+  const all = [...policy, ...once]
+  const seen = new Set<string>()
+  return splitFiles(stripMeta(document))
+    .flatMap((section) => requestsOf(section.source))
+    .filter((r) => !allows(all, r.url, r.role))
+    .filter((r) => {
+      const key = `${r.role === 'media' ? 'media ' : ''}${lineFor(r.url)}`
+      return !seen.has(key) && seen.add(key)
+    })
+}

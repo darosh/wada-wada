@@ -86,6 +86,8 @@ export interface FrameStatus {
   /** Peak of what reaches each context's destination right now. */
   levels: number[]
   errors: string[]
+  /** Requests that the CSP of the frame refused, by what the browser reported. */
+  refused: { url: string; directive: string }[]
 }
 
 export interface FrameState extends FrameStatus {

@@ -63,13 +63,14 @@ export function allows(lines: PolicyLine[], url: string, role: Role): boolean {
   )
 }
 
+const list = (urls: string[]) => [...new Set(urls)].join(' ')
+
 /** The CSP of the iframe: the policy, and what is allowed for one run. */
 export function cspOf(lines: PolicyLine[], once: PolicyLine[] = []): string {
   const all = [...lines, ...once]
   const code = all.filter((l) => !l.media).map((l) => l.url)
   const media = all.filter((l) => l.media).map((l) => l.url)
   const connect = [...all.map((l) => l.url), SOURCE_MAPS]
-  const list = (urls: string[]) => [...new Set(urls)].join(' ')
   return [
     `default-src 'none'`,
     `connect-src blob: ${list(connect)}`,

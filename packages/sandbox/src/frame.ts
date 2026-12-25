@@ -338,6 +338,7 @@ export function frame(
   const heard = (context: BaseAudioContext) =>
     contexts.some((c) => c.context === context && !c.retired)
   const errors: string[] = []
+  const refused: { url: string; directive: string }[] = []
   let nextId = 0
 
   // Measuring. A tap is an analyser on a node output, made and connected with the
@@ -1228,9 +1229,10 @@ export function frame(
   const fail = (error: any) => errors.push(String(error?.stack ?? error?.message ?? error))
   addEventListener('error', (e) => fail(e.error ?? e.message))
   addEventListener('unhandledrejection', (e) => fail(e.reason))
-  addEventListener('securitypolicyviolation', (e) =>
-    errors.push(`CSP blocked ${e.violatedDirective} ${e.blockedURI}`),
-  )
+  addEventListener('securitypolicyviolation', (e) => {
+    errors.push(`CSP blocked ${e.violatedDirective} ${e.blockedURI}`)
+    refused.push({ url: e.blockedURI, directive: e.violatedDirective })
+  })
 
   // virtual files: the blob URLs must be made inside the iframe
   const files = new Map<string, string>()
@@ -1326,6 +1328,7 @@ export function frame(
       blocked: isBlocked(),
       levels: active.map(({ tap }) => peakOf(glimpse(tap))),
       errors,
+      refused,
     }
   }
 
@@ -1631,7 +1634,7 @@ export function frame(
     wasStopped.clear()
     runtimeUrl = ''
     reached.clear()
-    for (const list of [contexts, errors, stack, changed, reads]) list.length = 0
+    for (const list of [contexts, errors, refused, stack, changed, reads]) list.length = 0
     gated.clear()
     joins = []
     mix = { muted: [], soloed: [], bypassed: [] }
