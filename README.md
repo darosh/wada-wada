@@ -331,6 +331,9 @@ The tests of `packages/sandbox` and `apps/web` need Chrome. Set `CHROME` if it i
 - [`packages/sandbox`](./packages/sandbox/): `<iframe>` execution of user code
 - [`packages/runtime`](./packages/runtime/): library for user code
 - [`packages/ppmd`](./packages/ppmd/): PPMd compression, for the links
+- [`packages/layout-ga`](./packages/layout-ga/): genetic algorithm that lays the graph out on a hex grid
+- [`packages/mini-midi`](./packages/mini-midi/): MIDI files to short mini-notation clips
+- [`packages/scenario`](./packages/scenario/): `.wada` line scripts that drive the agent API
 - [`apps/ui-3d`](./apps/ui-3d): 3D view
 - [`apps/web`](./apps/web): Svelte app shell
 

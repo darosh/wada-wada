@@ -148,8 +148,9 @@ Types of node the browser has (see the list in the README) that show only a labe
 - [x] tooltip
 - [x] edit btn
 - [x] tip selecting bug
+- [x] better url compression?
+- [x] missing components doc
 - [ ] inline tip compound better target?
-- [ ] better url compression?
 - [ ] reorg examples
   - [ ] seq tone -> seq bell
   - [x] play-piano -> keys-piano
