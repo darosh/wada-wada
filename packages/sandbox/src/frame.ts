@@ -554,6 +554,24 @@ export function frame(
     list.push(new WeakRef(audioNode))
   }
 
+  /**
+   * The names of the classes of a node, its own first, down to the first class of the browser:
+   * what a class of the code extends, as a field to spread. Nothing for a browser class itself.
+   */
+  const classChain = (audioNode: AudioNode) => {
+    const names: string[] = []
+    for (
+      let made = audioNode.constructor;
+      made;
+      made = Object.getPrototypeOf(made.prototype)?.constructor
+    ) {
+      names.push(made.name)
+      // by the prototype: the classes that the frame wraps are not the ones that are found here
+      if (global[made.name]?.prototype === made.prototype) break
+    }
+    return names.length > 1 ? { bases: names } : undefined
+  }
+
   function register<T extends AudioNode>(audioNode: T): T {
     if (instances.has(audioNode) || !heard(audioNode.context)) return audioNode
     const type = audioNode.constructor.name
@@ -569,6 +587,7 @@ export function frame(
       node = {
         key,
         type,
+        ...classChain(audioNode),
         site: at,
         inputs: audioNode.numberOfInputs,
         outputs: audioNode.numberOfOutputs,

@@ -19,6 +19,8 @@ const siteOf = (node: ReportNode) => node.site ?? node.part?.site
 export interface ReportNode {
   key: string
   type: string
+  /** The classes of a class of the code, its own first, down to the first of the browser. */
+  bases?: string[]
   site?: number
   part?: ReportPart
   /** The calls that led to its function, as sites, outermost first. Only in setup code. */
@@ -213,6 +215,7 @@ export function buildGraph(input: Report, sites: SourceSite[]): Graph {
         id,
         key: node.key,
         type: node.type,
+        ...(node.bases ? { bases: node.bases } : {}),
         source,
         inputs: node.inputs,
         outputs: node.outputs,

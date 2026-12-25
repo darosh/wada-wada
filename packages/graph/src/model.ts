@@ -110,6 +110,11 @@ export interface GraphNode {
   /** The sandbox's handle for it, only meaningful during one run. */
   key: string
   type: string
+  /**
+   * For a class of the code: its classes, its own first, down to the first of the browser, such
+   * as `AbuelaNode, WamNode, AudioWorkletNode`. Not there for a browser class.
+   */
+  bases?: string[]
   /** Where it is created. For a destination, where its context is created. */
   source?: SourceSite
   /** The library objects it is part of, outermost first, such as a synth. */
