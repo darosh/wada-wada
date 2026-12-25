@@ -267,6 +267,11 @@ function pageCommand(line: number, verb: string, args: Token[]): Command | undef
       action: { do: 'screenshot', ...(args[0] ? { name: args[0].text } : {}) },
     }
   }
+  return panelCommand(line, verb, args)
+}
+
+/** The page commands about what is shown: panels, the selection, an example. */
+function panelCommand(line: number, verb: string, args: Token[]): Command | undefined {
   if (verb === 'show' || verb === 'hide') {
     const what = args[0]?.text
     if (args.length !== 1 || (what !== 'hud' && what !== 'info' && what !== 'debug'))

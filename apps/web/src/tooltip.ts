@@ -109,7 +109,8 @@ const show = (target: HTMLElement) => {
   // the slide is the transition of the position, off for a tooltip that comes up from hidden
   element.classList.toggle('slide', slide)
   place(target)
-  if (!slide) element.offsetWidth
+  // force a reflow, so the position is set without a slide
+  if (!slide) element.getBoundingClientRect()
   element.classList.add('on')
   current = target
   phase = 'shown'
