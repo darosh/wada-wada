@@ -45,6 +45,8 @@
     marked: Monaco.editor.IEditorDecorationsCollection
   }
 
+  const SCROLL_HEADROOM = 5
+
   let host: HTMLDivElement
   let loaded = $state.raw<Loaded>()
   let failed = $state('')
@@ -97,6 +99,7 @@
       minimap: { enabled: false },
       wordWrap: 'on',
       scrollBeyondLastLine: false,
+      smoothScrolling: true,
       overviewRulerLanes: 0,
       // its colours are of no theme
       bracketPairColorization: { enabled: false },
@@ -281,7 +284,8 @@
       const seen = editor.getVisibleRanges()
       const inView = (line: number) =>
         seen.some((r) => r.startLineNumber <= line && line <= r.endLineNumber)
-      if (!inView(first)) editor.setScrollTop(editor.getTopForLineNumber(Math.max(1, first - 1)))
+      if (!inView(first))
+        editor.setScrollTop(editor.getTopForLineNumber(Math.max(1, first - 1 - SCROLL_HEADROOM)), 0)
     }
     revealed = key
   })
