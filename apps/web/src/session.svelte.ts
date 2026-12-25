@@ -107,6 +107,8 @@ export class Session {
   /** Refused by the user, for the rest of this session. */
   #denied = new Set<string>()
   #hostRestarts = 0
+  /** The run may ask the user. */
+  #asks = true
 
   /** How many times a document was run on this session: a live edit is not one, a restart is. */
   restarts = 0
@@ -263,9 +265,25 @@ export class Session {
   }
 
   /** False if the run was ended while it waited for the hosts that its text asks of. */
-  async #permit(source: string) {
-    const unknown = this.#unknown(source)
+  async #permit(source: string, ask: boolean) {
+    this.#asks = ask
+    const unknown = ask ? this.#unknown(source) : []
     return !unknown.length || (await this.#ask(unknown)) !== undefined
+  }
+
+  /** The errors of a run, and for a run that cannot ask, the line that would let a refused host in. */
+  #errorsOf({
+    errors,
+    refused,
+  }: {
+    errors: string[]
+    refused: { url: string; directive: string }[]
+  }) {
+    if (this.#asks) return [...errors]
+    const hints = this.#refused(refused).map(
+      (r) => `add "${hostKey(r)}" in Settings > Security policy to allow ${r.url}`,
+    )
+    return [...errors, ...hints]
   }
 
   /** What changes while it plays, as the app shows it. */
@@ -276,7 +294,14 @@ export class Session {
     if (JSON.stringify(live.clips) !== JSON.stringify(this.clips)) this.clips = live.clips
     this.scopes = live.scopes
     if (JSON.stringify(live.says) !== JSON.stringify(this.says)) this.says = live.says
-    if (live.errors.length !== this.errors.length) this.errors = live.errors
+    const errors = this.#errorsOf(live)
+    if (errors.length !== this.errors.length) this.errors = errors
+  }
+
+  /** The graph of a warm-up of this very text, if there is one that a run may build on. */
+  #skeletonOf(source: string) {
+    const skeleton = this.#skeleton
+    return skeleton?.source === source && !skeleton.renamed ? skeleton : undefined
   }
 
   /** A run that somebody asked for: nothing is allowed for it yet. */
@@ -360,13 +385,13 @@ export class Session {
     silent: boolean,
   ) {
     const more = this.#refused(refused)
-    if (!more.length || this.#hostRestarts >= HOST_RESTARTS) return false
+    if (!this.#asks || !more.length || this.#hostRestarts >= HOST_RESTARTS) return false
     this.#hostRestarts++
     const decision = await this.#ask(more)
     // a denied host is not asked again, and the run goes on as it is
     if (decision === undefined) return true
     if (decision === 'deny') return false
-    void this.run(source, true, silent)
+    void this.run(source, true, silent, this.#asks)
     return true
   }
 
@@ -598,9 +623,11 @@ export class Session {
   /**
    * Call from a click, so that audio is allowed to start. `keep` leaves the old
    * graph on screen until the new one is there, for a run after an edit. `silent` sends
-   * nothing to the output; it is for the agent, and a run is heard unless it is asked.
+   * nothing to the output; it is for the agent, and a run is heard unless it is asked. `ask` is
+   * false where nobody can answer the question of a host outside the security policy: the run goes
+   * on without it, and its errors say which line to add.
    */
-  async run(source: string, keep = false, silent = false) {
+  async run(source: string, keep = false, silent = false, ask = true) {
     // one that keeps the graph is made by the app after an edit: nobody asked for it
     if (!keep) this.#newRun()
     this.restarts++
@@ -611,11 +638,10 @@ export class Session {
     this.#halt()
     // of the graph on screen, so that a run is muted from its first sound
     const mix = this.#mix(source)
-    this.#over =
-      this.#skeleton?.source === source && !this.#skeleton.renamed ? this.#skeleton : undefined
+    this.#over = this.#skeletonOf(source)
     this.#reset(source, keep, this.#merged(emptyGraph()))
     // hosts outside the policy are asked about before anything runs
-    if (!(await this.#permit(source))) return
+    if (!(await this.#permit(source, ask))) return
     let sandbox: Sandbox | undefined
     try {
       sandbox =
@@ -634,12 +660,12 @@ export class Session {
       const first = await sandbox.run()
       if (this.#sandbox !== sandbox) return
       if (await this.#restartForHosts(first.refused, source, silent)) return
-      let { graph, version, errors } = first
+      let { graph, version } = first
       this.graph = this.#merged(graph)
       this.#learn(source)
       this.#sendMix()
       this.ready = true
-      this.errors = [...errors]
+      this.errors = this.#errorsOf(first)
       while (this.#sandbox === sandbox) {
         const live = await sandbox.live([...this.wanted(), ...this.watched])
         if (live.version !== version) {

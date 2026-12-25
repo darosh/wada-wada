@@ -88,3 +88,12 @@ test('a host that the scan cannot see is asked about when the run is refused it'
   await vi.waitFor(() => expect(session.ready).toBe(true))
   await vi.waitFor(() => expect(session.errors).toEqual([]))
 })
+
+test('a run that may not ask, of an agent, does not: its errors name the host and the line to add', async () => {
+  void session.run(SOURCE, false, true, false)
+  await vi.waitFor(() => expect(session.ready).toBe(true))
+  expect(session.asking).toBeUndefined()
+  const errors = session.errors.join('\n')
+  expect(errors).toContain('unpkg.com')
+  expect(errors).toContain(`add "${LINE}" in Settings > Security policy`)
+})

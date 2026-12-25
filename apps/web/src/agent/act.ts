@@ -325,7 +325,7 @@ async function controlStep(
     )
   switch (step.action) {
     case 'run': {
-      void session.run(w.code, false, w.silentAgent)
+      void session.run(w.code, false, w.silentAgent, false)
       if (!(await settled(w))) return stepFail('timeout', 'the run did not start')
       await sleep(BLOCKED_AFTER)
       const result: StepResult = { ok: true, changed: ['run'] }
