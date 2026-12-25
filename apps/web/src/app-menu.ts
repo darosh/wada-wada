@@ -342,7 +342,7 @@ function settingsMenu(s: MenuState, a: MenuActions): MenuItem {
         })),
       },
       check(s, a, 'agentSilent', 'Silent agent'),
-      { kind: 'action', label: 'Security policy…', run: a.securityPolicy },
+      { kind: 'action', label: 'Security policy', run: a.securityPolicy },
     ],
   }
 }

@@ -307,6 +307,11 @@ export class Session {
   /** A run that somebody asked for: nothing is allowed for it yet. */
   #newRun() {
     this.journal?.transport({ action: 'run' })
+    this.#forgetHosts()
+  }
+
+  /** What a new run starts without: the hosts allowed for the one before. */
+  #forgetHosts() {
     this.#once = []
     this.#hostRestarts = 0
   }
@@ -580,6 +585,9 @@ export class Session {
     this.#halt()
     this.#skeleton = this.#over = undefined
     this.#reset(source, keep)
+    // a file that is loaded asks about its hosts as a run does: else its errors are all there is
+    if (!keep) this.#forgetHosts()
+    if (!(await this.#permit(source, true))) return
     let sandbox: Sandbox | undefined
     let skeleton: Skeleton | undefined
     try {

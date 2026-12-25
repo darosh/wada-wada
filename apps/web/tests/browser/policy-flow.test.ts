@@ -97,3 +97,18 @@ test('a run that may not ask, of an agent, does not: its errors name the host an
   expect(errors).toContain('unpkg.com')
   expect(errors).toContain(`add "${LINE}" in Settings > Security policy`)
 })
+
+test('a warm-up, which is what loading a file does, asks too, and goes on with the answer', async () => {
+  void session.warmup(SOURCE)
+  await vi.waitFor(() => expect(session.asking?.map((r) => r.url)).toEqual([URL_]))
+  session.answer('once', [LINE])
+  await vi.waitFor(() => expect(session.ready).toBe(true))
+  expect(session.errors).toEqual([])
+})
+
+test('a warm-up denied goes on and shows the errors', async () => {
+  void session.warmup(SOURCE)
+  await vi.waitFor(() => expect(session.asking).toBeDefined())
+  session.answer('deny', [])
+  await vi.waitFor(() => expect(session.errors.join('\n')).toContain('unpkg.com'))
+})
