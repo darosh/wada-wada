@@ -1,0 +1,17 @@
+{
+  "name": "@wada-wada/ppmd",
+  "version": "0.0.0",
+  "private": true,
+  "description": "PPMd (variant H) compression for small texts, with a model that can be primed with a dictionary.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  }
+}
