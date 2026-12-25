@@ -20,7 +20,12 @@
   const answer = (decision: HostDecision) => onanswer(decision, lines)
 </script>
 
-<Panel title="Allow this script to reach out?" onclose={() => answer('deny')} data-permission>
+<Panel
+  id="permission"
+  title="Allow this script to reach out?"
+  onclose={() => answer('deny')}
+  data-permission
+>
   <ul>
     {#each requests as request, i (request.url + request.role)}
       <li>

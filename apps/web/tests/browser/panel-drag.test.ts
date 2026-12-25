@@ -1,0 +1,84 @@
+// The panels that float: where they start, that they are dragged, and where they are left.
+import { flushSync, mount, unmount } from 'svelte'
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test'
+import HotkeysPanel from '../../src/HotkeysPanel.svelte'
+import SecurityPanel from '../../src/SecurityPanel.svelte'
+import { forgetPlaces } from '../../src/panel-places.svelte.ts'
+
+const mounted: object[] = []
+const show = (component: any, props: Record<string, unknown> = {}) => {
+  const instance = mount(component, { target: document.body, props: { onclose() {}, ...props } })
+  mounted.push(instance)
+  flushSync()
+  return instance
+}
+beforeEach(() => forgetPlaces())
+afterEach(() => {
+  for (const instance of mounted.splice(0)) void unmount(instance)
+})
+
+const panel = (name: string) => document.querySelector<HTMLElement>(`aside[aria-label="${name}"]`)!
+const rect = (name: string) => panel(name).getBoundingClientRect()
+const header = (name: string) => panel(name).querySelector('header')!
+
+/** A drag of the header by a distance, as the pointer does it. */
+function drag(name: string, dx: number, dy: number, target: Element = header(name)) {
+  const { left, top } = header(name).getBoundingClientRect()
+  const [x, y] = [left + 20, top + 10]
+  const at = (type: string, px: number, py: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, clientX: px, clientY: py, button: 0, pointerId: 1 }),
+    )
+  at('pointerdown', x, y)
+  at('pointermove', x + dx, y + dy)
+  at('pointerup', x + dx, y + dy)
+  flushSync()
+}
+
+test('a panel starts at the top, in the middle', () => {
+  show(HotkeysPanel)
+  const r = rect('Hotkeys')
+  expect(r.top).toBeCloseTo(12, 0)
+  expect(r.left + r.width / 2).toBeCloseTo(window.innerWidth / 2, 0)
+})
+
+test('a panel that opens while another is open starts apart from it', () => {
+  show(HotkeysPanel)
+  show(SecurityPanel)
+  expect(rect('Security policy').left - rect('Hotkeys').left).toBeCloseTo(28, 0)
+  expect(rect('Security policy').top - rect('Hotkeys').top).toBeCloseTo(28, 0)
+})
+
+test('the header drags the panel, and a button of it does not', () => {
+  show(HotkeysPanel)
+  const before = rect('Hotkeys')
+  drag('Hotkeys', 100, 50)
+  expect(rect('Hotkeys').left - before.left).toBeCloseTo(100, 0)
+  expect(rect('Hotkeys').top - before.top).toBeCloseTo(50, 0)
+  const now = rect('Hotkeys')
+  drag('Hotkeys', 40, 40, panel('Hotkeys').querySelector('button')!)
+  expect(rect('Hotkeys').left).toBeCloseTo(now.left, 0)
+})
+
+test('it is never taken out of the screen', () => {
+  show(HotkeysPanel)
+  drag('Hotkeys', -9000, -9000)
+  expect(rect('Hotkeys').top).toBeGreaterThanOrEqual(0)
+  expect(rect('Hotkeys').right).toBeGreaterThanOrEqual(48)
+  drag('Hotkeys', 99999, 99999)
+  expect(rect('Hotkeys').left).toBeLessThanOrEqual(window.innerWidth - 48)
+  expect(rect('Hotkeys').top).toBeLessThanOrEqual(window.innerHeight - 48)
+})
+
+test('with an id it is where it was left, and a double click on the header brings it home', () => {
+  const first = show(HotkeysPanel, { id: 'hotkeys' })
+  const home = rect('Hotkeys')
+  drag('Hotkeys', 60, 30)
+  void unmount(first)
+  mounted.length = 0
+  show(HotkeysPanel, { id: 'hotkeys' })
+  expect(rect('Hotkeys').left - home.left).toBeCloseTo(60, 0)
+  header('Hotkeys').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+  flushSync()
+  expect(rect('Hotkeys').left).toBeCloseTo(home.left, 0)
+})

@@ -21,7 +21,7 @@
   }
 </script>
 
-<Panel title="Security policy" {onclose} data-security>
+<Panel id="security" title="Security policy" {onclose} data-security>
   <textarea bind:value={text} spellcheck="false" aria-label="Security policy"></textarea>
   {#if errors.length}
     <p data-security-errors>

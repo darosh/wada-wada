@@ -43,6 +43,7 @@
 </script>
 
 <Panel
+  id="scenario"
   title="Scenario"
   {onclose}
   data-scenario

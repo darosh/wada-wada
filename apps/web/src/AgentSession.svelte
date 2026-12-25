@@ -66,7 +66,7 @@
   })
 </script>
 
-<Panel title="Agent session" {onclose} data-agent-session>
+<Panel id="agent-session" title="Agent session" {onclose} data-agent-session>
   {#snippet actions()}
     <span class="since">
       {#if session}since {time(session.started)}, {session.entries.length} calls{:else}no calls yet{/if}

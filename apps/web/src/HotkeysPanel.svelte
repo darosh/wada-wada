@@ -18,7 +18,7 @@
   }
 </script>
 
-<Panel title="Hotkeys" {onclose} data-hotkeys>
+<Panel id="hotkeys" title="Hotkeys" {onclose} data-hotkeys>
   <div class="body">
     {#each HOTKEYS as group (group.title)}
       <table>
