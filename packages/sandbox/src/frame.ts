@@ -267,12 +267,28 @@ export function frame(
     },
     exit: (depth: number, value: unknown) => {
       adapt((l) => l.result(value, stack[depth]?.id))
+      keepSite(stack[depth], value)
       if (!depth) remember(value)
       stack.length = depth
       return value
     },
   }
-  const site = (): number | undefined => stack[stack.length - 1]?.id
+  /**
+   * A call that makes a node and answers with a promise, such as `createInstance` of a module: the
+   * node is made when the call has long returned, and the line of the call is where it is from.
+   */
+  const waiting: number[] = []
+  const keepSite = (frame: Frame | undefined, value: unknown) => {
+    const then = (value as PromiseLike<unknown> | undefined)?.then
+    if (frame?.around === undefined || typeof then !== 'function') return
+    waiting.push(frame.id)
+    const done = () => {
+      const at = waiting.indexOf(frame.id)
+      if (at >= 0) waiting.splice(at, 1)
+    }
+    then.call(value, done, done)
+  }
+  const site = (): number | undefined => stack[stack.length - 1]?.id ?? waiting.at(-1)
   let version = 0
   const addSite = (list: number[]) => {
     const id = site()
@@ -504,8 +520,13 @@ export function frame(
     Promise.race([node.getParameterInfo(), silence])
       .then((infos: Record<string, any> | undefined) => {
         if (!infos) return
-        for (const [id, i] of Object.entries(infos))
+        const report = instances.get(audioNode)?.node
+        for (const [id, i] of Object.entries(infos)) {
           found.info[id] = { min: i.minValue, max: i.maxValue, default: i.defaultValue }
+          // the node of the graph has them too, as it has those of a worklet
+          if (report) report.params[id] ??= { calls: {}, sites: [] }
+        }
+        version++
         const timer = every(() => {
           if (audioNode.context.state === 'closed') {
             clearInterval(timer)
@@ -1728,7 +1749,7 @@ export function frame(
     wasStopped.clear()
     runtimeUrl = ''
     reached.clear()
-    for (const list of [contexts, errors, refused, stack, changed, reads]) list.length = 0
+    for (const list of [contexts, errors, refused, stack, changed, reads, waiting]) list.length = 0
     gated.clear()
     joins = []
     mix = { muted: [], soloed: [], bypassed: [] }

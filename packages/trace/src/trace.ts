@@ -37,14 +37,18 @@ const calledName = ({ callee }: AnyNode): string =>
 /** What `create…` makes that is no node. */
 const NOT_NODES = /^create(Buffer|PeriodicWave|Element|ElementNS|TextNode|ObjectURL)$/
 
-/** `new GainNode(…)` or `ctx.createGain(…)`, and not a call that may make nodes inside. */
+/**
+ * `new GainNode(…)` or `ctx.createGain(…)`, and not a call that may make nodes inside. Also
+ * `Module.createInstance(…)` of a Web Audio Module, which makes its node later, and gives it back
+ * in a promise.
+ */
 const makesNode = (node: AnyNode) => {
   const { callee } = node
   const name = calledName(node)
   if (NOT_NODES.test(name)) return false
   return node.type === 'NewExpression'
     ? name.endsWith('Node')
-    : callee.type === 'MemberExpression' && /^create[A-Z]/.test(name)
+    : callee.type === 'MemberExpression' && (/^create[A-Z]/.test(name) || name === 'createInstance')
 }
 
 function literals(node: AnyNode, offset: number): SourceLiteral[] {

@@ -31,3 +31,16 @@ test('a class of the code has the chain of its classes, a browser class has none
   expect(graph.nodes.find((n) => n.type === 'GainNode')).not.toHaveProperty('bases')
   expect(graph.nodes.find((n) => n.type === 'AudioDestinationNode')).not.toHaveProperty('bases')
 })
+
+test('a node that a call makes later, as createInstance does, is from the line of the call', async () => {
+  sandbox = createSandbox(`const ctx = new AudioContext()
+const make = AudioContext.prototype.createGain.call.bind(AudioContext.prototype.createGain)
+const host = { createInstance: (c) => Promise.resolve(c).then(make) }
+const made = await host.createInstance(ctx)
+made.connect(ctx.destination)
+`)
+  await fromClick(() => sandbox!.run())
+  const { graph } = await sandbox.snapshot()
+  const gain = graph.nodes.find((n) => n.type === 'GainNode')!
+  expect(gain.source).toBeDefined()
+})

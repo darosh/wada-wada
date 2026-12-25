@@ -11,7 +11,7 @@ const module_ = (
 ) => `import { WebAudioModule, WamNode, initializeWamHost } from '${SDK}'
 const ctx = new AudioContext()
 const [groupId] = await initializeWamHost(ctx)
-class Node extends WamNode {
+class ParamsNode extends WamNode {
   static async addModules(context, id) {
     await super.addModules(context, id)
     await context.audioWorklet.addModule('proc.js')
@@ -21,8 +21,8 @@ class Node extends WamNode {
 class Module extends WebAudioModule {
   _descriptor = { ...this._descriptor, identifier: 't.params', name: 'Params', vendor: 't' }
   async createAudioNode() {
-    await Node.addModules(this.audioContext, this.moduleId)
-    const node = new Node(this, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] })
+    await ParamsNode.addModules(this.audioContext, this.moduleId)
+    const node = new ParamsNode(this, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] })
     await node._initialize()
     return node
   }
@@ -68,6 +68,10 @@ test('the parameters of a module are in the params of its node, with their range
       timeout: 8000,
     },
   )
+  const { graph } = await sandbox.snapshot()
+  expect(
+    Object.keys(graph.nodes.find((n) => n.bases?.includes('WamNode'))!.params).toSorted(),
+  ).toEqual(['gain', 'mode', 'weird id.1'])
   const params = await wamParams()
   expect(params.gain).toEqual({ value: 0.5, default: 0.5, min: 0, max: 1 })
   expect(params.mode).toEqual({ value: 0, default: 0, min: 0, max: 2 })

@@ -11,7 +11,7 @@ type Editing = (
   graph: Session['graph'],
   node: string,
   name: string,
-) => { main?: unknown; addable?: unknown }
+) => { main?: unknown; addable?: unknown; live?: boolean }
 
 /** What was looked up for the last document and graph: the same lookups come again at every poll. */
 let looked = {
@@ -31,8 +31,9 @@ const fixedBy =
     if (kept !== undefined) return kept
     let fixed: boolean
     try {
-      const { main, addable } = editing(document, graph, node, name)
-      fixed = !main && !addable
+      const { main, addable, live } = editing(document, graph, node, name)
+      // a parameter of a module is not in the text, and can be set while it plays
+      fixed = !main && !addable && !live
     } catch {
       fixed = true
     }

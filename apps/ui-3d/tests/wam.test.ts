@@ -4,6 +4,7 @@ import { composite } from '../src/nodes/composite.ts'
 import { kindOf, kinds } from '../src/nodes/index.ts'
 import { wam } from '../src/nodes/wam.ts'
 import { sunOf } from '../src/nodes/icons.ts'
+import { ICON } from '../src/config.ts'
 import { themeOf } from '../src/theme.ts'
 
 const WAM = { bases: ['AbuelaNode', 'WamNode', 'AudioWorkletNode'] }
@@ -40,7 +41,7 @@ test('the sign is a circle and twelve rays, whose reach is from half to all of t
   const reach = (pulse: number) =>
     Math.max(...sunOf(0, pulse)[1]!.positions.map((x, i) => (i % 3 === 0 ? x : 0)))
   expect(reach(0)).toBeLessThan(reach(1))
-  expect(reach(1)).toBeCloseTo(0.3 + 1.5 * 0.09 + 0.37 + 0.045, 1)
+  expect(reach(1)).toBeCloseTo(0.3 + 1.5 * ICON.stroke + ICON.ray.max + ICON.stroke / 2, 1)
   expect(wam.shapes(wam.read(live)!, look(0))).toHaveLength(13)
 })
 

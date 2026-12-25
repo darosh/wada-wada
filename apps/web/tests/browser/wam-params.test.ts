@@ -1,5 +1,6 @@
 // A parameter of a module is set from the app, live: the text is not touched.
 import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { lockedValues } from '../../src/locked-values.ts'
 import { Session } from '../../src/session.svelte.ts'
 import { Workspace } from '../../src/workspace.svelte.ts'
 
@@ -9,7 +10,7 @@ const SDK = 'https://cdn.jsdelivr.net/npm/@webaudiomodules/sdk@0.0.12/dist/index
 const MODULE = `import { WebAudioModule, WamNode, initializeWamHost } from '${SDK}'
 const ctx = new AudioContext()
 const [groupId] = await initializeWamHost(ctx)
-class Node extends WamNode {
+class ParamsNode extends WamNode {
   static async addModules(context, id) {
     await super.addModules(context, id)
     await context.audioWorklet.addModule('proc.js')
@@ -18,8 +19,8 @@ class Node extends WamNode {
 class Module extends WebAudioModule {
   _descriptor = { ...this._descriptor, identifier: 't.params', name: 'Params', vendor: 't' }
   async createAudioNode() {
-    await Node.addModules(this.audioContext, this.moduleId)
-    const node = new Node(this, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] })
+    await ParamsNode.addModules(this.audioContext, this.moduleId)
+    const node = new ParamsNode(this, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] })
     await node._initialize()
     return node
   }
@@ -55,6 +56,9 @@ test('a slider of a module parameter moves the sound, and the document stays as 
   const id = session.graph.nodes.find((n) => n.bases?.includes('WamNode'))!.id
   session.wanted = () => [{ node: id }] as never
   await vi.waitFor(() => expect(session.live[id]?.params.gain?.value).toBe(0.5), { timeout: 8000 })
+  // 3D takes a parameter of a module as one that can be changed
+  const editor = { document: workspace.code } as never
+  expect(lockedValues(session, editor)[id]).toEqual([])
   expect(workspace.apply({ type: 'setParam', node: id, param: 'gain', value: 0.9 })).toBe(true)
   await vi.waitFor(() => expect(session.live[id]?.params.gain?.value).toBe(0.9), { timeout: 4000 })
   expect(workspace.code).toBe(MODULE)
