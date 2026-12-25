@@ -281,6 +281,7 @@ export function frame(
     version++
   }
   const later = window.setTimeout.bind(window) // before timers are patched
+  const every = window.setInterval.bind(window)
 
   // never holds a node or param strongly
   interface Instance {
@@ -475,6 +476,63 @@ export function frame(
       if (edge) edge.live--
     }
   })
+
+  /** What a Web Audio Module says of its parameters: they are not AudioParams. */
+  interface WamState {
+    info: Record<string, { min: number; max: number; default: number }>
+    values: Record<string, number>
+  }
+  const wams = new WeakMap<AudioNode, WamState>()
+  const wamTimers = new Set<number>()
+  const isWam = (audioNode: any) =>
+    ['getParameterInfo', 'getParameterValues', 'setParameterValues'].every(
+      (name) => typeof audioNode[name] === 'function',
+    )
+  /**
+   * The parameters of a module, which are asked of its node: the first time that it is looked at,
+   * for what they are, and then for their values, ten times a second. A node that does not answer
+   * in two seconds has none.
+   */
+  const wamOf = (audioNode: AudioNode) => {
+    if (!isWam(audioNode)) return undefined
+    const known = wams.get(audioNode)
+    if (known) return known
+    const found: WamState = { info: {}, values: {} }
+    wams.set(audioNode, found)
+    const node = audioNode as any
+    const silence = new Promise<undefined>((resolve) => later(() => resolve(undefined), 2000))
+    Promise.race([node.getParameterInfo(), silence])
+      .then((infos: Record<string, any> | undefined) => {
+        if (!infos) return
+        for (const [id, i] of Object.entries(infos))
+          found.info[id] = { min: i.minValue, max: i.maxValue, default: i.defaultValue }
+        const timer = every(() => {
+          if (audioNode.context.state === 'closed') {
+            clearInterval(timer)
+            wamTimers.delete(timer)
+            return
+          }
+          node
+            .getParameterValues(false)
+            .then((values: Record<string, any>) => {
+              for (const [id, v] of Object.entries(values)) found.values[id] = v.value
+            })
+            .catch(() => {})
+        }, 100)
+        wamTimers.add(timer)
+      })
+      .catch(() => {})
+    return found
+  }
+  const wamParamsOf = (audioNode: AudioNode): NodeLive['params'] => {
+    const wam = wamOf(audioNode)
+    return Object.fromEntries(
+      Object.entries(wam?.info ?? {}).map(([id, i]) => [
+        id,
+        { value: wam!.values[id] ?? i.default, default: i.default, min: i.min, max: i.max },
+      ]),
+    )
+  }
 
   const paramsOf = (audioNode: AudioNode) => {
     const found: [string, AudioParam][] = []
@@ -1405,6 +1463,7 @@ export function frame(
           max: param.maxValue,
         }
       }
+      Object.assign(result.params, wamParamsOf(audioNode))
       for (const [name] of settersOf(audioNode))
         result.settings[name] = settingOf(name, (audioNode as any)[name])
       const ear = ears.get(key)?.analyser
@@ -1638,6 +1697,8 @@ export function frame(
     }
     for (const id of timers) clearTimeout(id)
     timers.clear()
+    for (const id of wamTimers) clearInterval(id)
+    wamTimers.clear()
     for (const [analyser, meter] of loudness) unmeasure(analyser, meter)
     for (const element of playing) element.pause()
     playing.clear()
