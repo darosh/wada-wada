@@ -110,6 +110,8 @@ export interface Sandbox {
   setProp(node: string, prop: string, value: Primitive, keep: boolean): Promise<string | undefined>
   /** Opens or closes the GUI of a module, one at a time. Answers why not, if it cannot. */
   gui(node: string, open: boolean): Promise<string | undefined>
+  /** The frame is over this place of the page, for the GUI that is open; none: out of sight. */
+  place(place: Place | undefined): void
   /**
    * Changes a parameter of what is playing, without changing the document. Only
    * the newest instance of the node gets it.
@@ -310,6 +312,24 @@ const PLACE =
   'position:fixed;left:50%;top:50%;width:220px;height:56px;transform:translate(-50%,-50%);' +
   'z-index:2147483647'
 const OVER = `${PLACE};border:0;margin:0;opacity:0`
+
+export interface Place {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/**
+ * How the frame is: over the button of a blocked audio, which has to take the tap first; else over
+ * the window of a GUI, above the panels of the page (11); else out of sight.
+ */
+export const frameStyleOf = (placed: Place | undefined, face: boolean) => {
+  if (face) return OVER
+  if (!placed) return HIDDEN
+  const { x, y, width, height } = placed
+  return `position:fixed;left:${x}px;top:${y}px;width:${width}px;height:${height}px;border:0;margin:0;z-index:12`
+}
 /** A quoted URL of a library. */
 const LIBRARY_URL =
   /(['"])(https:\/\/(?:cdn\.jsdelivr\.net\/npm|cdnjs\.cloudflare\.com\/ajax\/libs)\/[^'"#\s]+)\1/g
@@ -567,15 +587,17 @@ export function createSandbox(
   /** The ids of what this sandbox is waiting for. */
   const asked = new Set<number>()
   let face: HTMLButtonElement | undefined
+  let placed: Place | undefined
+  const layout = () => (iframe.style.cssText = frameStyleOf(placed, !!face))
   const offer = (blocked: boolean) => {
     if (blocked) host.tapped = true
     if (blocked === !!face) return
     if (!blocked) {
       face!.remove()
       face = undefined
-      iframe.style.cssText = HIDDEN
+      layout()
       // a tap moved the keyboard into the frame, where no key of the app is heard
-      if (document.activeElement === iframe) {
+      if (!placed && document.activeElement === iframe) {
         iframe.blur()
         window.focus()
       }
@@ -587,7 +609,7 @@ export function createSandbox(
     face.tabIndex = -1
     face.style.cssText = PLACE
     iframe.before(face)
-    iframe.style.cssText = OVER
+    layout()
   }
 
   const dispose = (reason?: Error) => {
@@ -598,7 +620,9 @@ export function createSandbox(
       waiting.delete(id)
     }
     asked.clear()
+    placed = undefined
     offer(false)
+    layout()
     // one that did not answer is stuck, and one with the origin of the page is not shared
     if (reason || warmup || sink || !(keep || host.tapped)) host.remove()
     else host.park()
@@ -867,6 +891,11 @@ export function createSandbox(
       return key
         ? ask<string | undefined>({ type: 'setProp', key, prop, value, keep })
         : 'no node is there to try it on'
+    },
+    place: (place) => {
+      if (disposed) return
+      placed = place
+      layout()
     },
     gui: async (node, open) => {
       const key = graph.nodes.find((n) => n.id === node)?.key

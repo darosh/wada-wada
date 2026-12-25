@@ -1,6 +1,7 @@
 // The GUI of a module is made in the frame, where its node is, when it is asked for.
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { createSandbox } from '../../src/index.ts'
+import { userEvent } from 'vite-plus/test/browser/context'
+import { createSandbox, frameStyleOf } from '../../src/index.ts'
 import { fromClick } from './click.ts'
 
 const SDK = 'https://cdn.jsdelivr.net/npm/@webaudiomodules/sdk@0.0.12/dist/index.js'
@@ -126,4 +127,55 @@ test('a new run in the same frame does not have the GUI of the one before', asyn
   // the same page, cleared
   expect(document.querySelectorAll('iframe[title="wada-wada sandbox"]')[0]).toBe(frame)
   expect(await gui()).toBeUndefined()
+})
+
+// ---- the frame over a place of the page
+
+const frameOf = () =>
+  document.querySelector<HTMLIFrameElement>('iframe[title="wada-wada sandbox"]')!
+const RECT = { x: 100, y: 80, width: 200, height: 120 }
+
+test('the frame is over a place, and hidden again when there is none', async () => {
+  await start(WITH_GUI)
+  const hidden = frameOf().style.cssText
+  sandbox!.place(RECT)
+  const r = frameOf().getBoundingClientRect()
+  expect([r.left, r.top, r.width, r.height]).toEqual([100, 80, 200, 120])
+  expect(getComputedStyle(frameOf()).opacity).toBe('1')
+  expect(getComputedStyle(frameOf()).pointerEvents).not.toBe('none')
+  sandbox!.place(undefined)
+  expect(frameOf().style.cssText).toBe(hidden)
+})
+
+test('a frame that is placed is hidden when the sandbox ends, and kept for the next one', async () => {
+  await start(WITH_GUI, true)
+  const hidden = frameOf().style.cssText
+  sandbox!.place(RECT)
+  sandbox!.dispose()
+  expect(frameOf().style.cssText).toBe(hidden)
+})
+
+test('a press on the frame is a press on the GUI', async () => {
+  const id = await start(
+    module_(`async createGui() {
+    const div = document.createElement('div')
+    div.style.cssText = 'width:200px;height:120px;background:#fa0'
+    div.addEventListener('pointerdown', () =>
+      this.audioNode.setParameterValues({ gain: { id: 'gain', value: 0.9, normalized: false } }))
+    return div
+  }`),
+  )
+  await sandbox!.gui(id, true)
+  await vi.waitFor(async () => expect(await gui()).toBeDefined())
+  sandbox!.place(RECT)
+  await userEvent.click(frameOf())
+  await vi.waitFor(async () => expect(await gain(id)).toBe(0.9))
+})
+
+test('the button of a blocked audio keeps the frame, and the place waits for the tap', () => {
+  const place = { x: 1, y: 2, width: 3, height: 4 }
+  expect(frameStyleOf(place, false)).toContain('left:1px')
+  expect(frameStyleOf(place, true)).toContain('left:50%')
+  expect(frameStyleOf(undefined, false)).toContain('opacity:0')
+  expect(frameStyleOf(place, false)).not.toContain('opacity:0')
 })
