@@ -1,11 +1,12 @@
 <script lang="ts">
   // The frame of the panels that float over the picture (the scenario, the hotkeys, the agent
   // session): one look, and one place, at the top in the middle. What is in them is theirs.
-  import { onDestroy, type Snippet } from 'svelte'
+  import { onDestroy, untrack, type Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import {
     clamp,
     enter,
+    fit,
     firstPlace,
     leave,
     recall,
@@ -47,6 +48,15 @@
   /* svelte-ignore state_referenced_locally */
   let at = $state<Point>(clamp(recall(id) ?? first(), widthNow(), viewport()))
   onDestroy(() => leave(here.token))
+  // a panel that grows, such as the window of a GUI, is not left over the edge
+  $effect(() => {
+    const next = fit(
+      untrack(() => at),
+      widthNow(),
+      viewport(),
+    )
+    if (next.x !== untrack(() => at.x)) at = next
+  })
 
   let from: { pointer: Point; at: Point } | undefined
   const grab = (event: PointerEvent) => {

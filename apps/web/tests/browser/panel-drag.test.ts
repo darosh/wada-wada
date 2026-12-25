@@ -1,6 +1,8 @@
 // The panels that float: where they start, that they are dragged, and where they are left.
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, beforeEach, expect, test } from 'vite-plus/test'
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import WidePanel from './WidePanel.svelte'
+import { props } from './state.svelte.ts'
 import HotkeysPanel from '../../src/HotkeysPanel.svelte'
 import ImportCard from '../../src/midi-import/ImportCard.svelte'
 import SecurityPanel from '../../src/SecurityPanel.svelte'
@@ -100,4 +102,14 @@ test('the import card is a panel: it starts at the top right and is dragged', ()
   expect(document.querySelector('[data-import]')).toBe(panel('song.mid'))
   drag('song.mid', -80, 40)
   expect(rect('song.mid').right).toBeCloseTo(window.innerWidth - 12 - 80, 0)
+})
+
+test('a panel that grows is moved so that it stays on the screen', async () => {
+  const state = props({ width: 300 })
+  show(WidePanel, state)
+  expect(rect('Wide').right).toBeLessThanOrEqual(window.innerWidth)
+  state.width = window.innerWidth - 100
+  flushSync()
+  await vi.waitFor(() => expect(rect('Wide').right).toBeLessThanOrEqual(window.innerWidth - 11))
+  expect(rect('Wide').left).toBeGreaterThanOrEqual(11)
 })

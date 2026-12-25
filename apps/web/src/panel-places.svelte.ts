@@ -34,6 +34,14 @@ export function clamp(at: Point, width: number, viewport: Viewport): Point {
   }
 }
 
+/** The place moved, if it must be, so that all of the panel is on the screen when it fits. */
+export function fit(at: Point, width: number, viewport: Viewport): Point {
+  const room = (size: number, extent: number) =>
+    size + 2 * MARGIN <= extent ? extent - size - MARGIN : undefined
+  const max = room(width, viewport.width)
+  return { x: max === undefined ? at.x : Math.max(MARGIN, Math.min(at.x, max)), y: at.y }
+}
+
 /** A panel is open: its token, and how many were open before it. */
 export function enter(): { token: symbol; index: number } {
   const token = Symbol('panel')

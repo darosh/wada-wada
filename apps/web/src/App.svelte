@@ -83,6 +83,7 @@
   import AgentSession from './AgentSession.svelte'
   import HotkeysPanel from './HotkeysPanel.svelte'
   import SecurityLayer from './SecurityLayer.svelte'
+  import WamLayer from './WamLayer.svelte'
   import { isRunKey, keyAction, isUndoKey, isApplyKey, isFocusEditorKey } from './keys.ts'
   import { installAgent } from './agent/index.ts'
   import { isInMeta } from './apply.ts'
@@ -645,6 +646,7 @@
   /** A click in either view. `add` is with Shift. */
   function select(id: string | undefined, add = false) {
     if (!add) recorder.page({ do: 'select', node: id })
+    if (!add && id) session.openGuiOf(id)
     // the text of a tip is only in the code: it is shown there
     if (id?.startsWith('tip:') && !add && !editing) {
       editing = true
@@ -1383,6 +1385,7 @@
 {/if}
 
 <SecurityLayer {session} />
+<WamLayer {session} />
 
 {#if showHotkeys}
   <HotkeysPanel onclose={() => (showHotkeys = false)} />

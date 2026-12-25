@@ -92,6 +92,10 @@ interface Skeleton {
 export class Session {
   graph = $state.raw<Graph>(emptyGraph())
   live = $state.raw<Record<string, NodeLive>>({})
+  /** The node whose GUI has a window, how big the GUI is once the frame has made it, and why not. */
+  guiNode = $state<string | undefined>()
+  guiSize = $state.raw<{ width: number; height: number } | undefined>()
+  guiWhy = $state<string | undefined>()
   scopes = $state.raw<Record<string, ScopeData>>({})
   /** What each tagged `console.info` of the code said last, by id. */
   says = $state.raw<Record<string, string>>({})
@@ -289,6 +293,9 @@ export class Session {
   /** What changes while it plays, as the app shows it. */
   #show(live: Awaited<ReturnType<Sandbox['live']>>) {
     this.blocked = live.blocked
+    const size = live.gui && { width: live.gui.width, height: live.gui.height }
+    if (size?.width !== this.guiSize?.width || size?.height !== this.guiSize?.height)
+      this.guiSize = this.guiNode === undefined ? undefined : size
     this.live = withClips(live.nodes, this.graph, live.clips)
     this.#passNotes(live.notes, live.clips)
     if (JSON.stringify(live.clips) !== JSON.stringify(this.clips)) this.clips = live.clips
@@ -407,6 +414,7 @@ export class Session {
     this.loading = undefined
     this.#sandbox?.dispose()
     this.#sandbox = undefined
+    this.guiNode = this.guiSize = this.guiWhy = undefined
     this.playing = false
     this.blocked = false
     this.scopes = {}
@@ -532,6 +540,35 @@ export class Session {
   /** Gives a slider variable of what plays another value. */
   setVariable(name: string, value: number) {
     this.#sandbox?.setVariable(name, value).catch(() => {})
+  }
+
+  /** The GUI of a node has a window, if the node is a module. */
+  openGuiOf(node: string) {
+    if (this.graph.nodes.find((n) => n.id === node)?.bases?.includes('WamNode'))
+      void this.#openGui(node)
+  }
+
+  async #openGui(node: string) {
+    if (this.guiNode && this.guiNode !== node) this.closeGui()
+    this.guiNode = node
+    this.guiWhy = undefined
+    const sandbox = this.#sandbox
+    const why = sandbox
+      ? await sandbox.gui(node, true).catch((error: Error) => error.message)
+      : 'run the code to see it'
+    if (this.guiNode === node && why) this.guiWhy = why
+  }
+
+  closeGui() {
+    const node = this.guiNode
+    this.guiNode = this.guiSize = this.guiWhy = undefined
+    this.#sandbox?.place(undefined)
+    if (node) void this.#sandbox?.gui(node, false).catch(() => {})
+  }
+
+  /** The frame lies over this place, for the GUI that is open. */
+  placeGui(place: { x: number; y: number; width: number; height: number } | undefined) {
+    this.#sandbox?.place(place)
   }
 
   /** Resolves when what plays has the value. */
