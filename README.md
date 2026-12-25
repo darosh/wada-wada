@@ -79,7 +79,7 @@ Live demo: https://darosh.github.io/wada-wada
 ### Agents and scenarios
 
 - An AI agent can build and check patches through `window.wada`. See [For agents](#for-agents)
-- Scenarios: scripts of edits that are run, recorded and shared as links in the app
+- Scenarios: scripts of edits that are run, recorded and shared as links in the app. A link holds the whole text, compressed with PPMd and a small dictionary of our own tokens, so a script of a few KB is about a third shorter than with gzip. See [`@wada-wada/ppmd`](./packages/ppmd/)
 
 ## Hotkeys
 
@@ -330,6 +330,7 @@ The tests of `packages/sandbox` and `apps/web` need Chrome. Set `CHROME` if it i
 - [`packages/trace`](./packages/trace/): source instrumentation
 - [`packages/sandbox`](./packages/sandbox/): `<iframe>` execution of user code
 - [`packages/runtime`](./packages/runtime/): library for user code
+- [`packages/ppmd`](./packages/ppmd/): PPMd compression, for the links
 - [`apps/ui-3d`](./apps/ui-3d): 3D view
 - [`apps/web`](./apps/web): Svelte app shell
 

@@ -1,5 +1,5 @@
 // The app opened from a link that carries a scenario: it is in the panel, and nothing runs.
-import { packText } from '@wada-wada/scenario'
+import { packText } from '../../src/share/share.ts'
 import { expect, test, vi } from 'vite-plus/test'
 
 test('the scenario of the address is in the panel as the page opens', async () => {

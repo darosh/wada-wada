@@ -1,6 +1,6 @@
 // The script as a link, `#script=…`: made to be shared, and opened from the address.
 
-import { packText, unpackText } from '@wada-wada/scenario'
+import { packText, unpackText } from './share/share.ts'
 import { copyLink } from './browser.ts'
 import { listSlots, readSlot } from './slots.ts'
 

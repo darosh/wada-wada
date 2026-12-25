@@ -171,7 +171,7 @@ A script of steps and expectations, such as `expect restart 0`, can drive this A
 
 ### Running and recording one
 
-In the app, Run, "Scenario…" takes a script and runs it, at a speed of .25× to 8×, or at FULL speed with no waiting at all, in a file of its own. Its Share button copies a link, `#scenario=…` (the script, gzip and base64url), which opens the app with the script in the panel, to be run by the one who opens it. A script can also be recorded from what is done to a patch, by the user or an agent, in the console:
+In the app, Run, "Scenario…" takes a script and runs it, at a speed of .25× to 8×, or at FULL speed with no waiting at all, in a file of its own. Its Share button copies a link, `#scenario=…` (the script, compressed with PPMd and a list of the tokens of our own files, in base64url; links made before that are gzip and still open), which opens the app with the script in the panel, to be run by the one who opens it. A script can also be recorded from what is done to a patch, by the user or an agent, in the console:
 
 ```js
 wada.scenario.record() // from the code that is there, and `run` if it plays

@@ -1,5 +1,5 @@
 // The script as a link: File > Share makes it, and opening it keeps the script in a slot.
-import { packText, unpackText } from '@wada-wada/scenario'
+import { packText, unpackText } from '../../src/share/share.ts'
 import { expect, test, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser/context'
 import { loadExample, reveal } from './menu.ts'
@@ -31,7 +31,7 @@ test('a link of the address opens its script in a slot, and Share makes such a l
   await share()
   await vi.waitFor(() => expect(copied).toHaveLength(1))
   const link = new URL(copied[0]!)
-  expect(link.hash).toMatch(/^#script=H4sI/)
+  expect(link.hash).toMatch(/^#script=A/)
   expect(await unpackText(link.hash.slice('#script='.length))).toBe(code)
 
   // the same script again takes no second slot

@@ -244,7 +244,7 @@ describe('the scenario panel', () => {
     await userEvent.click(one('[data-scenario-share]'))
     await vi.waitFor(() => expect(notice()).toContain('link'), 5000)
     const link = one('[data-scenario]').dataset.link!
-    expect(link).toContain('#scenario=H4sI')
+    expect(link).toContain('#scenario=A')
     await userEvent.fill(text(), '')
     await close()
     const before = slots().length

@@ -15,6 +15,7 @@
     "@wada-wada/graph": "workspace:*",
     "@wada-wada/layout-ga": "workspace:*",
     "@wada-wada/mini-midi": "workspace:*",
+    "@wada-wada/ppmd": "workspace:*",
     "@wada-wada/sandbox": "workspace:*",
     "@wada-wada/scenario": "workspace:*",
     "@wada-wada/ui-3d": "workspace:*",

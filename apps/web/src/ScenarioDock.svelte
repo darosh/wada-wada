@@ -1,6 +1,7 @@
 <script lang="ts">
   // The scenario panel, and what is there while it is closed: the run of a scenario, and the recorder.
-  import { packText, parse, unpackText, type RunResult } from '@wada-wada/scenario'
+  import { parse, type RunResult } from '@wada-wada/scenario'
+  import { packText, unpackText } from './share/share.ts'
   import { onDestroy, tick, untrack } from 'svelte'
   import ScenarioPanel, { SPEEDS } from './ScenarioPanel.svelte'
   import { copyLink } from './browser.ts'

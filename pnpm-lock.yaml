@@ -322,6 +322,9 @@ importers:
       '@wada-wada/mini-midi':
         specifier: workspace:*
         version: link:../../packages/mini-midi
+      '@wada-wada/ppmd':
+        specifier: workspace:*
+        version: link:../../packages/ppmd
       '@wada-wada/sandbox':
         specifier: workspace:*
         version: link:../../packages/sandbox
@@ -397,6 +400,12 @@ importers:
       '@liminal-hq/undertone':
         specifier: 0.3.0
         version: 0.3.0
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.11.1(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(playwright@1.65.2)(svelte@5.60.2)(typescript@6.0.3)
+
+  packages/ppmd:
+    devDependencies:
       vite-plus:
         specifier: 'catalog:'
         version: 1.11.1(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(playwright@1.65.2)(svelte@5.60.2)(typescript@6.0.3)
