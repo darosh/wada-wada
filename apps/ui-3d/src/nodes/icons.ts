@@ -33,7 +33,7 @@ const arrow = (from: number, to: number) => [
 const BARS = [0.08, 0.2, 0.34, 0.18, 0.42, 0.3, 0.46, 0.24, 0.36, 0.16, 0.28, 0.12, 0.06]
 
 /** A gear: a small outlined circle, and around it, a line's width away, a ring of 12 dashes. */
-function gear(turn = 0): Mesh[] {
+export function gear(turn = 0): Mesh[] {
   const inner = 0.3
   const ring = inner + 2 * ICON.stroke
   const dashes = 9
@@ -62,14 +62,14 @@ function gear(turn = 0): Mesh[] {
 }
 
 /**
- * The rays of a sun round the gear: twelve short lines along its radii, as far from the dashes
- * as the dashes are from the circle. `pulse` is 0 to 1, and makes them reach further.
+ * A sun, for a module: the circle of the gear and twelve rays along its radii, one gap of the gear
+ * away from it. A ray is at most `ICON.ray.max` long, and `pulse`, 0 to 1, makes it from half of that
+ * to all of it. The farthest end is as far from the rim as the nearest is from the circle.
  */
-export function raysOf(turn: number, pulse: number): Mesh[] {
-  const dashes = 0.3 + 2 * ICON.stroke + ICON.stroke / 2
-  const from = dashes + 1.5 * ICON.stroke
-  const to = from + ICON.ray.rest + ICON.ray.pulse * pulse
-  return Array.from({ length: ICON.ray.count }, (_, i) => {
+export function sunOf(turn: number, pulse: number): Mesh[] {
+  const from = 0.3 + 1.5 * ICON.stroke
+  const to = from + ICON.ray.max * (0.5 + 0.5 * pulse)
+  const rays = Array.from({ length: ICON.ray.count }, (_, i) => {
     const angle = ((i * 360) / ICON.ray.count + turn) * (Math.PI / 180)
     const [c, s] = [Math.cos(angle), Math.sin(angle)]
     return stroke([
@@ -77,6 +77,7 @@ export function raysOf(turn: number, pulse: number): Mesh[] {
       [to * c, to * s],
     ])
   })
+  return [gear(0)[0]!, ...rays]
 }
 
 /** A circle drawn as a line, `radius` to the middle of the line. */

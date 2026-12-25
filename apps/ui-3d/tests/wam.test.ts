@@ -3,7 +3,7 @@ import { expect, test } from 'vite-plus/test'
 import { composite } from '../src/nodes/composite.ts'
 import { kindOf, kinds } from '../src/nodes/index.ts'
 import { wam } from '../src/nodes/wam.ts'
-import { raysOf } from '../src/nodes/icons.ts'
+import { sunOf } from '../src/nodes/icons.ts'
 import { themeOf } from '../src/theme.ts'
 
 const WAM = { bases: ['AbuelaNode', 'WamNode', 'AudioWorkletNode'] }
@@ -35,12 +35,13 @@ test('its parameters are shown as those of a worklet are', () => {
   expect(wam.anchors(values).map((a) => a.param)).toEqual(['gain'])
 })
 
-test('the sign is the worklet with twelve rays that are outside the gear', () => {
-  const rays = raysOf(0, 0)
-  expect(rays).toHaveLength(12)
-  const sign = wam.shapes(wam.read(live)!, look(0))
-  const gear = kinds.AudioWorkletNode!.shapes(kinds.AudioWorkletNode!.read(live)!, look(0))
-  expect(sign).toHaveLength(gear.length + 12)
+test('the sign is a circle and twelve rays, whose reach is from half to all of the most', () => {
+  expect(sunOf(0, 0)).toHaveLength(13)
+  const reach = (pulse: number) =>
+    Math.max(...sunOf(0, pulse)[1]!.positions.map((x, i) => (i % 3 === 0 ? x : 0)))
+  expect(reach(0)).toBeLessThan(reach(1))
+  expect(reach(1)).toBeCloseTo(0.3 + 1.5 * 0.09 + 0.37 + 0.045, 1)
+  expect(wam.shapes(wam.read(live)!, look(0))).toHaveLength(13)
 })
 
 test('the rays move with time', () => {

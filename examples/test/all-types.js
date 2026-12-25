@@ -3,7 +3,8 @@
 // Sources:      OscillatorNode, ConstantSourceNode, AudioBufferSourceNode
 // Effects:      BiquadFilterNode, IIRFilterNode, WaveShaperNode, DelayNode, ConvolverNode,
 //               DynamicsCompressorNode, GainNode, StereoPannerNode, PannerNode
-// Miscellaneous: ChannelSplitterNode, ChannelMergerNode, AnalyserNode, AudioWorkletNode
+// Miscellaneous: ChannelSplitterNode, ChannelMergerNode, AnalyserNode, AudioWorkletNode,
+//               a Web Audio Module (`shine`, a headless one made here, on the echo)
 // Instruments:  an instrument (`playPluck`), a clip (`play`) and a keyboard (the layout block)
 // Control:      a pad, a MIDI input, a MIDI output and a MIDI monitor, a Parameter slider
 //               (the level of the voices), a Variable slider (the bits of the crusher) and
@@ -14,6 +15,7 @@
 // echo and a small room are mixed in, and the air hisses behind them.
 
 import { Clock, play } from '@wada-wada/runtime'
+import { WebAudioModule, WamNode, initializeWamHost } from 'https://cdn.jsdelivr.net/npm/@webaudiomodules/sdk@0.0.12/dist/index.js'
 
 const ctx = new AudioContext()
 await ctx.audioWorklet.addModule('crusher.js')
@@ -80,6 +82,29 @@ const right = new DelayNode(ctx, { delayTime: 0.31 })
 const merge = new ChannelMergerNode(ctx, { numberOfInputs: 2 })
 const echo = new GainNode(ctx, { gain: 0.35 })
 
+// a Web Audio Module: a level that the app can move, which it shows as the parameter `level`
+const [groupId] = await initializeWamHost(ctx)
+class ShineNode extends WamNode {
+  static async addModules(context, id) {
+    await super.addModules(context, id)
+    await context.audioWorklet.addModule('shine.js')
+  }
+}
+class Shine extends WebAudioModule {
+  _descriptor = { ...this._descriptor, identifier: 'wada.shine', name: 'Shine', vendor: 'wada' }
+  async createAudioNode() {
+    await ShineNode.addModules(this.audioContext, this.moduleId)
+    const node = new ShineNode(this, {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+    })
+    await node._initialize()
+    return node
+  }
+}
+const shine = (await Shine.createInstance(groupId, ctx)).audioNode
+
 // the room: noise that dies away in a second and a half
 const room = new ConvolverNode(ctx, { normalize: true })
 const impulse = new AudioBuffer({
@@ -133,7 +158,7 @@ const compressor = new DynamicsCompressorNode(ctx, { threshold: -18, ratio: 4, k
 const scope = new AnalyserNode(ctx, { fftSize: 2048 })
 
 dry.connect(mix)
-echo.connect(mix)
+echo.connect(shine).connect(mix)
 wet.connect(mix)
 around.connect(mix)
 mix.connect(drift).connect(compressor).connect(scope).connect(ctx.destination)
@@ -169,6 +194,28 @@ class CrusherProcessor extends AudioWorkletProcessor {
 
 registerProcessor('crusher', CrusherProcessor)
 
+/// shine.js
+
+// A module: its parameters are its own, and are told to the host by their names.
+const { WamProcessor, WamParameterInfo } = globalThis.webAudioModules.getModuleScope('wada.shine')
+class ShineProcessor extends WamProcessor {
+  _generateWamParameterInfo() {
+    return {
+      level: new WamParameterInfo('level', { label: 'Level', defaultValue: 1, minValue: 0, maxValue: 1 }),
+    }
+  }
+
+  _process(start, end, inputs, outputs) {
+    const level = this._parameterState.level.value
+    inputs[0]?.forEach((channel, c) => {
+      for (let i = start; i < end; i++) outputs[0][c][i] = channel[i] * level
+    })
+    return true
+  }
+}
+
+registerProcessor('wada.shine', ShineProcessor)
+
 /* @wada
 {
   "keyboards": { "keys": { "instruments": ["playPluck", "midiout:out", "monitor:view"] } },
@@ -182,7 +229,7 @@ registerProcessor('crusher', CrusherProcessor)
       "text": "A tip can be about any node",
       "to": [
         "voices", "cutoff", "air", "filter", "blocker", "clip", "left", "room", "split", "merge",
-        "scope", "crusher", "around", "drift", "compressor",
+        "scope", "crusher", "shine", "around", "drift", "compressor",
         "instrument:playPluck", "keyboard:keys", "pad:gate", "midi:in", "midiout:out",
         "monitor:view", "slider:level", "slider:bits"
       ]
