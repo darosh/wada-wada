@@ -150,7 +150,7 @@ function fileMenu(a: MenuActions): MenuItem {
     label: 'File',
     items: [
       { kind: 'action', label: 'New file', run: a.create },
-      { kind: 'action', label: 'Open file…', run: a.openFile },
+      { kind: 'action', label: 'Open file', run: a.openFile },
       { kind: 'action', label: 'Save file', run: a.save },
       { kind: 'rule' },
       { kind: 'action', label: 'Share', run: a.share },
