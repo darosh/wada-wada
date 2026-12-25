@@ -42,15 +42,15 @@ export function parsePolicy(text: string): {
 } {
   const lines: PolicyLine[] = []
   const errors: { line: number; message: string }[] = []
-  text.split('\n').forEach((raw, i) => {
+  for (const [i, raw] of text.split('\n').entries()) {
     const entry = raw.trim()
-    if (!entry || entry.startsWith('#')) return
+    if (!entry || entry.startsWith('#')) continue
     const media = /^media\s+/.test(entry)
     const url = entry.replace(/^media\s+/, '')
     const message = problem(url)
     if (message) errors.push({ line: i + 1, message })
     else lines.push({ url, media })
-  })
+  }
   return { lines, errors }
 }
 
