@@ -1,0 +1,49 @@
+import type { NodeLive } from '@wada-wada/graph'
+import { expect, test } from 'vite-plus/test'
+import { composite } from '../src/nodes/composite.ts'
+import { kindOf, kinds } from '../src/nodes/index.ts'
+import { wam } from '../src/nodes/wam.ts'
+import { raysOf } from '../src/nodes/icons.ts'
+import { themeOf } from '../src/theme.ts'
+
+const WAM = { bases: ['AbuelaNode', 'WamNode', 'AudioWorkletNode'] }
+const theme = themeOf('neon')
+const look = (time: number) => ({
+  theme,
+  palette: theme.palette('AudioWorkletNode'),
+  off: new Set<string>(),
+  chosen: false,
+  time,
+})
+const live = {
+  created: 1,
+  started: 0,
+  ended: 0,
+  params: { gain: { value: 0.5, default: 0.5, min: 0, max: 1 } },
+  settings: {},
+} as unknown as NodeLive
+
+test('a module is a wam, unless it made nodes of its own', () => {
+  expect(kindOf('AbuelaNode', WAM)).toBe(wam)
+  expect(kindOf('AbuelaNode', { ...WAM, members: ['a'] })).toBe(composite)
+  expect(kindOf('Tremolo', { bases: ['Tremolo', 'AudioWorkletNode'] })).toBe(kinds.AudioWorkletNode)
+})
+
+test('its parameters are shown as those of a worklet are', () => {
+  const values = wam.read(live)!
+  expect(values.gain).toBe(0.5)
+  expect(wam.anchors(values).map((a) => a.param)).toEqual(['gain'])
+})
+
+test('the sign is the worklet with twelve rays that are outside the gear', () => {
+  const rays = raysOf(0, 0)
+  expect(rays).toHaveLength(12)
+  const sign = wam.shapes(wam.read(live)!, look(0))
+  const gear = kinds.AudioWorkletNode!.shapes(kinds.AudioWorkletNode!.read(live)!, look(0))
+  expect(sign).toHaveLength(gear.length + 12)
+})
+
+test('the rays move with time', () => {
+  const at = (time: number) => JSON.stringify(wam.shapes(wam.read(live)!, look(time)))
+  expect(at(0)).not.toBe(at(0.7))
+})

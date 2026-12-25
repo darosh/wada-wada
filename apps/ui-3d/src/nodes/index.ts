@@ -24,6 +24,7 @@ import { panner } from './panner.ts'
 import { shaper } from './shaper.ts'
 import { slider } from './slider.ts'
 import { tip } from './tip.ts'
+import { wam } from './wam.ts'
 import { worklet } from './worklet.ts'
 
 export const kinds: Record<string, NodeKind> = {
@@ -89,6 +90,8 @@ const isWorklet = (facts?: NodeFacts) =>
 export const kindOf = (type: string, facts?: NodeFacts): NodeKind | undefined => {
   if (kinds[type]) return kinds[type]
   if (!isCustom(type)) return undefined
+  if (facts?.members?.length) return composite
+  if (facts?.bases?.includes('WamNode')) return wam
   return isWorklet(facts) ? worklet : composite
 }
 

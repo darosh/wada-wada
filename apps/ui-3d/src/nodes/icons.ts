@@ -61,6 +61,24 @@ function gear(turn = 0): Mesh[] {
   return made
 }
 
+/**
+ * The rays of a sun round the gear: twelve short lines along its radii, as far from the dashes
+ * as the dashes are from the circle. `pulse` is 0 to 1, and makes them reach further.
+ */
+export function raysOf(turn: number, pulse: number): Mesh[] {
+  const dashes = 0.3 + 2 * ICON.stroke + ICON.stroke / 2
+  const from = dashes + 1.5 * ICON.stroke
+  const to = from + ICON.ray.rest + ICON.ray.pulse * pulse
+  return Array.from({ length: ICON.ray.count }, (_, i) => {
+    const angle = ((i * 360) / ICON.ray.count + turn) * (Math.PI / 180)
+    const [c, s] = [Math.cos(angle), Math.sin(angle)]
+    return stroke([
+      [from * c, from * s],
+      [to * c, to * s],
+    ])
+  })
+}
+
 /** A circle drawn as a line, `radius` to the middle of the line. */
 const ring = (x: number, y: number, radius: number, width: number) =>
   lineData(

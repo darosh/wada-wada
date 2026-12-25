@@ -2,15 +2,15 @@ import { expect, test } from 'vite-plus/test'
 import { composite } from '../src/nodes/composite.ts'
 import { editableOf, kindOf, kinds } from '../src/nodes/index.ts'
 
-const WAM = { bases: ['AbuelaNode', 'WamNode', 'AudioWorkletNode'] }
+const WAM = { bases: ['Tremolo', 'AudioWorkletNode'] }
 
 test('a class that extends a worklet and made no nodes is drawn as a worklet', () => {
-  expect(kindOf('AbuelaNode', WAM)).toBe(kinds.AudioWorkletNode)
-  expect(editableOf('AbuelaNode')?.named).toBe(true)
+  expect(kindOf('Tremolo', WAM)).toBe(kinds.AudioWorkletNode)
+  expect(editableOf('Tremolo')?.named).toBe(true)
 })
 
 test('one that made nodes is a composite, whatever it extends', () => {
-  expect(kindOf('AbuelaNode', { ...WAM, members: ['a'] })).toBe(composite)
+  expect(kindOf('Tremolo', { ...WAM, members: ['a'] })).toBe(composite)
 })
 
 test('a class of another node, and one without a chain, are composites as before', () => {
