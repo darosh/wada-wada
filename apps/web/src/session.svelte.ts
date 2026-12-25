@@ -99,6 +99,8 @@ export class Session {
   playing = $state(false)
   /** Hosts outside the security policy that a run is held for, until `answer`. */
   asking = $state.raw<HostRequest[]>()
+  /** Settings > Security policy is open. */
+  policyOpen = $state(false)
   #answered?: (decision: HostDecision | undefined) => void
   /** Allowed for this run only: kept over the restarts and live edits of it. */
   #once: PolicyLine[] = []

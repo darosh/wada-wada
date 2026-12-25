@@ -15,6 +15,7 @@
   const WHAT = { script: 'load code from', connect: 'fetch from', media: 'play samples from' }
   const suggest = (r: HostRequest) => `${r.role === 'media' ? 'media ' : ''}${lineFor(r.url)}`
   // what the user edits, a line for each request
+  // svelte-ignore state_referenced_locally -- a dialog is made for its requests, and is new for others
   let lines = $state(requests.map(suggest))
   const answer = (decision: HostDecision) => onanswer(decision, lines)
 </script>

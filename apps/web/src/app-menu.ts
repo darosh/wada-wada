@@ -89,6 +89,7 @@ export interface MenuActions {
   setTheme: (theme: ThemeName) => void
   setFidelity: (value: number) => void
   hotkeys: () => void
+  securityPolicy: () => void
   github: () => void
 }
 
@@ -341,6 +342,7 @@ function settingsMenu(s: MenuState, a: MenuActions): MenuItem {
         })),
       },
       check(s, a, 'agentSilent', 'Silent agent'),
+      { kind: 'action', label: 'Security policy…', run: a.securityPolicy },
     ],
   }
 }
