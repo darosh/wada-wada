@@ -266,7 +266,9 @@
         end.lineNumber,
         end.column,
       )
-      if (!inside) {
+      // and while the code has the focus, the user is moving in it (with shift, a selection that
+      // reaches into the text from outside is not inside it, but still not to be replaced)
+      if (!inside && !editor.hasTextFocus()) {
         editor.setSelection(range)
         editor.revealRangeInCenterIfOutsideViewport(range)
       }

@@ -147,8 +147,9 @@ Types of node the browser has (see the list in the README) that show only a labe
 - [x] unify windows, agent session
 - [x] tooltip
 - [x] edit btn
-- [ ] tip selecting bug
+- [x] tip selecting bug
 - [ ] inline tip compound better target?
+- [ ] better url compression?
 - [ ] reorg examples
   - [ ] seq tone -> seq bell
   - [x] play-piano -> keys-piano
