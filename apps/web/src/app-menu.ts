@@ -230,7 +230,7 @@ function runMenu(s: MenuState, a: MenuActions): MenuItem {
       },
       check(s, a, 'exclusiveSolo', 'Exclusive solo'),
       { kind: 'rule' },
-      { kind: 'action', label: 'Scenario…', hint: 'R', run: a.scenario },
+      { kind: 'action', label: 'Scenario', hint: 'R', run: a.scenario },
     ],
   }
 }
