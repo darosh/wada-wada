@@ -13,10 +13,10 @@ const normal = (csp: string) =>
 const lines = (text: string) => parsePolicy(text).lines
 
 describe('parsePolicy', () => {
-  test('the defaults are valid and give the CSP that the sandbox always had', () => {
+  test('the defaults are valid and give the CSP that the sandbox had, with inline styles', () => {
     const { lines, errors } = parsePolicy(DEFAULT_POLICY)
     expect(errors).toEqual([])
-    expect(normal(cspOf(lines))).toEqual(normal(OLD_CSP))
+    expect(normal(cspOf(lines))).toEqual(normal(`${OLD_CSP}; style-src 'unsafe-inline'`))
   })
 
   test.each([

@@ -1,6 +1,12 @@
 // The policy in the iframe: what it blocks, what it reports, and what a run may add to it.
 import { afterEach, expect, test } from 'vite-plus/test'
-import { createSandbox, parsePolicy, unknownRequests, DEFAULT_POLICY } from '../../src/index.ts'
+import {
+  createSandbox,
+  cspOf,
+  parsePolicy,
+  unknownRequests,
+  DEFAULT_POLICY,
+} from '../../src/index.ts'
 import { fromClick } from './click.ts'
 
 const URL_ = 'https://unpkg.com/lodash-es@4.17.21/identity.js'
@@ -50,4 +56,28 @@ test('a script of allowed hosts only has no unknown request', () => {
 
 test('an unknown request that a run allowed once is not unknown', () => {
   expect(unknownRequests(SCRIPT, defaults, parsePolicy('https://unpkg.com/\n').lines)).toEqual([])
+})
+
+test('the CSP allows inline styles and nothing else that a style could fetch', () => {
+  const csp = cspOf(defaults)
+  expect(csp).toContain(`style-src 'unsafe-inline'`)
+  expect(csp).not.toMatch(/img-src|font-src/)
+  expect(csp).toContain(`default-src 'none'`)
+})
+
+test('a style element and a style attribute work in the frame, with no error', async () => {
+  sandbox = createSandbox(`const ctx = new AudioContext()
+const style = document.createElement('style')
+style.textContent = '.a { width: 33px }'
+document.head.append(style)
+const a = document.createElement('div')
+a.className = 'a'
+const b = document.createElement('div')
+b.setAttribute('style', 'height: 21px')
+document.body.append(a, b)
+if (getComputedStyle(a).width !== '33px' || getComputedStyle(b).height !== '21px') throw new Error('styles did not apply')
+`)
+  const state = await fromClick(() => sandbox!.run())
+  expect(state.errors).toEqual([])
+  expect(state.refused).toEqual([])
 })
