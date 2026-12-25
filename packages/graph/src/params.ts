@@ -128,6 +128,9 @@ export function declarationOf(
   return { statement, name: declarator.id.name }
 }
 
+/** Whether a node is of a Web Audio Module, by what its class extends. */
+export const isModule = (node?: GraphNode) => !!node?.bases?.includes('WamNode')
+
 const noParamEdit = (reason: string): ParamEditing => ({ inputs: [], reason, live: false })
 
 /** Times must not be negative, and a ramp can't reach 0 exponentially. */
@@ -185,6 +188,8 @@ export function paramEditing(
   param: string,
 ): ParamEditing {
   const node: GraphNode | undefined = graph.nodes.find((n) => n.id === id)
+  // a parameter of a module is not in the text: it is set on the node, and only while it plays
+  if (isModule(node)) return { inputs: [], live: true }
   if (!node?.source) return noParamEdit('the node has no source')
   if (node.group) return noParamEdit('part of a library object')
   const program = parseProgram(document)

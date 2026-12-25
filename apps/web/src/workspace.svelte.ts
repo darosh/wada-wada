@@ -235,10 +235,12 @@ export class Workspace {
     this.#added = applied.added
     // only what is deleted is hidden: a delete can be refused
     if (edit.type === 'delete') this.#forget(edit.node)
-    this.#remember(source, record)
+    // an edit that left the text as it was, such as a parameter of a module, is no step to undo
+    const changed = next !== this.code
+    if (changed) this.#remember(source, record)
     const before = this.code
     this.code = next
-    this.#tell(edit, before, record)
+    if (changed) this.#tell(edit, before, record)
     this.#after = next
     if (this.#added) this.selected = [this.#added]
     if (!stale && session.source !== undefined) this.#carry(edit, next, ramped)

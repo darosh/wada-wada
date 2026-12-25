@@ -12,7 +12,14 @@ import {
   type Position,
 } from './meta.ts'
 import type { Graph, GraphNode, Primitive } from './model.ts'
-import { constructorProps, declarationOf, paramEditing, propEditing, type Field } from './params.ts'
+import {
+  constructorProps,
+  declarationOf,
+  isModule,
+  paramEditing,
+  propEditing,
+  type Field,
+} from './params.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
 import {
   append,
@@ -556,6 +563,8 @@ function setParam(
   graph: Graph,
   { node: id, param, value }: Extract<Edit, { type: 'setParam' }>,
 ): Change[] {
+  // the parameter of a module is not in the text: there is nothing to change in it
+  if (isModule(graph.nodes.find((n) => n.id === id))) return []
   const editing = paramEditing(document, graph, id, param)
   if (editing.main) return set(document, { type: 'set', field: editing.main, value })
   if (!editing.addable) refuse(editing.reason ?? "can't be set")

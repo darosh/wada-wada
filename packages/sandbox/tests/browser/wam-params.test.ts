@@ -81,3 +81,17 @@ test('a node that never answers for its parameters has none, and live is not hel
   expect(await wamParams()).toEqual({})
   expect(performance.now() - started).toBeLessThan(500)
 })
+
+test('a parameter that is set is held to its range, and is what the node says next', async () => {
+  sandbox = createSandbox(module_())
+  await fromClick(() => sandbox!.run())
+  await vi.waitFor(async () => expect(Object.keys(await wamParams())).toContain('gain'), {
+    timeout: 8000,
+  })
+  const { graph } = await sandbox.snapshot()
+  const id = graph.nodes.find((n) => n.bases?.includes('WamNode'))!.id
+  await sandbox.setParam(id, 'gain', 0.9)
+  await vi.waitFor(async () => expect((await wamParams()).gain?.value).toBe(0.9))
+  await sandbox.setParam(id, 'gain', 7)
+  await vi.waitFor(async () => expect((await wamParams()).gain?.value).toBe(1))
+})

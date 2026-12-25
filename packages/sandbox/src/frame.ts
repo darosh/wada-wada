@@ -524,6 +524,19 @@ export function frame(
       .catch(() => {})
     return found
   }
+  /** Sets a parameter of a module, held to its range. False when the node has no such parameter. */
+  const setWam = (audioNode: AudioNode, id: string, value: number) => {
+    const wam = wamOf(audioNode)
+    const info = wam?.info[id]
+    if (!wam || !info) return false
+    const held = Math.min(info.max, Math.max(info.min, value))
+    wam.values[id] = held
+    const done = (audioNode as any).setParameterValues({
+      [id]: { id, value: held, normalized: false },
+    })
+    Promise.resolve(done).catch(() => {})
+    return true
+  }
   const wamParamsOf = (audioNode: AudioNode): NodeLive['params'] => {
     const wam = wamOf(audioNode)
     return Object.fromEntries(
@@ -1214,6 +1227,7 @@ export function frame(
   /** A short ramp to the new value, to avoid a click. */
   const set = (key: string, name: string, value: number) => {
     const audioNode = latest.get(key)?.deref()
+    if (audioNode && setWam(audioNode, name, value)) return
     const param = audioNode && paramsOf(audioNode).find(([n]) => n === name)?.[1]
     if (!param) return
     const now = audioNode.context.currentTime
