@@ -444,8 +444,8 @@ export class Scene implements ViewScene {
   }
 
   #kindOf(id: string): NodeKind | undefined {
-    const type = this.#graph?.nodes.find((n) => n.id === id)?.type
-    return type === undefined ? undefined : kindOf(type)
+    const node = this.#graph?.nodes.find((n) => n.id === id)
+    return node && kindOf(node.type, node)
   }
 
   /** What a node shows, when its type shows more than a name and the values are known. */

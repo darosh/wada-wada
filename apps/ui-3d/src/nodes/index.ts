@@ -72,9 +72,25 @@ export const editable: Record<
 const isCustom = (type: string) =>
   !(type in kinds) && !(type in globalThis) && !(eventTypes as readonly string[]).includes(type)
 
-/** How a type of node is shown, and for a class of the code, as a worklet. */
-export const kindOf = (type: string): NodeKind | undefined =>
-  kinds[type] ?? (isCustom(type) ? composite : undefined)
+/** What the graph knows of a node that is not told by its type: its classes, and what it made. */
+export interface NodeFacts {
+  bases?: readonly string[]
+  members?: readonly string[]
+}
+
+/**
+ * A class of the code that extends a worklet and made no nodes of its own is a worklet, such as
+ * the node of a Web Audio Module. Another is a composite, a hub of what it is made of.
+ */
+const isWorklet = (facts?: NodeFacts) =>
+  !facts?.members?.length && !!facts?.bases?.includes('AudioWorkletNode')
+
+/** How a type of node is shown, and for a class of the code, by what it extends. */
+export const kindOf = (type: string, facts?: NodeFacts): NodeKind | undefined => {
+  if (kinds[type]) return kinds[type]
+  if (!isCustom(type)) return undefined
+  return isWorklet(facts) ? worklet : composite
+}
 
 /** What of a type can be edited in the view. */
 export const editableOf = (type: string) =>
