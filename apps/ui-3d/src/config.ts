@@ -497,7 +497,7 @@ export const ICON = {
   /** Pieces of a bend. */
   segments: 24,
   /** The rays of a module: how many, and how long at most: the rim less a gap, from the circle plus a gap. */
-  ray: { count: 12, max: 0.37 },
+  ray: { count: 12, max: 0.3 },
   /** From one bar of a waveform to the next, and how much of that it fills. */
   bar: 0.076,
   fill: 0.6,
