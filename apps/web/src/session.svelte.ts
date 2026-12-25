@@ -33,7 +33,7 @@ const INTERVAL = 70 // ms between live updates
 /** How often a run is started again because it was refused hosts, before it is left with the errors. */
 const HOST_RESTARTS = 5
 
-export type HostDecision = 'once' | 'always' | 'deny'
+export type HostDecision = 'session' | 'always' | 'deny'
 
 const hostKey = (r: HostRequest) => `${r.role === 'media' ? 'media ' : ''}${lineFor(r.url)}`
 
@@ -102,8 +102,8 @@ export class Session {
   /** Settings > Security policy is open. */
   policyOpen = $state(false)
   #answered?: (decision: HostDecision | undefined) => void
-  /** Allowed for this run only: kept over the restarts and live edits of it. */
-  #once: PolicyLine[] = []
+  /** Allowed for this session, until the page is loaded again: not part of the policy. */
+  #allowed: PolicyLine[] = []
   /** Refused by the user, for the rest of this session. */
   #denied = new Set<string>()
   #hostRestarts = 0
@@ -304,15 +304,14 @@ export class Session {
     return skeleton?.source === source && !skeleton.renamed ? skeleton : undefined
   }
 
-  /** A run that somebody asked for: nothing is allowed for it yet. */
+  /** A run that somebody asked for, not one that follows an edit. */
   #newRun() {
     this.journal?.transport({ action: 'run' })
     this.#forgetHosts()
   }
 
-  /** What a new run starts without: the hosts allowed for the one before. */
+  /** What a new run starts without: the restarts that the one before used. */
   #forgetHosts() {
-    this.#once = []
     this.#hostRestarts = 0
   }
 
@@ -332,7 +331,7 @@ export class Session {
 
   /**
    * The answer to what `asking` holds. `lines` are the policy lines for the hosts, as the user
-   * edited them: kept for good (`always`), or for this run (`once`). `deny` runs without them.
+   * edited them: kept for good (`always`), or until the page is loaded again (`session`). `deny` runs without them.
    */
   answer(decision: HostDecision, lines: string[]) {
     const requests = this.asking
@@ -341,7 +340,7 @@ export class Session {
     else {
       const { lines: parsed } = parsePolicy(lines.join('\n'))
       if (decision === 'always') for (const l of parsed) addLine(l.media ? `media ${l.url}` : l.url)
-      else this.#once.push(...parsed)
+      else this.#allowed.push(...parsed)
     }
     const done = this.#answered
     this.#answered = undefined
@@ -350,19 +349,19 @@ export class Session {
   }
 
   #hosts() {
-    return { policy: currentPolicy(), once: this.#once }
+    return { policy: currentPolicy(), once: this.#allowed }
   }
 
   /** What a script asks of hosts that nothing allows or refused yet. */
   #unknown(source: string) {
-    return unknownRequests(source, currentPolicy(), this.#once).filter(
+    return unknownRequests(source, currentPolicy(), this.#allowed).filter(
       (r) => !this.#denied.has(hostKey(r)),
     )
   }
 
   /** Requests that the frame refused, which nothing allows or refused yet. */
   #refused(refused: readonly { url: string; directive: string }[]) {
-    const all = [...currentPolicy(), ...this.#once]
+    const all = [...currentPolicy(), ...this.#allowed]
     const seen = new Set<string>()
     return refused
       .filter(({ url }) => /^https?:/.test(url))

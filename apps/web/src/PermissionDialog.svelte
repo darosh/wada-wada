@@ -1,6 +1,6 @@
 <script lang="ts">
-  // A script asks for hosts that the security policy does not allow: allow them for this run,
-  // for good (a line of the policy), or not at all. The line can be edited before it is kept.
+  // A script asks for hosts that the security policy does not allow: allow them until the page
+  // is loaded again, for good (a line of the policy), or not at all. The line can be edited before it is kept.
   import type { HostRequest } from '@wada-wada/sandbox'
   import { lineFor } from '@wada-wada/sandbox'
   import Panel from './Panel.svelte'
@@ -40,7 +40,9 @@
   </p>
   <footer>
     <button class="go" data-permission-deny onclick={() => answer('deny')}>Deny</button>
-    <button class="go" data-permission-once onclick={() => answer('once')}>Allow once</button>
+    <button class="go" data-permission-session onclick={() => answer('session')}>
+      Allow for this session
+    </button>
     <button class="go" data-permission-always onclick={() => answer('always')}>Always allow</button>
   </footer>
 </Panel>

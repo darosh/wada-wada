@@ -46,13 +46,28 @@ test('a run that loads from a new host waits for an answer, and builds nothing b
   await vi.waitFor(() => expect(session.ready).toBe(true))
 })
 
-test('allow once runs it, and the next run asks again', async () => {
+test('allow for the session runs it, and so do the next runs and a warm-up, without asking', async () => {
   void session.run(SOURCE)
   await vi.waitFor(() => expect(session.asking).toBeDefined())
-  session.answer('once', [LINE])
+  session.answer('session', [LINE])
   await vi.waitFor(() => expect(session.ready).toBe(true))
   expect(session.errors).toEqual([])
   expect(loadPolicyText()).toBe(DEFAULT_POLICY)
+  void session.run(SOURCE)
+  await vi.waitFor(() => expect(session.ready).toBe(true))
+  void session.warmup(SOURCE)
+  await vi.waitFor(() => expect(session.ready).toBe(true))
+  expect(session.asking).toBeUndefined()
+  expect(session.errors).toEqual([])
+})
+
+test('a new session asks again', async () => {
+  void session.run(SOURCE)
+  await vi.waitFor(() => expect(session.asking).toBeDefined())
+  session.answer('session', [LINE])
+  await vi.waitFor(() => expect(session.ready).toBe(true))
+  session.dispose()
+  session = new Session()
   void session.run(SOURCE)
   await vi.waitFor(() => expect(session.asking).toBeDefined())
   session.answer('deny', [])
@@ -84,7 +99,7 @@ test('a host that the scan cannot see is asked about when the run is refused it'
   const hidden = `const base = 'https://unpkg.com/lodash-es@4.17.21/'\nconst m = await import(base + 'identity.js')\n`
   void session.run(hidden)
   await vi.waitFor(() => expect(session.asking?.[0]?.url).toContain('https://unpkg.com/'))
-  session.answer('once', [LINE])
+  session.answer('session', [LINE])
   await vi.waitFor(() => expect(session.ready).toBe(true))
   await vi.waitFor(() => expect(session.errors).toEqual([]))
 })
@@ -101,7 +116,7 @@ test('a run that may not ask, of an agent, does not: its errors name the host an
 test('a warm-up, which is what loading a file does, asks too, and goes on with the answer', async () => {
   void session.warmup(SOURCE)
   await vi.waitFor(() => expect(session.asking?.map((r) => r.url)).toEqual([URL_]))
-  session.answer('once', [LINE])
+  session.answer('session', [LINE])
   await vi.waitFor(() => expect(session.ready).toBe(true))
   expect(session.errors).toEqual([])
 })
