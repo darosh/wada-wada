@@ -108,6 +108,8 @@ export interface Sandbox {
    * tries the value. Returns why it is not taken, also when it could not be tried.
    */
   setProp(node: string, prop: string, value: Primitive, keep: boolean): Promise<string | undefined>
+  /** Opens or closes the GUI of a module, one at a time. Answers why not, if it cannot. */
+  gui(node: string, open: boolean): Promise<string | undefined>
   /**
    * Changes a parameter of what is playing, without changing the document. Only
    * the newest instance of the node gets it.
@@ -865,6 +867,12 @@ export function createSandbox(
       return key
         ? ask<string | undefined>({ type: 'setProp', key, prop, value, keep })
         : 'no node is there to try it on'
+    },
+    gui: async (node, open) => {
+      const key = graph.nodes.find((n) => n.id === node)?.key
+      return key
+        ? ask<string | undefined>({ type: 'gui', key, open })
+        : 'no node is there to show a GUI of'
     },
     setMix: async (next) => {
       mixed = next

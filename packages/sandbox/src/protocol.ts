@@ -50,6 +50,8 @@ export type Request =
   /** Moves every context to the output device of this name. Answered with why it cannot. */
   | { type: 'sink'; device: string }
   | { type: 'set'; key: string; param: string; value: number }
+  /** The GUI of a module is made or ended. Answered with why not, if it could not be made. */
+  | { type: 'gui'; key: string; open: boolean }
   /** Answered with why the browser refuses the value, if it does. */
   | { type: 'setProp'; key: string; prop: string; value: Primitive; keep: boolean }
   /** New values for numbers of the code, by id. Answered with the ids read only once. */
@@ -88,6 +90,8 @@ export interface FrameStatus {
   errors: string[]
   /** Requests that the CSP of the frame refused, by what the browser reported. */
   refused: { url: string; directive: string }[]
+  /** The GUI of a module that is open, and how big it is. */
+  gui?: { key: string; width: number; height: number }
 }
 
 export interface FrameState extends FrameStatus {

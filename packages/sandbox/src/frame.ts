@@ -558,6 +558,53 @@ export function frame(
     Promise.resolve(done).catch(() => {})
     return true
   }
+  /** The GUI of a module that is open: it is made in this realm, where its node is. */
+  let shown:
+    | { key: string; module: any; gui: HTMLElement; box: HTMLElement; watch: ResizeObserver }
+    | undefined
+  let guiSize: FrameStatus['gui']
+  const closeGui = () => {
+    if (!shown) return
+    const { module, gui, box, watch } = shown
+    shown = guiSize = undefined
+    watch.disconnect()
+    try {
+      module.destroyGui?.(gui)
+    } catch (error) {
+      fail(error)
+    }
+    box.remove()
+  }
+  const openGui = async (key: string) => {
+    const audioNode = latest.get(key)?.deref() as any
+    const module = audioNode?.module
+    if (shown?.key === key) return
+    closeGui()
+    if (typeof module?.createGui !== 'function') return 'this module has no GUI'
+    const silence = new Promise<never>((_, reject) =>
+      later(() => reject(new Error('the module did not make its GUI in 3 seconds')), 3000),
+    )
+    let gui: HTMLElement
+    try {
+      gui = await Promise.race([module.createGui(), silence])
+    } catch (error) {
+      return String((error as Error)?.message ?? error)
+    }
+    document.body.style.cssText = 'margin:0;background:transparent;overflow:auto'
+    const box = document.createElement('div')
+    box.dataset.gui = key
+    box.style.display = 'inline-block'
+    box.append(gui)
+    document.body.append(box)
+    const measure = () => {
+      const { width, height } = box.getBoundingClientRect()
+      guiSize = { key, width: Math.ceil(width), height: Math.ceil(height) }
+    }
+    const watch = new ResizeObserver(measure)
+    watch.observe(box)
+    shown = { key, module, gui, box, watch }
+    measure()
+  }
   const wamParamsOf = (audioNode: AudioNode): NodeLive['params'] => {
     const wam = wamOf(audioNode)
     return Object.fromEntries(
@@ -1441,6 +1488,7 @@ export function frame(
       levels: active.map(({ tap }) => peakOf(glimpse(tap))),
       errors,
       refused,
+      gui: guiSize,
     }
   }
 
@@ -1734,6 +1782,7 @@ export function frame(
     timers.clear()
     for (const id of wamTimers) clearInterval(id)
     wamTimers.clear()
+    closeGui()
     for (const [analyser, meter] of loudness) unmeasure(analyser, meter)
     for (const element of playing) element.pause()
     playing.clear()
@@ -1834,6 +1883,7 @@ export function frame(
     if (request.type === 'extend') return extend(request)
     if (request.type === 'reset') return reset()
     if (request.type === 'set') return set(request.key, request.param, request.value)
+    if (request.type === 'gui') return request.open ? openGui(request.key) : closeGui()
     if (request.type === 'setProp')
       return setProp(request.key, request.prop, request.value, request.keep)
     if (request.type === 'variable') return setVariable(request.name, request.value)
