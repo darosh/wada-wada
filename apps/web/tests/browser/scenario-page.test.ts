@@ -52,7 +52,7 @@ describe('page commands of a scenario', () => {
 
   test('load example puts the example in the document, an unknown one says which there are', async () => {
     const { examples } = examplesByName()
-    const name = Object.keys(examples).find((n) => n.startsWith('play-'))!
+    const name = Object.keys(examples).find((n) => n.startsWith('test/play-'))!
     expect(await play(`load example ${name}`)).toEqual({ ok: true })
     const document = (await (window as any).wada.snapshot()).document as string
     // the app puts the places of the nodes after the code

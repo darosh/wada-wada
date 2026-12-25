@@ -150,3 +150,8 @@ Types of node the browser has (see the list in the README) that show only a labe
 - [ ] tip selecting bug
 - [ ] inline tip compound better target?
 - [ ] reorg examples
+  - [ ] seq tone -> seq bell
+  - [x] play-piano -> keys-piano
+  - [ ] better reverb notes
+  - [ ] wada-wada tune
+  - [ ] one formant

@@ -22,7 +22,7 @@ const pianoTone = new PeriodicWave(ctx, {
  * @param {number} [velocity]  @velocity  0..1
  * @returns {{ release(time: number): void }}
  */
-const playPiano = (time, frequency, velocity = 0.7) => {
+const keysPiano = (time, frequency, velocity = 0.7) => {
   // The two strings are tuned a hair apart: their slow beating is what
   // makes a piano sound alive rather than electronic
   const string1 = new OscillatorNode(ctx, { frequency, periodicWave: pianoTone })

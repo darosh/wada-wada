@@ -69,7 +69,7 @@ describe.skipIf(!existsSync(examples))('production build', () => {
       )
     for (const [example, nodes] of [
       ['formant', 16],
-      ['all-types', 25],
+      ['cs-80', 10],
     ] as const) {
       await pickExample(page, example)
       await page.click('[data-action="run"]')
@@ -91,13 +91,6 @@ describe.skipIf(!existsSync(examples))('production build', () => {
       expect(await page.locator('.errors').count()).toBe(0)
       await page.keyboard.press('m')
     }
-    // the library handling is sent into the iframe the same way. Needs network access.
-    await pickExample(page, 'external-tone')
-    await page.click('[data-action="run"]')
-    await expect
-      .poll(async () => (await found()).includes('plucky/lfcf/output/worklet'), { timeout: 10_000 })
-      .toBe(true)
-    expect(await page.locator('.errors').count()).toBe(0)
     // an ES module library whose effects are not AudioNodes. Needs network access.
     await pickExample(page, 'external-tuna')
     await page.click('[data-action="run"]')

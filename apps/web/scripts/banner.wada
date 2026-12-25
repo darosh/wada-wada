@@ -19,7 +19,7 @@ stop
 theme neon
 show hud
 show info
-load example play-piano
+load example keys-piano
 camera -3.464 -0.75 0 13.33 60 0
 select keyboard:keys
 screenshot piano-a

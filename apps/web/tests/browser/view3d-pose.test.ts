@@ -29,7 +29,7 @@ describe('the pose of the camera', () => {
   }, 40_000)
 
   test('is read, put elsewhere and put back', async () => {
-    await loadExample('play-tone')
+    await loadExample('test/play-tone')
     await vi.waitFor(() => expect(view().pose()).toBeDefined(), 10_000)
     const first = view().pose()!
     for (const n of Object.values(first)) expect(Number.isFinite(n)).toBe(true)
