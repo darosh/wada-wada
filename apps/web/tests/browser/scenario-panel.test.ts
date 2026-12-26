@@ -28,7 +28,7 @@ const record = () => one('[data-scenario-record]')
 async function open() {
   if (document.querySelector('[data-scenario]')) return
   await reveal('Run')
-  await userEvent.click(one('[data-menu-item="Scenario…"]'))
+  await userEvent.click(one('[data-menu-item="Scenario"]'))
   await vi.waitFor(() => one('[data-scenario]'))
 }
 
