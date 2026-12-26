@@ -10,12 +10,10 @@
     written?: number
     /** Why they could not be, from the workspace. */
     refused?: string
-    /** The colour of the marks and the bars: the accent of the 3D theme. */
-    accent: string
     oncancel: () => void
     onclose: () => void
   }
-  let { state, written, refused, accent, oncancel, onclose }: Props = $props()
+  let { state, written, refused, oncancel, onclose }: Props = $props()
 
   const LABELS = {
     read: 'Read the file',
@@ -46,72 +44,72 @@
 
 <Panel
   id="midi-import"
-  place="top-right"
   width={380}
   title={state.file.name}
   onclose={running ? oncancel : onclose}
   data-import
-  style="--accent: {accent}"
 >
-  <p class="dim">{kilobytes} kB</p>
+  <div class="body">
+    <p class="dim">{kilobytes} kB</p>
 
-  <ol>
-    <li class="done" data-stage="dropped"><span class="mark">✓</span> Dropped</li>
-    {#each STAGES as stage (stage)}
-      {@const isDone = finished(stage)}
-      {@const isNow = state.current === stage}
-      {@const remaining = left(stage)}
-      <li class:done={isDone} class:now={isNow} data-stage={stage} data-done={isDone}>
-        <span class="mark">{isDone ? '✓' : isNow ? '…' : '·'}</span>
-        {LABELS[stage]}
-        {#if isNow && state.stages[stage]!.total > 1}
-          <span class="dim">
-            {percent(stage)}%{remaining !== undefined ? `, ${duration(remaining)} left` : ''}
-          </span>
-          <div class="bar" aria-hidden="true"><i style:width="{percent(stage)}%"></i></div>
-        {/if}
-        {#if isNow && stage === 'optimize' && state.clip}<span class="dim clip">
-            {state.clip}
-          </span>{/if}
-      </li>
-    {/each}
-  </ol>
+    <ol>
+      <li class="done" data-stage="dropped"><span class="mark">✓</span> Dropped</li>
+      {#each STAGES as stage (stage)}
+        {@const isDone = finished(stage)}
+        {@const isNow = state.current === stage}
+        {@const remaining = left(stage)}
+        <li class:done={isDone} class:now={isNow} data-stage={stage} data-done={isDone}>
+          <span class="mark">{isDone ? '✓' : isNow ? '…' : '·'}</span>
+          {LABELS[stage]}
+          {#if isNow && state.stages[stage]!.total > 1}
+            <span class="dim">
+              {percent(stage)}%{remaining !== undefined ? `, ${duration(remaining)} left` : ''}
+            </span>
+            <div class="bar" aria-hidden="true"><i style:width="{percent(stage)}%"></i></div>
+          {/if}
+          {#if isNow && stage === 'optimize' && state.clip}<span class="dim clip">
+              {state.clip}
+            </span>{/if}
+        </li>
+      {/each}
+    </ol>
 
-  {#if state.error}<p class="problem" data-problem>{state.error}</p>{/if}
-  {#if state.cancelled}<p class="problem" data-cancelled>Cancelled. Nothing was changed.</p>{/if}
+    {#if state.error}<p class="problem" data-problem>{state.error}</p>{/if}
+    {#if state.cancelled}<p class="problem" data-cancelled>Cancelled. Nothing was changed.</p>{/if}
 
-  {#if state.result}
-    {@const { result } = state}
-    <p class="dim">
-      {result.meter}, {Math.round(result.bpm * 10) / 10} bpm: {result.clips.length}
-      clip{result.clips.length === 1 ? '' : 's'}
-    </p>
-    <table data-clips>
-      <thead>
-        <tr><th>clip</th><th>notes</th><th>bars</th><th>characters</th><th>kept</th></tr>
-      </thead>
-      <tbody>
-        {#each result.clips as clip (clip.name + clip.channel)}
-          <tr>
-            <td title={clip.name}>{clip.name}</td>
-            <td>{clip.notes}</td>
-            <td>{clip.bars}</td>
-            <td>{clip.chars.before} → {clip.chars.after}</td>
-            <td>{Math.round(clip.fidelity * 100)}%</td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-    {#each result.warnings as warning (warning)}<p class="warn">{warning}</p>{/each}
-    <p class="dim">Not imported: {result.dropped.join(', ')}.</p>
-    {#if written !== undefined}
-      <p data-written>
-        Added {written} clip{written === 1 ? '' : 's'} to the code. They start with the next cycle; stop
-        them in the 3D view, and turn voiceGain down if it is too loud.
+    {#if state.result}
+      {@const { result } = state}
+      <p class="dim">
+        {result.meter}, {Math.round(result.bpm * 10) / 10} bpm: {result.clips.length}
+        clip{result.clips.length === 1 ? '' : 's'}
       </p>
+      <table data-clips>
+        <thead>
+          <tr><th>clip</th><th>notes</th><th>bars</th><th>characters</th><th>kept</th></tr>
+        </thead>
+        <tbody>
+          {#each result.clips as clip (clip.name + clip.channel)}
+            <tr>
+              <td title={clip.name}>{clip.name}</td>
+              <td>{clip.notes}</td>
+              <td>{clip.bars}</td>
+              <td>{clip.chars.before} → {clip.chars.after}</td>
+              <td>{Math.round(clip.fidelity * 100)}%</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+      {#each result.warnings as warning (warning)}<p class="warn">{warning}</p>{/each}
+      <p class="dim">Not imported: {result.dropped.join(', ')}.</p>
+      {#if written !== undefined}
+        <p data-written>
+          Added {written} clip{written === 1 ? '' : 's'} to the code. They start with the next cycle;
+          stop them in the 3D view, and turn voiceGain down if it is too loud.
+        </p>
+      {/if}
+      {#if refused}<p class="problem" data-problem>Not added: {refused}</p>{/if}
     {/if}
-    {#if refused}<p class="problem" data-problem>Not added: {refused}</p>{/if}
-  {/if}
+  </div>
 
   <footer>
     {#if running}
@@ -123,6 +121,14 @@
 </Panel>
 
 <style>
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    overflow: auto;
+    padding: 0 4px 4px;
+  }
   ol {
     margin: 0;
     padding: 0;
@@ -142,7 +148,7 @@
   }
   .mark {
     width: 1em;
-    color: var(--accent);
+    color: var(--text);
     text-align: center;
   }
   .bar {
@@ -156,11 +162,11 @@
     display: block;
     height: 100%;
     border-radius: 2px;
-    background: var(--accent);
+    background: var(--text);
     transition: width 0.15s;
   }
   .dim {
-    opacity: 0.65;
+    color: var(--text-dim);
   }
   .clip {
     flex-basis: 100%;
@@ -174,7 +180,8 @@
   }
   .problem,
   .warn {
-    color: var(--accent);
+    color: var(--text);
+    font-weight: 600;
   }
   table {
     width: 100%;
@@ -183,13 +190,22 @@
   }
   th {
     font-weight: normal;
-    opacity: 0.65;
+    color: var(--text-dim);
     text-align: left;
   }
   td,
   th {
     padding: 1px 6px 1px 0;
     white-space: nowrap;
+  }
+  td:not(:first-child),
+  th:not(:first-child) {
+    padding-left: 12px;
+    text-align: right;
+  }
+  td:last-child,
+  th:last-child {
+    padding-right: 0;
   }
   td:first-child {
     max-width: 130px;
@@ -199,6 +215,7 @@
   footer {
     display: flex;
     justify-content: flex-end;
+    padding: 0 4px 4px;
   }
   button {
     padding: 3px 12px;

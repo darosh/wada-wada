@@ -1374,7 +1374,6 @@
     state={drop.importing}
     written={drop.written}
     refused={drop.refused}
-    accent={themeOf(theme).categories.misc.ring}
     oncancel={drop.cancel}
     onclose={drop.close}
   />

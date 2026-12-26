@@ -150,6 +150,9 @@ Types of node the browser has (see the list in the README) that show only a labe
 - [x] tip selecting bug
 - [x] better url compression?
 - [x] missing components doc
+- [x] custom CSP
+- [x] windows, drag and chrome unification
+- [x] WAM support
 - [ ] inline tip compound better target?
 - [ ] reorg examples
   - [ ] seq tone -> seq bell

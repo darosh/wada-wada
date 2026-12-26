@@ -86,22 +86,21 @@ test('with an id it is where it was left, and a double click on the header bring
   expect(rect('Hotkeys').left).toBeCloseTo(home.left, 0)
 })
 
-test('the import card is a panel: it starts at the top right and is dragged', () => {
+test('the import card is a panel: it starts at the top, in the middle, and is dragged', () => {
   show(ImportCard, {
     state: {
       file: { name: 'song.mid', size: 4096 },
       stages: { read: { done: 0, total: 1, from: 0, ms: 0 } },
       current: 'read',
     },
-    accent: '#f0f',
     oncancel() {},
   })
   const r = rect('song.mid')
-  expect(r.right).toBeCloseTo(window.innerWidth - 12, 0)
+  expect(r.left + r.width / 2).toBeCloseTo(window.innerWidth / 2, 0)
   expect(r.top).toBeCloseTo(12, 0)
   expect(document.querySelector('[data-import]')).toBe(panel('song.mid'))
   drag('song.mid', -80, 40)
-  expect(rect('song.mid').right).toBeCloseTo(window.innerWidth - 12 - 80, 0)
+  expect(rect('song.mid').left).toBeCloseTo(r.left - 80, 0)
 })
 
 test('a panel that grows is moved so that it stays on the screen', async () => {
