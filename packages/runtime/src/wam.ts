@@ -51,12 +51,11 @@ export function wamParam(node: WamTarget, id: string, options: WamParamOptions =
     id,
   )
   const samples = new Float32Array(meter.fftSize)
-  let info: WamParamInfo | undefined
   let told: number | undefined
 
   void Promise.all([node.getParameterInfo(), node.getParameterValues(false, id)]).then(
     ([infos, values]) => {
-      info = infos[id]
+      const info = infos[id]
       if (!info) throw new Error(`the module has no parameter "${id}"`)
       // what was set meanwhile is the value
       if (source.offset.value === 0) source.offset.value = values[id]?.value ?? 0
@@ -64,15 +63,14 @@ export function wamParam(node: WamTarget, id: string, options: WamParamOptions =
       const timer = setInterval(
         () => {
           if (context.state === 'closed') return clearInterval(timer)
-          tell()
+          tell(info)
         },
         1000 / (options.rate ?? 100),
       )
     },
   )
 
-  function tell() {
-    if (!info) return
+  function tell(info: WamParamInfo) {
     meter.getFloatTimeDomainData(samples)
     let value = samples.at(-1)!
     value = Math.min(info.maxValue, Math.max(info.minValue, value))
