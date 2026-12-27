@@ -1,18 +1,20 @@
-// Every type of node that can be added, in one small instrument.
-//
-// Sources:      OscillatorNode, ConstantSourceNode, AudioBufferSourceNode
-// Effects:      BiquadFilterNode, IIRFilterNode, WaveShaperNode, DelayNode, ConvolverNode,
-//               DynamicsCompressorNode, GainNode, StereoPannerNode, PannerNode
-// Miscellaneous: ChannelSplitterNode, ChannelMergerNode, AnalyserNode, AudioWorkletNode,
-//               a Web Audio Module (`shine`, a headless one made here, on the echo)
-// Instruments:  an instrument (`playPluck`), a clip (`play`) and a keyboard (the layout block)
-// Control:      a pad, a MIDI input, a MIDI output and a MIDI monitor, a Parameter slider
-//               (the level of the voices), a Variable slider (the bits of the crusher) and
-//               a tip that points at one of every kind of node
-//
-// The pluck plays from the clip and from the keys. The voices go through a filter that a
-// slow oscillator and a constant move, a crusher, a soft clip and a DC blocker. A stereo
-// echo and a small room are mixed in, and the air hisses behind them.
+/*
+  Every type of node that can be added, in one small instrument.
+
+  Sources:      OscillatorNode, ConstantSourceNode, AudioBufferSourceNode
+  Effects:      BiquadFilterNode, IIRFilterNode, WaveShaperNode, DelayNode, ConvolverNode,
+                DynamicsCompressorNode, GainNode, StereoPannerNode, PannerNode
+  Miscellaneous: ChannelSplitterNode, ChannelMergerNode, AnalyserNode, AudioWorkletNode,
+                a Web Audio Module (`shine`, a headless one made here, on the echo)
+  Instruments:  an instrument (`playPluck`), a clip (`play`) and a keyboard (the layout block)
+  Control:      a pad, a MIDI input, a MIDI output and a MIDI monitor, a Parameter slider
+                (the level of the voices), a Variable slider (the bits of the crusher) and
+                a tip that points at one of every kind of node
+
+  The pluck plays from the clip and from the keys. The voices go through a filter that a
+  slow oscillator and a constant move, a crusher, a soft clip and a DC blocker. A stereo
+  echo and a small room are mixed in, and the air hisses behind them.
+*/
 
 import { Clock, play } from 'https://darosh.github.io/wada-wada/runtime.min.js'
 import { WebAudioModule, WamNode, initializeWamHost } from 'https://cdn.jsdelivr.net/npm/@webaudiomodules/sdk@0.0.12/dist/index.js'
@@ -20,7 +22,7 @@ import { WebAudioModule, WamNode, initializeWamHost } from 'https://cdn.jsdelivr
 const ctx = new AudioContext()
 await ctx.audioWorklet.addModule('crusher.js')
 
-// ---- the voices: where the notes come in
+// the voices: where the notes come in
 
 const voices = new GainNode(ctx, { gain: 0.5 })
 
@@ -51,7 +53,7 @@ const playPluck = (time, frequency, velocity = 0.8) => {
   }
 }
 
-// ---- the tone: a filter that moves
+// the tone: a filter that moves
 
 // the middle of the filter, and a slow wave around it
 const cutoff = new ConstantSourceNode(ctx, { offset: 1800 })
@@ -73,7 +75,7 @@ const blocker = new IIRFilterNode(ctx, { feedforward: [1, -1], feedback: [1, -0.
 
 voices.connect(filter).connect(crusher).connect(clip).connect(blocker)
 
-// ---- the space: a stereo echo and a small room
+// the space: a stereo echo and a small room
 
 const dry = new GainNode(ctx, { gain: 0.8 })
 const split = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 })
@@ -131,7 +133,7 @@ left.connect(right)
 right.connect(left)
 blocker.connect(room).connect(wet)
 
-// ---- the air: noise that circles slowly around the head
+// the air: noise that circles slowly around the head
 
 const air = new AudioBufferSourceNode(ctx, { loop: true })
 const noise = new AudioBuffer({ length: ctx.sampleRate * 2, sampleRate: ctx.sampleRate })
@@ -146,7 +148,7 @@ sweep.offset.linearRampToValueAtTime(2, ctx.currentTime + 20)
 sweep.connect(around.positionX)
 air.connect(hiss).connect(level).connect(around)
 
-// ---- the master: a gentle drift in the stereo field, a compressor, a scope
+// the master: a gentle drift in the stereo field, a compressor, a scope
 
 const mix = new GainNode(ctx)
 const drift = new StereoPannerNode(ctx)
@@ -165,7 +167,7 @@ mix.connect(drift).connect(compressor).connect(scope).connect(ctx.destination)
 
 for (const source of [cutoff, lfo, air, sweep, drifter]) source.start()
 
-// ---- the clip: one note of the pluck for each step, the tempo is a bar in eight seconds
+// the clip: one note of the pluck for each step, the tempo is a bar in eight seconds
 
 const clock = new Clock(ctx, { cps: 0.125 })
 play('<[c4 e4 g4 b4 g4 e4 c4 ~] [a3 c4 e4 g4 e4 c4 a3 ~]>', playPluck, {

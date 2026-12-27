@@ -61,9 +61,11 @@ master.connect(ctx.destination)
 followWam(pulse.audioNode, transport)
 
 transport.play()
-// transport.stop()                  silent, and the beat stays where it was
-// transport.bpm = 140               the clicks go on from the beat, faster
-// transport.signature = [3, 4]      (a bar of 3 beats: the high click is every third)
+/*
+  transport.stop()                  silent, and the beat stays where it was
+  transport.bpm = 140               the clicks go on from the beat, faster
+  transport.signature = [3, 4]      (a bar of 3 beats: the high click is every third)
+*/
 
 /// wam-pulse.js
 

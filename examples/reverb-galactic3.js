@@ -1,36 +1,38 @@
-// Galactic3: a big, dark stereo reverb with a vibrato predelay, as an AudioWorklet.
-//
-// JavaScript port of Galactic3 by airwindows (Chris Johnson),
-// https://github.com/airwindows/airwindows, plugins/LinuxVST/src/Galactic3.
-//
-// MIT License. Copyright (c) 2018 Chris Johnson.
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions: The above copyright
-// notice and this permission notice shall be included in all copies or
-// substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS",
-// WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. See the airwindows LICENSE.
-//
-// Changes from the original:
-//   - The VST shell (AudioEffectX, programs, chunks, display strings) is an
-//     AudioWorkletProcessor. The DSP follows processDoubleReplacing(), so the
-//     float dither of processReplacing() is left out.
-//   - Parameters A..F are k-rate AudioParams, 0..1, named replace, brightness,
-//     detune, derez, bigness and drywet. Defaults are the original's.
-//   - The 12 delay lines of each channel are held in arrays (three stages of
-//     four lines, left and right side by side) instead of 24 named members;
-//     the Householder-style mixing (x[i] - sum of the others) is shared by one
-//     function. The order of operations, the feedback crossing between the
-//     channels and the buffer sizes are the original's.
-//   - Buffers are Float64Array, as the original's doubles. Delay lengths still
-//     scale with "bigness" only, not with the sample rate; derez and the
-//     lowpass are scaled by sampleRate / 44100, as in the original.
-//   - The xorshift noise (fpdL, fpdR) that drives the vibrato drift is seeded
-//     from Math.random() as the original does from rand().
-//   - Reads outside the 0-1 parameter range are not clamped (the host does it).
+/*
+  Galactic3: a big, dark stereo reverb with a vibrato predelay, as an AudioWorklet.
+
+  JavaScript port of Galactic3 by airwindows (Chris Johnson),
+  https://github.com/airwindows/airwindows, plugins/LinuxVST/src/Galactic3.
+
+  MIT License. Copyright (c) 2018 Chris Johnson.
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions: The above copyright
+  notice and this permission notice shall be included in all copies or
+  substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS",
+  WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. See the airwindows LICENSE.
+
+  Changes from the original:
+    - The VST shell (AudioEffectX, programs, chunks, display strings) is an
+      AudioWorkletProcessor. The DSP follows processDoubleReplacing(), so the
+      float dither of processReplacing() is left out.
+    - Parameters A..F are k-rate AudioParams, 0..1, named replace, brightness,
+      detune, derez, bigness and drywet. Defaults are the original's.
+    - The 12 delay lines of each channel are held in arrays (three stages of
+      four lines, left and right side by side) instead of 24 named members;
+      the Householder-style mixing (x[i] - sum of the others) is shared by one
+      function. The order of operations, the feedback crossing between the
+      channels and the buffer sizes are the original's.
+    - Buffers are Float64Array, as the original's doubles. Delay lengths still
+      scale with "bigness" only, not with the sample rate; derez and the
+      lowpass are scaled by sampleRate / 44100, as in the original.
+    - The xorshift noise (fpdL, fpdR) that drives the vibrato drift is seeded
+      from Math.random() as the original does from rand().
+    - Reads outside the 0-1 parameter range are not clamped (the host does it).
+*/
 
 /// index.js
 

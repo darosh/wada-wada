@@ -1,16 +1,18 @@
-// Generic signal-math composites, used to shape LFOs.
-// Each one is a few built-in nodes that behave as one. They extend GainNode, so whatever
-// connects *to* the node reaches its input, and only the output is redirected.
-//
-// Affine    out = in * scale + offset      (bipolar -1..1 to 0..1, depth, floor)
-// Multiply  out = in * b                   (b is a param: connect a second signal to it)
-// Rectify   out = |in|                     (doubles the rate, sharp bounce at zero)
-// Steps     out = in, quantized to n levels
-//
-// Three sources play a C major chord (c4 e4 g4). Each has its own LFO on its amp:
-//   c4  rectified sine                    a bouncing pulse
-//   e4  sine * slower sine                a swell that pinches and returns
-//   g4  two sines summed, then quantized  a stepped pattern that drifts
+/*
+  Generic signal-math composites, used to shape LFOs.
+  Each one is a few built-in nodes that behave as one. They extend GainNode, so whatever
+  connects *to* the node reaches its input, and only the output is redirected.
+
+  Affine    out = in * scale + offset      (bipolar -1..1 to 0..1, depth, floor)
+  Multiply  out = in * b                   (b is a param: connect a second signal to it)
+  Rectify   out = |in|                     (doubles the rate, sharp bounce at zero)
+  Steps     out = in, quantized to n levels
+
+  Three sources play a C major chord (c4 e4 g4). Each has its own LFO on its amp:
+    c4  rectified sine                    a bouncing pulse
+    e4  sine * slower sine                a swell that pinches and returns
+    g4  two sines summed, then quantized  a stepped pattern that drifts
+*/
 
 /** Reports the range and default a param is meant to be used with. The param stays a real, connectable AudioParam. */
 function range(param, min, max, value) {

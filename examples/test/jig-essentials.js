@@ -31,14 +31,14 @@ const set = (node, values) => {
   for (const [name, value] of Object.entries(values)) node.parameters.get(name).value = value
 }
 
-// ---- generators: they play no sound, they send MIDI --------------------------------------------------------
+// generators: they play no sound, they send MIDI
 const chordgen = await loadJig(ctx, url('chordgen'), opts)
 const bassgen = await loadJig(ctx, url('bassgen'), opts)
 const melgen = await loadJig(ctx, url('melgen'), opts)
 const beatgen = await loadJig(ctx, url('beatgen'), opts)
 const arp = await loadJig(ctx, url('arp'), opts)
 
-// ---- instruments -------------------------------------------------------------------------------------------
+// instruments
 const drum = await loadJig(ctx, url('drum'), opts)
 const chop = await loadJig(ctx, url('chop'), opts)
 const synth = await loadJig(ctx, url('synth'), opts)
@@ -49,7 +49,7 @@ const string = await loadJig(ctx, url('string'), opts)
 const wind = await loadJig(ctx, url('wind'), opts)
 const perc = await loadJig(ctx, url('perc'), opts)
 
-// ---- effects -----------------------------------------------------------------------------------------------
+// effects
 const trans = await loadJig(ctx, url('trans'), opts)
 const distort = await loadJig(ctx, url('distort'), opts)
 const gate = await loadJig(ctx, url('gate'), opts)
@@ -70,7 +70,7 @@ const delay = await loadJig(ctx, url('delay'), opts)
 const verb = await loadJig(ctx, url('verb'), opts)
 const duck = await loadJig(ctx, url('duck'), opts)
 
-// ---- the master chain, and what looks at it ----------------------------------------------------------------
+// the master chain, and what looks at it
 const eq = await loadJig(ctx, url('eq'), opts)
 const glue = await loadJig(ctx, url('glue'), opts)
 const tilt = await loadJig(ctx, url('tilt'), opts)
@@ -82,9 +82,7 @@ const meter = await loadJig(ctx, url('meter'), opts)
 const spect = await loadJig(ctx, url('spect'), opts)
 const tuner = await loadJig(ctx, url('tuner'), opts)
 
-// ================================================================================================================
 // MIDI. The chords lead: the bass and the melody are told what they are, and the arpeggiator plays them as notes.
-// ================================================================================================================
 chordgen.connectMidi(keys)
 chordgen.connectMidi(gm)
 chordgen.connectMidi(arp)
@@ -103,9 +101,7 @@ set(melgen, { harmony: 1, key: 9, scale: 1, density: 40, repetition: 65, leap: 2
 set(beatgen, { style: 4, density: 55, variation: 35, fill: 1, swing: 25, humanise: 20, seed: 3 })
 set(arp, { pattern: 2, rate: 3, octaves: 2, gate: 55, swing: 20, velocity: 0 })
 
-// ================================================================================================================
 // Sound
-// ================================================================================================================
 const drums = new GainNode(ctx, { gain: 0.9 })
 const lows = new GainNode(ctx, { gain: 0.9 })
 const chords = new GainNode(ctx, { gain: 0.7 })

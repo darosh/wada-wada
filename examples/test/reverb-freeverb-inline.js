@@ -1,32 +1,36 @@
-// Freeverb: a Schroeder/Moorer stereo reverb as an AudioWorklet.
-//
-// JavaScript port of Freeverb by Jezar at Dreampoint (June 2000),
-// http://www.dreampoint.co.uk, released into the public domain.
-// Tuning values come from the original tuning.h.
-//
-// Changes from the original:
-//   - C++ classes comb, allpass and revmodel are an AudioWorkletProcessor and
-//     two small classes; only the processreplace() path is ported.
-//   - Parameters (roomsize, damp, wet, dry, width, freeze) are k-rate
-//     AudioParams, all 0..1, with the original scaling. "mode" is called
-//     "freeze" (>= 0.5 freezes the tail, as freezemode in the original).
-//   - Delay lengths are scaled from 44.1 kHz to the context sample rate;
-//     the original uses them unchanged.
-//   - Defaults: roomsize 0.5, damp 0.5, wet 0.33, dry 0.4, width 1. The
-//     original defaults to dry 0, which only lets the reverb through.
-//   - undenormalise() on float bits is replaced by flushing |v| < 1e-20 to 0.
-//   - Float32Array buffers as in the original; sums are doubles, since JS
-//     has no single-precision arithmetic.
-//   - mute() is not ported: the buffers start zeroed and are never cleared
-//     afterwards, as in the original (it mutes only on construction).
-//   - The input is read as mono or stereo (L + R summed, as the original does)
-//     and a missing input is treated as silence.
+/*
+  Freeverb: a Schroeder/Moorer stereo reverb as an AudioWorklet.
+
+  JavaScript port of Freeverb by Jezar at Dreampoint (June 2000),
+  http://www.dreampoint.co.uk, released into the public domain.
+  Tuning values come from the original tuning.h.
+
+  Changes from the original:
+    - C++ classes comb, allpass and revmodel are an AudioWorkletProcessor and
+      two small classes; only the processreplace() path is ported.
+    - Parameters (roomsize, damp, wet, dry, width, freeze) are k-rate
+      AudioParams, all 0..1, with the original scaling. "mode" is called
+      "freeze" (>= 0.5 freezes the tail, as freezemode in the original).
+    - Delay lengths are scaled from 44.1 kHz to the context sample rate;
+      the original uses them unchanged.
+    - Defaults: roomsize 0.5, damp 0.5, wet 0.33, dry 0.4, width 1. The
+      original defaults to dry 0, which only lets the reverb through.
+    - undenormalise() on float bits is replaced by flushing |v| < 1e-20 to 0.
+    - Float32Array buffers as in the original; sums are doubles, since JS
+      has no single-precision arithmetic.
+    - mute() is not ported: the buffers start zeroed and are never cleared
+      afterwards, as in the original (it mutes only on construction).
+    - The input is read as mono or stereo (L + R summed, as the original does)
+      and a missing input is treated as silence.
+*/
 
 const ctx = new AudioContext()
 
-// Runs inside the AudioWorkletGlobalScope (sampleRate, AudioWorkletProcessor and
-// registerProcessor are globals there). It is stringified, so it must not
-// reference anything from the surrounding scope.
+/*
+  Runs inside the AudioWorkletGlobalScope (sampleRate, AudioWorkletProcessor and
+  registerProcessor are globals there). It is stringified, so it must not
+  reference anything from the surrounding scope.
+*/
 function freeverbWorklet() {
   const NUM_COMBS = 8
   const NUM_ALLPASSES = 4

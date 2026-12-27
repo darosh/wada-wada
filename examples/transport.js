@@ -72,19 +72,21 @@ transport.on('beat', (event) => {
 // Start it from here, from the start of the loop
 transport.play()
 
-// Things that it can do. Take a `//` off a line, and run again
-// transport.play({ from: 4 }) // from beat 4 (the middle of the loop), as playing is
-// transport.play({ at: ctx.currentTime + 4 }) // at a time of the context: it waits
-// setTimeout(() => transport.stop(), 8000) // it stays where it is. Play goes on from there
-// setTimeout(() => transport.stop({ rewind: true }), 8000) // and back to the start of the loop
-// setTimeout(() => transport.seek(2), 5000) // to a beat, while it plays, or while it is stopped
-// setTimeout(() => (transport.bpm = 140), 5000) // a new tempo, from where the beat is: it does not jump
-// transport.signature = { beatsPerBar: 3, beatUnit: 4 } // 3/4: a bar, and a cycle of the pattern, is three beats
-// transport.loop = null // no loop: it goes on past beat 8. `{ from: 0, to: 4 }` is a shorter one
-// const other = createTransport(ctx, { bpm: 60 }) // another transport, with its own tempo
-// other.startWith(transport, { quantize: 'bar' }) // starts when this one reaches its next bar
-// transport.subscribe((state) => console.log(state)) // the whole state, now and at each change
-// setTimeout(() => transport.dispose(), 20000) // done with it: stops, and lets go of what listens
+/*
+  Things that it can do. Take a `//` off a line, and run again
+  transport.play({ from: 4 }) // from beat 4 (the middle of the loop), as playing is
+  transport.play({ at: ctx.currentTime + 4 }) // at a time of the context: it waits
+  setTimeout(() => transport.stop(), 8000) // it stays where it is. Play goes on from there
+  setTimeout(() => transport.stop({ rewind: true }), 8000) // and back to the start of the loop
+  setTimeout(() => transport.seek(2), 5000) // to a beat, while it plays, or while it is stopped
+  setTimeout(() => (transport.bpm = 140), 5000) // a new tempo, from where the beat is: it does not jump
+  transport.signature = { beatsPerBar: 3, beatUnit: 4 } // 3/4: a bar, and a cycle of the pattern, is three beats
+  transport.loop = null // no loop: it goes on past beat 8. `{ from: 0, to: 4 }` is a shorter one
+  const other = createTransport(ctx, { bpm: 60 }) // another transport, with its own tempo
+  other.startWith(transport, { quantize: 'bar' }) // starts when this one reaches its next bar
+  transport.subscribe((state) => console.log(state)) // the whole state, now and at each change
+  setTimeout(() => transport.dispose(), 20000) // done with it: stops, and lets go of what listens
+*/
 
 /* @wada
 {

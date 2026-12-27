@@ -1,7 +1,9 @@
-// Sources in space, for the top-down view of a PannerNode (in the menu as `test/panner` in
-// development). Drag the dot of each on its map to move it around the listener, who is in the
-// middle and faces up. Left and right is `positionX`, up is in front, which is negative `positionZ`.
-// It plays, quietly: use headphones, the HRTF ones are made for them.
+/*
+  Sources in space, for the top-down view of a PannerNode (in the menu as `test/panner` in
+  development). Drag the dot of each on its map to move it around the listener, who is in the
+  middle and faces up. Left and right is `positionX`, up is in front, which is negative `positionZ`.
+  It plays, quietly: use headphones, the HRTF ones are made for them.
+*/
 const ctx = new AudioContext()
 
 const master = new GainNode(ctx, { gain: 0.2 })

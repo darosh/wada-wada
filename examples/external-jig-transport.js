@@ -76,6 +76,8 @@ transportGroove.on('bar', (e) => {
 transportGroove.on('stop', () => transportBells.stop())
 console.log(transportGroove.positionAt(ctx.currentTime + 0.5)) // { beat, bar, beatInBar, tick }
 
-// transportGroove.stop()                  stays where it is; transportGroove.stop({ rewind: true }) goes to the start
-// transportGroove.seek(32)                a jump: the plugins end the notes that they hold
-// transportGroove.bpm = 110               goes on from the beat: it does not jump
+/*
+  transportGroove.stop()                  stays where it is; transportGroove.stop({ rewind: true }) goes to the start
+  transportGroove.seek(32)                a jump: the plugins end the notes that they hold
+  transportGroove.bpm = 110               goes on from the beat: it does not jump
+*/

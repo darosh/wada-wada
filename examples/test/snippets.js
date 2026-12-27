@@ -1,9 +1,11 @@
-// Snippets
-// Small reusable sound blocks, each one a function (so a group) with a tip above it.
-// Every function stands on its own: copy one and connect its `input` node to your source and its `output` node onward.
-// The last line of each function is a stand-in connection to the destination, so it is in the graph.
-//
-// Ported from the prebuilt composites of the visualwebaudio project (MIT, Milton Läufer).
+/*
+  Snippets
+  Small reusable sound blocks, each one a function (so a group) with a tip above it.
+  Every function stands on its own: copy one and connect its `input` node to your source and its `output` node onward.
+  The last line of each function is a stand-in connection to the destination, so it is in the graph.
+
+  Ported from the prebuilt composites of the visualwebaudio project (MIT, Milton Läufer).
+*/
 
 const ctx = new AudioContext()
 

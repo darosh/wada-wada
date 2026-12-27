@@ -1,6 +1,8 @@
-// A composite source: one plucked note, made of built-in nodes, that behaves as one.
-// It extends ConstantSourceNode, so it is a real AudioNode with no input port: it
-// only has an output, which is redirected to the last node inside.
+/*
+  A composite source: one plucked note, made of built-in nodes, that behaves as one.
+  It extends ConstantSourceNode, so it is a real AudioNode with no input port: it
+  only has an output, which is redirected to the last node inside.
+*/
 
 const waves = [
   [0, 1, 0, 0.111],

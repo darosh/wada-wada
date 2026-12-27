@@ -1,7 +1,9 @@
-// A sheet of the signs that nodes carry, each in its variations, to look at in the 3D view
-// (in the menu as `test/icons` in development). Nothing is connected to the speakers: the
-// connections are only there to give a node its input, and no sound plays.
-// Not covered, because it needs a second file: the gear of an AudioWorkletNode.
+/*
+  A sheet of the signs that nodes carry, each in its variations, to look at in the 3D view
+  (in the menu as `test/icons` in development). Nothing is connected to the speakers: the
+  connections are only there to give a node its input, and no sound plays.
+  Not covered, because it needs a second file: the gear of an AudioWorkletNode.
+*/
 import { Clock, play } from 'https://darosh.github.io/wada-wada/runtime.min.js'
 
 const ctx = new AudioContext()

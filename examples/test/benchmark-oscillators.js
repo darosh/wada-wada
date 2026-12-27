@@ -1,13 +1,15 @@
-// A benchmark: adds oscillators until the audio thread cannot keep up, then stops.
-//
-// Every second it starts PER_STEP more oscillators, each with a gain of its own, all going to
-// one bus. The audio clock is read against the wall clock: when the thread falls behind, the
-// clock is late, and when it is late by more than LAG_LIMIT twice in a row the benchmark
-// stops all and says how many oscillators it had. The destination shows the same in its info.
-//
-// Run it in wada-wada and outside, to see what the instruments of wada-wada cost: the
-// difference in the count is the price of its gates and taps. Closing other tabs and apps
-// makes the numbers more steady. Raise PER_STEP to find the limit faster.
+/*
+  A benchmark: adds oscillators until the audio thread cannot keep up, then stops.
+
+  Every second it starts PER_STEP more oscillators, each with a gain of its own, all going to
+  one bus. The audio clock is read against the wall clock: when the thread falls behind, the
+  clock is late, and when it is late by more than LAG_LIMIT twice in a row the benchmark
+  stops all and says how many oscillators it had. The destination shows the same in its info.
+
+  Run it in wada-wada and outside, to see what the instruments of wada-wada cost: the
+  difference in the count is the price of its gates and taps. Closing other tabs and apps
+  makes the numbers more steady. Raise PER_STEP to find the limit faster.
+*/
 
 const PER_STEP = 10
 /** Seconds that the audio clock may be behind its first reading. */

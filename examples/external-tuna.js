@@ -28,9 +28,11 @@ const delay = new tuna.Delay({
   bypass: 0,
 })
 
-// Tuna's convolver loads its impulse response from a URL, and the sandbox only lets code fetch
-// from blob: URLs (and samples from freesound). So the impulse is made here: two seconds of
-// decaying noise, per channel, written as a WAV file in a blob.
+/*
+  Tuna's convolver loads its impulse response from a URL, and the sandbox only lets code fetch
+  from blob: URLs (and samples from freesound). So the impulse is made here: two seconds of
+  decaying noise, per channel, written as a WAV file in a blob.
+*/
 function impulseUrl(seconds, decay) {
   const rate = ctx.sampleRate
   const length = Math.floor(rate * seconds)

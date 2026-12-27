@@ -1,10 +1,12 @@
 // Sequencing Tone.js instrument
 
-// Two Tone.js objects as instruments played from the UI. Tone's own way is
-// triggerAttack and triggerRelease for a live key, and triggerAttackRelease for
-// a note of known length. We wrap only the first: the voice we return has a
-// `release`, so a sequencer that knows the length calls it at time + length,
-// which is what triggerAttackRelease does.
+/*
+  Two Tone.js objects as instruments played from the UI. Tone's own way is
+  triggerAttack and triggerRelease for a live key, and triggerAttackRelease for
+  a note of known length. We wrap only the first: the voice we return has a
+  `release`, so a sequencer that knows the length calls it at time + length,
+  which is what triggerAttackRelease does.
+*/
 
 // not an ES module: it has no exports, and sets the global `Tone`
 import 'https://cdnjs.cloudflare.com/ajax/libs/tone/15.5.79/Tone.min.js'

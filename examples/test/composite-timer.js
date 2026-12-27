@@ -1,6 +1,8 @@
-// A composite made by a timer: a plucked note of built-in nodes, made when the scheduler asks
-// for it, that behaves as one. It extends ConstantSourceNode, so it is a real AudioNode with
-// only an output, which is redirected to the last node inside.
+/*
+  A composite made by a timer: a plucked note of built-in nodes, made when the scheduler asks
+  for it, that behaves as one. It extends ConstantSourceNode, so it is a real AudioNode with
+  only an output, which is redirected to the last node inside.
+*/
 
 const wave = [0, 1, 0.36, 0.18, 0.09]
 

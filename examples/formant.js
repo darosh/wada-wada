@@ -1,14 +1,18 @@
-// Adapted from https://github.com/AppGeo/web-audio-examples/blob/master/formant.html
-// Vowel formants
-// A buzzy sawtooth "voice" through five bandpass filters, jumping to a random vowel every 250 ms.
+/*
+  Adapted from https://github.com/AppGeo/web-audio-examples/blob/master/formant.html
+  Vowel formants
+  A buzzy sawtooth "voice" through five bandpass filters, jumping to a random vowel every 250 ms.
+*/
 
-// Data sources, as cited there:
-//   Formant frequencies: Hillenbrand, Getty, Clark and Wheeler (1994),
-//     "Acoustic characteristics of American English Vowels", Journal of the
-//     Acoustical Society of America; Table V
-//   Formant amplitudes: Peterson and Barney (1952), "Control Methods Used in
-//     a Study of the Vowels", Journal of the Acoustical Society of America;
-//     Table II; dB converted to gain with Math.pow(10, dB / 20)
+/*
+  Data sources, as cited there:
+    Formant frequencies: Hillenbrand, Getty, Clark and Wheeler (1994),
+      "Acoustic characteristics of American English Vowels", Journal of the
+      Acoustical Society of America; Table V
+    Formant amplitudes: Peterson and Barney (1952), "Control Methods Used in
+      a Study of the Vowels", Journal of the Acoustical Society of America;
+      Table II; dB converted to gain with Math.pow(10, dB / 20)
+*/
 
 const ctx = new AudioContext()
 
