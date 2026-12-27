@@ -2,6 +2,7 @@
 // Only what is plain: a string, a template without parts, a `const` of either. A URL that is
 // worked out at run time is not seen here, and the sandbox reports it as blocked when it is used.
 import { parse } from 'acorn'
+import { libraryOf } from '@wada-wada/graph'
 
 /** What a request is for, as in the policy of the sandbox. */
 export type RequestRole = 'script' | 'connect' | 'media'
@@ -68,7 +69,8 @@ export function requestsOf(source: string): HostRequest[] {
   const found: HostRequest[] = []
   const add = (argument: AnyNode, role: RequestRole) => {
     const url = text(argument, consts)
-    if (url && ABSOLUTE.test(url))
+    // the libraries are not fetched: the sandbox puts its own copy in the place of the address
+    if (url && ABSOLUTE.test(url) && !libraryOf(url))
       found.push({ url, role, start: argument.start, end: argument.end })
   }
   walk(ast, (node) => {

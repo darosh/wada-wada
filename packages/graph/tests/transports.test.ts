@@ -51,3 +51,12 @@ test('code without the tag, or that does not parse, has none', () => {
   expect(transportsOf('const t = createTransport(ctx, { bpm: 90 })')).toEqual([])
   expect(transportsOf('/** @transport */ const t = createTransport(ctx, {')).toEqual([])
 })
+
+test('the code is the same when it imports the runtime by the address that it is served from', () => {
+  const code = `import { play } from 'https://darosh.github.io/wada-wada/runtime.min.js'
+/** @instrument */
+const blip = (time) => {}
+play('a b', blip)
+`
+  expect(eventsOf(code).nodes.map((n) => n.type)).toEqual(['Instrument', 'Clip'])
+})

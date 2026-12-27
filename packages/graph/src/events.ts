@@ -26,10 +26,9 @@ import {
   type SourceSite,
 } from './model.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
+import { libraryOf } from '@wada-wada/runtime/specifiers'
 import { variableSlidersOf } from './sliders.ts'
 import { transportId, transportsOf, type TransportSite } from './transports.ts'
-
-const RUNTIME = '@wada-wada/runtime'
 
 export const instrumentId = (name: string) => `instrument:${name}`
 export const keyboardId = (name: string) => `keyboard:${name}`
@@ -93,7 +92,8 @@ function playNames(program: Program) {
   const named = new Set<string>()
   const spaces = new Set<string>()
   for (const statement of program.body) {
-    if (statement.type !== 'ImportDeclaration' || statement.source.value !== RUNTIME) continue
+    if (statement.type !== 'ImportDeclaration' || libraryOf(statement.source.value) !== 'runtime')
+      continue
     for (const specifier of statement.specifiers) {
       if (specifier.type === 'ImportNamespaceSpecifier') spaces.add(specifier.local.name)
       else if (specifier.imported?.name === 'play') named.add(specifier.local.name)

@@ -2288,10 +2288,11 @@ export function frame(
    * libraries that make windows are loaded, which is when they tell how (`__w.guiHandler`).
    */
   async function loadLibraries(sources: LibrarySource[] | undefined) {
-    for (const { specifier, source, gui } of sources ?? []) {
+    for (const { specifier, aliases = [], source, gui } of sources ?? []) {
       if (libraryUrls.has(specifier)) continue
       const url = blobUrl(pointAtLibraries(source))
-      libraryUrls.set(specifier, url)
+      // by its name and by its address: both are the blob
+      for (const name of [specifier, ...aliases]) libraryUrls.set(name, url)
       if (gui) await load(url).catch(fail)
     }
   }
@@ -2299,7 +2300,7 @@ export function frame(
   /** The code with its imports of the libraries that there are pointed at their modules. */
   function pointAtLibraries(code: string) {
     if (!libraryUrls.size) return code
-    const names = [...libraryUrls.keys()].map((name) => name.replace(/[/.]/g, '\\$&')).join('|')
+    const names = [...libraryUrls.keys()].map((name) => name.replace(/[/.:-]/g, '\\$&')).join('|')
     return code.replace(
       new RegExp(`(\\bfrom\\s*|\\bimport\\s*\\(?\\s*)(['"\`])(${names})\\2`, 'g'),
       (_, before, quote, name) => `${before}${quote}${libraryUrls.get(name)}${quote}`,

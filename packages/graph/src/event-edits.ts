@@ -1,5 +1,6 @@
 // Edits of instruments, sequences and keyboards. See events.ts for what they are.
 // Keyboards are only in the metadata block, so editing them needs no new run.
+import { libraryOf } from '@wada-wada/runtime/specifiers'
 import type { Change } from './changes.ts'
 import type { Edit } from './edit.ts'
 import { clipSites, type ClipSite, sliderId } from './events.ts'
@@ -30,8 +31,6 @@ import { append, arrange, audioContext, refuse, remove } from './text.ts'
 import { splitFiles } from './files.ts'
 import { variableSlidersOf } from './sliders.ts'
 import { stripMeta } from './meta.ts'
-
-const RUNTIME = '@wada-wada/runtime'
 
 /** Edits that only change the metadata block, so they work while the code is not run. */
 /** The nodes that an Add puts in the metadata block, and not in the code. */
@@ -98,10 +97,10 @@ const startOf = (document: string) =>
 /** How the code names things of the runtime, with an import line for those it does not have. */
 export type RuntimeName = 'play' | 'Clock' | 'wamParam'
 /** Which of the two names of what a script gets of wada-wada has each: `wamParam` is of the plugins. */
-const SOURCE: Record<RuntimeName, string> = {
-  play: RUNTIME,
-  Clock: RUNTIME,
-  wamParam: '@wada-wada/plugins',
+const SOURCE: Record<RuntimeName, 'runtime' | 'plugins'> = {
+  play: 'runtime',
+  Clock: 'runtime',
+  wamParam: 'plugins',
 }
 export function runtimeNames(
   document: string,
@@ -114,7 +113,7 @@ export function runtimeNames(
     if (statement.type !== 'ImportDeclaration') continue
     for (const specifier of statement.specifiers as AnyNode[])
       for (const name of wanted) {
-        if (statement.source.value !== SOURCE[name]) continue
+        if (libraryOf(statement.source.value) !== SOURCE[name]) continue
         if (specifier.type === 'ImportNamespaceSpecifier')
           found[name] ??= `${specifier.local.name}.${name}`
         else if (specifier.imported?.name === name) found[name] = specifier.local.name
@@ -128,7 +127,11 @@ export function runtimeNames(
   const at = startOf(document)
   for (const source of new Set(missing.map((name) => SOURCE[name]))) {
     const names = missing.filter((name) => SOURCE[name] === source)
-    changes.push({ from: at, to: at, insert: `import { ${names.join(', ')} } from "${source}";\n` })
+    changes.push({
+      from: at,
+      to: at,
+      insert: `import { ${names.join(', ')} } from "@wada-wada/${source}";\n`,
+    })
   }
   return found
 }

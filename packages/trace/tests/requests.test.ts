@@ -54,3 +54,14 @@ test('the WAM example asks for the SDK once', () => {
     ['https://cdn.jsdelivr.net/npm/@webaudiomodules/sdk@0.0.12/dist/index.js', 'script'],
   ])
 })
+
+test('the libraries of wada-wada are not requests: the sandbox puts its own copy in the place of their address', () => {
+  const host = 'https://darosh.github.io/wada-wada'
+  expect(
+    urls(
+      `import { play } from '${host}/runtime.min.js'\nimport { loadJig } from '${host}/plugins.min.js'\nimport x from '${A}'`,
+    ),
+  ).toEqual([[A, 'script']])
+  // what is not one of the files that it makes is
+  expect(urls(`import x from '${host}/other.min.js'`)).toEqual([[`${host}/other.min.js`, 'script']])
+})

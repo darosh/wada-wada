@@ -4,6 +4,7 @@
 // statements that are gone, a cable and a node can be taken back: the rest refuses the edit.
 import { choicesOf } from '@wada-wada/graph'
 import { parse, type Node } from 'acorn'
+import { libraryOf } from '@wada-wada/graph'
 
 // acorn's node union is awkward to walk generically
 type AnyNode = Node & Record<string, any>
@@ -277,7 +278,7 @@ function asMade(
 }
 
 /** What a script gets of wada-wada is under two names: the library of patterns, and the plugins. */
-const RUNTIME = new Set(['@wada-wada/runtime', '@wada-wada/plugins'])
+const RUNTIME = new Set(['runtime', 'plugins'])
 
 /** What of the runtime makes a clip. */
 const MAKES_CLIPS = new Set(['play', 'clip'])
@@ -301,7 +302,7 @@ function statement(node: AnyNode, source: string): Statement {
     movable: false,
     module: /^(Import|Export)/.test(node.type),
   }
-  if (node.type === 'ImportDeclaration' && RUNTIME.has(node.source.value)) {
+  if (node.type === 'ImportDeclaration' && RUNTIME.has(libraryOf(node.source.value) ?? '')) {
     found.runtime = true
     found.module = false
     found.movable = true

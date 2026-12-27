@@ -7,7 +7,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./roles": "./src/roles.ts"
+    "./roles": "./src/roles.ts",
+    "./specifiers": "./src/specifiers.ts"
   },
   "scripts": {
     "test": "vp test --passWithNoTests"
