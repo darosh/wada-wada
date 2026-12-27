@@ -22,6 +22,9 @@ let key: HTMLElement
 
 let phase: Phase = 'hidden'
 let current: HTMLElement | undefined
+/** A target whose tooltip stays: the app has something to say there, until it is dealt with. */
+let pinned: HTMLElement | undefined
+let installed = false
 let showTimer: ReturnType<typeof setTimeout> | undefined
 let hideTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -49,7 +52,7 @@ const find = (from: EventTarget | null) => {
 
 /** "Mute (M)" is the name and the key it is on */
 const split = (text: string): [string, string] => {
-  const match = /^(.*\S)\s+\(([^()\d][^()]{0,11})\)$/.exec(text)
+  const match = /^(.*\S)\s+\(([^()\d][^()]{0,23})\)$/.exec(text)
   return match ? [match[1], match[2]] : [text, '']
 }
 
@@ -104,6 +107,8 @@ const place = (target: HTMLElement) => {
 }
 
 const show = (target: HTMLElement) => {
+  // another tooltip opens: the pinned one was told to give way to it
+  if (pinned && target !== pinned) pinned = undefined
   element ??= build()
   const slide = phase === 'shown'
   // the slide is the transition of the position, off for a tooltip that comes up from hidden
@@ -117,6 +122,8 @@ const show = (target: HTMLElement) => {
 }
 
 const hide = () => {
+  // typing, scrolling and the pointer leaving do not take a pinned tooltip away
+  if (pinned && current === pinned) return
   clearTimeout(showTimer)
   clearTimeout(hideTimer)
   showTimer = hideTimer = undefined
@@ -127,6 +134,7 @@ const hide = () => {
 
 const leave = () => {
   clearTimeout(showTimer)
+  if (pinned && current === pinned) return
   showTimer = undefined
   if (phase !== 'shown' || hideTimer) return
   hideTimer = setTimeout(hide, HIDE_DELAY)
@@ -151,7 +159,25 @@ const enter = (target: HTMLElement | undefined) => {
   }
 }
 
-let installed = false
+/**
+ * Shows the tooltip of the target at once and keeps it, also when the text of the target changes
+ * (call it again), until it is called with nothing, or another tooltip opens. Does nothing before
+ * `installTooltip`.
+ */
+export const pinTooltip = (target: HTMLElement | undefined): void => {
+  if (!installed) return
+  if (!target || !textOf(target)) {
+    const was = pinned
+    pinned = undefined
+    if (was && current === was) hide()
+    return
+  }
+  clearTimeout(showTimer)
+  clearTimeout(hideTimer)
+  showTimer = hideTimer = undefined
+  pinned = target
+  show(target)
+}
 
 export const installTooltip = () => {
   if (installed) return

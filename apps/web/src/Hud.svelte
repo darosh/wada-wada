@@ -1,16 +1,44 @@
 <script lang="ts">
   // The buttons in the corner of the 3D view, and the menu of the hexagon.
   import type { Theme } from '@wada-wada/ui-3d'
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
+  import { hotkey } from './hotkeys.ts'
+  import { pinTooltip } from './tooltip.ts'
   import type { MenuItem } from './menu-item.ts'
   import type { Sacrificed } from './hud-fit.ts'
 
   export type { MenuItem }
 
+  // The shapes of the refresh button, from resources/hud-icons.svg: a circle with an arrow, a
+  // warning triangle with an arrow, a play with an arrow, and an octagon with a bar.
+  /** How long the turn of an icon takes, in ms. */
+  const TURN = 600
+  const REFRESH =
+    'M 8.38135,1.9410753 12.156693,3.876738 10.221029,7.6520803 M 9.106139,4.6989224 C 6.136232,5.8740225 4.145747,8.7564721 4.146446,12.001413 4.147241,16.338032 7.663388,19.852922 12,19.852156 c 4.336611,7.65e-4 7.852758,-3.514124 7.853554,-7.850743 6.99e-4,-3.2449409 -1.989785,-6.1273905 -4.959692,-7.3024906'
+  const APPLY =
+    'M 12.134405,15.603774 H 4.865595 L 12,4 19.134405,15.603774 m -6.9734,-3.026368 2.9734,3.026368 -3.026367,2.973398'
+  const ERROR =
+    'M 15.764944,12.000001 H 8.2350573 m 0.5987599,7.358043 -4.2755702,-4.393951 0.083708,-6.1302758 4.3939502,-4.2755697 6.1302764,0.083708 4.27557,4.3939505 -0.08371,6.130276 -4.39395,4.27557 z'
+  const RESTART =
+    'M 13.4889,14.739485 7.322211,18.587542 7.231921,4.9662665 19.427541,11.033734 m -7.518208,1.124169 4.124702,0.993403 -0.993403,4.124699'
+
   interface Props {
     /** The buttons take their colours from it. */
     theme: Theme
     playing: boolean
+    /**
+     * What the refresh button says, by its shape: `idle` is in step (a circle, as inactive as a
+     * button that is off), `busy` is a change on its way in, `apply` asks for the typed code to be
+     * applied (a warning triangle), `restart` for a run to hear what is pending (a play), and `broken`
+     * is code that does not parse (an octagon, which can't be pressed).
+     */
+    sync: 'idle' | 'busy' | 'apply' | 'restart' | 'broken'
+    /** What the refresh button does now, with its key. */
+    syncTip: string
+    /** Counts of what the buttons show with a move: a change put in place, a run made by an edit, an edit refused. */
+    updates: number
+    restarts: number
+    refusals: number
     /** The user is not doing anything: it fades out. */
     faded: boolean
     items: MenuItem[]
@@ -33,6 +61,8 @@
     onsolo: () => void
     onrun: () => void
     onstop: () => void
+    /** Applies what was typed, runs again what waits, or runs again. */
+    onrefresh: () => void
     onremove: () => void
     onediting: () => void
     /** The menu is open, or was closed: the hud stays while it is open. */
@@ -41,6 +71,11 @@
   let {
     theme,
     playing,
+    sync,
+    syncTip,
+    updates,
+    restarts,
+    refusals,
     faded,
     items,
     additions,
@@ -56,10 +91,61 @@
     onsolo,
     onrun,
     onstop,
+    onrefresh,
     onremove,
     onediting,
     onmenu,
   }: Props = $props()
+
+  // A change of the code that was put in place needs nothing of the user: the button shows the
+  // triangle, bright, for a moment, and a burst of them, as a slider makes, keeps it until it is over.
+  let changed = $state(false)
+  /** A run that starts over what plays: the run/stop button shows play, turning once, on the way to stop. */
+  let playShown = $state(false)
+  let playTimer: ReturnType<typeof setTimeout> | undefined
+  /** The editor button was clicked: no highlight until the pointer has left, as the button moves away from it. */
+  let clicked = $state(false)
+  let shaking = $state(false)
+  let changedTimer: ReturnType<typeof setTimeout> | undefined
+  let seen = {
+    updates: untrack(() => updates),
+    restarts: untrack(() => restarts),
+    refusals: untrack(() => refusals),
+  }
+  $effect(() => {
+    if (updates === seen.updates) return
+    seen.updates = updates
+    changed = true
+    clearTimeout(changedTimer)
+    changedTimer = setTimeout(() => (changed = false), 700)
+  })
+  $effect(() => {
+    if (restarts === seen.restarts) return
+    seen.restarts = restarts
+    clearTimeout(playTimer)
+    playShown = false
+    // the turn is a movement: not for those who ask for none
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    void tick().then(() => {
+      playShown = true
+      playTimer = setTimeout(() => (playShown = false), TURN)
+    })
+  })
+
+  // What waits, or is wrong, is said beside the button until it is dealt with.
+  let refreshButton: HTMLButtonElement | undefined = $state()
+  $effect(() => {
+    void syncTip
+    pinTooltip(
+      sync === 'apply' || sync === 'restart' || sync === 'broken' ? refreshButton : undefined,
+    )
+  })
+  $effect(() => {
+    if (refusals === seen.refusals) return
+    seen.refusals = refusals
+    shaking = false
+    void tick().then(() => (shaking = true))
+  })
 
   /** Which menu is open: that of the hexagon or that of the add button. */
   let which = $state<'main' | 'add'>()
@@ -339,16 +425,51 @@
   <!-- in the top left corner of the view, with no margin -->
   <button
     class="round corner"
+    class:clicked
     data-action="editor"
     title="Editor (Esc)"
     data-tip-side="right"
     style:left="{left}px"
-    onclick={onediting}
+    onclick={() => {
+      clicked = true
+      onediting()
+    }}
+    onpointerleave={() => (clicked = false)}
   >
     <svg viewBox="0 0 24 24">
       <path
         d="M 13.719553,19.134405 20.592894,11.999999 13.719553,4.8655951 M 10.280447,19.134405 3.4071068,11.999999 10.280447,4.8655951"
       />
+    </svg>
+  </button>
+  <button
+    class="round corner refresh"
+    class:spin={sync === 'busy'}
+    class:shake={shaking}
+    class:inactive={sync === 'idle' && !changed}
+    class:changed={sync === 'idle' && changed}
+    class:broken={sync === 'broken'}
+    bind:this={refreshButton}
+    data-action="refresh"
+    data-tip-side="right"
+    style:left="{left}px"
+    data-sync={sync}
+    title={syncTip}
+    aria-label={syncTip}
+    disabled={sync === 'busy' || sync === 'broken'}
+    onclick={onrefresh}
+    onanimationend={() => (shaking = false)}
+  >
+    <svg viewBox="0 0 24 24">
+      {#if sync === 'apply' || (sync === 'idle' && changed)}
+        <path d={APPLY} />
+      {:else if sync === 'broken'}
+        <path d={ERROR} />
+      {:else if sync === 'restart'}
+        <path d={RESTART} />
+      {:else}
+        <path d={REFRESH} />
+      {/if}
     </svg>
   </button>
   <div class="buttons">
@@ -363,15 +484,19 @@
     >
       <svg viewBox="0 0 24 24"><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z" /></svg>
     </button>
-    {#if playing}
-      <button class="round" data-action="stop" title="Stop (Space)" onclick={onstop}>
-        <svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" /></svg>
-      </button>
-    {:else}
-      <button class="round" data-action="run" title="Run (Space)" onclick={onrun}>
+    <button
+      class="round"
+      class:restarting={playShown}
+      data-action={playing ? 'stop' : 'run'}
+      title={`${playing ? 'Stop' : 'Run'} (${hotkey('Space', 'Shift+Enter')})`}
+      onclick={playing ? onstop : onrun}
+    >
+      {#if !playing || playShown}
         <svg viewBox="0 0 24 24"><path d="M 4.5,3.7611978 V 20.190774 L 20.2,12 Z" /></svg>
-      </button>
-    {/if}
+      {:else}
+        <svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" /></svg>
+      {/if}
+    </button>
     {#if fits.has('add')}
       <button
         class="round"
@@ -495,9 +620,70 @@
     position: fixed;
     top: 0;
   }
+  /* no highlight that lingers after a click: the button moves with the panel, away from the pointer */
+  .corner.clicked,
+  .corner.clicked:hover {
+    background: var(--button-bg);
+    color: var(--button-fg);
+    transition: none;
+  }
   .round:disabled {
     opacity: 0.3;
     cursor: default;
+  }
+  /* in step it looks as inactive as a button that is off, and still restarts; the octagon of code that does not parse can't be clicked */
+  .refresh {
+    transition:
+      color 0.15s,
+      background 0.15s,
+      opacity 0.15s;
+  }
+  .refresh.inactive {
+    opacity: 0.3;
+  }
+  .refresh.broken:disabled {
+    opacity: 1;
+  }
+  .refresh.spin svg {
+    animation: spin 0.8s linear infinite;
+  }
+  .refresh.shake {
+    animation: shake 0.3s ease-in-out;
+  }
+  /* a run that starts over: the play turns once on its way to the stop, in the colour of a button that is on */
+  .round.restarting svg,
+  .refresh.changed svg {
+    animation: turn 0.6s ease-in-out;
+  }
+  .corner.refresh {
+    top: 56px;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(-360deg);
+    }
+  }
+  @keyframes shake {
+    25% {
+      transform: translateX(-3px);
+    }
+    75% {
+      transform: translateX(3px);
+    }
+  }
+  @keyframes turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  /* the tooltip says the same */
+  @media (prefers-reduced-motion: reduce) {
+    .refresh.spin svg,
+    .refresh.shake,
+    .round.restarting svg,
+    .refresh.changed svg {
+      animation: none;
+    }
   }
   svg {
     width: 26px;

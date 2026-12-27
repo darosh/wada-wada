@@ -1,6 +1,6 @@
 // The tooltip that stands in for the browser's own `title` one.
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
-import { HIDE_DELAY, SHOW_DELAY, installTooltip } from '../../src/tooltip.ts'
+import { HIDE_DELAY, SHOW_DELAY, installTooltip, pinTooltip } from '../../src/tooltip.ts'
 import '../../src/app.css'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -67,5 +67,52 @@ describe('tooltip', () => {
     document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     await sleep(SHOW_DELAY + 100)
     expect(shown()).toBe(false)
+  })
+
+  test('a pinned one shows at once and stays through typing and the pointer leaving, until it is unpinned', async () => {
+    a.title = 'Code changed, apply (⌘↵)'
+    pinTooltip(a)
+    expect(shown()).toBe(true)
+    expect(tip()!.querySelector('span')!.textContent).toBe('Code changed, apply')
+    expect(tip()!.querySelector('kbd')!.textContent).toBe('⌘↵')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }))
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    over(document.body)
+    await sleep(HIDE_DELAY * 2)
+    expect(shown()).toBe(true)
+    // new text, same place
+    a.title = 'Pending changes, restart (⌘↵)'
+    pinTooltip(a)
+    expect(tip()!.querySelector('span')!.textContent).toBe('Pending changes, restart')
+    pinTooltip(undefined)
+    expect(shown()).toBe(false)
+  })
+
+  test('another tooltip takes a pinned one over, and it is not pinned after', async () => {
+    a.title = 'Code changed, apply (⌘↵)'
+    pinTooltip(a)
+    over(b)
+    expect(tip()!.querySelector('span')!.textContent).toBe('Add node')
+    over(document.body)
+    await vi.waitFor(() => expect(shown()).toBe(false))
+  })
+
+  test('goes with the buttons when the user is idle, a pinned one too, and comes back', async () => {
+    a.title = 'Code changed, apply (⌘↵)'
+    pinTooltip(a)
+    document.documentElement.setAttribute('data-idle', '')
+    await vi.waitFor(() => expect(getComputedStyle(tip()!).opacity).toBe('0'))
+    document.documentElement.removeAttribute('data-idle')
+    await vi.waitFor(() => expect(getComputedStyle(tip()!).opacity).toBe('1'))
+    pinTooltip(undefined)
+  })
+
+  test('a key of several keys is split off too', () => {
+    a.title = 'Run (Space / Shift+Enter)'
+    over(a)
+    pinTooltip(a)
+    expect(tip()!.querySelector('span')!.textContent).toBe('Run')
+    expect(tip()!.querySelector('kbd')!.textContent).toBe('Space / Shift+Enter')
+    pinTooltip(undefined)
   })
 })

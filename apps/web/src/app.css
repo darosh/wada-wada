@@ -116,6 +116,15 @@ body {
     opacity 0.12s ease-out,
     transform 0.18s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
+/* with the buttons, when the user has done nothing for a while: the next move brings it back */
+html[data-idle] .wada-tip.on {
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.wada-tip span {
+  /* a line break in the text is one */
+  white-space: pre-line;
+}
 .wada-tip kbd {
   font: inherit;
   color: var(--text-dim);

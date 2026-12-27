@@ -43,7 +43,16 @@ export class Workspace {
   code = $state.raw('')
   selected = $state.raw<string[]>([])
   /** Why the last edit was not made. */
-  refused = $state('')
+  #refused = $state('')
+  /** How many edits were not made, for the button to shake. */
+  refusals = $state(0)
+  get refused() {
+    return this.#refused
+  }
+  set refused(why: string) {
+    this.#refused = why
+    if (why) this.refusals++
+  }
   /** Where new nodes are to go once the graph has them. */
   placing = $state.raw<Record<string, NodeCell>>()
   /** Nodes deleted by an edit, kept off the view until the graph no longer has them. */

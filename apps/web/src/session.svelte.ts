@@ -4,6 +4,7 @@ import {
   emptyGraph,
   mixGroups,
   isModule,
+  stripMeta,
   nodesOf,
   withSkeleton,
   type Graph,
@@ -171,6 +172,10 @@ export class Session {
   watched = $state.raw<ScopeTarget[]>([])
   /** Some of what is in `source` is only heard after the next run. */
   pending = $state(false)
+  /** How many edits of the code were put in place on what plays, for the button to spin: not those of the layout, nor of a silent run. */
+  updates = $state(0)
+  /** How many runs started over what played, for the play button to show it. */
+  restarted = $state(0)
 
   /** Functions of the document that play notes. */
   instruments = $state.raw<Instrument[]>([])
@@ -494,6 +499,9 @@ export class Session {
     }
     this.graph = this.#merged(updated.graph)
     if (this.#seen.source === this.source) this.#seen.source = source
+    // the block of the layout runs nothing: there is nothing to tell of it
+    if (!this.silent && this.source !== undefined && stripMeta(this.source) !== stripMeta(source))
+      this.updates++
     this.source = source
     void updated.heard.then((heard) => {
       if (!heard && !ramped && this.#last === sandbox && this.playing) this.pending = true
@@ -550,6 +558,11 @@ export class Session {
       },
       () => false,
     )
+  }
+
+  /** A run that starts over what plays is told to the button, as made by an edit or by the user; a silent one nobody hears. */
+  #signalRestart(silent: boolean) {
+    if (this.playing && !silent) this.restarted++
   }
 
   /** Why the next run is made: of an edit that could not be put in place on what plays. */
@@ -774,6 +787,7 @@ export class Session {
     if (!keep) this.#newRun()
     this.restarts++
     this.restartReason = this.#why
+    this.#signalRestart(silent)
     this.#why = ''
     // the graph on screen is of this very text: it stays until the run has its own
     keep ||= this.ready && this.source === source

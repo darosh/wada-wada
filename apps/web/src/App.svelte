@@ -25,6 +25,7 @@
     infoNodes,
     removalReason,
     sourcesOf,
+    syntaxError,
     wiringReason,
     type Edit,
     type EventType,
@@ -295,6 +296,12 @@
   /** The left of the screen: the code, the frame rate. The hud gives up buttons to leave it room. */
   const leftEdge = $derived((editing ? panel : 0) + (showFps ? 60 : 0))
   const hud = new HudWake()
+  // the tooltips go with the buttons when the user does nothing for a while, a pinned one too
+  $effect(() => {
+    const idle = !hud.awake && !menuOpen
+    document.documentElement.toggleAttribute('data-idle', idle)
+    return () => document.documentElement.removeAttribute('data-idle')
+  })
   const { wake, hush } = hud
   let menuOpen = $state(false)
   let fullscreen = $state(!!document.fullscreenElement)
@@ -303,6 +310,38 @@
   const devices = new Devices(session, workspace, (edit) => workspace.apply(edit))
 
   const edited = $derived(session.source !== undefined && session.source !== workspace.code)
+  /** Why the typed code can't be applied, or empty. */
+  const unparsed = $derived(edited ? (syntaxError(workspace.code) ?? '') : '')
+  /** What the refresh button says: in step, a change on its way, one that asks, or code that does not parse. */
+  const sync = $derived(
+    unparsed
+      ? 'broken'
+      : edited
+        ? 'apply'
+        : session.pending
+          ? 'restart'
+          : session.loading || (session.playing && !session.ready)
+            ? 'busy'
+            : 'idle',
+  )
+  /** What the button says, and what is said beside it while something waits: the key in brackets is the shortcut of the tooltip. */
+  const syncTip = $derived(
+    sync === 'broken'
+      ? `The code does not parse\n${unparsed}`
+      : edited
+        ? `Code changed, apply (${hotkey('Mod+Enter')})`
+        : session.pending
+          ? `Pending changes, restart (${hotkey('Mod+Enter')})`
+          : sync === 'busy'
+            ? 'Adding to what plays…'
+            : `Run again (${hotkey('Mod+Enter')})`,
+  )
+
+  /** What the key and the button do: apply typed code, else run again, which also brings what is pending. */
+  function refresh() {
+    if (edited) workspace.applyTyped()
+    else if (sync === 'idle' || sync === 'restart') void session.run(workspace.code)
+  }
 
   /** A node is watched at its output, a cable at the output it comes from. */
   const target = (id: string): ScopeTarget | undefined => {
@@ -355,7 +394,8 @@
       : undefined,
   )
   const leadAt = $derived(lead === undefined ? undefined : target(lead))
-  const leadFresh = $derived(leadAt ? session.scopes[scopeId(leadAt)] : null)
+  // nothing plays: none can come, and none is held from the node before the stop
+  const leadFresh = $derived(leadAt && session.playing ? session.scopes[scopeId(leadAt)] : null)
   const held = holdLast(
     () => lead,
     () => leadFresh,
@@ -842,7 +882,7 @@
     }
     if (isApplyKey(event)) {
       event.preventDefault()
-      workspace.applyTyped()
+      refresh()
       return
     }
     if (isFocusEditorKey(event)) {
@@ -1201,7 +1241,7 @@
         onchange={(next) => workspace.typed(next)}
         onescape={() => (editing = false)}
         onrun={toggleRun}
-        onapply={() => workspace.applyTyped()}
+        onapply={refresh}
         oncursor={(position) => {
           if (linked) workspace.selected = findAt(session.graph, position)
         }}
@@ -1373,6 +1413,12 @@
   onsolo={solo}
   onrun={() => session.run(workspace.code)}
   onstop={() => session.stop()}
+  onrefresh={refresh}
+  {sync}
+  {syncTip}
+  updates={session.updates}
+  restarts={session.restarted}
+  refusals={workspace.refusals}
   onremove={() => removal && apply(removal)}
   left={sceneLeft}
   onediting={() => {
@@ -1382,25 +1428,18 @@
   onmenu={(open) => (menuOpen = open)}
 />
 
-<div
-  class="notes"
-  style:--warn={themeOf(theme).warn}
-  style:--back={themeOf(theme).background}
-  style:--line={themeOf(theme).grid}
->
+<div class="notes">
   {#if unavailable}<span class="note">3D view unavailable: {unavailable}</span>{/if}
   {#if agentBusy > 0}<span class="note" data-agent-busy>An AI agent is working…</span>{/if}
   {#if session.errors.length && !editing}<span class="note">
-      {session.errors.length} error{session.errors.length > 1 ? 's' : ''}: press Esc
+      {session.errors.length} error{session.errors.length > 1 ? 's' : ''}, open the editor
+      <kbd>{hotkey('Esc')}</kbd>
     </span>{/if}
   {#each scenarios?.notes() ?? [] as n}<span class="note" data-note="scenario">{n}</span>{/each}
   {#if notice}<span class="note" data-note="notice">{notice}</span>{/if}
   {#if workspace.refused}<span class="note" data-note="refused">Not done: {workspace.refused}</span>
   {:else if block.error}<span class="note">{block.error}</span>
-  {:else if edited}<span class="note">
-      Code changed: {hotkey('Mod+Enter')} in the code applies it.
-    </span>
-  {:else if session.pending}<span class="note">Run again to hear all changes.</span>{/if}
+  {/if}
 </div>
 
 <!-- outside .notes: its transform would make the corner that of the notes -->
@@ -1515,16 +1554,24 @@
   }
   .note {
     padding: 12px 20px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--back) 85%, transparent);
-    color: var(--warn);
+    /* as a menu and the tooltips: the colours of the page, not of the 3D view */
+    border: 1px solid var(--menu-rule);
+    border-radius: 8px;
+    background: var(--menu-bg);
+    backdrop-filter: blur(6px);
+    color: var(--text);
     line-height: 1.4;
     /* a long one, such as why a scenario failed, goes over more lines */
     width: max-content;
     max-width: min(640px, calc(100vw - 64px));
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  /* the key is dimmed, as in the menus and the tooltips */
+  .note kbd {
+    font: inherit;
+    margin-left: 8px;
+    color: var(--text-dim);
   }
   main {
     position: relative;

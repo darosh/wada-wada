@@ -18,7 +18,7 @@ export const HOTKEYS: HotkeyGroup[] = [
     title: 'Run',
     rows: [
       { keys: ['Space', 'Shift+Enter'], what: 'Play or stop' },
-      { keys: ['Mod+Enter'], what: 'Apply the typed code' },
+      { keys: ['Mod+Enter'], what: 'Apply the typed code, or run again' },
       { keys: ['A'], what: 'Autopilot, the camera films by itself' },
       { keys: ['B'], what: 'Bypass the selected nodes' },
       { keys: ['M'], what: 'Mute the selected nodes' },
