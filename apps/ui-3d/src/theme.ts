@@ -48,6 +48,7 @@ export interface Theme {
   port: string
   /** Letters, of the corner and of the nodes. */
   text: string
+  cursor?: string
   /** The disc behind the name of a node. */
   label: string
   /** Light from above and from below. */
@@ -139,6 +140,7 @@ function neon(): Theme {
     selected: muted.shade(0),
     port: muted.shade(200),
     text: muted.shade(300),
+    cursor: '#ffffff',
     label: color(BASE, 950, -0.5),
     sky: '#cccccc',
     ground: muted.shade(800),

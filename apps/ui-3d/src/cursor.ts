@@ -41,11 +41,11 @@ export type CursorName = keyof typeof cursors
 export const cursorNames = Object.keys(cursors) as CursorName[]
 
 /** The value of the CSS `cursor` property. */
-export function cursorCss(name: CursorName, { text, background }: Theme) {
+export function cursorCss(name: CursorName, { text, background, cursor }: Theme) {
   const { path, at, fallback } = cursors[name]
   // drawn twice: wide in the colour behind, so that it is told on what is of its colour
   const line = (color: string, width: number) =>
     `<path d="${path}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">${line(background, 4)}${line(text, 1.6)}</svg>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">${line(background, 4)}${line(cursor ?? text, 1.6)}</svg>`
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${at[0]} ${at[1]}, ${fallback}`
 }
