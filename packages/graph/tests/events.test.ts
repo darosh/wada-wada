@@ -887,3 +887,31 @@ test('taking the cable away takes the option out, and the options that are then 
     'play("d", null, { name: "m" })',
   )
 })
+
+test('a transport that starts with another has a cable from it, written as startWith', () => {
+  const doc = `${SONG}other.startWith(song, { quantize: 'beat' });\n`
+  const { edges } = eventsOf(doc)
+  const t = edges.find((e) => e.id === 'transport:song>transport:other')!
+  expect([t.outPort, t.inPort]).toEqual(['out:clock', 'in:clock'])
+  expect(doc.slice(t.sources[0]!.start, t.sources[0]!.end)).toBe(
+    "other.startWith(song, { quantize: 'beat' });",
+  )
+})
+
+test('a cable from a transport to another writes startWith after both, and taking it away removes the line', () => {
+  const made = wired(SONG, { type: 'connect', from: 'transport:song', to: 'transport:other' })
+  expect(made).toContain('other.startWith(song);')
+  expect(made.indexOf('other.startWith(song);')).toBeGreaterThan(made.indexOf('const other ='))
+  expect(eventsOf(made).edges.map((e) => e.id)).toContain('transport:song>transport:other')
+  const gone = wired(made, { type: 'disconnect', edge: 'transport:song>transport:other' })
+  expect(gone).toBe(SONG)
+})
+
+test('a transport does not start with itself, twice with the same one, or in a loop', () => {
+  const made = wired(SONG, { type: 'connect', from: 'transport:song', to: 'transport:other' })
+  const attempt = (from: string, to: string, doc = made) =>
+    refusedWired(doc, { type: 'connect', from, to })
+  expect(attempt('transport:song', 'transport:song')).toContain('itself')
+  expect(attempt('transport:song', 'transport:other')).toBe('already connected')
+  expect(attempt('transport:other', 'transport:song')).toContain('loop')
+})

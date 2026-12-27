@@ -98,3 +98,32 @@ export function followSites(program: Program): FollowSite[] {
   }
   return found
 }
+
+export interface StartSite {
+  /** The transport that starts, and the one that it starts with. */
+  to: string
+  from: string
+  /** The statement `to.startWith(from, …)`. */
+  statement: AnyNode
+}
+
+/** `b.startWith(a, …)` as a statement of the top level: `b` starts with `a`. */
+export function startSites(program: Program): StartSite[] {
+  const found: StartSite[] = []
+  for (const statement of program.body) {
+    if (statement.type !== 'ExpressionStatement') continue
+    const call: AnyNode = statement.expression
+    if (call.type !== 'CallExpression') continue
+    const { callee, arguments: args } = call
+    if (
+      callee.type !== 'MemberExpression' ||
+      callee.computed ||
+      callee.property.name !== 'startWith' ||
+      callee.object.type !== 'Identifier' ||
+      args[0]?.type !== 'Identifier'
+    )
+      continue
+    found.push({ to: transportId(callee.object.name), from: transportId(args[0].name), statement })
+  }
+  return found
+}

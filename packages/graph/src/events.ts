@@ -28,7 +28,7 @@ import {
 import { parseProgram, type AnyNode, type Program } from './program.ts'
 import { libraryOf } from '@wada-wada/runtime/specifiers'
 import { variableSlidersOf } from './sliders.ts'
-import { followSites } from './followers.ts'
+import { followSites, startSites } from './followers.ts'
 import { transportId, transportsOf, type TransportSite } from './transports.ts'
 
 export const instrumentId = (name: string) => `instrument:${name}`
@@ -618,6 +618,11 @@ function clockCables(document: string, program: Program, nodes: GraphNode[], cab
   for (const { node, transport, property } of followSites(program)) {
     if (!transport || !known.has(transport)) continue
     cable(transport, node, [site(document, property!.start, property!.end, 'call')], CLOCK)
+  }
+  // a transport that starts with another one: `b.startWith(a)`
+  for (const { from, to, statement } of startSites(program)) {
+    if (!known.has(from) || !known.has(to)) continue
+    cable(from, to, [site(document, statement.start, statement.end, 'call')], CLOCK)
   }
 }
 

@@ -22,9 +22,8 @@ import {
   SLIDER_PREFIX,
   sliderRange,
 } from './meta.ts'
-import { followSites } from './followers.ts'
-import { eventTypes, isEventNode, type Graph, type GraphEdge, type GraphNode } from './model.ts'
-import { transportsOf } from './transports.ts'
+import { connectClock, disconnectClock, reaches } from './clock-edits.ts'
+import { eventTypes, isEventNode, type Graph, type GraphNode } from './model.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
 import { deleteEvent } from './event-deletes.ts'
 import { inlineTipsOf, isInlineName } from './inline-tips.ts'
@@ -583,19 +582,6 @@ function connectSender(document: string, type: string, from: string, name: strin
   })
 }
 
-/** Whether notes sent to a node arrive at another, over the cables that there are. */
-function reaches(graph: Graph, from: string, to: string): boolean {
-  const seen = new Set<string>()
-  const todo = [from]
-  for (let id = todo.pop(); id !== undefined; id = todo.pop()) {
-    if (id === to) return true
-    if (seen.has(id)) continue
-    seen.add(id)
-    for (const e of graph.edges) if (e.kind === 'event' && e.from === id) todo.push(e.to)
-  }
-  return false
-}
-
 /** Refuses a cable that is not notes from a sender to what plays them. Whether it comes from a sender. */
 function checkConnect(graph: Graph, source: GraphNode, target: GraphNode): boolean {
   if (!isEventNode(source) || !isEventNode(target))
@@ -708,7 +694,7 @@ function connectEvent(
   if (source!.type === 'Slider' || target!.type === 'Slider')
     return connectSlider(document, source!, target!, edit)
   if (source!.type === 'Transport' || target!.type === 'Transport')
-    return connectClock(document, program(), source!, target!)
+    return connectClock(document, program(), graph, source!, target!)
   // a plugin that takes MIDI, or sends it, has a port for notes
   if (source!.midi || target!.midi)
     return connectNotes(document, graph, instruments, source!, target!)
@@ -724,70 +710,6 @@ function connectEvent(
   const instrument = instrumentOf(instruments, to)!
 
   return connectClip(document, program(), instruments, instrument, from)
-}
-
-/**
- * A transport to what follows it: `{ transport: name }` in the options of the call that makes the follower, which is a sequence
- * (`play`) or a Jig (`loadJig`) of the top level. One that follows another transport follows this one instead.
- */
-function connectClock(
-  document: string,
-  program: Program,
-  source: GraphNode,
-  target: GraphNode,
-): Change[] {
-  if (source.type !== 'Transport') refuse('a transport is connected from, to what follows it')
-  const site =
-    followSites(program).find((s) => s.node === target.id) ??
-    refuse(
-      `${target.id} does not follow a transport: it is not made by \`play\` or \`loadJig\` at the top level`,
-    )
-  const name = nameOf(source.id)
-  const declared = transportsOf(document).find((t) => t.name === name)
-  if (declared && declared.end > site!.call.start)
-    refuse(`${name} is declared below ${target.id}: move it above first`)
-  const option = name === 'transport' ? 'transport' : `transport: ${name}`
-  const { call, options, property } = site!
-  if (property) {
-    if (site!.transport === source.id) refuse('already connected')
-    return [{ from: property.start, to: property.end, insert: option }]
-  }
-  const args = call.arguments as AnyNode[]
-  if (options?.type === 'ObjectExpression') {
-    const last = (options.properties as AnyNode[]).at(-1)
-    return [
-      last
-        ? { from: last.end, to: last.end, insert: `, ${option}` }
-        : { from: options.start, to: options.end, insert: `{ ${option} }` },
-    ]
-  }
-  if (options)
-    refuse(`the options of ${target.id} are not written out: \`transport\` cannot be added to them`)
-  if (args.length < 2)
-    refuse(
-      `the call that makes ${target.id} has no ${args.length ? 'voices' : 'arguments'} to put options after`,
-    )
-  const end = args.at(-1)!.end
-  return [{ from: end, to: end, insert: `, { ${option} }` }]
-}
-
-/** Takes the option `transport` out of the call of what followed it. */
-function disconnectClock(program: Program, edge: GraphEdge): Change[] {
-  const site =
-    followSites(program).find((s) => s.node === edge.to && s.transport === edge.from) ??
-    refuse('the cable is not written as the option `transport` of a call')
-  const { options, property } = site!
-  const list = options!.properties as AnyNode[]
-  const at = list.indexOf(property!)
-  if (list.length === 1) {
-    // all that the options say: the argument goes, with the comma before it
-    const args = site!.call.arguments as AnyNode[]
-    const before = args[args.indexOf(options!) - 1]!
-    return [{ from: before.end, to: options!.end, insert: '' }]
-  }
-  return at > 0
-    ? [{ from: list[at - 1]!.end, to: property!.end, insert: '' }]
-    : [{ from: property!.start, to: list[1]!.start, insert: '' }]
 }
 
 /** What a sender keeps in its list for a node: a plugin by `jig:` and its id, the others as ever. */
@@ -873,7 +795,7 @@ function disconnectEvent(
       tips[nameOf(edge!.from)] = left.length ? { ...rest, to: left } : rest
     })
 
-  if (edge!.outPort === 'out:clock') return disconnectClock(program(), edge!)
+  if (edge!.outPort === 'out:clock') return disconnectClock(document, program(), edge!)
   if (edge!.kind === 'control')
     return arrange(document, ({ sliders }) => {
       const { to: _, param: __, ...rest } = sliders[nameOf(edge!.from)] ?? {}

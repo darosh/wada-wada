@@ -102,7 +102,8 @@ export const CLOCK_IN = 'in:clock'
 export const CLOCK_OUT = 'out:clock'
 
 /** What follows a transport: a sequence, or a plugin. */
-export const followsClock = (node: GraphNode) => node.type === 'Clip' || node.type === 'JigNode'
+export const followsClock = (node: GraphNode) =>
+  node.type === 'Clip' || node.type === 'JigNode' || node.event?.kind === 'transport'
 
 /** Non-decreasing numbers closest to these (pool adjacent violators). */
 function rising(values: number[]) {

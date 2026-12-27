@@ -170,5 +170,12 @@ describe('the clock', () => {
     expect(fits(gain, jig, 'in', { to: 'in:clock' })).toBe(false)
     expect(fits(clipNode, jig, 'in', { from: 'out:clock' })).toBe(false)
     expect(fits(song, song, 'in', { from: 'out:clock' })).toBe(false)
+    // a transport can start with another
+    const other = node({
+      id: 'transport:other',
+      type: 'Transport',
+      event: { kind: 'transport', name: 'other' },
+    })
+    expect(fits(song, other, 'in', { from: 'out:clock', to: 'in:clock' })).toBe(true)
   })
 })

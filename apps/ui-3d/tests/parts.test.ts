@@ -363,7 +363,8 @@ test('a transport has a port for its clock, and what follows one has a port for 
   const graph = { nodes: [song, lead, beat, gain], edges: [] }
   const centers = new Map(graph.nodes.map((n, i) => [n.id, { x: i * 3, y: 0 }]))
   const ports = portsOf(graph, centers)
-  expect(ports.get('transport:song')!.map((p) => p.id)).toEqual(['out:clock'])
+  // it gives its clock, and takes that of another transport
+  expect(ports.get('transport:song')!.map((p) => p.id)).toEqual(['out:clock', 'in:clock'])
   expect(ports.get('clip:lead')!.map((p) => p.id)).toContain('in:clock')
   expect(ports.get('beat')!.map((p) => p.id)).toContain('in:clock')
   expect(ports.get('gain')!.map((p) => p.id)).not.toContain('in:clock')
