@@ -290,6 +290,10 @@ function calledBy({ declarations }: AnyNode): Statement['called'] {
   return init.callee.type === 'Identifier' ? { name: id.name, by: init.callee.name } : undefined
 }
 
+/** An import of what a script gets of wada-wada, by its name or by its address. */
+const isRuntimeImport = (node: AnyNode) =>
+  node.type === 'ImportDeclaration' && RUNTIME.has(libraryOf(node.source.value) ?? '')
+
 function statement(node: AnyNode, source: string): Statement {
   const uses = new Set<string>()
   const mentions = new Set<string>()
@@ -302,7 +306,7 @@ function statement(node: AnyNode, source: string): Statement {
     movable: false,
     module: /^(Import|Export)/.test(node.type),
   }
-  if (node.type === 'ImportDeclaration' && RUNTIME.has(libraryOf(node.source.value) ?? '')) {
+  if (isRuntimeImport(node)) {
     found.runtime = true
     found.module = false
     found.movable = true

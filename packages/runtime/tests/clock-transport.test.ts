@@ -83,24 +83,80 @@ test('two transports are two clocks: what is on one is not moved by the other', 
   ])
 })
 
-test('a loop: each lap plays its first note once, at the moment of the lap, and nothing is made twice', () => {
+/** A transport with a loop and a pattern, ticked by hand: what is played, with the time that the context had when it was made. */
+function looped(loop: { from: number; to: number } | null, pattern = 'kick snare') {
   const ctx = { currentTime: 10 }
   const ticks: (() => void)[] = []
   const timer = (fn: () => void) => {
     ticks.push(fn)
     return () => void ticks.splice(ticks.indexOf(fn), 1)
   }
+  const transport = createTransport(ctx, { bpm: 120, loop, timer })
+  const made: { name: string; time: number; now: number }[] = []
+  const names = ['kick', 'snare', 'hat']
+  const clip = play(
+    pattern,
+    Object.fromEntries(
+      names.map((name) => [
+        name,
+        ((time: number) => void made.push({ name, time, now: ctx.currentTime })) as Instrument,
+      ]),
+    ),
+    { transport },
+  )
+  const run = (until: number) => {
+    for (; ctx.currentTime < until; ctx.currentTime += 0.025) for (const t of Array.from(ticks)) t()
+  }
+  return { ctx, transport, made, clip, run }
+}
+
+test('a loop: each lap plays its first note once, on time, and what is made for it is made before the lap', () => {
   // two bars of 2 seconds, in a loop: 4 seconds a lap
-  const transport = createTransport(ctx, { bpm: 120, loop: { from: 0, to: 8 }, timer })
-  const log: [string, number][] = []
-  play('kick snare', voices(log, ['kick', 'snare']), { transport })
+  const { transport, made, run } = looped({ from: 0, to: 8 })
   transport.play()
-  for (; ctx.currentTime < 22; ctx.currentTime += 0.025) for (const t of Array.from(ticks)) t()
-  // a kick on every bar, one at the start of the lap among them; a snare in the middle of each bar
-  const kicks = log.filter(([n, t]) => n === 'kick' && t < 22).map(([, t]) => Number(t.toFixed(2)))
-  expect(kicks).toEqual([10, 12, 14, 16, 18, 20])
-  const snares = log
-    .filter(([n, t]) => n === 'snare' && t < 22)
-    .map(([, t]) => Number(t.toFixed(2)))
-  expect(snares).toEqual([11, 13, 15, 17, 19, 21])
+  run(22)
+  const kicks = made.filter((m) => m.name === 'kick' && m.time < 22)
+  expect(kicks.map((m) => Number(m.time.toFixed(3)))).toEqual([10, 12, 14, 16, 18, 20])
+  // none of them was made after its time: the first of a lap is not late
+  expect(kicks.filter((m) => m.now > m.time + 1e-9)).toEqual([])
+  const snares = made.filter((m) => m.name === 'snare' && m.time < 22)
+  expect(snares.map((m) => Number(m.time.toFixed(3)))).toEqual([11, 13, 15, 17, 19, 21])
+})
+
+test('a loop of a pattern of two cycles goes round from its start: the second cycle is not played twice', () => {
+  const { transport, made, run } = looped({ from: 0, to: 8 }, '<kick snare> hat')
+  transport.play()
+  run(22)
+  // a bar is a cycle: the first has a kick on its first half, the second a snare, and a lap is two bars
+  const first = made.filter((m) => m.name !== 'hat' && m.time < 22)
+  expect(first.map((m) => [m.name, Number(m.time.toFixed(2))])).toEqual([
+    ['kick', 10],
+    ['snare', 12],
+    ['kick', 14],
+    ['snare', 16],
+    ['kick', 18],
+    ['snare', 20],
+  ])
+})
+
+test('a loop that is not a number of bars is waited for, and the lap is not made twice either', () => {
+  // 6 beats is a bar and a half
+  const { transport, made, run } = looped({ from: 0, to: 6 })
+  transport.play()
+  run(20)
+  const times = made.filter((m) => m.name === 'kick' && m.time < 20).map((m) => m.time)
+  expect(new Set(times.map((t) => t.toFixed(2))).size).toBe(times.length)
+  expect(times.length).toBeGreaterThan(3)
+})
+
+test('a seek that is asked for is a jump, and a lap is not: the clip goes on from where the transport is', () => {
+  const { transport, made, run, ctx } = looped({ from: 0, to: 8 })
+  transport.play()
+  run(11)
+  transport.seek(4)
+  run(14)
+  // after the jump to beat 4, bar 2 starts a second later: the snare of it, at its half
+  const after = made.filter((m) => m.now >= 11 && m.time > 11)
+  expect(after.length).toBeGreaterThan(0)
+  expect(ctx.currentTime).toBeGreaterThan(14)
 })

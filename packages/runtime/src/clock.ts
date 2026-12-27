@@ -61,6 +61,8 @@ const timeout = (tick: () => void, interval: number) => {
   return () => clearInterval(id)
 }
 
+const whole = (x: number) => Math.abs(x - Math.round(x)) < 1e-9
+
 export class Clock {
   readonly context: TimeSource
   readonly lookahead: number
@@ -115,7 +117,8 @@ export class Clock {
     if (transport.playing) go(transport.beatAt(this.context.currentTime))
     this.#unbind.push(
       transport.on('play', (e) => go(e.beat)),
-      transport.on('seek', (e) => go(e.beat)),
+      // the lap of a loop is not a jump: what was made for it is there, from the start of the loop
+      transport.on('seek', (e) => (e.lap && this.#loop() ? this.#lap() : go(e.beat))),
       transport.on('stop', halt),
       transport.on('tick', () => this.tick()),
     )
@@ -179,10 +182,38 @@ export class Clock {
     return this.#anchorTime + (window - this.#anchor) / GRID / this.#cps
   }
 
-  /** Whether a window starts at or after the end of the loop of the transport, if it has one. */
+  /**
+   * The loop of the transport in windows, when it is whole windows: those that go on past its end are the start of it again, and are
+   * made before the transport is there, so that the first note of a lap is on time. Else nothing: a loop that is not a number of
+   * windows is waited for.
+   */
+  #loop() {
+    const loop = this.transport?.loop
+    if (!loop) return undefined
+    const start = (loop.from / this.cycleBeats) * GRID
+    const length = ((loop.to - loop.from) / this.cycleBeats) * GRID
+    return whole(start) && whole(length) && length > 0
+      ? { start: Math.round(start), length: Math.round(length) }
+      : undefined
+  }
+
+  /** A window past the end of the loop is the one of the start that it is. */
+  #folded(window: number) {
+    const loop = this.#loop()
+    return loop && window >= loop.start + loop.length
+      ? loop.start + ((window - loop.start) % loop.length)
+      : window
+  }
+
+  /** The transport wrapped: the windows that were made past the end are made, and what comes is from the start. */
+  #lap() {
+    this.#next = this.#folded(this.#next)
+  }
+
+  /** Whether a window starts at or after the end of a loop that cannot be made ahead. */
   #pastLoop(window: number) {
     const loop = this.transport?.loop
-    return !!loop && (window / GRID) * this.cycleBeats >= loop.to - 1e-9
+    return !!loop && !this.#loop() && (window / GRID) * this.cycleBeats >= loop.to - 1e-9
   }
 
   /** Makes the events that start before now plus the lookahead. */
@@ -194,8 +225,10 @@ export class Clock {
       // would be made again, from its start
       if (this.#pastLoop(this.#next)) break
       const window = this.#next++
+      // the time is that of the window as it goes on past the end, the window is the one that it is in the loop
       const time = this.#timeOf(window)
-      for (const clip of this.#clips) clip.window(window, time, this.cps, now)
+      const folded = this.#folded(window)
+      for (const clip of this.#clips) clip.window(folded, time, this.cps, now)
     }
   }
 
@@ -208,10 +241,11 @@ export class Clock {
   _boundary(quantize: number) {
     const step = Math.round(quantize * GRID)
     // on a transport that is stopped, from where it stands
-    const next =
+    const next = this.#folded(
       this.transport && !this.running
         ? this.#windowOf(this.transport.beatAt(this.context.currentTime))
-        : this.#next
+        : this.#next,
+    )
     return step > 0 ? Math.ceil(next / step) * step : next
   }
 

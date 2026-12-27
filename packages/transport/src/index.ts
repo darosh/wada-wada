@@ -57,6 +57,8 @@ export interface TransportEvent {
   beat: number
   /** From 1, of the bar that the beat is in. */
   bar: number
+  /** A `seek` that is the end of a loop: the position is its start, as the loop says. Not one that was asked for. */
+  lap?: boolean
 }
 
 export interface Transport {
@@ -172,10 +174,10 @@ export function createTransport(
     const now = state()
     for (const listener of Array.from(listeners)) listener(now)
   }
-  const emit = (type: TransportEventType, time: number, beat: number) => {
+  const emit = (type: TransportEventType, time: number, beat: number, lap?: boolean) => {
     const set = handlers.get(type)
     if (!set) return
-    const event = { type, time, beat, bar: barOf(beat) }
+    const event: TransportEvent = { type, time, beat, bar: barOf(beat), ...(lap ? { lap } : {}) }
     for (const handler of Array.from(set)) handler(event)
   }
   /** The position goes on from this time, at the tempo that is about to change. */
@@ -215,7 +217,7 @@ export function createTransport(
         anchor = { time: end, beat: loop.from }
         nextBeat = Math.ceil(loop.from - 1e-9)
         notify()
-        emit('seek', end, loop.from)
+        emit('seek', end, loop.from, true)
       }
     }
     // beats and bars, told ahead of the time that they are at
