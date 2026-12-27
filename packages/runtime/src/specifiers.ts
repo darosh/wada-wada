@@ -1,8 +1,8 @@
-// The libraries that a script gets of wada-wada, and the two ways that it imports each: by its name (`@wada-wada/runtime`) and by its
+// The libraries that a script gets of wada-wada (the others are of the app), and the two ways that it imports each: by its name (`@wada-wada/runtime`) and by its
 // address, where it is served from (`https://darosh.github.io/wada-wada/runtime.min.js`, so that the script runs in a page of its own,
 // with nothing around it). The app puts its own copy in the place of either, see `packages/sandbox`.
 
-export const LIBRARY_NAMES = ['transport', 'runtime', 'plugins', 'plugins-gui'] as const
+export const LIBRARY_NAMES = ['runtime', 'plugins'] as const
 export type LibraryName = (typeof LIBRARY_NAMES)[number]
 
 /** Where the files of the libraries are served from: the site of the app. */

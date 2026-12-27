@@ -9,7 +9,7 @@ import { connect, live, reset, run } from './frame-harness.ts'
 
 /** The example without what needs the library of the app, which the harness without a frame cannot load. */
 const plain = wam
-  .replace("import { wamParam } from '@wada-wada/plugins'\n", '')
+  .replace("import { wamParam } from 'https://darosh.github.io/wada-wada/plugins.min.js'\n", '')
   .replace(/const speed = wamParam[\s\S]*?sweep\.start\(\)\n/, '')
 beforeAll(() => connect())
 afterEach(async () => {
@@ -268,7 +268,7 @@ test('a cable to the parameter of a module is written as wamParam, and runs as t
   // the example without its own sweep, and with an LFO that is not connected to anything
   const bare = wam
     .replace(/const speed = wamParam[\s\S]*?sweep\.start\(\)\n/, '')
-    .replace("import { wamParam } from '@wada-wada/plugins'\n", '')
+    .replace("import { wamParam } from 'https://darosh.github.io/wada-wada/plugins.min.js'\n", '')
     .replace(
       '// Notes are `wam-midi` events',
       'const lfo = new OscillatorNode(ctx, { frequency: 1 })\nconst lfoDepth = new GainNode(ctx, { gain: 2 })\nlfo.connect(lfoDepth)\nlfo.start()\n\n// Notes are `wam-midi` events',

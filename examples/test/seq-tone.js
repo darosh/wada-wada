@@ -7,7 +7,7 @@
 // which is what triggerAttackRelease does.
 
 // not an ES module: it has no exports, and sets the global `Tone`
-import { Clock, play } from '@wada-wada/runtime'
+import { Clock, play } from 'https://darosh.github.io/wada-wada/runtime.min.js'
 import 'https://cdnjs.cloudflare.com/ajax/libs/tone/15.5.79/Tone.min.js'
 
 // Tone makes its own context unless it is given one. A `time` of ours is a

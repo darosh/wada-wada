@@ -1,5 +1,5 @@
 // Tone.js objects as instruments, played by two patterns on one clock, for tests.
-import { Clock, play } from '@wada-wada/runtime'
+import { Clock, play } from 'https://darosh.github.io/wada-wada/runtime.min.js'
 // not an ES module: it has no exports, and sets the global `Tone`
 import 'https://cdnjs.cloudflare.com/ajax/libs/tone/15.5.79/Tone.min.js'
 

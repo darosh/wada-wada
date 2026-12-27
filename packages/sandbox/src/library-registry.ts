@@ -29,7 +29,6 @@ export interface LibrarySource {
 
 export const DEFAULT_LIBRARIES: Libraries = {
   '@wada-wada/transport': {
-    aliases: [libraryUrl('transport')],
     source: async () => (await import('virtual:wada-lib/transport')).default,
   },
   '@wada-wada/runtime': {
@@ -43,7 +42,6 @@ export const DEFAULT_LIBRARIES: Libraries = {
     needs: ['@wada-wada/transport'],
   },
   '@wada-wada/plugins-gui': {
-    aliases: [libraryUrl('plugins-gui')],
     source: async () => (await import('virtual:wada-lib/plugins-gui')).default,
     needs: ['@wada-wada/plugins'],
     gui: true,

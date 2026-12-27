@@ -44,7 +44,7 @@ const LIBRARIES: Record<string, string> = {
 const PREFIX = 'virtual:wada-lib/'
 
 /** A library of this repository as one file, with what it imports of the others left as their names. Also the files that it is made of. */
-async function buildLibrary(name: string, minify = false) {
+async function buildLibrary(name: string, { minify = false, standalone = false } = {}) {
   const entry = fileURLToPath(new URL(`./${LIBRARIES[name]}`, import.meta.url))
   const result = await build({
     configFile: false,
@@ -56,7 +56,8 @@ async function buildLibrary(name: string, minify = false) {
       lib: { entry, formats: ['es'], fileName: 'library' },
       // what it imports of the others is left as their names: the frame points those at the modules that it has made of them
       rolldownOptions: {
-        external: (id: string) => id.startsWith('@wada-wada/'),
+        // a file for a page of its own has all that it needs in it
+        external: (id: string) => !standalone && id.startsWith('@wada-wada/'),
         output: { codeSplitting: false },
       },
     },
@@ -69,28 +70,23 @@ async function buildLibrary(name: string, minify = false) {
   return chunk
 }
 
+/** The libraries that a script imports by their address: the others are those of the app, or are in these. */
+const PUBLIC = ['runtime', 'plugins']
+
 /**
- * Puts the libraries in a build as files, `<name>.min.js` at its root, for a script to import by their address, from a page of its own
- * (`https://darosh.github.io/wada-wada/runtime.min.js`): each imports the others as the files beside it. On GitHub Pages they are
- * sent for any site to import. They are one address, which is changed by the next deploy: for a script to be sure of what it
- * imports they would have to be in a folder of their own for each release.
+ * Puts the libraries that scripts import in a build as files, `<name>.min.js` at its root, for a script to import by their address, from
+ * a page of its own (`https://darosh.github.io/wada-wada/runtime.min.js`). Each has all that it needs in it (the runtime has the
+ * transport). On GitHub Pages they are sent for any site to import. They are one address, which is changed by the next deploy: for a
+ * script to be sure of what it imports they would have to be in a folder of their own for each release.
  */
 export function libraryFiles(): Plugin {
   return {
     name: 'wada-library-files',
     apply: 'build',
     async generateBundle() {
-      for (const name of Object.keys(LIBRARIES)) {
-        const { code } = await buildLibrary(name, true)
-        this.emitFile({
-          type: 'asset',
-          fileName: `${name}.min.js`,
-          source: code.replace(
-            /(from\s*|import\s*\(\s*|import\s*)(['"])@wada-wada\/([\w-]+)\2/g,
-            (_, lead: string, quote: string, other: string) =>
-              `${lead}${quote}./${other}.min.js${quote}`,
-          ),
-        })
+      for (const name of PUBLIC) {
+        const { code } = await buildLibrary(name, { minify: true, standalone: true })
+        this.emitFile({ type: 'asset', fileName: `${name}.min.js`, source: code })
       }
     },
   }

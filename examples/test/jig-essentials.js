@@ -13,7 +13,7 @@
   43 plugins takes a while, and so does the first second of sound.
 */
 
-import { loadJig, preloadJig } from '@wada-wada/plugins'
+import { loadJig, preloadJig } from 'https://darosh.github.io/wada-wada/plugins.min.js'
 
 const ctx = new AudioContext()
 const tempo = 96

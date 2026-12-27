@@ -14,7 +14,7 @@
 // slow oscillator and a constant move, a crusher, a soft clip and a DC blocker. A stereo
 // echo and a small room are mixed in, and the air hisses behind them.
 
-import { Clock, play } from '@wada-wada/runtime'
+import { Clock, play } from 'https://darosh.github.io/wada-wada/runtime.min.js'
 import { WebAudioModule, WamNode, initializeWamHost } from 'https://cdn.jsdelivr.net/npm/@webaudiomodules/sdk@0.0.12/dist/index.js'
 
 const ctx = new AudioContext()
