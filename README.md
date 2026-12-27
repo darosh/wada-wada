@@ -56,6 +56,7 @@ Live demo: https://darosh.github.io/wada-wada
 - Sequences with mini-notation and clocks from [`@wada-wada/runtime`](./packages/runtime/)
 - MIDI in and out, and a note monitor with a piano roll or chord names
 - Drop a `.mid` file to get clips in mini-notation
+- Transports: `createTransport` under a `/** @transport */` comment is a node with play and stop, tempo and signature. Clips, Jigs and WAMs follow one, and a cable from a transport to a follower, or to another transport, is `{ transport }` or `startWith` in the code. See [JIG.md](./JIG.md)
 
 ### 3D view
 
@@ -332,6 +333,9 @@ The tests of `packages/sandbox` and `apps/web` need Chrome. Set `CHROME` if it i
 - [`packages/trace`](./packages/trace/): source instrumentation
 - [`packages/sandbox`](./packages/sandbox/): `<iframe>` execution of user code
 - [`packages/runtime`](./packages/runtime/): library for user code
+- [`packages/transport`](./packages/transport/): the transport (tempo, signature, loop, position) that patterns and plugins follow
+- [`packages/plugins`](./packages/plugins/): library for user code that loads Jigs and Web Audio Modules
+- [`packages/plugins-gui`](./packages/plugins-gui/): the windows and controls of those plugins
 - [`packages/ppmd`](./packages/ppmd/): PPMd compression, for the links
 - [`packages/layout-ga`](./packages/layout-ga/): genetic algorithm that lays the graph out on a hex grid
 - [`packages/mini-midi`](./packages/mini-midi/): MIDI files to short mini-notation clips
