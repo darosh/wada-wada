@@ -27,6 +27,7 @@ import {
 } from './model.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
 import { variableSlidersOf } from './sliders.ts'
+import { transportId, transportsOf, type TransportSite } from './transports.ts'
 
 const RUNTIME = '@wada-wada/runtime'
 
@@ -547,6 +548,13 @@ function senderNode(document: string, { id, type, event, entry }: Sender): Graph
   }
 }
 
+/** The node of a transport: it takes and gives nothing yet, and shows the state of the live one. */
+const transportNode = (document: string, t: TransportSite): GraphNode => ({
+  ...make(transportId(t.name), 'Transport', 0, 0),
+  source: site(document, t.start, t.end, 'declare', t.name),
+  event: { kind: 'transport', name: t.name, bpm: t.bpm, signature: t.signature },
+})
+
 type Cable = (from: string, to: string, sources: SourceSite[], ports?: Ports) => void
 
 /** The nodes of the clips that `play()` makes, and the cables from each to the instruments that it plays. */
@@ -645,6 +653,7 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
     // code that can't be parsed has no graph either
   }
   if (program) clipNodes(document, program, instruments, nodes, cable)
+  for (const t of transportsOf(document)) nodes.push(transportNode(document, t))
 
   // what only the metadata block has, and sends notes to instruments
   const outs = new Set<string>()

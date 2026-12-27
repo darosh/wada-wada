@@ -222,12 +222,44 @@ test('a clip is a stop sign while stopped, and a play sign that blinks while it 
   expect(button('playing', { lit: false }).color).toBe(look.palette.offText)
 })
 
+/** What of the picture is the button and its line, and not the beats below. */
+const upper = (state: 'off' | 'stopped' | 'playing', autostart?: boolean) =>
+  keys(state, autostart).filter((key) => !key.startsWith('type '))
+
 test('a clip that starts by itself has a line before its triangle', () => {
-  expect(keys('playing')).toEqual(['button', 'bar'])
-  expect(keys('off', true)).toEqual(['button', 'bar'])
-  expect(keys('playing', false)).toEqual(['button'])
+  expect(upper('playing')).toEqual(['button', 'bar'])
+  expect(upper('off', true)).toEqual(['button', 'bar'])
+  expect(upper('playing', false)).toEqual(['button'])
   // the stop sign is only that
-  expect(keys('stopped', true)).toEqual(['button'])
+  expect(upper('stopped', true)).toEqual(['button'])
+})
+
+const marks = (state: 'off' | 'stopped' | 'playing', beat?: number) =>
+  clipLook(state, { beat }).filter((s) => s.key.startsWith('type '))
+
+test('a clip has a mark for each beat of its cycle, and the beat that it is at stands out while it plays', () => {
+  expect(marks('playing', 2)).toHaveLength(4)
+  const colors = (beat?: number, state: 'off' | 'stopped' | 'playing' = 'playing') =>
+    marks(state, beat).map((m) => m.color)
+  // one of them is not like the others, while it plays; none while it does not
+  expect(new Set(colors(2)).size).toBe(2)
+  expect(colors(2)[1]).not.toBe(colors(2)[0])
+  expect(new Set(colors(2, 'stopped')).size).toBe(1)
+})
+
+const clipAt = (cycle: number) =>
+  clip.read({ clip: { id: 1, state: 'playing', cycle } } as never, undefined) as {
+    bar: number
+    beat: number
+  }
+
+test('a clip says where its clock is, as the bar of its cycle and the beat in it', () => {
+  expect(clipAt(0)).toMatchObject({ bar: 1, beat: 1 })
+  expect(clipAt(1.3)).toMatchObject({ bar: 2, beat: 2 })
+  expect(clipAt(2.99)).toMatchObject({ bar: 3, beat: 4 })
+  const [, position] = clip.anchors({ state: 'playing', bar: 2, beat: 3 })
+  expect(position).toMatchObject({ param: 'position', text: 'bar 2:3' })
+  expect(clip.anchors({ state: 'stopped', bar: 2, beat: 3 })[1]!.text).toBe('bar')
 })
 
 test('a clip reads its blink from the position of its clock, four beats to a cycle', () => {

@@ -130,6 +130,8 @@ export async function createView(
     onrelease?: (node: string, note: number) => void
     /** A clip was clicked while the code runs, to start or stop it. */
     onclip?: (node: string) => void
+    /** The button of a transport was pressed: to play it, or to stop it. */
+    ontransport?: (node: string) => void
     /** A node was clicked on its disc, not around it, where it is selected. */
     onopen?: (node: string) => void
   },
@@ -760,14 +762,15 @@ export async function createView(
   }
   /** A tap on a clip while playing: only its button counts, not the rest of the ball, which is to drag. */
   function clipTapped(id: string, global: Point) {
-    if (technical || state?.graph.nodes.find((n) => n.id === id)?.type !== 'Clip') return
+    const type = state?.graph.nodes.find((n) => n.id === id)?.type
+    if (technical || (type !== 'Clip' && type !== 'Transport')) return
     const disc = discOf(view, scene, id)
     if (!disc) return
     const at = {
       x: (global.x - disc.middle.x) / disc.radius,
       y: (global.y - disc.middle.y) / disc.radius,
     }
-    if (onButton(at)) options.onclip?.(id)
+    if (onButton(at)) (type === 'Clip' ? options.onclip : options.ontransport)?.(id)
   }
   /** A click on the disc of a node opens it, and none on the selection area around it does. */
   function openTapped(id: string, event: Pointer3DEvent) {

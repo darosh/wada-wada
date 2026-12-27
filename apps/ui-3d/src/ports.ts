@@ -218,7 +218,11 @@ function offersOutlet(
   // is where nothing can be connected from, and is not offered
   const opened = node.members?.some((member) => centers.has(member)) ?? false
   return (
-    ((node.outputs ?? 0) > 0 || (!!node.event && !isNoteSink(node) && !isVariable(node))) &&
+    ((node.outputs ?? 0) > 0 ||
+      (!!node.event &&
+        node.event.kind !== 'transport' &&
+        !isNoteSink(node) &&
+        !isVariable(node))) &&
     !outgoing.some((e) => endsOf(e).from !== NOTE_OUT) &&
     !opened
   )

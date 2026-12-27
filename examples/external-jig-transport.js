@@ -16,7 +16,9 @@ import { loadJig, preloadJig } from '@wada-wada/plugins'
 
 const ctx = new AudioContext()
 
+/** @transport */
 const transportGroove = createTransport(ctx, { bpm: 96, signature: [4, 4], loop: { from: 0, to: 16 } })
+/** @transport */
 const transportBells = createTransport(ctx, { bpm: 72, signature: [3, 4] })
 
 const base = 'https://strandz.it/jig-essentials/plugins/'

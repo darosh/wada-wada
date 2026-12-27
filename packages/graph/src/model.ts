@@ -45,6 +45,7 @@ export interface GroupStep {
 export const eventTypes = [
   'Instrument',
   'Clip',
+  'Transport',
   'Keyboard',
   'Pad',
   'MidiIn',
@@ -77,6 +78,8 @@ export type EventInfo =
       /** It starts by itself when the code runs: the `autostart` option, on unless `false`. */
       autostart: boolean
     }
+  /** A transport: the `const` that `createTransport` is called for. `bpm` and `signature` are what the code says, when it is a plain number. */
+  | { kind: 'transport'; name: string; bpm?: number; signature?: [number, number] }
   /** A keyboard reaches `range` semitones up from the MIDI note `pitch`. `thru`: it passes on the notes it is sent. */
   | { kind: 'keyboard'; pitch: number; range: number; thru: boolean }
   /** A pad plays one note: `pitch` is a MIDI number. `thru` as for a keyboard. */
@@ -218,6 +221,17 @@ export interface NodeLive {
     state: 'stopped' | 'queued' | 'playing' | 'stopping'
     /** Where its clock is, in cycles, as it is heard. */
     cycle: number
+  }
+  /** For a transport: what the one of the code is doing now. */
+  transport?: {
+    /** What the sandbox calls it, for `transport()`. */
+    id: number
+    playing: boolean
+    bpm: number
+    signature: [number, number]
+    /** From 1. */
+    bar: number
+    beatInBar: number
   }
   /** For a destination: what the output runs at. */
   output?: OutputInfo

@@ -82,3 +82,25 @@ test('two transports are two clocks: what is on one is not moved by the other', 
     ['s', 18],
   ])
 })
+
+test('a loop: each lap plays its first note once, at the moment of the lap, and nothing is made twice', () => {
+  const ctx = { currentTime: 10 }
+  const ticks: (() => void)[] = []
+  const timer = (fn: () => void) => {
+    ticks.push(fn)
+    return () => void ticks.splice(ticks.indexOf(fn), 1)
+  }
+  // two bars of 2 seconds, in a loop: 4 seconds a lap
+  const transport = createTransport(ctx, { bpm: 120, loop: { from: 0, to: 8 }, timer })
+  const log: [string, number][] = []
+  play('kick snare', voices(log, ['kick', 'snare']), { transport })
+  transport.play()
+  for (; ctx.currentTime < 22; ctx.currentTime += 0.025) for (const t of Array.from(ticks)) t()
+  // a kick on every bar, one at the start of the lap among them; a snare in the middle of each bar
+  const kicks = log.filter(([n, t]) => n === 'kick' && t < 22).map(([, t]) => Number(t.toFixed(2)))
+  expect(kicks).toEqual([10, 12, 14, 16, 18, 20])
+  const snares = log
+    .filter(([n, t]) => n === 'snare' && t < 22)
+    .map(([, t]) => Number(t.toFixed(2)))
+  expect(snares).toEqual([11, 13, 15, 17, 19, 21])
+})

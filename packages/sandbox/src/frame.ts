@@ -78,6 +78,19 @@ export function frame(
     stop(): void
   }
   const clips = new Map<number, ClipLike>()
+  // what of a transport of `@wada-wada/transport` is used here
+  interface TransportLike {
+    bpm: number
+    readonly playing: boolean
+    readonly signature: { beatsPerBar: number; beatUnit: number }
+    readonly context: { currentTime: number }
+    positionAt(time: number): { bar: number; beatInBar: number }
+    play(): void
+    stop(): void
+    dispose(): void
+  }
+  // transports that the library made, in the order of the code
+  const transports: TransportLike[] = []
   let lastClip = 0
   const wasStopped = new Set<string>()
   const clipSites = new WeakMap<ClipLike, number>()
@@ -234,6 +247,7 @@ export function frame(
     },
     // an instrument whose declaration is gone
     uninstrument: (name: string) => void instruments.delete(name),
+    transport: (made: TransportLike) => void transports.push(made),
     clip: (clip: ClipLike) => {
       clips.set(++lastClip, clip)
       if (loading && !inTimer && stack[0]) clipSites.set(clip, stack[0].id)
@@ -2089,6 +2103,7 @@ export function frame(
     return {
       ...status(),
       clips: clipList,
+      transports: transports.map(transportLive),
       notes: clipNotes.splice(0),
       midi: midiSent.splice(0),
       says: { ...said },
@@ -2145,6 +2160,30 @@ export function frame(
     }
   }
 
+  const transportLive = (t: TransportLike, index: number) => {
+    const { beatsPerBar, beatUnit } = t.signature
+    const { bar, beatInBar } = t.positionAt(t.context.currentTime)
+    return {
+      id: index,
+      playing: t.playing,
+      bpm: t.bpm,
+      signature: [beatsPerBar, beatUnit] as [number, number],
+      bar,
+      beatInBar,
+    }
+  }
+
+  const driveTransport = (id: number, action: 'play' | 'stop' | 'tempo', value?: number) => {
+    const t = transports[id]
+    try {
+      if (action === 'play') t?.play()
+      else if (action === 'stop') t?.stop()
+      else if (t && value !== undefined) t.bpm = value
+    } catch (error) {
+      fail(error)
+    }
+  }
+
   const toggle = (id: number, action: 'start' | 'stop') => {
     try {
       clips.get(id)?.[action]()
@@ -2158,6 +2197,14 @@ export function frame(
    * code cannot be unloaded, but its timers are cleared and its contexts closed.
    */
   const reset = () => {
+    for (const t of transports) {
+      try {
+        t.dispose()
+      } catch (error) {
+        fail(error)
+      }
+    }
+    transports.length = 0
     for (const clip of clips.values()) {
       try {
         clip.stop()
@@ -2326,6 +2373,7 @@ export function frame(
       release: (request) => release(request.voice),
       midi: (request) => sendMidi(request.key, request.bytes),
       clip: (request) => toggle(request.id, request.action),
+      transport: (request) => driveTransport(request.id, request.action, request.value),
       sink: (request) => moveSink(request.device),
       resume: () => resume(),
     }

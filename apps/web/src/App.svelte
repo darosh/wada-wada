@@ -168,6 +168,12 @@
   let noticeTimer: ReturnType<typeof setTimeout> | undefined
   let noticeAge: 'new' | 'armed' | 'old' = 'new'
   let noticeTouched = false
+  /** The tempo of a transport of the code, while it runs. The number in the code is where it starts. */
+  function tempo(node: string, value: number) {
+    const found = session.live[node]?.transport
+    if (found) session.transport(found.id, 'tempo', value)
+  }
+
   function say(text: string) {
     clearTimeout(noticeTimer)
     notice = text
@@ -1119,9 +1125,12 @@
     })}
   onselect={select}
   onmove={(cells) => apply({ type: 'place', cells })}
-  onpreview={(node, param, value) => editor?.preview(node, param, value)}
+  onpreview={(node, param, value) =>
+    node.startsWith('transport:') ? tempo(node, value) : editor?.preview(node, param, value)}
   onbuilding={(on) => (laying = on)}
   onedit={(node, param, value) => {
+    // the tempo of a transport is set while the code runs, and the code is not changed
+    if (node.startsWith('transport:')) return tempo(node, value)
     chosen.push(sliderEdit(session.graph, { type: 'setParam', node, param, value }))
     write()
   }}
@@ -1148,6 +1157,10 @@
     const clip = session.live[node]?.clip
     if (clip)
       session.clip(clip.id, clip.state === 'playing' || clip.state === 'queued' ? 'stop' : 'start')
+  }}
+  ontransport={(node) => {
+    const found = session.live[node]?.transport
+    if (found) session.transport(found.id, found.playing ? 'stop' : 'play')
   }}
   onfail={(error) => {
     unavailable = error.message

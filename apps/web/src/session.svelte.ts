@@ -20,6 +20,7 @@ import {
   parsePolicy,
   unknownRequests,
   type ClipLive,
+  type TransportLive,
   type ClipNote,
   type HostRequest,
   type GuiPart,
@@ -71,6 +72,26 @@ function withClips(nodes: Record<string, NodeLive>, graph: Graph, clips: readonl
       settings: {},
       clip: { id: clip.id, state: clip.state, cycle: clip.cycle },
     }
+  }
+  return result
+}
+
+/**
+ * The transports of the runtime with those of the graph: the n-th that the code made is the n-th that the graph has, which is the
+ * order of the text.
+ */
+function withTransports(
+  nodes: Record<string, NodeLive>,
+  graph: Graph,
+  transports: readonly TransportLive[],
+) {
+  const result = { ...nodes }
+  let n = 0
+  for (const { id, event } of graph.nodes) {
+    if (event?.kind !== 'transport') continue
+    const found = transports[n++]
+    if (found)
+      result[id] = { created: 0, started: 0, ended: 0, params: {}, settings: {}, transport: found }
   }
   return result
 }
@@ -314,7 +335,11 @@ export class Session {
   #show(live: Awaited<ReturnType<Sandbox['live']>>) {
     this.blocked = live.blocked
     this.#showGui(live.gui)
-    this.live = withClips(live.nodes, this.graph, live.clips)
+    this.live = withTransports(
+      withClips(live.nodes, this.graph, live.clips),
+      this.graph,
+      live.transports,
+    )
     this.#passNotes(live.notes, live.clips)
     if (live.midi.length) this.onMidi?.(live.midi)
     if (JSON.stringify(live.clips) !== JSON.stringify(this.clips)) this.clips = live.clips
@@ -552,6 +577,11 @@ export class Session {
       this.errors = [...this.errors, String(error)]
       return undefined
     })
+  }
+
+  /** Plays or stops a transport of the code, or sets its tempo. The code is not changed. */
+  transport(id: number, action: 'play' | 'stop' | 'tempo', value?: number) {
+    this.#sandbox?.transport(id, action, value).catch(() => {})
   }
 
   /** Starts or stops a clip on the next cycle of its clock. */

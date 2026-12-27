@@ -24,6 +24,7 @@ const labels: Record<string, string> = {
   MediaStreamAudioDestinationNode: 'STOUT',
   Instrument: 'INST',
   Clip: 'CLIP',
+  Transport: 'TRNS',
   Keyboard: 'KEYS',
   Pad: 'PAD',
   MidiIn: 'MIN',

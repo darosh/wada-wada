@@ -38,6 +38,7 @@ import { DEFAULT_LIBRARIES, librariesFor, type Libraries } from './library-regis
 import { allows, cspOf, DEFAULT_POLICY, lineFor, parsePolicy, type PolicyLine } from './policy.ts'
 import type {
   ClipLive,
+  TransportLive,
   ClipNote,
   FrameLive,
   FrameState,
@@ -47,7 +48,7 @@ import type {
   Request,
 } from './protocol.ts'
 
-export type { ClipLive, ClipNote, GuiPart, MidiMessage, Note }
+export type { ClipLive, ClipNote, TransportLive, GuiPart, MidiMessage, Note }
 
 export interface Snapshot extends FrameStatus {
   graph: Graph
@@ -80,6 +81,8 @@ export interface Live extends FrameStatus {
   scopes: Record<string, ScopeData>
   /** Patterns made with `@wada-wada/runtime` that can be started and stopped. */
   clips: ClipLive[]
+  /** Transports made with `@wada-wada/transport`, in the order of the code. */
+  transports: TransportLive[]
   /** The notes that clips made since the last call. */
   notes: ClipNote[]
   /** What plugins sent as MIDI since the last call: the node is its id in the graph. */
@@ -190,6 +193,8 @@ export interface Sandbox {
    * once for a clip with quantize 0.
    */
   clip(id: number, action: 'start' | 'stop'): Promise<void>
+  /** Plays or stops a transport from `live().transports`, or sets its tempo (`value`, in BPM). */
+  transport(id: number, action: 'play' | 'stop' | 'tempo', value?: number): Promise<void>
   /** Lets go of the voice of a played note. */
   release(voice: number): Promise<void>
   /** A MIDI message to a plugin that takes it, by its node id in the graph. */
@@ -1008,6 +1013,7 @@ export function createSandbox(
     },
     play: (name, note) => play(name, note),
     clip: (id, action) => ask<void>({ type: 'clip', id, action }),
+    transport: (id, action, value) => ask<void>({ type: 'transport', id, action, value }),
     release,
     sendMidi,
     resume: () => ask<void>({ type: 'resume' }),

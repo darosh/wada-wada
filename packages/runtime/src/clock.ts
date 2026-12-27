@@ -179,11 +179,20 @@ export class Clock {
     return this.#anchorTime + (window - this.#anchor) / GRID / this.#cps
   }
 
+  /** Whether a window starts at or after the end of the loop of the transport, if it has one. */
+  #pastLoop(window: number) {
+    const loop = this.transport?.loop
+    return !!loop && (window / GRID) * this.cycleBeats >= loop.to - 1e-9
+  }
+
   /** Makes the events that start before now plus the lookahead. */
   tick() {
     if (!this.running) return
     const now = this.context.currentTime
     while (this.#timeOf(this.#next) < now + this.lookahead) {
+      // a loop is wrapped by the transport, which tells of it (`seek`) and from where the windows go on: those of beyond its end
+      // would be made again, from its start
+      if (this.#pastLoop(this.#next)) break
       const window = this.#next++
       const time = this.#timeOf(window)
       for (const clip of this.#clips) clip.window(window, time, this.cps, now)

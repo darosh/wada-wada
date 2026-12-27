@@ -36,6 +36,7 @@ const listed: Record<Exclude<CategoryName, 'misc'>, readonly string[]> = {
   instrument: [
     'Instrument',
     'Clip',
+    'Transport',
     'Keyboard',
     'Pad',
     'MidiIn',

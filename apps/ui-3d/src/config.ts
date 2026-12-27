@@ -483,6 +483,8 @@ export const ARCS = {
   /** Q of a filter, the frequency of an oscillator. */
   lower: { radius: 0.82, from: 140, to: 40 },
   type: { radius: 0.82, from: 245, to: 295 },
+  /** The beats of a bar of a transport, left to right: the bottom of the disc, as wide as the types above. */
+  beats: { radius: 0.82, from: 115, to: 65 },
   /** The attack of a compressor: the lower one is its release. */
   upper: { radius: 0.82, from: 220, to: 320 },
   /** Outside the disc, and only on a selected node: half way from its rim to its ring. */

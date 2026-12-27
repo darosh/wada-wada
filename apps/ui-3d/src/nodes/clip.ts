@@ -1,8 +1,9 @@
 // A clip: a button to start it, and to stop it while it plays.
 import type { NodeLive } from '@wada-wada/graph'
-import { CLIP } from '../config.ts'
+import { ARCS, CLIP } from '../config.ts'
 import { polygonData, rectData } from '../solid.ts'
 import type { NodeKind } from './kind.ts'
+import { onArc, typeMarks } from './shape.ts'
 
 type State = 'off' | 'stopped' | 'queued' | 'playing' | 'stopping'
 
@@ -13,7 +14,13 @@ interface Clip {
   autostart?: boolean
   /** It plays and is in the first half of a beat, where its button is lit. Only of the view. */
   lit?: boolean
+  /** Where its clock is, as the bar of its cycle and the beat in it, both from 1. Only of the view. */
+  bar?: number
+  beat?: number
 }
+
+/** The name of each beat of a cycle, the marks of the arc below. */
+const NAMES = Array.from({ length: CLIP.beats }, (_, i) => String(i + 1))
 
 /** The line before the triangle of a clip that starts by itself, in discs. */
 const BAR = { x: -0.22 + 0.02 - 0.09 - 0.09 - 0.09 / 2, width: 0.09 }
@@ -30,9 +37,11 @@ export const clip: NodeKind<Clip> = {
           autostart: last?.autostart,
           state: found.state,
           lit: found.state !== 'playing' || (found.cycle * CLIP.beats) % 1 < 0.5,
+          bar: Math.floor(found.cycle) + 1,
+          beat: Math.floor((found.cycle % 1) * CLIP.beats) + 1,
         }
       : undefined,
-  shapes({ state = 'off', autostart = true, lit = true }, { palette }) {
+  shapes({ state = 'off', autostart = true, lit = true, beat }, { palette }) {
     // stopped while the code runs: the stop sign. A play that cannot be pressed: the code does not run
     const stopped = state === 'stopped'
     const color = state === 'off' || !lit ? palette.offText : palette.text
@@ -45,6 +54,15 @@ export const clip: NodeKind<Clip> = {
         ])
     return [
       { key: 'button', color, layer: 1, ...button },
+      // the beat of its cycle that it is at stands out, as for a transport
+      ...typeMarks(
+        NAMES,
+        state === 'playing' ? String(beat) : '',
+        palette,
+        false,
+        undefined,
+        ARCS.beats,
+      ),
       ...(autostart && !stopped
         ? [
             {
@@ -57,15 +75,23 @@ export const clip: NodeKind<Clip> = {
         : []),
     ]
   },
-  anchors: ({ autostart = true }) => [
+  anchors: ({ state = 'off', autostart = true, bar, beat }) => [
     {
       param: 'autostart',
       text: autostart ? 'autoplay on' : 'autoplay off',
       x: 0,
-      y: 0.6,
-      slot: { side: 'left', level: 0.9 },
+      y: -0.6,
+      slot: { side: 'left', level: -1.4 },
+    },
+    {
+      // where it is: only told, there is nothing to set
+      param: 'position',
+      text: state === 'playing' && bar !== undefined ? `bar ${bar}:${beat}` : 'bar',
+      ...onArc(ARCS.beats, state === 'playing' && beat ? (beat - 0.5) / CLIP.beats : 0.5),
+      slot: { side: 'left', level: 1.3 },
     },
   ],
+  unused: () => ['position'],
   /** What shows while the code does not run. */
   idle: { state: 'off' },
   zoneAt: () => undefined,

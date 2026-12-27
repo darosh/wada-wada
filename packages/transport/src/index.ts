@@ -352,5 +352,7 @@ export function createTransport(
     },
   }
   if (options.playing) transport.play()
+  // wada-wada shows it, and plays and stops it. Without it, nothing happens.
+  ;(globalThis as { __w?: { transport?: (made: Transport) => void } }).__w?.transport?.(transport)
   return transport
 }

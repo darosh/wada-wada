@@ -31,6 +31,7 @@
     ) => void
     /** A clip was clicked, to start or stop it. */
     onclip: (node: string) => void
+    ontransport: (node: string) => void
     /** A node was clicked on its disc. */
     onopen: (node: string) => void
     /** There is no 3D view to be had, for instance without WebGL. */
@@ -48,6 +49,7 @@
     onplay,
     onrelease,
     onclip,
+    ontransport,
     onopen,
     onconnect,
     onfail,
@@ -69,6 +71,7 @@
       onplay: (node, note) => onplay(node, note),
       onrelease: (node, note) => onrelease(node, note),
       onclip: (node) => onclip(node),
+      ontransport: (node) => ontransport(node),
       onopen: (node) => onopen(node),
       onconnect: (from, to, param, ports) => onconnect(from, to, param, ports),
     }).then(

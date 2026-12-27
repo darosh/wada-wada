@@ -104,6 +104,8 @@ export type Request =
     }
   /** Starts or stops a clip of the runtime, on its clock's next boundary. */
   | { type: 'clip'; id: number; action: 'start' | 'stop' }
+  /** `value` is the tempo, for `tempo`. */
+  | { type: 'transport'; id: number; action: 'play' | 'stop' | 'tempo'; value?: number }
   /** Lets go of a voice at the current time. */
   | { type: 'release'; voice: number }
   /** MIDI to a plugin that takes it, by the key of its node. */
@@ -147,6 +149,18 @@ export interface FrameState extends FrameStatus {
   report: Report
 }
 
+/** A transport of `@wada-wada/transport`, as it is now. */
+export interface TransportLive {
+  /** The n-th that the code made. */
+  id: number
+  playing: boolean
+  bpm: number
+  signature: [number, number]
+  /** From 1, as `positionAt` has them. */
+  bar: number
+  beatInBar: number
+}
+
 /** A clip of `@wada-wada/runtime`, a pattern that can be started and stopped. */
 export interface ClipLive {
   id: number
@@ -188,6 +202,7 @@ export interface MidiMessage {
 
 export interface FrameLive extends FrameStatus {
   clips: ClipLive[]
+  transports: TransportLive[]
   /** The notes made by clips since the last call. */
   notes: ClipNote[]
   /** What plugins sent as MIDI since the last call. */

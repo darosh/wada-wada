@@ -34,17 +34,27 @@ function keyboardValues(event: GraphNode['event'], { down, heard }: Kept) {
   }
 }
 
+/** A clip or a transport: what it does is live, and the look while the code does not run is its own. */
+function playerValues(
+  event: Extract<GraphNode['event'], { kind: 'clip' | 'transport' }>,
+  kept: Kept,
+) {
+  const { before, idle, running } = kept
+  if (event.kind === 'clip') return { ...(running ? before : idle), autostart: event.autostart }
+  return running ? (before ?? idle) : { ...idle, bpm: event.bpm }
+}
+
 /** The values of a node that is not in the code, from what the graph knows of it. */
 export function eventValues(
   type: string,
   event: GraphNode['event'],
   kept: Kept,
 ): object | undefined {
-  const { before, idle, running, down, heard, target } = kept
+  const { before, down, heard, target } = kept
   switch (event?.kind) {
     case 'clip':
-      // what it does is live, and the look while the code does not run is its own
-      return { ...(running ? before : idle), autostart: event.autostart }
+    case 'transport':
+      return playerValues(event, kept)
     case 'slider': {
       const { kind: _, value, ...rest } = event
       const was = (before as { value?: number } | undefined)?.value
@@ -125,6 +135,9 @@ function refreshed(event: GraphNode['event'], was: Values | undefined): Values |
     }
     case 'clip':
       return changed(was, 'autostart', event.autostart)
+    case 'transport':
+      // while the code does not run the tempo is the one that the code says
+      return was?.state === 'off' ? changed(was, 'bpm', event.bpm) : undefined
     case 'midi':
     case 'midiOut':
       return was?.channel === event.channel && was.device === event.device

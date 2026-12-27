@@ -24,6 +24,7 @@ import { panner } from './panner.ts'
 import { shaper } from './shaper.ts'
 import { slider } from './slider.ts'
 import { tip } from './tip.ts'
+import { transport } from './transport.ts'
 import { wam } from './wam.ts'
 import { worklet } from './worklet.ts'
 
@@ -35,6 +36,7 @@ export const kinds: Record<string, NodeKind> = {
   ChannelMergerNode: merger,
   ChannelSplitterNode: splitter,
   Clip: clip,
+  Transport: transport,
   Pad: pad,
   MidiIn: midi,
   MidiOut: midiOut,
