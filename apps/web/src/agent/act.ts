@@ -38,6 +38,7 @@ export type Step =
   | { action: 'stop' }
   | { action: 'play'; instrument: string; note?: number; velocity?: number; seconds?: number }
   | { action: 'clip'; node: string; state: 'start' | 'stop' }
+  | { action: 'transport'; node: string; state?: 'play' | 'stop'; bpm?: number }
   | { action: 'mute'; node: string; on: boolean }
   | { action: 'bypass'; node: string; on: boolean }
   | { action: 'solo'; node: string; on: boolean }
@@ -262,7 +263,7 @@ function groupStep(w: Workspace, name: string, refs: string[]): StepResult {
   return edit(w, { type: 'group', name, members }, members)
 }
 
-const CONTROLS = ['run', 'stop', 'play', 'clip', 'mute', 'bypass', 'solo'] as const
+const CONTROLS = ['run', 'stop', 'play', 'clip', 'transport', 'mute', 'bypass', 'solo'] as const
 type Control = Extract<Step, { action: (typeof CONTROLS)[number] }>
 const isControl = (step: Step): step is Control =>
   (CONTROLS as readonly string[]).includes(step.action)
@@ -304,6 +305,36 @@ function bypassStep(w: Workspace, step: Extract<Step, { action: 'bypass' }>, id:
   return { ok: true, changed: [id] } satisfies StepResult
 }
 
+/** Starts or stops a sequence that plays now. */
+function clipStep(w: Workspace, step: Extract<Step, { action: 'clip' }>, id: string): StepResult {
+  const clip = w.session.live[id]?.clip
+  if (!clip) return stepFail('unknown', `'${id}' is not a sequence that plays now`)
+  w.session.clip(clip.id, step.state)
+  return { ok: true, changed: [id] }
+}
+
+/** Plays or stops a transport of the code, and sets its tempo. Neither is written to the code. */
+function transportStep(
+  w: Workspace,
+  step: Extract<Step, { action: 'transport' }>,
+  id: string,
+): StepResult {
+  const transport = w.session.live[id]?.transport
+  if (!transport)
+    return stepFail(
+      'unknown',
+      `'${id}' is not a transport that exists now`,
+      'take a run step first',
+    )
+  if (step.state === undefined && step.bpm === undefined)
+    return stepFail('bad-step', "'transport' needs 'state' or 'bpm'")
+  if (step.bpm !== undefined && !(step.bpm >= 20 && step.bpm <= 300))
+    return stepFail('bad-step', 'bpm is from 20 to 300')
+  if (step.bpm !== undefined) w.session.transport(transport.id, 'tempo', step.bpm)
+  if (step.state) w.session.transport(transport.id, step.state)
+  return { ok: true, changed: [id] }
+}
+
 /** The user is listening: a run of theirs is not started over or stopped by an agent. */
 const takenByUser = (session: Workspace['session'], step: Control) =>
   (step.action === 'run' || step.action === 'stop') && session.playing && !session.silent
@@ -337,12 +368,10 @@ async function controlStep(
       return { ok: true, changed: ['run'] } satisfies StepResult
     case 'play':
       return playStep(w, step)
-    case 'clip': {
-      const clip = session.live[ids.node!]?.clip
-      if (!clip) return stepFail('unknown', `'${ids.node}' is not a sequence that plays now`)
-      session.clip(clip.id, step.state)
-      return { ok: true, changed: [ids.node!] } satisfies StepResult
-    }
+    case 'clip':
+      return clipStep(w, step, ids.node!)
+    case 'transport':
+      return transportStep(w, step, ids.node!)
     case 'bypass':
       return bypassStep(w, step, ids.node!)
     case 'mute':

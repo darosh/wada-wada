@@ -27,6 +27,15 @@ export interface NodeSnapshot {
   members?: string[]
   /** Not on screen: the nodes made of others are folded, and this is one of the members. */
   hidden?: true
+  /** A transport of the code, while it runs: what it says now. The tempo is the one that is set on it, which the code does not keep. */
+  transport?: {
+    playing: boolean
+    bpm: number
+    signature: [number, number]
+    /** From 1. */
+    bar: number
+    beatInBar: number
+  }
   muted: boolean
   soloed: boolean
   bypassed: boolean
@@ -109,6 +118,14 @@ export const linesOf = (text: string) => {
 
 const lineCount = (text: string) => linesOf(text).length
 
+/** What a transport of the code says, while it runs. */
+function transportOf(w: Workspace, id: string) {
+  const found = w.session.playing ? w.session.live[id]?.transport : undefined
+  if (!found) return {}
+  const { playing, bpm, signature, bar, beatInBar } = found
+  return { transport: { playing, bpm, signature, bar, beatInBar } }
+}
+
 /** What an agent reads: the document, the graph with places and values, and how it runs. */
 export function snapshot(
   w: Workspace,
@@ -150,6 +167,7 @@ export function snapshot(
       type: node.type,
       params: paramsOf(w, node),
       props: propsOf(w, node.id),
+      ...transportOf(w, node.id),
       ...(position ? { position } : {}),
       ...(node.source?.line ? { line: node.source.line } : {}),
       ...(node.group?.length ? { group: node.group.map((g) => g.name).join('/') } : {}),

@@ -38,6 +38,35 @@ A location under the canonical IRI of the plugin is read from where the profile 
 - `node.onMidi(listener)` and `node.connectMidi(target, { delay })`: what a plugin sends as MIDI (`jig:MidiOut`, messaging.md 1.4: packed rows, untrusted, so a row that is no MIDI message is dropped). `melody.connectMidi(strings)` plays the notes on another plugin; a function is given `{ time, bytes }`. A message is heard on the main thread after its frame has been rendered, so it is passed on `delay` seconds later (default 0.05) at an absolute time, where it is on time and does not jitter.
 - `getParameterInfo`, `getParameterValues`, `setParameterValues`, `getState`, `setState` and `module`, as a Web Audio Module has them. This is what the app looks for: the node is shown as a module (the visual of a WAM, for now), with its parameters by name, choices and units, and a click opens its window. Values set from there are set on the `AudioParam`s.
 
+## Transport
+
+A Jig that needs `trn:HostTransport` (a generator of beats, a delay in beats, a tape stop) is told a tempo with `tempo` of its options, or follows a [transport](./packages/transport/README.md): `loadJig(ctx, url, { transport })`. There can be many transports, and each plugin follows the one that it was given. The plugin is sent the `transport` message of the spec (`playing`, `frame`, `beat`, `beatsPerFrame`, `tempo`, `timeSignature`, `loop`) when anything in it changes, and once before it plays; between the messages it counts the beats itself from the frame, so a message that comes a little late does not move a note.
+
+```js
+import { createTransport } from 'https://darosh.github.io/wada-wada/runtime.min.js'
+import { loadJig } from 'https://darosh.github.io/wada-wada/plugins.min.js'
+
+/** @transport */
+const groove = createTransport(ctx, { bpm: 96, signature: [4, 4], loop: { from: 0, to: 16 } })
+const beat = await loadJig(ctx, 'https://strandz.it/jig-essentials/plugins/jigbeatgen/', {
+  transport: groove,
+})
+const tape = await loadJig(ctx, 'https://strandz.it/jig-essentials/plugins/jigtapestop/', {
+  transport: groove,
+})
+tape.parameters.get('trigger_source').value = 2 // Transport: the tape stops when `groove` does
+groove.play()
+```
+
+- A plugin plays nothing while its transport is stopped, and a stopped transport stays where it was (`stop({ rewind: true })` goes to the start of the loop).
+- A loop is in the message, and a plugin wraps it by itself, to the sample.
+- `other.startWith(groove, { quantize: 'bar' })` starts at the next bar of `groove`: the message has the frame of the start in the future, which a plugin counts from (checked with JigBeatGen: the first note is on the start and none is before it).
+- A tempo changed while it plays goes on from the beat. `bpm`, `signature`, `loop` and the position are of the transport, not of the plugin.
+- With `/** @transport */` above the `const`, the app shows the transport as a node (play and stop, the tempo as an arc, the beat in its bar). Its play, stop and tempo while the code runs do not change the code. Run and Stop of the app are of the run: Stop ends it with everything in it, the transports too, and a transport does not play until the code or the node says so.
+- A [Web Audio Module](./WAM.md) follows one with `followWam`, from the same package.
+- An agent reads a transport in `snapshot` (`transport` of the node) and plays, stops and sets the tempo with the `act` step `transport` (see [AGENT_API.md](./AGENT_API.md)).
+- Examples: `examples/transport.js`, `examples/external-jig-transport.js` (two transports, a tape stop, a delay in beats), `examples/test/external-jig-tapestop.js`.
+
 ## State
 
 `getState()` is `{ values, state? }`: the parameters by symbol, and what the processor answers to `stateRequest` (asked for only when the profile is not `jig:stateless`, and waited for 1.5 s). The state is bytes in practice, so it is plain data for a document: an `ArrayBuffer` is `{ "$bytes": "<base64>" }` (`jig-state.ts`). A plugin is given its state only as it starts (`init`), so it is restored by `loadJig(ctx, url, { state })`, and `setState` sets the values only. **Save** in the window writes `state: { … }` in the options of the `loadJig` call (the options are made if there are none, a `state` that is there is replaced): `packages/graph/src/state-edit.ts`.

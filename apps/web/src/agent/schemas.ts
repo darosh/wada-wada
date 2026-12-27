@@ -68,6 +68,9 @@ export const stepSchemas = [
     ['instrument'],
   ),
   step('clip', { node: text, state: { enum: ['start', 'stop'] } }, ['node', 'state']),
+  step('transport', { node: text, state: { enum: ['play', 'stop'] }, bpm: { type: 'number' } }, [
+    'node',
+  ]),
   step('mute', { node: text, on: { type: 'boolean' } }, ['node', 'on']),
   step('bypass', { node: text, on: { type: 'boolean' } }, ['node', 'on']),
   step('solo', { node: text, on: { type: 'boolean' } }, ['node', 'on']),
