@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig, lazyPlugins, type Plugin } from 'vite-plus'
 import { chrome } from '../../vitest.chrome.ts'
-import { runtimeBundle } from '../../vite.runtime.ts'
+import { libraryFiles, runtimeBundle } from '../../vite.runtime.ts'
 
 const examplesDir = fileURLToPath(new URL('../../examples/', import.meta.url))
 
@@ -110,7 +110,13 @@ function lan() {
 
 export default defineConfig({
   server: lan(),
-  plugins: lazyPlugins(() => [svelte(), runtimeBundle(), copyExamples(), prefetchAssets()]),
+  plugins: lazyPlugins(() => [
+    svelte(),
+    runtimeBundle(),
+    libraryFiles(),
+    copyExamples(),
+    prefetchAssets(),
+  ]),
   // The examples import it, and only the sandbox resolves that. Without this the scan
   // for dependencies fails, and a first test run is reloaded halfway.
   optimizeDeps: {

@@ -43,6 +43,67 @@ const LIBRARIES: Record<string, string> = {
 }
 const PREFIX = 'virtual:wada-lib/'
 
+/** The version that the files of the libraries are served under: they are not changed once they are out, so a new one is a new folder. */
+export const LIBRARY_VERSION = (
+  JSON.parse(
+    readFileSync(
+      fileURLToPath(new URL('./packages/runtime/package.json', import.meta.url)),
+      'utf8',
+    ),
+  ) as { version: string }
+).version
+
+/** A library of this repository as one file, with what it imports of the others left as their names. Also the files that it is made of. */
+async function buildLibrary(name: string) {
+  const entry = fileURLToPath(new URL(`./${LIBRARIES[name]}`, import.meta.url))
+  const result = await build({
+    configFile: false,
+    logLevel: 'silent',
+    build: {
+      write: false,
+      minify: false,
+      target: 'esnext',
+      lib: { entry, formats: ['es'], fileName: 'library' },
+      // what it imports of the others is left as their names: the frame points those at the modules that it has made of them
+      rolldownOptions: {
+        external: (id: string) => id.startsWith('@wada-wada/'),
+        output: { codeSplitting: false },
+      },
+    },
+  })
+  const outputs = (Array.isArray(result) ? result : [result]).flatMap((r) =>
+    'output' in r ? r.output : [],
+  )
+  const chunk = outputs.find((o) => o.type === 'chunk' && o.isEntry)
+  if (chunk?.type !== 'chunk') throw new Error('the library did not build')
+  return chunk
+}
+
+/**
+ * Puts the libraries in a build as files, `lib/<version>/<name>.js`, for a script to import by their address, from a page of its own:
+ * each imports the others as the files beside it. They are served with the app (on GitHub Pages they are sent for any site to import).
+ */
+export function libraryFiles(): Plugin {
+  return {
+    name: 'wada-library-files',
+    apply: 'build',
+    async generateBundle() {
+      for (const name of Object.keys(LIBRARIES)) {
+        const { code } = await buildLibrary(name)
+        this.emitFile({
+          type: 'asset',
+          fileName: `lib/${LIBRARY_VERSION}/${name}.js`,
+          source: code.replace(
+            /(from\s*|import\s*\(\s*|import\s*)(['"])@wada-wada\/([\w-]+)\2/g,
+            (_, lead: string, quote: string, other: string) =>
+              `${lead}${quote}./${other}.js${quote}`,
+          ),
+        })
+      }
+    },
+  }
+}
+
 export function runtimeBundle(): Plugin {
   return {
     name: 'wada-runtime-bundle',
@@ -55,29 +116,7 @@ export function runtimeBundle(): Plugin {
       if (resolved === `\0${loudnessId}`)
         return `export default ${JSON.stringify(loudnessSource())};`
       if (!resolved.startsWith(`\0${PREFIX}`)) return
-      const entry = fileURLToPath(
-        new URL(`./${LIBRARIES[resolved.slice(PREFIX.length + 1)]}`, import.meta.url),
-      )
-      const result = await build({
-        configFile: false,
-        logLevel: 'silent',
-        build: {
-          write: false,
-          minify: false,
-          target: 'esnext',
-          lib: { entry, formats: ['es'], fileName: 'library' },
-          // what it imports of the others is left as their names: the frame points those at the modules that it has made of them
-          rolldownOptions: {
-            external: (id: string) => id.startsWith('@wada-wada/'),
-            output: { codeSplitting: false },
-          },
-        },
-      })
-      const outputs = (Array.isArray(result) ? result : [result]).flatMap((r) =>
-        'output' in r ? r.output : [],
-      )
-      const chunk = outputs.find((o) => o.type === 'chunk' && o.isEntry)
-      if (chunk?.type !== 'chunk') throw new Error('the library did not build')
+      const chunk = await buildLibrary(resolved.slice(PREFIX.length + 1))
       for (const file of chunk.moduleIds) if (!file.startsWith('\0')) this.addWatchFile(file)
       return `export default ${JSON.stringify(chunk.code)};`
     },
