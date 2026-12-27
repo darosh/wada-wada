@@ -1,5 +1,5 @@
 // Patterns that play instruments, see doc/concept/patterns.md.
-import { afterEach, describe, expect, test } from 'vite-plus/test'
+import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import { fromClick } from './click.ts'
 import { fixture } from '../fixtures.ts'
 import { createSandbox, type Sandbox } from '../../src/index.ts'
@@ -114,20 +114,22 @@ describe('seq examples', () => {
     const { errors } = await start(examples.piano!)
     expect(errors).toEqual([])
     expect(sandbox!.instruments.map((i) => i.name)).toEqual(['playKey'])
-    await sleep(1500)
-    let live = await sandbox!.live()
-    expect(live.clips.map((c) => [c.name, c.state])).toEqual([
-      ['right hand', 'playing'],
-      ['left hand', 'stopped'],
-    ])
+    const states = async () => (await sandbox!.live()).clips.map((c) => [c.name, c.state])
+    await vi.waitFor(async () =>
+      expect(await states()).toEqual([
+        ['right hand', 'playing'],
+        ['left hand', 'stopped'],
+      ]),
+    )
     await sandbox!.clip(2, 'start')
-    await sleep(4000) // a cycle is 3.2 s
-    live = await sandbox!.live()
-    expect(live.clips.map((c) => c.state)).toEqual(['playing', 'playing'])
+    // launched into the bar of the right hand: a cycle is 3.2 s, and a busy machine is late
+    await vi.waitFor(
+      async () => expect((await states()).map((s) => s[1])).toEqual(['playing', 'playing']),
+      { timeout: 20_000 },
+    )
     const { errors: after } = await sandbox!.snapshot()
     expect(after).toEqual([])
-    const nodes = await created()
-    expect(nodes['playKey/string1']).toBeGreaterThan(15)
+    await vi.waitFor(async () => expect((await created())['playKey/string1']).toBeGreaterThan(15))
   })
 
   test('tone: a synth and a gate on one clock', async () => {

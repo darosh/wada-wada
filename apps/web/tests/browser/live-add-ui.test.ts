@@ -52,11 +52,11 @@ describe('adding from the menu to what plays', () => {
     expect(snap.run.ready).toBe(true)
     expect(await restarts()).toBe(before)
     expect(one('iframe')).toBe(frame)
-  }, 60_000)
+  }, 150_000)
 
   test('and with the code over the view', async () => {
     await userEvent.keyboard('{Escape}')
-    await vi.waitFor(() => expect(editor()).toBeTruthy(), 10_000)
+    await vi.waitFor(() => expect(editor()).toBeTruthy(), 90_000)
     const frame = one('iframe')
     const before = await restarts()
     const nodes = (await wada().snapshot()).nodes.length

@@ -41,8 +41,8 @@ beforeAll(async () => {
   await vi.waitFor(() => one('canvas, .note'), 10_000)
   await userEvent.keyboard('{Escape}')
   // loading it would hold up the first test
-  await vi.waitFor(() => one('.monaco-editor'), 60_000)
-}, 90_000)
+  await vi.waitFor(() => one('.monaco-editor'), 120_000)
+}, 150_000)
 
 test('a document loads at once, never half a graph', async () => {
   await vi.waitFor(() => expect(nodes()).toBeGreaterThan(0), 20_000)

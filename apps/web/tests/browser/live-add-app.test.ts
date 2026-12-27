@@ -48,8 +48,8 @@ describe('adding to a running new file', () => {
     await import('../../src/main.ts')
     await vi.waitFor(() => one('canvas'), 10_000)
     await userEvent.keyboard('{Escape}')
-    await vi.waitFor(() => expect(editor()).toBeTruthy(), 20_000)
-  }, 40_000)
+    await vi.waitFor(() => expect(editor()).toBeTruthy(), 90_000)
+  }, 150_000)
 
   test('with the code over the view', async () => {
     await play()

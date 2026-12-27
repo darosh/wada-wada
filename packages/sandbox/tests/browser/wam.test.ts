@@ -227,7 +227,14 @@ async function speeds(code: string, seconds: number) {
 }
 
 test('an LFO connected to wamParam moves the parameter of the module, around the value that is set', async () => {
-  const seen = await speeds(wam.replace('frequency: 0.2', 'frequency: 1'), 5)
+  const all = await speeds(wam.replace('frequency: 0.2', 'frequency: 1'), 5)
+  // the value that the module starts with is read until the LFO has taken the parameter over
+  const seen = all.slice(
+    Math.max(
+      0,
+      all.findIndex((v) => v >= 0.99),
+    ),
+  )
   // 3 Hz, and 2 up and down: a sweep that reaches over the half of it, and stays in its bounds
   expect(Math.max(...seen)).toBeGreaterThan(4)
   expect(Math.min(...seen)).toBeLessThan(2)

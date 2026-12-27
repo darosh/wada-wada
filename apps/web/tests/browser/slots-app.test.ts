@@ -25,8 +25,8 @@ describe('slots', () => {
     await vi.waitFor(() => one('canvas'), 10_000)
     // the editor is made when the code is shown first
     await userEvent.keyboard('{Escape}')
-    await vi.waitFor(() => expect(editor()).toBeTruthy(), 20_000)
-  })
+    await vi.waitFor(() => expect(editor()).toBeTruthy(), 90_000)
+  }, 150_000)
 
   test('an example is kept nowhere until it is changed', () => {
     expect(location.hash).toBe('#formant')

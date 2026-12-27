@@ -52,7 +52,7 @@ test('a slider of a module parameter moves the sound, and the document stays as 
   session = new Session()
   const workspace = new Workspace(session, MODULE)
   void session.run(MODULE)
-  await vi.waitFor(() => expect(session.ready).toBe(true), { timeout: 30000 })
+  await vi.waitFor(() => expect(session.ready).toBe(true), { timeout: 90_000 })
   const id = session.graph.nodes.find((n) => n.bases?.includes('WamNode'))!.id
   session.wanted = () => [{ node: id }] as never
   await vi.waitFor(() => expect(session.live[id]?.params.gain?.value).toBe(0.5), { timeout: 15000 })
@@ -64,4 +64,4 @@ test('a slider of a module parameter moves the sound, and the document stays as 
   expect(workspace.code).toBe(MODULE)
   expect(workspace.refused).toBe('')
   expect(workspace.history).toEqual([])
-}, 60_000)
+}, 150_000)

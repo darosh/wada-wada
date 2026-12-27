@@ -13,7 +13,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const editor = () =>
   (one('.editor .host') as HTMLElement & { editor?: Monaco.editor.IStandaloneCodeEditor }).editor
 /** Monaco is loaded when the editor is first shown. */
-const there = () => vi.waitFor(() => expect(editor()).toBeTruthy(), 20_000)
+const there = () => vi.waitFor(() => expect(editor()).toBeTruthy(), 90_000)
 const code = () => editor()!.getValue()
 const picked = () => location.hash
 const hidden = () => one('.over').classList.contains('hidden')
@@ -51,7 +51,7 @@ describe('overlay', () => {
     await userEvent.keyboard('{Escape}')
     if (!hidden()) await userEvent.keyboard('{Escape}')
     expect(hidden()).toBe(true)
-  }, 40_000)
+  }, 150_000)
 
   test('typed letters are letters, and Space does not run, while typing', async () => {
     await userEvent.keyboard('{Escape}')

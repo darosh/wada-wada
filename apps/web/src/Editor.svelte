@@ -247,8 +247,10 @@
   onMount(() => () => {
     gone = true
     cancelAnimationFrame(glide)
-    loaded?.editor.getModel()?.dispose()
+    // the editor first: a frame still to be drawn would draw a model that is gone
+    const model = loaded?.editor.getModel()
     loaded?.editor.dispose()
+    model?.dispose()
   })
 
   $effect(() => loaded?.library.paint(theme))

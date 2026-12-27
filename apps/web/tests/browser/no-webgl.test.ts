@@ -31,5 +31,5 @@ test('the code opens, says why, and works', async () => {
   await vi.waitFor(() => expect(one('.note').textContent).toContain('3D view unavailable'), 10_000)
   expect(one('.over').classList.contains('hidden')).toBe(false)
   await userEvent.click(one('[data-action="run"]'))
-  await vi.waitFor(() => one('.monaco-editor'), 20_000)
-})
+  await vi.waitFor(() => one('.monaco-editor'), 90_000)
+}, 150_000)

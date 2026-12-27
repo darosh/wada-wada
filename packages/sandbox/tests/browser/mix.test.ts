@@ -1,6 +1,6 @@
 // Mute and solo, listened to at the destination.
 import { mixGroups } from '@wada-wada/graph'
-import { afterEach, expect, test } from 'vite-plus/test'
+import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { fromClick } from './click.ts'
 import { createSandbox, type Sandbox, type SandboxOptions } from '../../src/index.ts'
 
@@ -23,6 +23,14 @@ async function heard() {
   return nodes.destination!.signal!.peak
 }
 
+/** Waits for the destination to be at `peak`: the meter of a busy machine comes late. */
+const heardAs = (peak: number) =>
+  vi.waitFor(async () => {
+    const { nodes, errors } = await sandbox!.live()
+    expect(errors).toEqual([])
+    expect(nodes.destination!.signal!.peak).toBeCloseTo(peak, 2)
+  })
+
 /** Sends what is muted and soloed, by node id, as the app does. */
 async function mix(muted: string[], soloed: string[] = [], bypassed: string[] = []) {
   const { graph } = await sandbox!.snapshot()
@@ -44,11 +52,11 @@ soft.start();
 
 test('mute closes a node and opens it again', async () => {
   await start(TWO)
-  expect(await heard()).toBeCloseTo(0.625, 2)
+  await heardAs(0.625)
   await mix(['loud'])
-  expect(await heard()).toBeCloseTo(0.125, 2)
+  await heardAs(0.125)
   await mix([])
-  expect(await heard()).toBeCloseTo(0.625, 2)
+  await heardAs(0.625)
 })
 
 test('solo leaves no dry cable beside what is soloed', async () => {
@@ -61,7 +69,7 @@ source.connect(wet).connect(ctx.destination);
 source.start();
 `)
   await mix([], ['wet'])
-  expect(await heard()).toBeCloseTo(0.125, 2)
+  await heardAs(0.125)
 })
 
 test('a run is muted from its first sound', async () => {
@@ -69,7 +77,7 @@ test('a run is muted from its first sound', async () => {
   const muted = mixGroups(before.graph, new Set(['loud']), new Set(), (n) => n.key)
   sandbox!.dispose()
   await start(TWO, { mix: muted })
-  expect(await heard()).toBeCloseTo(0.125, 2)
+  await heardAs(0.125)
 })
 
 test('a muted destination is silent', async () => {
@@ -84,7 +92,7 @@ test('what is muted after a warm-up is muted in the first run', async () => {
   const muted = mixGroups(graph, new Set(['loud']), new Set(), (n) => n.key)
   sandbox.dispose()
   await start(TWO, { mix: muted })
-  expect(await heard()).toBeCloseTo(0.125, 2)
+  await heardAs(0.125)
 })
 
 test('voices made later are muted too', async () => {
@@ -102,7 +110,9 @@ setInterval(() => {
   await start(code)
   await sleep(400)
   await mix(['voice'])
-  // the meter looks back a little: several looks, so that no gap between voices counts
+  // the meter looks back a little, and a busy machine is late with the mute: until it is quiet
+  await vi.waitFor(async () => expect(await heard()).toBe(0), 20_000)
+  // and several looks after, so that no gap between voices counts
   for (let i = 0; i < 3; i++) expect(await heard()).toBe(0)
 })
 
@@ -117,9 +127,9 @@ more.connect(amp.gain);
 source.start();
 more.start();
 `)
-  expect(await heard()).toBeCloseTo(0.375, 2)
+  await heardAs(0.375)
   await mix(['more'])
-  expect(await heard()).toBeCloseTo(0.125, 2)
+  await heardAs(0.125)
 })
 
 test('disconnect still works, in all its forms', async () => {
@@ -143,7 +153,7 @@ try {
 }
 if (!refused) throw new Error("disconnected twice");
 `)
-  expect(await heard()).toBeCloseTo(0.0625, 2)
+  await heardAs(0.0625)
 })
 
 test('a connection that the browser refuses leaves nothing behind', async () => {
@@ -196,11 +206,11 @@ other.start();
 
 test('a composite is muted and soloed with its parts', async () => {
   await start(COMPOSITE)
-  expect(await heard()).toBeCloseTo(0.375, 2)
+  await heardAs(0.375)
   await mix(['half'])
-  expect(await heard()).toBeCloseTo(0.125, 2)
+  await heardAs(0.125)
   await mix([], ['half'])
-  expect(await heard()).toBeCloseTo(0.25, 2)
+  await heardAs(0.25)
 })
 
 test('bypass lets sound past a node without a node of its own', async () => {
@@ -212,13 +222,13 @@ const quarter = new GainNode(ctx, { gain: 0.5 });
 source.connect(half).connect(quarter).connect(ctx.destination);
 source.start();
 `)
-  expect(await heard()).toBeCloseTo(0.125, 2)
+  await heardAs(0.125)
   await mix([], [], ['half'])
-  expect(await heard()).toBeCloseTo(0.25, 2)
+  await heardAs(0.25)
   await mix([], [], ['half', 'quarter'])
-  expect(await heard()).toBeCloseTo(0.5, 2)
+  await heardAs(0.5)
   await mix([], [], [])
-  expect(await heard()).toBeCloseTo(0.125, 2)
+  await heardAs(0.125)
 })
 
 test('a muted node stays silent when it is bypassed too', async () => {
@@ -230,7 +240,7 @@ source.connect(half).connect(ctx.destination);
 source.start();
 `)
   await mix(['half'], [], ['half'])
-  expect(await heard()).toBeCloseTo(0, 2)
+  await heardAs(0)
 })
 
 test('bypass of a composite lets the sound past all of its parts', async () => {
@@ -253,9 +263,9 @@ source.start();
   const { graph } = await sandbox!.snapshot()
   const type = graph.nodes.find((n) => n.type === 'Damper')!
   expect(type.members?.length).toBe(1)
-  expect(await heard()).toBeCloseTo(0.125, 2)
+  await heardAs(0.125)
   await mix([], [], ['damper'])
-  expect(await heard()).toBeCloseTo(0.5, 2)
+  await heardAs(0.5)
   await mix([], [], [])
-  expect(await heard()).toBeCloseTo(0.125, 2)
+  await heardAs(0.125)
 })

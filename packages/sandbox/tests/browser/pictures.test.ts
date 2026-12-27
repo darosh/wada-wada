@@ -1,5 +1,5 @@
 // What views draw besides values: of the output, of analysers, waves and buffers.
-import { afterEach, expect, test } from 'vite-plus/test'
+import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { createSandbox, type Sandbox } from '../../src/index.ts'
 import { fixture } from '../fixtures.ts'
 import { fromClick } from './click.ts'
@@ -176,11 +176,13 @@ osc.connect(new StereoPannerNode(ctx, { pan: -1 })).connect(ctx.destination);
 osc.start();`)
   const target = { node: 'destination', output: 0 }
   await sandbox!.live([{ ...target, stereo: true }]) // the channels are tapped from here on
-  await sleep(300)
-  const both = (await sandbox!.live([{ ...target, stereo: true }])).scopes['destination|0']!
-  expect(both.left).toHaveLength(512)
-  expect(peak(both.left)).toBeGreaterThan(0.5)
-  expect(peak(both.right)).toBeLessThan(0.01)
+  // until the tapped channels have the sound, which a busy machine takes a while to give
+  await vi.waitFor(async () => {
+    const both = (await sandbox!.live([{ ...target, stereo: true }])).scopes['destination|0']!
+    expect(both.left).toHaveLength(512)
+    expect(peak(both.left)).toBeGreaterThan(0.5)
+    expect(peak(both.right)).toBeLessThan(0.01)
+  })
   const mono = (await sandbox!.live([target])).scopes['destination|0']!
   expect(mono.left).toBeUndefined()
   expect(peak(mono.wave)).toBeGreaterThan(0.1)
@@ -204,27 +206,34 @@ test('the loudness of a tap, while asked for', async () => {
 const osc = new OscillatorNode(ctx, { frequency: 997 });
 osc.connect(ctx.destination);
 osc.start();
-setTimeout(() => osc.stop(), 2000);`)
+setTimeout(() => osc.stop(), 4000);`)
   const target = { node: 'destination', output: 0, loudness: true }
   const read = async () => (await sandbox!.live([target])).scopes['destination|0']!.loudness
   await read() // measured from here on
-  await sleep(800)
-  // full scale mono from both speakers is 0 LUFS by BS.1770, its peak 0 dBTP
-  const loud = (await read())!
-  expect(Math.abs(loud.momentary)).toBeLessThan(0.5)
+  // full scale mono from both speakers is 0 LUFS by BS.1770, its peak 0 dBTP; the tone
+  // comes when the machine starts it, and the read after it has it all
+  const loud = await vi.waitFor(async () => {
+    const heard = (await read())!
+    expect(Math.abs(heard.momentary)).toBeLessThan(0.5)
+    return heard
+  }, 20_000)
   // on a busy machine the peaks of a run were seen up to a dB over full scale, which the
   // momentary loudness does not show: they are held from the start of the run
   expect(Math.abs(loud.truePeak)).toBeLessThan(1.5)
   expect(Math.abs(loud.peak)).toBeLessThan(1.5)
   // and it goes on measuring when nothing plays any more
-  await sleep(2000)
-  // the peak is kept until looked at, so this one may still be of the loud time
-  await read()
-  await sleep(300)
-  const after = (await read())!
-  expect(after.momentary).toBeLessThan(-60)
-  expect(after.peak).toBeLessThan(-60)
-  expect(after.truePeak).toBeCloseTo(loud.truePeak, 0)
+  // the peak is kept until looked at, so a read may still have the loud time in it: each read
+  // starts a new one, and the sound stops when the machine gets to it
+  const after = await vi.waitFor(async () => {
+    const quiet = (await read())!
+    expect(quiet.momentary).toBeLessThan(-60)
+    expect(quiet.peak).toBeLessThan(-60)
+    return quiet
+  }, 20_000)
+  // the true peak is held from the start of the run, so it never falls, and a busy
+  // machine may have added a glitch above the first read, up to the bound of the loud time
+  expect(after.truePeak).toBeGreaterThanOrEqual(loud.truePeak - 0.01)
+  expect(Math.abs(after.truePeak)).toBeLessThan(1.5)
   // dropped when not asked for, and measured anew
   await sandbox!.live([{ node: 'destination', output: 0 }])
   expect(await read()).toBeUndefined()

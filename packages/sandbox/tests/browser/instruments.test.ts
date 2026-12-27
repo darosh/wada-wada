@@ -111,14 +111,17 @@ describe('play examples', () => {
     await start(examples.keys!)
     const voice = await sandbox!.play('_playKey', { note: 60 })
     expect(voice).toBeTypeOf('number')
-    await sleep(200)
     await sandbox!.snapshot() // live values are keyed by the graph of the last one
-    const live = await sandbox!.live()
-    expect(live.nodes['_playKey/string1']!.params.frequency!.value).toBeCloseTo(261.63, 1)
+    await vi.waitFor(async () => {
+      const live = await sandbox!.live()
+      expect(live.nodes['_playKey/string1']!.params.frequency!.value).toBeCloseTo(261.63, 1)
+    })
     await sandbox!.release(voice!)
-    await sleep(800)
-    await sandbox!.snapshot()
-    expect((await sandbox!.live()).nodes['_playKey/string1']!.ended).toBe(1)
+    // the release rings out, as long as the machine takes to get there
+    await vi.waitFor(async () => {
+      await sandbox!.snapshot()
+      expect((await sandbox!.live()).nodes['_playKey/string1']!.ended).toBe(1)
+    })
     expect((await sandbox!.snapshot()).errors).toEqual([])
   })
 

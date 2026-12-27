@@ -96,11 +96,16 @@ test('a clip of more than 1000 bars is refused, with its name', async () => {
   await expect(importMidi(bytes)).rejects.toThrow('Epic is 1002 bars long, the limit is 1000')
 })
 
-test('more than 400 bars is a warning about the search for repeats', async () => {
-  const bytes = midiFile({ tracks: [{ name: 'Long', events: phrase(401, 60) }] })
-  const result = await importMidi(bytes)
-  expect(result.warnings.some((w) => w.includes('Long') && w.includes('greedy'))).toBe(true)
-})
+// about 0.6 s alone, but the full run loads every core: the work is the test, not an event
+test(
+  'more than 400 bars is a warning about the search for repeats',
+  { timeout: 30_000 },
+  async () => {
+    const bytes = midiFile({ tracks: [{ name: 'Long', events: phrase(401, 60) }] })
+    const result = await importMidi(bytes)
+    expect(result.warnings.some((w) => w.includes('Long') && w.includes('greedy'))).toBe(true)
+  },
+)
 
 test('changes of tempo are a warning, the first tempo is used', async () => {
   const bytes = midiFile({

@@ -51,7 +51,7 @@ async function dragRight(id: string, pixels: number) {
 /** Puts the code over the view, or takes it away. */
 async function showCode(shown: boolean) {
   if (one('.over').classList.contains('hidden') === shown) await userEvent.keyboard('{Escape}')
-  if (shown) await vi.waitFor(() => expect(editor()).toBeTruthy(), 20_000)
+  if (shown) await vi.waitFor(() => expect(editor()).toBeTruthy(), 90_000)
 }
 
 /** Loads a document, runs it, and closes the editor. */
@@ -119,7 +119,7 @@ width.start()
     const offset = Number(/offset: ([\d.]+)/.exec(await code())![1])
     expect(offset).toBeCloseTo(0.75, 1)
     await userEvent.click(one('[data-action="stop"]'))
-  }, 60_000)
+  }, 150_000)
 
   test('a slider is added from the menu, takes two cells, and is removed', async () => {
     await play(
@@ -137,7 +137,7 @@ width.start()
     await userEvent.click(one('[data-action="remove-selected"]'))
     await vi.waitFor(() => expect(view().locate('slider:slider')).toBeFalsy(), 20_000)
     await userEvent.click(one('[data-action="stop"]'))
-  }, 60_000)
+  }, 150_000)
 
   test('a variable slider is heard by an interval, without a new run', async () => {
     await play(
@@ -157,7 +157,7 @@ setInterval(() => { out.gain.value = level }, 20)
     expect(level).toBeCloseTo(0.5, 1)
     expect(await paramOf('out', 'gain')).toBeCloseTo(level, 5)
     await stop()
-  }, 60_000)
+  }, 150_000)
 
   test('params set to the variable follow a drag and a typed number, without a new run', async () => {
     await play(
@@ -192,7 +192,7 @@ right.connect(ctx.destination)
     for (const id of ['left', 'right']) expect(await paramOf(id, 'gain')).toBeCloseTo(0.8, 5)
     expect(await restarts()).toBe(before)
     await stop()
-  }, 60_000)
+  }, 150_000)
 
   test.each([
     ['a calculation', 'scaled', 'new GainNode(ctx, { gain: level * 0.5 })'],

@@ -1,6 +1,7 @@
 // The M and S buttons of the bottom row, and their keys.
 import { beforeAll, expect, test, vi } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser/context'
+import { settled } from '../../../../vitest.wait.ts'
 import { loadExample, reveal } from './menu.ts'
 
 const one = (selector: string) => {
@@ -33,7 +34,14 @@ async function clickNode(node: string, shiftKey = false) {
         shiftKey,
       }),
     )
-  await new Promise((resolve) => setTimeout(resolve, 300))
+  // the view takes the click in a frame of its own, and a busy machine is late with it; then
+  // the buttons are at rest when the selection has been drawn into them
+  for (let i = 0; i < 3; i++) await new Promise((done) => requestAnimationFrame(done))
+  await settled(() =>
+    [...document.querySelectorAll('[data-action]')].map(
+      (e) => `${e.getAttribute('aria-pressed')}${(e as HTMLButtonElement).disabled}`,
+    ),
+  )
 }
 
 beforeAll(async () => {

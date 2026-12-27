@@ -1,5 +1,5 @@
 // A silent run: the code plays and the meters read it, but nothing goes to the output.
-import { afterEach, expect, test } from 'vite-plus/test'
+import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { fromClick } from './click.ts'
 import { createSandbox, type Sandbox, type SandboxOptions } from '../../src/index.ts'
 
@@ -13,12 +13,13 @@ source.connect(ctx.destination);
 source.start();
 `
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
 async function listen(options?: SandboxOptions) {
   const made = await fromClick(() => (sandbox = createSandbox(CODE, options)).run())
   expect(made.errors).toEqual([])
-  await sleep(250)
+  // until the meter has the sound, which a busy machine takes a while to give
+  await vi.waitFor(async () => {
+    expect((await sandbox!.live()).nodes.destination?.signal?.peak).toBeGreaterThan(0.4)
+  })
   return (await sandbox!.live()).nodes.destination!
 }
 

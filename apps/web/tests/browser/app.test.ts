@@ -81,8 +81,8 @@ describe('3D view', () => {
     await vi.waitFor(() => one('canvas'), 10_000)
     // the code is over the view, for the tests to read and to type in
     await userEvent.keyboard('{Escape}')
-    await vi.waitFor(() => expect(editor()).toBeTruthy(), 20_000)
-  }, 40_000)
+    await vi.waitFor(() => expect(editor()).toBeTruthy(), 90_000)
+  }, 150_000)
 
   test('a node dropped in 3D is written into the file, without a new run', async () => {
     await play('test/modulation-loop', 12)
