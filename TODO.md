@@ -153,6 +153,7 @@ Types of node the browser has (see the list in the README) that show only a labe
 - [x] custom CSP
 - [x] windows, drag and chrome unification
 - [x] WAM support
+- [ ] edit mode? script vs runtime? current state summary in EDITING.md
 - [ ] inline tip compound better target?
 - [ ] reorg examples
   - [ ] seq tone -> seq bell
