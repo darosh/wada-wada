@@ -153,6 +153,12 @@ export function paint(name: ThemeName) {
       ...symbols(theme),
       'editorHoverWidget.background': theme.label,
       'editorHoverWidget.border': theme.grid,
+      // characters that look like ASCII (IPA vowels, for one), default is a yellow border
+      'editorUnicodeHighlight.border': theme.grid,
+      'editorUnicodeHighlight.background': `${theme.shell}22`,
+      // links in hovers ("Adjust settings")
+      'textLink.foreground': theme.shell,
+      'textLink.activeForeground': theme.selected,
       // the quick fix lightbulb and its popup (the action widget)
       'editorLightBulb.foreground': theme.shell,
       'editorLightBulbAutoFix.foreground': theme.shell,
