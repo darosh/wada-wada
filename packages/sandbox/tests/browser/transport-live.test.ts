@@ -56,3 +56,34 @@ test('a run again begins with none of the old ones', async () => {
     [1, false],
   ])
 })
+
+// The app's Stop is the engine's, and a transport's stop is its own: what is in the air goes on when a transport stops.
+test('a transport that stops does not touch the engine: the context runs, and what was scheduled still sounds', async () => {
+  const code = `
+import { createTransport } from '@wada-wada/transport'
+const ctx = new AudioContext()
+/** @transport */
+const song = createTransport(ctx, { bpm: 240 })
+const ring = new GainNode(ctx, { gain: 0.001 })
+ring.connect(ctx.destination)
+// a tail that ends well after the transport is stopped
+const tail = new OscillatorNode(ctx, { frequency: 220 })
+tail.connect(ring)
+tail.start()
+tail.stop(ctx.currentTime + 1.2)
+song.play()
+`
+  await fromClick(() => (sandbox = createSandbox(code)).run())
+  await sandbox!.transport(0, 'stop')
+  const before = await sandbox!.live()
+  expect(before.transports[0]!.playing).toBe(false)
+  expect(before.contexts[0]!.state).toBe('running')
+  // the oscillator is still there after the stop, and ends by itself
+  await vi.waitFor(
+    async () => {
+      const ended = Object.values((await sandbox!.live()).nodes).some((n) => n.ended > 0)
+      expect(ended).toBe(true)
+    },
+    { timeout: 5000 },
+  )
+}, 20_000)
