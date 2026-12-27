@@ -15,6 +15,8 @@
     pick?: { start: number; end: number }
     /** It is on screen: from the first time on, Monaco is there. */
     shown: boolean
+    /** The autopilot plays: the code scrolls slowly to what it selects. */
+    gliding?: boolean
     theme: ThemeName
     onchange: (value: string) => void
     oncursor: (position: number) => void
@@ -31,6 +33,7 @@
     marks,
     pick,
     shown,
+    gliding = false,
     theme,
     onchange,
     oncursor,
@@ -45,7 +48,32 @@
     marked: Monaco.editor.IEditorDecorationsCollection
   }
 
+  /** Lines kept above the code brought into view, for the sticky lines of its nesting to sit in. */
   const SCROLL_HEADROOM = 5
+  /** Under the autopilot the jumps are glided slower than Monaco's own smooth scroll, fixed at 125 ms. */
+  const GLIDE_MS = 700
+
+  /** Progress 0..1 in time to progress 0..1 in distance: in-out cubic, soft start and stop. */
+  const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)
+
+  let glide = 0
+  function glideTo(editor: Monaco.editor.IStandaloneCodeEditor, target: number, slow: boolean) {
+    cancelAnimationFrame(glide)
+    if (!slow) return editor.setScrollTop(target, 0)
+    const from = editor.getScrollTop()
+    if (Math.abs(target - from) < 2) return
+    const began = performance.now()
+    let set = from
+    const step = (now: number) => {
+      // the user took the scroll over with the wheel or the bar
+      if (gone || Math.abs(editor.getScrollTop() - set) > 2) return
+      const t = Math.min(1, (now - began) / GLIDE_MS)
+      set = from + (target - from) * ease(t)
+      editor.setScrollTop(set, 1)
+      if (t < 1) glide = requestAnimationFrame(step)
+    }
+    glide = requestAnimationFrame(step)
+  }
 
   let host: HTMLDivElement
   let loaded = $state.raw<Loaded>()
@@ -54,6 +82,37 @@
   let gone = false
   /** The cursor is to go to the editor once it is there. */
   let wanted = false
+
+  /** Scrolls so that the lines of the ranges are seen, if they are not, with the start first. */
+  function bringIntoView(
+    editor: Monaco.editor.IStandaloneCodeEditor,
+    monaco: Loaded['library']['monaco'],
+    found: Monaco.Range[],
+    slow: boolean,
+  ) {
+    const first = Math.min(...found.map((range) => range.startLineNumber))
+    const last = Math.max(...found.map((range) => range.endLineNumber))
+    const lineHeight = editor.getOption(monaco.editor.EditorOption.lineHeight)
+    // the sticky lines cover the top of the view, whatever is under them is not seen
+    const covered = host.querySelector<HTMLElement>('.sticky-widget')?.offsetHeight ?? 0
+    const scrollTop = editor.getScrollTop()
+    const [from, to] = [scrollTop + covered, scrollTop + editor.getLayoutInfo().height]
+    const top = editor.getTopForLineNumber(first)
+    const bottom = editor.getBottomForLineNumber(last)
+    const seen = top >= from && bottom <= to
+    // taller than the view: the start of it is enough
+    const tall = bottom - top > to - from - SCROLL_HEADROOM * lineHeight
+    if (!(seen || (tall && top >= from && top < to))) {
+      const headroom = SCROLL_HEADROOM * lineHeight
+      // all of it fits: no more than needed to bring it in, else its start goes to the top
+      const target = tall
+        ? top - headroom
+        : top < from
+          ? top - headroom
+          : bottom - editor.getLayoutInfo().height + 2 * lineHeight
+      glideTo(editor, Math.max(0, target), slow)
+    }
+  }
 
   /** Whether Monaco is there to take keys. */
   export function ready() {
@@ -187,6 +246,7 @@
 
   onMount(() => () => {
     gone = true
+    cancelAnimationFrame(glide)
     loaded?.editor.getModel()?.dispose()
     loaded?.editor.dispose()
   })
@@ -280,12 +340,12 @@
     // A selection made in the code stays where it is: the user is looking at it. One made in 3D
     // leaves the code alone while its first line is in view, or else brings that line to the top.
     if (ranges[0] && key !== revealed && !editor.hasTextFocus()) {
-      const first = Math.min(...ranges.map(({ range }) => range.startLineNumber))
-      const seen = editor.getVisibleRanges()
-      const inView = (line: number) =>
-        seen.some((r) => r.startLineNumber <= line && line <= r.endLineNumber)
-      if (!inView(first))
-        editor.setScrollTop(editor.getTopForLineNumber(Math.max(1, first - 1 - SCROLL_HEADROOM)), 0)
+      bringIntoView(
+        editor,
+        library.monaco,
+        ranges.map(({ range }) => range),
+        gliding,
+      )
     }
     revealed = key
   })

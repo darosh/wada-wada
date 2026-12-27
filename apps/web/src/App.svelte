@@ -1191,6 +1191,7 @@
     >
       <Editor
         shown={editing}
+        gliding={autopilot && session.playing}
         {theme}
         bind:this={editorView}
         value={workspace.code}
