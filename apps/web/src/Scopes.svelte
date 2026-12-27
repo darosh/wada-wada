@@ -52,19 +52,27 @@
   })
 
   let strip = $state<HTMLElement>()
-  // where the strip is, as it moves and changes its size
+  // where the scopes are, as they move and change their size: the strip is wider than they are
+  // when there is no room to centre them, so it is the first and the last of them that count
   $effect(() => {
     if (!strip) return
-    void [place, show, inset, screen, tall]
+    let frame = 0
+    let was: { x: number; y: number; width: number } | undefined
     const report = () => {
-      const { left, top, width } = strip!.getBoundingClientRect()
-      scopePlace.rect = { x: left, y: top, width }
+      frame = requestAnimationFrame(report)
+      const first = strip!.firstElementChild?.getBoundingClientRect()
+      const last = strip!.lastElementChild?.getBoundingClientRect()
+      const box = first && last ? first : strip!.getBoundingClientRect()
+      const x = box.left
+      const width = first && last ? last.right - first.left : box.width
+      const top = strip!.getBoundingClientRect().top
+      if (was && was.x === x && was.y === top && was.width === width) return
+      was = { x, y: top, width }
+      scopePlace.rect = was
     }
     report()
-    const watch = new ResizeObserver(report)
-    watch.observe(strip)
     return () => {
-      watch.disconnect()
+      cancelAnimationFrame(frame)
       scopePlace.rect = undefined
     }
   })
