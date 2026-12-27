@@ -12,6 +12,7 @@ import {
   MIDI_OUT_CHANNEL,
   MIDI_OUT_PREFIX,
   KEYBOARD_PREFIX,
+  JIG_PREFIX,
   PAD_PREFIX,
   isNodeEntry,
   TIP_TEXT,
@@ -33,6 +34,9 @@ import { stripMeta } from './meta.ts'
 const RUNTIME = '@wada-wada/runtime'
 
 /** Edits that only change the metadata block, so they work while the code is not run. */
+/** The nodes that an Add puts in the metadata block, and not in the code. */
+const META_NODES = new Set(['Keyboard', 'Pad', 'MidiIn', 'MidiOut', 'MidiMonitor', 'Tip', 'Slider'])
+
 export function isMetaEdit(edit: Edit): boolean {
   switch (edit.type) {
     case 'move':
@@ -41,17 +45,9 @@ export function isMetaEdit(edit: Edit): boolean {
     case 'ungroup':
       return true
     case 'add':
-      return (
-        edit.nodeType === 'Keyboard' ||
-        edit.nodeType === 'Pad' ||
-        edit.nodeType === 'MidiIn' ||
-        edit.nodeType === 'MidiOut' ||
-        edit.nodeType === 'MidiMonitor' ||
-        edit.nodeType === 'Tip' ||
-        edit.nodeType === 'Slider'
-      )
+      return META_NODES.has(edit.nodeType)
     case 'connect':
-      return sends(edit.from)
+      return sends(edit.from) || (!!edit.notes && sends(edit.to))
     case 'disconnect':
       return sends(edit.edge)
     case 'delete':
@@ -101,6 +97,12 @@ const startOf = (document: string) =>
 
 /** How the code names things of the runtime, with an import line for those it does not have. */
 export type RuntimeName = 'play' | 'Clock' | 'wamParam'
+/** Which of the two names of what a script gets of wada-wada has each: `wamParam` is of the plugins. */
+const SOURCE: Record<RuntimeName, string> = {
+  play: RUNTIME,
+  Clock: RUNTIME,
+  wamParam: '@wada-wada/plugins',
+}
 export function runtimeNames(
   document: string,
   program: Program,
@@ -109,9 +111,10 @@ export function runtimeNames(
 ): Partial<Record<RuntimeName, string>> {
   const found: Partial<Record<RuntimeName, string>> = {}
   for (const statement of program.body) {
-    if (statement.type !== 'ImportDeclaration' || statement.source.value !== RUNTIME) continue
+    if (statement.type !== 'ImportDeclaration') continue
     for (const specifier of statement.specifiers as AnyNode[])
       for (const name of wanted) {
+        if (statement.source.value !== SOURCE[name]) continue
         if (specifier.type === 'ImportNamespaceSpecifier')
           found[name] ??= `${specifier.local.name}.${name}`
         else if (specifier.imported?.name === name) found[name] = specifier.local.name
@@ -122,13 +125,10 @@ export function runtimeNames(
     if (program.names.has(name)) refuse(`\`${name}\` is already used for something else`)
     found[name] = name
   }
-  if (missing.length) {
-    const at = startOf(document)
-    changes.push({
-      from: at,
-      to: at,
-      insert: `import { ${missing.join(', ')} } from "${RUNTIME}";\n`,
-    })
+  const at = startOf(document)
+  for (const source of new Set(missing.map((name) => SOURCE[name]))) {
+    const names = missing.filter((name) => SOURCE[name] === source)
+    changes.push({ from: at, to: at, insert: `import { ${names.join(', ')} } from "${source}";\n` })
   }
   return found
 }
@@ -688,6 +688,9 @@ function connectEvent(
     return connectTip(document, source!, target!)
   if (source!.type === 'Slider' || target!.type === 'Slider')
     return connectSlider(document, source!, target!, edit)
+  // a plugin that takes MIDI, or sends it, has a port for notes
+  if (source!.midi || target!.midi)
+    return connectNotes(document, graph, instruments, source!, target!)
   const sender = checkConnect(graph, source!, target!)
 
   if (sender)
@@ -702,12 +705,53 @@ function connectEvent(
   return connectClip(document, program(), instruments, instrument, from)
 }
 
+/** What a sender keeps in its list for a node: a plugin by `jig:` and its id, the others as ever. */
+const entryFor = (graph: Graph, id: string) => {
+  const node = graph.nodes.find((n) => n.id === id)
+  return node && !isEventNode(node) && node.midi ? `${JIG_PREFIX}${id}` : entryOf(id)
+}
+
+/**
+ * Notes to a plugin, from what sends them (a keyboard, a pad, a MIDI input, a sequence), or from a plugin to what shows or
+ * plays them. The plugin is `jig:` and its id in the list of the sender, and a plugin that sends has a list of its own, by id.
+ */
+function connectNotes(
+  document: string,
+  graph: Graph,
+  instruments: Instrument[],
+  source: GraphNode,
+  target: GraphNode,
+): Change[] {
+  if (source.id === target.id) refuse('a plugin does not play itself')
+  if (graph.edges.some((e) => e.from === source.id && e.to === target.id))
+    refuse('already connected')
+  if (source.midi && !isEventNode(source)) {
+    if (!source.midi.out) refuse(`${source.id} sends no notes`)
+    if (!['Instrument', 'MidiOut', 'MidiMonitor', 'Keyboard', 'Pad'].includes(target.type))
+      refuse('notes of a plugin go to an instrument, a keyboard, a pad, a monitor or a MIDI output')
+    if (reaches(graph, target.id, source.id))
+      refuse('that would be a loop: the notes would come back to where they started')
+    const entry =
+      target.type === 'Instrument' ? instrumentOf(instruments, target.id)!.name : target.id
+    return arrange(document, ({ jigs }) => {
+      const was = jigs[source.id] ?? {}
+      jigs[source.id] = { ...was, instruments: [...(was.instruments ?? []), entry] }
+    })
+  }
+  if (!target.midi?.in) refuse(`${target.id} takes no notes`)
+  if (!['Keyboard', 'Pad', 'MidiIn', 'Clip'].includes(source.type))
+    refuse('notes go to a plugin from a sequence, a keyboard, a pad or a MIDI input')
+  if (reaches(graph, target.id, source.id))
+    refuse('that would be a loop: the notes would come back to where they started')
+  return connectSender(document, source.type, source.id, `${JIG_PREFIX}${target.id}`)
+}
+
 /** A pad or a MIDI input plays one instrument less. */
 function dropCable(list: Record<string, { instruments?: string[] }>, name: string, to: string) {
   const was = list[name]
   if (!was) return
   const { instruments: _, ...rest } = was
-  const left = (was.instruments ?? []).filter((i) => i !== entryOf(to))
+  const left = (was.instruments ?? []).filter((i) => i !== to)
   list[name] = left.length ? { ...rest, instruments: left } : rest
 }
 
@@ -750,23 +794,36 @@ function disconnectEvent(
       sliders[nameOf(edge!.from)] = rest
     })
 
+  // what the sender has in its list for the node that the cable goes to
+  const entry = entryFor(graph, edge!.to)
+  const starts = graph.nodes.find((n) => n.id === edge!.from)
+  // a plugin that sends notes keeps them in the block by its id
+  if (starts && !isEventNode(starts) && starts.midi)
+    return arrange(document, ({ jigs }) => {
+      const { instruments: played = [], ...rest } = jigs[edge!.from] ?? {}
+      const left = played.filter((i) => i !== entry)
+      if (left.length) jigs[edge!.from] = { ...rest, instruments: left }
+      else if (Object.keys(rest).length) jigs[edge!.from] = rest
+      else delete jigs[edge!.from]
+    })
+
   if (edge!.from.startsWith('keyboard:'))
     return arrange(document, ({ keyboards }) => {
       const keyboard = keyboards[nameOf(edge!.from)]
       if (keyboard)
         keyboards[nameOf(edge!.from)] = replaying(
           keyboard,
-          playedBy(keyboard).filter((i) => i !== entryOf(edge!.to)),
+          playedBy(keyboard).filter((i) => i !== entry),
         )
     })
 
   if (edge!.from.startsWith('pad:') || edge!.from.startsWith('midi:'))
     return arrange(document, ({ pads, midi }) =>
-      dropCable(edge!.from.startsWith('pad:') ? pads : midi, nameOf(edge!.from), edge!.to),
+      dropCable(edge!.from.startsWith('pad:') ? pads : midi, nameOf(edge!.from), entry),
     )
 
-  if (edge!.from.startsWith('clip:') && isNodeEntry(edge!.to))
-    return disconnectClip(document, edge!.from, edge!.to)
+  if (edge!.from.startsWith('clip:') && isNodeEntry(entry))
+    return disconnectClip(document, edge!.from, entry)
 
   return disconnectVoice(program(), edge!)
 }
@@ -828,8 +885,10 @@ function isEventEdit(graph: Graph, edit: Edit): boolean {
     case 'connect':
       return isEvent(edit.from) || isEvent(edit.to)
     case 'disconnect': {
-      const kind = graph.edges.find((e) => e.id === edit.edge)?.kind
-      return kind === 'event' || kind === 'tip' || kind === 'control'
+      const edge = graph.edges.find((e) => e.id === edit.edge)
+      // notes from a plugin to another are a `connectMidi` of the code
+      if (edge?.kind === 'event' && !isEvent(edge.from) && !isEvent(edge.to)) return false
+      return edge?.kind === 'event' || edge?.kind === 'tip' || edge?.kind === 'control'
     }
     case 'delete':
       return isEvent(edit.node)

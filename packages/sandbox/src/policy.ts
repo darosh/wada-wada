@@ -16,6 +16,7 @@ export const DEFAULT_POLICY = `# Where a script may load code and data from: one
 # "media" in front makes it a source of samples, which are not run.
 https://cdnjs.cloudflare.com/ajax/libs/
 https://cdn.jsdelivr.net/npm/
+https://strandz.it/jig-essentials/plugins/
 media https://cdn.freesound.org/previews/
 `
 

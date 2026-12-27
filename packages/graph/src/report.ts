@@ -23,6 +23,8 @@ export interface ReportNode {
   bases?: string[]
   /** A Web Audio Module: it has the functions of one, whatever it extends. */
   wam?: boolean
+  /** What a plugin takes and sends as MIDI, from its profile. */
+  midi?: { in: boolean; out: boolean }
   site?: number
   part?: ReportPart
   /** The calls that led to its function, as sites, outermost first. Only in setup code. */
@@ -48,6 +50,8 @@ export interface ReportEdge {
   from: string
   to: string
   param?: string
+  /** The cable of MIDI that a plugin sends to another: no sound goes through it. */
+  midi?: boolean
   output: number
   input: number
   sites: number[]
@@ -219,6 +223,7 @@ export function buildGraph(input: Report, sites: SourceSite[]): Graph {
         type: node.type,
         ...(node.bases ? { bases: node.bases } : {}),
         ...(node.wam ? { wam: true } : {}),
+        ...(node.midi ? { midi: node.midi } : {}),
         source,
         inputs: node.inputs,
         outputs: node.outputs,
@@ -263,13 +268,14 @@ export function buildGraph(input: Report, sites: SourceSite[]): Graph {
     const from = ids.get(edge.from)
     const to = ids.get(edge.to)
     if (!from || !to) return []
-    const { param, output, input, live, total } = edge
+    const { param, output, input, live, total, midi } = edge
     const ports = output || input ? `:${output}:${input}` : ''
     return {
-      id: `${from}>${to}${param ? `.${param}` : ''}${ports}`,
+      id: `${from}>${to}${param ? `.${param}` : ''}${midi ? '@midi' : ''}${ports}`,
       from,
       to,
-      kind: param ? ('modulation' as const) : ('audio' as const),
+      kind: midi ? ('event' as const) : param ? ('modulation' as const) : ('audio' as const),
+      ...(midi ? { outPort: 'out:note', inPort: 'in:note' } : {}),
       param,
       output,
       input,

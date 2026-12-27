@@ -82,3 +82,15 @@ export function wamParam(node: WamTarget, id: string, options: WamParamOptions =
   }
   return source.offset
 }
+
+/**
+ * Fetches the code of several Web Audio Modules at once, and gives back what each exports first (the class that makes it), in the order
+ * of the URLs: `const [Reverb, Delay] = await preloadWam([urlA, urlB])`. A browser takes `import()` one after the other when a script
+ * awaits each in turn, and these go together; what is fetched is kept, so a later `import()` of the same URL is not a second fetch.
+ */
+export async function preloadWam(urls: string[]): Promise<unknown[]> {
+  const modules = await Promise.all(
+    urls.map((url) => import(/* @vite-ignore */ url) as Promise<{ default?: unknown }>),
+  )
+  return modules.map((module) => module.default ?? module)
+}

@@ -83,6 +83,9 @@ export function requestsOf(source: string): HostRequest[] {
         const { callee } = node
         if (callee.type === 'Identifier' && callee.name === 'fetch')
           add(node.arguments[0], 'connect')
+        // a Jig is a URL whose code runs (`loadJig(ctx, url)` of the library)
+        else if (callee.type === 'Identifier' && callee.name === 'loadJig')
+          add(node.arguments[1], 'script')
         else if (callee.type === 'MemberExpression' && callee.property.name === 'addModule')
           add(node.arguments[0], 'script')
         break

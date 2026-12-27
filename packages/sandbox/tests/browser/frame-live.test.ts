@@ -1,7 +1,14 @@
 // `frame` while it plays: what is measured, changed from the app, played and extended.
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vite-plus/test'
 import loudness from 'virtual:wada-loudness'
-import runtime from 'virtual:wada-runtime'
+import transport from 'virtual:wada-lib/transport'
+import runtimeSource from 'virtual:wada-lib/runtime'
+
+/** What the frame is sent of the libraries that code imports. */
+const runtime = [
+  { specifier: '@wada-wada/transport', source: transport },
+  { specifier: '@wada-wada/runtime', source: runtimeSource },
+]
 import { fixture } from '../fixtures.ts'
 import { fromClick } from './click.ts'
 import { ask, connect, live, reset, run } from './frame-harness.ts'
@@ -231,7 +238,7 @@ test('a run with libraries tweaked and the runtime imported has no error', async
     `import { clip } from '@wada-wada/runtime';
 const ctx = new AudioContext();
 new OscillatorNode(ctx).connect(ctx.destination);`,
-    { libraryTweaks: true, runtime },
+    { libraryTweaks: true, libraries: runtime },
   )
   expect(state.errors).toEqual([])
 })
@@ -254,7 +261,10 @@ osc.start();
 })
 
 test('the clips of a pattern are listed, play notes, and are stopped and started by id', async () => {
-  const state = await sound(fixture('seq-three-voices'), { runtime, instrumentSites: [] })
+  const state = await sound(fixture('seq-three-voices'), {
+    libraries: runtime,
+    instrumentSites: [],
+  })
   expect(state.errors).toEqual([])
   await vi.waitFor(async () => expect((await live()).clips.length).toBeGreaterThan(0))
   const [clip] = (await live()).clips

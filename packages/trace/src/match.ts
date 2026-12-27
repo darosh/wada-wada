@@ -276,7 +276,8 @@ function asMade(
   return `__w.setBack(${name}, '${key}')`
 }
 
-const RUNTIME = '@wada-wada/runtime'
+/** What a script gets of wada-wada is under two names: the library of patterns, and the plugins. */
+const RUNTIME = new Set(['@wada-wada/runtime', '@wada-wada/plugins'])
 
 /** What of the runtime makes a clip. */
 const MAKES_CLIPS = new Set(['play', 'clip'])
@@ -300,7 +301,7 @@ function statement(node: AnyNode, source: string): Statement {
     movable: false,
     module: /^(Import|Export)/.test(node.type),
   }
-  if (node.type === 'ImportDeclaration' && node.source.value === RUNTIME) {
+  if (node.type === 'ImportDeclaration' && RUNTIME.has(node.source.value)) {
     found.runtime = true
     found.module = false
     found.movable = true

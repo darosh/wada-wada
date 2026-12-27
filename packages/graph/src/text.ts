@@ -63,6 +63,7 @@ type Arranged = Required<
     | 'tips'
     | 'infos'
     | 'sliders'
+    | 'jigs'
     | 'collapsed'
   >
 >
@@ -83,6 +84,7 @@ export function arrange(document: string, change: (meta: Arranged) => void) {
   const tips = { ...meta?.tips }
   const infos = { ...meta?.infos }
   const sliders = { ...meta?.sliders }
+  const jigs = { ...meta?.jigs }
   const collapsed = { ...meta?.collapsed }
   change({
     nodes,
@@ -97,6 +99,7 @@ export function arrange(document: string, change: (meta: Arranged) => void) {
     tips,
     infos,
     sliders,
+    jigs,
     collapsed,
   })
   for (const [name, group] of Object.entries(groups)) if (!group.members.length) delete groups[name]
@@ -114,6 +117,7 @@ export function arrange(document: string, change: (meta: Arranged) => void) {
     tips,
     infos,
     sliders,
+    jigs,
     collapsed,
   }
   // a list that is empty is not written

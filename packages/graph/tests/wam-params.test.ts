@@ -93,3 +93,34 @@ test('a node that is no module, or has no source, takes no state', () => {
     /not a module/,
   )
 })
+
+test('the state of a Jig is written in the options of loadJig, which is where a plugin is given it', () => {
+  const state = { values: { mix: 40 }, state: { sample: { $bytes: 'AQL/' } } }
+  const write = (code: string, call: string) => {
+    const graph = sited(code, call)
+    return applyAll(
+      code,
+      editChanges(code, graph, { type: 'setState', node: graph.nodes[0]!.id, state }),
+    )
+  }
+  // no options: they are made
+  const call = "loadJig(ctx, 'https://example.org/p/')"
+  const bare = write(`const ctx = new AudioContext()\nconst delay = await ${call}\n`, call)
+  expect(bare).toContain(`loadJig(ctx, 'https://example.org/p/', { state: {`)
+  expect(bare).toContain('"values": { "mix": 40 }')
+  expect(bare).not.toContain('setState')
+  // options without a state: one is added after what is there
+  const options = "loadJig(ctx, 'https://example.org/p/', { tempo: 100 })"
+  const added = write(`const delay = await ${options}\n`, options)
+  expect(added).toContain('{ tempo: 100, state: {')
+  // a state that is there is replaced, and what is around it stays
+  const old =
+    "loadJig(ctx, 'https://example.org/p/', { state: { values: { mix: 1 } }, tempo: 100 })"
+  const replaced = write(`const delay = await ${old}\n`, old)
+  expect(replaced).not.toContain('"mix": 1 ')
+  expect(replaced.match(/state:/g)).toHaveLength(1)
+  expect(replaced).toContain('tempo: 100 })')
+  // empty options
+  const empty = "loadJig(ctx, 'https://example.org/p/', {})"
+  expect(write(`const delay = await ${empty}\n`, empty)).toContain('{ state: {')
+})

@@ -103,9 +103,11 @@ if (voice !== undefined) await sandbox.release(voice)
 
 ### Patterns
 
-Code can import `@wada-wada/runtime`: the sandbox sends the bundle into the iframe and maps the name with an import map, only when the code mentions it. Clips made with `play()` (see `packages/runtime`) are in `live().clips` as `{ id, name, state }`, and `clip(id, "start" | "stop")` launches them. Nodes made by instruments that a pattern plays are one template per source line, as for timers.
+Code can import libraries by name (`@wada-wada/runtime`, `@wada-wada/plugins`, `@wada-wada/transport`): the sandbox sends the source of those that the code mentions, and of what they need, into the iframe, which makes a module of each and points the imports at it. Clips made with `play()` (see `packages/runtime`) are in `live().clips` as `{ id, name, state }`, and `clip(id, "start" | "stop")` launches them. Nodes made by instruments that a pattern plays are one template per source line, as for timers.
 
-The bundle is the virtual module `virtual:wada-runtime`, made by the plugin in `vite.runtime.ts` at the root of the repository. **A project that uses the sandbox adds `runtimeBundle()` to its Vite config**, for the app, its tests and its build. Without it the sandbox does not load.
+**Which libraries there are is not the sandbox's to say.** `createSandbox(code, { libraries })` takes a map of names to `{ source(), needs?, gui? }` (`library-registry.ts`), so the app can add one, or replace one with its own build (a faster one in development, one that it has already loaded), and the code does not change. The defaults are those of this repository, the virtual modules `virtual:wada-lib/<name>` made by the plugin in `vite.runtime.ts` at the root of the repository. **A project that uses the sandbox adds `runtimeBundle()` to its Vite config**, for the app, its tests and its build. Without it the sandbox does not load.
+
+A library with `gui: true` makes windows for nodes (`@wada-wada/plugins-gui`). It is loaded in the frame whenever a window is opened, even if the code imports none of it, and says how, as it loads: `__w.guiHandler({ window(node, host), info(node) })`. The frame asks each handler, in turn, for the window of a node and for what it says of itself. The sandbox itself knows nothing of Jigs or Web Audio Modules, but for finding the parameters of a module that has them.
 
 ### Outputs
 

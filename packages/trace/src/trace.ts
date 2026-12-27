@@ -39,8 +39,8 @@ const NOT_NODES = /^create(Buffer|PeriodicWave|Element|ElementNS|TextNode|Object
 
 /**
  * `new GainNode(…)` or `ctx.createGain(…)`, and not a call that may make nodes inside. Also
- * `Module.createInstance(…)` of a Web Audio Module, which makes its node later, and gives it back
- * in a promise.
+ * `Module.createInstance(…)` of a Web Audio Module, or `loadJig(…)` of a Jig, which make their node
+ * later, and give it back in a promise.
  */
 const makesNode = (node: AnyNode) => {
   const { callee } = node
@@ -48,7 +48,10 @@ const makesNode = (node: AnyNode) => {
   if (NOT_NODES.test(name)) return false
   return node.type === 'NewExpression'
     ? name.endsWith('Node')
-    : callee.type === 'MemberExpression' && (/^create[A-Z]/.test(name) || name === 'createInstance')
+    : (callee.type === 'MemberExpression' &&
+        (/^create[A-Z]/.test(name) || name === 'createInstance')) ||
+        // `loadJig(ctx, url)` of the library: a Jig, made later and given back in a promise
+        (callee.type === 'Identifier' && name === 'loadJig')
 }
 
 function literals(node: AnyNode, offset: number): SourceLiteral[] {

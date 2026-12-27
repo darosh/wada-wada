@@ -12,6 +12,7 @@ test.each([
   [`const m = await import('${A}')`, 'script'],
   [`await ctx.audioWorklet.addModule('${A}')`, 'script'],
   [`new Worker('${A}')`, 'script'],
+  [`await loadJig(ctx, '${A}')`, 'script'],
   [`await fetch('${A}')`, 'connect'],
   [`new EventSource('${A}')`, 'connect'],
   [`new Audio('${A}')`, 'media'],

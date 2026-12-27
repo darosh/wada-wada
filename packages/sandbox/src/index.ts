@@ -34,10 +34,20 @@ import { frame } from './frame.ts'
 import { readings } from './frame-readings.ts'
 import { taps } from './frame-taps.ts'
 import { libraries } from './libraries.ts'
+import { DEFAULT_LIBRARIES, librariesFor, type Libraries } from './library-registry.ts'
 import { allows, cspOf, DEFAULT_POLICY, lineFor, parsePolicy, type PolicyLine } from './policy.ts'
-import type { ClipLive, ClipNote, FrameLive, FrameState, FrameStatus, Request } from './protocol.ts'
+import type {
+  ClipLive,
+  ClipNote,
+  FrameLive,
+  FrameState,
+  FrameStatus,
+  GuiPart,
+  MidiMessage,
+  Request,
+} from './protocol.ts'
 
-export type { ClipLive, ClipNote, Note }
+export type { ClipLive, ClipNote, GuiPart, MidiMessage, Note }
 
 export interface Snapshot extends FrameStatus {
   graph: Graph
@@ -72,6 +82,8 @@ export interface Live extends FrameStatus {
   clips: ClipLive[]
   /** The notes that clips made since the last call. */
   notes: ClipNote[]
+  /** What plugins sent as MIDI since the last call: the node is its id in the graph. */
+  midi: MidiMessage[]
   /** What each tagged `console.info` said last, by id. */
   says: Record<string, string>
 }
@@ -110,6 +122,12 @@ export interface Sandbox {
   setProp(node: string, prop: string, value: Primitive, keep: boolean): Promise<string | undefined>
   /** Opens or closes the GUI of a module, one at a time. Answers why not, if it cannot. */
   gui(node: string, open: boolean): Promise<string | undefined>
+  /** Shows or hides a part of the GUI that is open (`FrameStatus.gui.parts`). */
+  guiPart(part: string, on: boolean): Promise<void>
+  /** What is shown of the parts of the GUIs, as the app kept it: sent before one is opened. */
+  guiView(view: Record<string, boolean>): Promise<void>
+  /** What a module says of itself, as the lines of a table: its name, version and what it is for. */
+  info(node: string): Promise<[string, string][]>
   /** The state of a module as it is now (what `getState` says), or nothing when it has none to give. */
   state(node: string): Promise<unknown>
   /** The frame is over this place of the page, for the GUI that is open; none: out of sight. */
@@ -174,6 +192,8 @@ export interface Sandbox {
   clip(id: number, action: 'start' | 'stop'): Promise<void>
   /** Lets go of the voice of a played note. */
   release(voice: number): Promise<void>
+  /** A MIDI message to a plugin that takes it, by its node id in the graph. */
+  sendMidi(node: string, bytes: number[]): Promise<void>
   /** Starts audio. Call it from a click or key press. */
   resume(): Promise<void>
   dispose(): void
@@ -182,6 +202,11 @@ export interface Sandbox {
 export interface SandboxOptions {
   /** How long to wait for an answer before giving up, in ms. */
   timeout?: number
+  /**
+   * How long to wait for the end of the top level of the code, which may be waiting for files from the net. As
+   * `timeout` unless it is more.
+   */
+  runTimeout?: number
   /**
    * Special handling for code that uses libraries, on by default: Tone.js gets a
    * plain AudioContext and its nodes are named after its objects, and nodes made
@@ -199,6 +224,8 @@ export interface SandboxOptions {
    * letting it use the device. Moving to or from the default needs a new sandbox.
    */
   sink?: string
+  /** The libraries that code may import by name, see `library-registry.ts`. Those of this repository if not given. */
+  libraries?: Libraries
   /** The hosts that the code may load from, see `policy.ts`. The default policy if not given. */
   policy?: PolicyLine[]
   /** More hosts for this sandbox only, not part of the policy. */
@@ -213,6 +240,11 @@ export interface SandboxOptions {
   /** What is muted and soloed from the first sound on, see `setMix`. */
   mix?: Mix
   /**
+   * CSS custom properties (`--text`) that the page of the frame has: the colours of the app, which the panels that are
+   * drawn there for a module take, so that the app is the one place that says them.
+   */
+  vars?: Record<string, string>
+  /**
    * Keep the iframe on `dispose`, for the next sandbox. So it is anyway once the
    * browser asked for a tap in it, which a new one would need again.
    */
@@ -222,7 +254,6 @@ export interface SandboxOptions {
 const DEFAULT_LINES = parsePolicy(DEFAULT_POLICY).lines
 
 /** What user code imports to get patterns and clocks, see `packages/runtime`. */
-const RUNTIME = '@wada-wada/runtime'
 
 // Libraries may be imported from the hosts of the security policy, and no other host is allowed.
 // User code can still send data to them in a URL. See doc/concept/architecture.md and `policy.ts`.
@@ -370,7 +401,9 @@ function createFrame(csp: string, sink?: string): Frame {
   iframe.setAttribute('sandbox', sink ? 'allow-scripts allow-same-origin' : 'allow-scripts')
   iframe.allow = 'autoplay; speaker-selection'
   iframe.style.cssText = HIDDEN
-  iframe.title = 'wada-wada sandbox'
+  // a title would show as a tooltip over the GUI of a module that lies over the page: it is named for a screen reader only
+  iframe.setAttribute('aria-label', 'wada-wada sandbox')
+  iframe.dataset.wadaSandbox = ''
   iframe.tabIndex = -1
   iframe.srcdoc = page(csp)
 
@@ -565,13 +598,16 @@ export function createSandbox(
   document_: string,
   {
     timeout = 5000,
+    runTimeout = 0,
     libraryTweaks = true,
     warmup = false,
     sink,
+    libraries: libraryList = DEFAULT_LIBRARIES,
     policy = DEFAULT_LINES,
     once = [],
     silent = false,
     mix,
+    vars,
     keep,
   }: SandboxOptions = {},
 ): Sandbox {
@@ -635,14 +671,14 @@ export function createSandbox(
     else host.park()
   }
 
-  const expect = <T>(id: number) =>
+  const expect = <T>(id: number, limit = timeout) =>
     new Promise<T>((resolve, reject) => {
       if (disposed) return reject(disposed)
       asked.add(id)
       // a run that never answers, such as an endless loop, ends the sandbox
       const timer = setTimeout(
-        () => dispose(new Error(`no answer from the sandbox in ${timeout} ms`)),
-        timeout,
+        () => dispose(new Error(`no answer from the sandbox in ${limit} ms`)),
+        limit,
       )
       const done = () => (clearTimeout(timer), asked.delete(id))
       waiting.set(id, {
@@ -655,11 +691,11 @@ export function createSandbox(
   const loaded = usable ? ready : expect<void>(0)
   loaded.catch(() => {}) // reported by whoever asks next
 
-  const ask = async <T>(request: Request) => {
+  const ask = async <T>(request: Request, limit?: number) => {
     if (disposed) throw disposed
     await loaded
     const id = ++host.nextId
-    const answer = expect<T>(id)
+    const answer = expect<T>(id, limit)
     if (!disposed) port.postMessage({ id, request })
     return answer
   }
@@ -696,7 +732,12 @@ export function createSandbox(
       const data = answer.scopes[`${key}|${output}`]
       if (data) scopes[scopeId(target)] = data
     }
-    return { ...answer, clips: inTextOrder(answer.clips, current), nodes, scopes }
+    // from the node of the frame to that of the graph
+    const midi = answer.midi.flatMap((m) => {
+      const id = graph.nodes.find((n) => n.key === m.node)?.id
+      return id ? [{ ...m, node: id }] : []
+    })
+    return { ...answer, clips: inTextOrder(answer.clips, current), nodes, scopes, midi }
   }
 
   const change = (values: [number, number][]) => ask<number[]>({ type: 'numbers', values })
@@ -760,16 +801,14 @@ export function createSandbox(
     const { next, code: added, imports, names } = found
     current = next
     const answer = extending.then(async () => {
-      const runtime = added.includes(RUNTIME)
-        ? (await import('virtual:wada-runtime')).default
-        : undefined
+      const libraries = await librariesFor(libraryList, added)
       const voiced = instrumentSites(next)
       return ask<FrameState>({
         type: 'extend',
         code: added,
         imports,
         names,
-        runtime,
+        libraries,
         instrumentSites: voiced,
       })
     })
@@ -794,25 +833,27 @@ export function createSandbox(
   const run = async () => {
     const { files } = current
     // only code that imports it pays for sending it
-    const runtime = code.includes(RUNTIME)
-      ? (await import('virtual:wada-runtime')).default
-      : undefined
+    const libraries = await librariesFor(libraryList, code)
     // what an instrument makes is a voice, also when setup plays it: as in a warm-up
     const meter = (await import('virtual:wada-loudness')).default
     return toSnapshot(
-      await ask<FrameState>({
-        type: 'run',
-        code,
-        files,
-        libraryTweaks,
-        runtime,
-        meter,
-        warmup,
-        instrumentSites: instrumentSites(current),
-        sink: silent ? '' : (sink ?? ''),
-        silent,
-        mix: mixed,
-      }),
+      await ask<FrameState>(
+        {
+          type: 'run',
+          code,
+          files,
+          libraryTweaks,
+          libraries,
+          meter,
+          warmup,
+          instrumentSites: instrumentSites(current),
+          sink: silent ? '' : (sink ?? ''),
+          silent,
+          mix: mixed,
+          vars,
+        },
+        Math.max(timeout, runTimeout),
+      ),
     )
   }
   const snapshot = async () => toSnapshot(await ask<FrameState>({ type: 'report' }))
@@ -829,6 +870,10 @@ export function createSandbox(
     return ask<number | undefined>({ type: 'play', name, args, silent })
   }
   const release = (voice: number) => ask<void>({ type: 'release', voice })
+  const sendMidi = async (node: string, bytes: number[]) => {
+    const key = graph.nodes.find((n) => n.id === node)?.key
+    if (key) await ask<void>({ type: 'midi', key, bytes })
+  }
 
   /** What the code can make, held against what it has made. */
   const progress = () => {
@@ -907,8 +952,31 @@ export function createSandbox(
     gui: async (node, open) => {
       const key = graph.nodes.find((n) => n.id === node)?.key
       return key
-        ? ask<string | undefined>({ type: 'gui', key, open })
+        ? ask<string | undefined>({
+            type: 'gui',
+            key,
+            open,
+            // what draws the parameters of a module that has none of its own: the frame keeps it once it has it
+            // the libraries that make windows are loaded in the frame whenever one is opened
+            ...(open ? { libraries: await librariesFor(libraryList, '', { gui: true }) } : {}),
+          })
         : 'no node is there to show a GUI of'
+    },
+    guiPart: async (part, on) => {
+      await ask<void>({ type: 'guiPart', part, on })
+    },
+    guiView: async (view) => {
+      await ask<void>({ type: 'guiView', view })
+    },
+    info: async (node) => {
+      const key = graph.nodes.find((n) => n.id === node)?.key
+      return key
+        ? ask<[string, string][]>({
+            type: 'info',
+            key,
+            libraries: await librariesFor(libraryList, '', { gui: true }),
+          })
+        : []
     },
     state: async (node) => {
       const key = graph.nodes.find((n) => n.id === node)?.key
@@ -941,6 +1009,7 @@ export function createSandbox(
     play: (name, note) => play(name, note),
     clip: (id, action) => ask<void>({ type: 'clip', id, action }),
     release,
+    sendMidi,
     resume: () => ask<void>({ type: 'resume' }),
     dispose: () => dispose(),
   }

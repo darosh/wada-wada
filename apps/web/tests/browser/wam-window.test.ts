@@ -70,7 +70,7 @@ afterEach(() => {
   forgetPlaces()
 })
 
-const frame = () => document.querySelector<HTMLIFrameElement>('iframe[title="wada-wada sandbox"]')!
+const frame = () => document.querySelector<HTMLIFrameElement>('iframe[data-wada-sandbox]')!
 const windowEl = () => document.querySelector<HTMLElement>('[data-wam-window]')
 const slot = () => document.querySelector<HTMLElement>('[data-wam-slot]')!
 const layerOf = (el: Element) => Number(getComputedStyle(el).zIndex)
@@ -214,15 +214,15 @@ test('nothing plays, no window: a click on a module opens none', async () => {
   expect(document.body.textContent).not.toContain('run the code')
 }, 40_000)
 
-test('a module that has no GUI has the bar of its state, and no body, nor a message', async () => {
+test('a module that has no GUI has its parameters as the window, with no buttons for parts, nor a message', async () => {
   const id = await started(
     MODULE.replace('async createGui() {', 'async createGui() { return undefined\n'),
   )
   session.openGuiOf(id)
-  await vi.waitFor(() => expect(session.guiNone).toBe(true))
-  expect(windowEl()).not.toBeNull()
+  await vi.waitFor(() => expect(document.querySelector('[data-wam-slot]')).not.toBeNull())
+  expect(session.guiNone).toBe(false)
+  expect(session.guiParts).toBeUndefined()
   expect(document.querySelector('[data-wam-bar]')).not.toBeNull()
-  expect(document.querySelector('[data-wam-slot]')).toBeNull()
   expect(document.body.textContent).not.toContain('No GUI')
   expect(document.body.textContent).not.toContain('undefined')
 }, 40_000)
@@ -238,4 +238,37 @@ test('Save gives the state of the module as it is now, to be written in the code
   expect(saved[0]!.node).toBe(id)
   expect(saved[0]!.state.parameterValues.gain.value).toBeCloseTo(0.31, 2)
   await vi.waitFor(() => expect(document.body.textContent).toContain('saved in the code'))
+}, 40_000)
+
+const info = () => document.querySelector<HTMLElement>('[data-wam-info]')
+
+test('the information of a module is shown in the place of its GUI, and the GUI comes back', async () => {
+  const id = await started(MODULE)
+  session.openGuiOf(id)
+  await vi.waitFor(() => expect(slot()).not.toBeNull())
+  expect(info()).toBeNull()
+  const before = windowEl()!.getBoundingClientRect().height
+  windowEl()!.querySelector<HTMLButtonElement>('[data-action="info"]')!.click()
+  await vi.waitFor(() => expect(info()).not.toBeNull())
+  const rows = [...info()!.querySelectorAll('tr')].map((r) => r.textContent)
+  expect(rows.some((r) => /Vendor\s*t$/.test(r!.trim()))).toBe(true)
+  expect(rows.some((r) => /Name\s*Params/.test(r!.trim()))).toBe(true)
+  // the GUI is not shown with it, nor the buttons for its parts, and the button is on
+  expect(slot()).toBeNull()
+  // the switch of the parts stays, to leave the table by
+  expect(windowEl()!.querySelector('[data-part="params"]')).not.toBeNull()
+  expect(windowEl()!.querySelector('[data-action="info"]')!.getAttribute('aria-pressed')).toBe(
+    'true',
+  )
+  expect(windowEl()!.getBoundingClientRect().height).toBeGreaterThan(100)
+  // it is the same for the next module, and after the window is closed
+  session.closeGui()
+  session.openGuiOf(id)
+  await vi.waitFor(() => expect(info()).not.toBeNull())
+  windowEl()!.querySelector<HTMLButtonElement>('[data-action="info"]')!.click()
+  await vi.waitFor(() => expect(info()).toBeNull())
+  await vi.waitFor(() => expect(slot()).not.toBeNull())
+  await vi.waitFor(() =>
+    expect(Math.abs(windowEl()!.getBoundingClientRect().height - before)).toBeLessThan(20),
+  )
 }, 40_000)

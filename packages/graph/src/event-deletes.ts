@@ -86,11 +86,11 @@ export function tidy(
 ): Change[] {
   const { meta } = readMeta(document)
   const played = keyboardsPlaying(meta, instrument)
-  const listing = [meta?.pads, meta?.midi].some((list) => holds(list, instrument))
+  const listing = [meta?.pads, meta?.midi, meta?.jigs].some((list) => holds(list, instrument))
   const sent = clipsSending(meta, id, instrument)
   if (!drop && !mentions(meta, id) && !played.length && !listing && !sent) return []
   return arrange(document, (meta) => {
-    const { nodes, cells, groups, keyboards, pads, midi, clips, tips, infos } = meta
+    const { nodes, cells, groups, keyboards, pads, midi, jigs, clips, tips, infos } = meta
     drop?.(meta)
     forgetTips(tips, id)
     forgetInfos(infos, id)
@@ -103,7 +103,9 @@ export function tidy(
         keyboard,
         playedBy(keyboard).filter((i) => i !== instrument),
       )
-    for (const list of [pads, midi]) letGo(list, instrument)
+    for (const list of [pads, midi, jigs]) letGo(list, instrument)
+    // a plugin with nothing of its own left in the block has no entry
+    for (const [key, was] of Object.entries(jigs)) if (!Object.keys(was).length) delete jigs[key]
   })
 }
 

@@ -2,7 +2,7 @@
 // is up, and a note that is held reaches to the right edge. It only tells, and keeps what
 // happened lately, so it has nothing to show of what was before the page was opened.
 import { chordName } from '../chord.ts'
-import { PICTURE } from '../config.ts'
+import { KNOB, PICTURE } from '../config.ts'
 import { rectData } from '../solid.ts'
 import type { Look, NodeKind } from './kind.ts'
 import type { Shape } from './shape.ts'
@@ -106,8 +106,12 @@ export const monitor: NodeKind<Monitor> = {
   say: ({ log = [], mode }) => (mode === 'info' ? chordName(heldOf(log)) : undefined),
   // the picture is not taken: only the word of the mode is pressed
   zoneAt: () => undefined,
-  cursor: (zone, off) => (zone === 'mode' && !off.has(zone) ? 'select' : undefined),
-  step: (_, from) => from,
+  cursor: (zone, off) => (zone === 'mode' && !off.has(zone) ? 'turn' : undefined),
+  // the word is turned like the type of an oscillator: a step of the drag is the other mode
+  step: (zone, from, pixels) =>
+    zone === 'mode' && Math.trunc(pixels / KNOB.perType) % 2
+      ? { ...from, mode: from.mode === 'info' ? 'roll' : 'info' }
+      : from,
   drag: (_, from) => from,
   click: (zone, from) =>
     zone === 'mode' ? { ...from, mode: from.mode === 'info' ? 'roll' : 'info' } : undefined,

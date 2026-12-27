@@ -1,5 +1,27 @@
 // Messages between the app and the sandbox iframe, over a MessageChannel.
 import type { Mix, NodeLive, Primitive, Report, ScopeData } from '@wada-wada/graph'
+import type { LibrarySource } from './library-registry.ts'
+
+/** What a host tells a library that makes windows of the module that it makes one for. */
+export interface GuiHostLike {
+  key: string
+  /** The GUI that the module made itself, when it has one. */
+  own?: HTMLElement
+  /** What the module says its parameters are: nothing for one that is made of ports of its own. */
+  params: Record<string, unknown>
+  setParam(id: string, value: number): void
+}
+export interface GuiWindowLike {
+  element: HTMLElement
+  /** Told what the module says a value is, as it changes by other means. */
+  update?(id: string, value: number): void
+  dispose?(): void
+}
+/** What a library tells the frame as it loads (`__w.guiHandler`), to make the windows of nodes, and to say what they are. */
+export interface GuiHandlerLike {
+  window(node: AudioNode, host: GuiHostLike): Promise<GuiWindowLike | undefined>
+  info(node: AudioNode): [string, string][] | undefined
+}
 
 /** One node output to look at, by the node's key. */
 export interface ScopeRequest {
@@ -19,8 +41,8 @@ export type Request =
       libraryTweaks: boolean
       /** Audio stays suspended and nothing is sent out. */
       warmup: boolean
-      /** The source of `@wada-wada/runtime`, when the code imports it. */
-      runtime?: string
+      /** The libraries that the code imports, with what they need. */
+      libraries?: LibrarySource[]
       /** The source of the worklet that measures loudness. */
       meter: string
       /** The sites of the code that are in an instrument: what they make is a voice. */
@@ -31,6 +53,8 @@ export type Request =
       silent: boolean
       /** What is muted and soloed from the start, by node key. */
       mix: Mix
+      /** CSS custom properties for the page of the frame, which the panels of a module are drawn with. */
+      vars?: Record<string, string>
     }
   | { type: 'report' }
   /**
@@ -42,7 +66,7 @@ export type Request =
       code: string
       imports: string[]
       names: string[]
-      runtime?: string
+      libraries?: LibrarySource[]
       instrumentSites: number[]
     }
   /** What is muted and soloed now, by node key. */
@@ -51,7 +75,13 @@ export type Request =
   | { type: 'sink'; device: string }
   | { type: 'set'; key: string; param: string; value: number }
   /** The GUI of a module is made or ended. Answered with why not, if it could not be made. */
-  | { type: 'gui'; key: string; open: boolean }
+  | { type: 'gui'; key: string; open: boolean; libraries?: LibrarySource[] }
+  /** A part of the GUI that is open is shown or hidden. */
+  | { type: 'guiPart'; part: string; on: boolean }
+  /** What is shown of the parts of a GUI, from now on, for every module. */
+  | { type: 'guiView'; view: Record<string, boolean> }
+  /** What the module says of itself, as lines of a table. */
+  | { type: 'info'; key: string; libraries?: LibrarySource[] }
   | { type: 'state'; key: string }
   /** Answered with why the browser refuses the value, if it does. */
   | { type: 'setProp'; key: string; prop: string; value: Primitive; keep: boolean }
@@ -76,6 +106,8 @@ export type Request =
   | { type: 'clip'; id: number; action: 'start' | 'stop' }
   /** Lets go of a voice at the current time. */
   | { type: 'release'; voice: number }
+  /** MIDI to a plugin that takes it, by the key of its node. */
+  | { type: 'midi'; key: string; bytes: number[] }
   | { type: 'resume' }
   /** Ends the run and forgets it, so that the frame can take another. */
   | { type: 'reset' }
@@ -92,7 +124,23 @@ export interface FrameStatus {
   /** Requests that the CSP of the frame refused, by what the browser reported. */
   refused: { url: string; directive: string }[]
   /** The GUI of a module that is open, and how big it is. */
-  gui?: { key: string; width: number; height: number }
+  gui?: {
+    key: string
+    width: number
+    height: number
+    /** The parts of the GUI that can be shown or hidden, and which are shown. Without them, it is one piece. */
+    parts?: GuiPart[]
+    /** One of the parts is shown at a time, as radio buttons do; else each is shown or hidden alone. */
+    exclusive?: boolean
+    /** What is shown of the parts, by id: the same for every module, as the app keeps it. */
+    view?: Record<string, boolean>
+  }
+}
+
+export interface GuiPart {
+  id: string
+  label: string
+  on: boolean
 }
 
 export interface FrameState extends FrameStatus {
@@ -127,10 +175,23 @@ export interface ClipNote {
   instrument?: string
 }
 
+/**
+ * A MIDI message that a plugin sent, a moment before it is heard. The time is on the clock of the system, as for
+ * `ClipNote`.
+ */
+export interface MidiMessage {
+  /** The key of the node of the plugin. */
+  node: string
+  at: number
+  bytes: number[]
+}
+
 export interface FrameLive extends FrameStatus {
   clips: ClipLive[]
   /** The notes made by clips since the last call. */
   notes: ClipNote[]
+  /** What plugins sent as MIDI since the last call. */
+  midi: MidiMessage[]
   /** What each tagged `console.info` said last, by id. */
   says: Record<string, string>
   nodes: Record<string, NodeLive>

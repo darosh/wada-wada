@@ -6,9 +6,7 @@ import { fromClick } from './click.ts'
 import { fixture } from '../fixtures.ts'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const frames = () => [
-  ...document.querySelectorAll<HTMLIFrameElement>('iframe[title="wada-wada sandbox"]'),
-]
+const frames = () => [...document.querySelectorAll<HTMLIFrameElement>('iframe[data-wada-sandbox]')]
 
 let open: Sandbox[] = []
 afterEach(() => {

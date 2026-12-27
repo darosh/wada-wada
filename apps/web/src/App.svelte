@@ -302,8 +302,10 @@
     if (edge)
       return /event|tip/.test(edge.kind) ? undefined : { node: edge.from, output: edge.output }
     const node = session.graph.nodes.find((n) => n.id === id)
-    // notes have no signal to look at
-    return node && !isEventNode(node) ? { node: id, output: 0 } : undefined
+    // notes have no signal to look at, nor has a plugin that only sends them
+    return node && !isEventNode(node) && !(node.midi && !node.outputs)
+      ? { node: id, output: 0 }
+      : undefined
   }
   // notes have no signal, but they can be looked at and removed
   const inspected = $derived(
@@ -335,9 +337,10 @@
       session.graph.nodes.some(
         (n) =>
           n.id === lead &&
-          ['MidiIn', 'MidiOut', 'MidiMonitor', 'Keyboard', 'Pad', 'Instrument', 'Clip'].includes(
-            n.type,
-          ),
+          (!!n.midi?.out ||
+            ['MidiIn', 'MidiOut', 'MidiMonitor', 'Keyboard', 'Pad', 'Instrument', 'Clip'].includes(
+              n.type,
+            )),
       )
       ? lead
       : undefined,
@@ -1104,8 +1107,16 @@
     closed: marks3d.closed,
   }}
   live={session.live}
-  onconnect={(from, to, param) =>
-    apply({ type: 'connect', from, to, param, range: rangeFor(from, to, param) })}
+  onconnect={(from, to, param, ports) =>
+    apply({
+      type: 'connect',
+      from,
+      to,
+      param,
+      range: rangeFor(from, to, param),
+      // from the port for notes of a plugin to that of another: `a.connectMidi(b)` of the code
+      ...(ports?.from === 'out:note' && ports.to === 'in:note' ? { notes: true } : {}),
+    })}
   onselect={select}
   onmove={(cells) => apply({ type: 'place', cells })}
   onpreview={(node, param, value) => editor?.preview(node, param, value)}

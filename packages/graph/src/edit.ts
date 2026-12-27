@@ -54,7 +54,15 @@ export type Edit =
    */
   | { type: 'importClips'; cps: number; clips: { name: string; pattern: string | string[] }[] }
   /** `range` is what a slider gets when it is connected. */
-  | { type: 'connect'; from: string; to: string; param?: string; range?: [number, number] }
+  | {
+      type: 'connect'
+      from: string
+      to: string
+      param?: string
+      range?: [number, number]
+      /** Notes, from the note port of a plugin to that of another: `a.connectMidi(b)`. */
+      notes?: boolean
+    }
   | { type: 'disconnect'; edge: string }
   | { type: 'delete'; node: string }
   | { type: 'move'; positions: Record<string, Position> }
@@ -145,9 +153,11 @@ function reference(program: Program, node: GraphNode) {
   if (isModule(node)) {
     // the node is what the module gives, and its context is the second argument of `createInstance`
     const call = awaited(creation)
-    const owner = call.arguments?.[1] as AnyNode | undefined
+    // `loadJig(context, url)` of a Jig gives the node itself, a module gives it as `.audioNode`
+    const jig = call.callee?.name === 'loadJig'
+    const owner = call.arguments?.[jig ? 0 : 1] as AnyNode | undefined
     const context = owner?.type === 'Identifier' ? (owner.name as string) : undefined
-    return { text: `${name}.audioNode`, context, statement, name }
+    return { text: jig ? name : `${name}.audioNode`, context, statement, name }
   }
   const owner =
     creation.type === 'NewExpression' ? creation.arguments[0] : (creation.callee.object as AnyNode)
@@ -358,10 +368,11 @@ function connect(
   document: string,
   program: Program,
   graph: Graph,
-  { from, to, param }: Extract<Edit, { type: 'connect' }>,
+  { from, to, param, notes }: Extract<Edit, { type: 'connect' }>,
 ): Change[] {
   const source = nodeOf(graph, from)
   const target = nodeOf(graph, to)
+  if (notes) return connectNotes(document, program, graph, source, target)
   if (source.outputs === 0) refuse(`${from} has no output`)
   if (!param && target.inputs === 0) refuse(`${to} has no input`)
   if (graph.edges.some((e) => e.from === from && e.to === to && e.param === param))
@@ -386,6 +397,41 @@ function connect(
 
   const { after, indent } = connectionPlace(document, program, a, b)
   return [...changes, insertAfter(document, after, `${indent}${a.text}.connect(${destination});`)]
+}
+
+/** Notes from a plugin to another: `a.connectMidi(b)`, which is no chain and has no parameter. */
+function connectNotes(
+  document: string,
+  program: Program,
+  graph: Graph,
+  source: GraphNode,
+  target: GraphNode,
+): Change[] {
+  if (!source.midi?.out) refuse(`${source.id} sends no notes`)
+  if (!target.midi?.in) refuse(`${target.id} takes no notes`)
+  if (source.id === target.id) refuse('a plugin does not play itself')
+  if (graph.edges.some((e) => e.kind === 'event' && e.from === source.id && e.to === target.id))
+    refuse('already connected')
+  const a = placeOf(program, source)
+  const b = placeOf(program, target)
+  if (a.context !== b.context) refuse('they may belong to different AudioContexts')
+  const { after, indent } = connectionPlace(document, program, a, b)
+  return [insertAfter(document, after, `${indent}${a.text}.connectMidi(${b.text});`)]
+}
+
+/** Takes out the statement `a.connectMidi(b)`, which is all that makes a cable of notes. */
+function disconnectNotes(document: string, program: Program, graph: Graph, id: string): Change[] {
+  const edge = graph.edges.find((e) => e.id === id) ?? refuse(`there is no cable ${id}`)
+  if (!edge.sources.length) refuse('the connection has no source')
+  return edge.sources.map(({ start, end }) => {
+    const call = program.at(start, end)
+    const statement = call && program.parent(call)
+    if (!call || method(call) !== 'connectMidi' || statement?.type !== 'ExpressionStatement')
+      refuse(`line ${lineOf(document, start)} is not a plain \`connectMidi\``)
+    if (!program.body.includes(statement!))
+      refuse(`line ${lineOf(document, start)} is not at the top level`)
+    return remove(document, statement!)
+  })
 }
 
 /**
@@ -751,7 +797,9 @@ function changes(document: string, graph: Graph, edit: Edit): Change[] {
     case 'connect':
       return connect(document, program, graph, edit)
     case 'disconnect':
-      return disconnect(document, program, graph, edit.edge)
+      return graph.edges.find((e) => e.id === edit.edge)?.kind === 'event'
+        ? disconnectNotes(document, program, graph, edit.edge)
+        : disconnect(document, program, graph, edit.edge)
     case 'delete':
       return removeAndForget(document, program, graph, edit.node)
     case 'paste':

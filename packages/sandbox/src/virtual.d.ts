@@ -4,8 +4,8 @@ declare module 'virtual:wada-loudness' {
   export default source
 }
 
-declare module 'virtual:wada-runtime' {
-  /** The source of `@wada-wada/runtime` as one module. */
+declare module 'virtual:wada-lib/*' {
+  /** The source of a library of this repository (`transport`, `runtime`, `plugins`, `plugins-gui`) as one module. */
   const source: string
   export default source
 }

@@ -2,7 +2,7 @@
 
 The library that user code imports, for patterns, clocks and instruments. It uses [undertone](https://github.com/liminal-hq/undertone) 0.3.0 for mini-notation and pattern math, and does the scheduling itself. It has no DOM dependency: a clock needs only an object with `currentTime`, such as an `AudioContext`. See `doc/concept/patterns.md` and `doc/concept/instruments.md`.
 
-In wada-wada, code imports it as `@wada-wada/runtime`, and the sandbox resolves that. See the README of `@wada-wada/sandbox` for what a project needs to do for this.
+In wada-wada, code imports it as `@wada-wada/runtime`, and the sandbox resolves that. What a script loads that is not its own, the plugins, is in [`@wada-wada/plugins`](../plugins/README.md): both names are the one module in the sandbox, so a transport is the same one in both. See the README of `@wada-wada/sandbox` for what a project needs to do for this.
 
 ## Usage
 
@@ -39,11 +39,9 @@ Options: `clock`, or `ctx` (and `cps`) to use a clock shared by the context; `qu
 
 When `globalThis.__w.note` exists, as in wada-wada, each event is also reported to it: `(clip, { note, time, length })`, with `time` in seconds of the audio clock. The note is the note of the word, or for a map of instruments the n-th key counted up from C1 (24). It is not an argument of the instrument. Without `__w` nothing is called.
 
-### `wamParam(node, id, options?): AudioParam`
+### `createTransport(ctx, options?): Transport`
 
-A parameter of a Web Audio Module, as an `AudioParam`, for a node to be connected to: `lfo.connect(wamParam(tremolo.audioNode, 'speed'))`. A module's parameters are values that it is told, and not `AudioParam`s, so this is one of a node of the library, which is read `rate` times a second (default 100), and what it says is told to the module.
-
-As for any `AudioParam`, what comes in is added to the value of the param itself, which is the value that the module's parameter had when this was made; set `.value` to say another. The sum is held to the range of the parameter, and is a whole number for a parameter that is one (`int`, `boolean`, `choice`). It is for a slow movement, a tremolo or a sweep: not for a signal that makes a sound.
+A tempo, a time signature, a loop, a playing flag and a position in beats, that plugins and patterns follow, see [`@wada-wada/transport`](../transport/README.md). `play(source, voices, { transport })` plays in its bars, while it plays: the clip does not start the transport, and `clock.cps` is its tempo. There can be as many as you want.
 
 ### Mini-notation
 

@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vite-plus/test'
 import { allows, cspOf, DEFAULT_POLICY, lineFor, parsePolicy } from '../../src/policy.ts'
 
-// what index.ts built before the policy existed
+// what index.ts built before the policy existed, and the plugins of Jig Essentials that the defaults have since
 const OLD_CSP =
-  "default-src 'none'; connect-src blob: https://cdn.freesound.org/previews/ https://cdnjs.cloudflare.com/ajax/libs/ https://cdn.jsdelivr.net/npm/ https://cdn.jsdelivr.net/sm/; media-src https://cdn.freesound.org/previews/; script-src 'unsafe-inline' blob: https://cdnjs.cloudflare.com/ajax/libs/ https://cdn.jsdelivr.net/npm/ 'wasm-unsafe-eval'"
+  "default-src 'none'; connect-src blob: https://cdn.freesound.org/previews/ https://cdnjs.cloudflare.com/ajax/libs/ https://cdn.jsdelivr.net/npm/ https://strandz.it/jig-essentials/plugins/ https://cdn.jsdelivr.net/sm/; media-src https://cdn.freesound.org/previews/; script-src 'unsafe-inline' blob: https://cdnjs.cloudflare.com/ajax/libs/ https://cdn.jsdelivr.net/npm/ https://strandz.it/jig-essentials/plugins/ 'wasm-unsafe-eval'"
 
 const normal = (csp: string) =>
   csp
@@ -67,7 +67,7 @@ describe('allows', () => {
 describe('cspOf', () => {
   test('once lines are in it', () => {
     expect(cspOf(lines(DEFAULT_POLICY), lines('https://unpkg.com/'))).toContain(
-      "script-src 'unsafe-inline' blob: https://cdnjs.cloudflare.com/ajax/libs/ https://cdn.jsdelivr.net/npm/ https://unpkg.com/",
+      "script-src 'unsafe-inline' blob: https://cdnjs.cloudflare.com/ajax/libs/ https://cdn.jsdelivr.net/npm/ https://strandz.it/jig-essentials/plugins/ https://unpkg.com/",
     )
   })
 })

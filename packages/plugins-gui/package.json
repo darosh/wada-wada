@@ -1,0 +1,20 @@
+{
+  "name": "@wada-wada/plugins-gui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The windows of the plugins: what a Jig's skin and editor draw, the controls made of its ports, and the same panel for the parameters of a Web Audio Module. Not needed by a script that only plays them.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test --passWithNoTests"
+  },
+  "dependencies": {
+    "@wada-wada/plugins": "workspace:*"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  }
+}

@@ -13,6 +13,8 @@
   },
   "dependencies": {
     "@wada-wada/graph": "workspace:*",
+    "@wada-wada/plugins": "workspace:*",
+    "@wada-wada/plugins-gui": "workspace:*",
     "@wada-wada/runtime": "workspace:*",
     "@wada-wada/trace": "workspace:*",
     "loudness-worklet": "catalog:"

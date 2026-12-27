@@ -13,7 +13,8 @@
     "test": "vp test --passWithNoTests"
   },
   "dependencies": {
-    "@liminal-hq/undertone": "0.3.0"
+    "@liminal-hq/undertone": "0.3.0",
+    "@wada-wada/transport": "workspace:*"
   },
   "devDependencies": {
     "vite-plus": "catalog:"

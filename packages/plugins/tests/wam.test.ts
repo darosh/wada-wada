@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
-import { wamParam, type WamTarget } from '../src/wam.ts'
+import { preloadWam, wamParam, type WamTarget } from '../src/wam.ts'
 
 /** The little of node's `process` that is used here. */
 interface Process {
@@ -178,4 +178,12 @@ test('a parameter that the module does not have is an error', async () => {
   } finally {
     for (const l of listeners) process.on('unhandledRejection', l)
   }
+})
+
+test('preloadWam gives what each module exports first, in the order of the URLs', async () => {
+  const [a, b] = await preloadWam([
+    'data:text/javascript,export default "first"',
+    'data:text/javascript,export default 2',
+  ])
+  expect([a, b]).toEqual(['first', 2])
 })

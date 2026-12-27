@@ -4,6 +4,7 @@
   // frame is put over the body.
   import { onMount, untrack } from 'svelte'
   import Panel from './Panel.svelte'
+  import SplitButton from './SplitButton.svelte'
   import type { Session } from './session.svelte.ts'
 
   let {
@@ -21,9 +22,17 @@
   /** The padding and border of a panel, on each side of the body, and its header and gap. */
   const SIDES = 18
   const TOP = 56
+  /** As narrow as the table of the information is. */
+  const INFO_WIDTH = 360
+  /** As wide as the bar is: the name, the parts, Info, Save and Close, so that a small GUI does not crowd them. */
+  const MIN_WIDTH = 400
 
   const size = $derived(session.guiSize ?? WAITING)
   const width = $derived(Math.min(size.width, window.innerWidth - SIDES - 24))
+  /** The width of the window: that of the GUI, and enough for the table when it is shown. */
+  const shownWidth = $derived(
+    Math.max(width, session.guiInfo ? Math.max(MIN_WIDTH, INFO_WIDTH) : MIN_WIDTH),
+  )
   const height = $derived(Math.min(size.height, window.innerHeight - TOP - 48))
 
   /** A module that the code makes by itself, and so has a state to write there. */
@@ -42,6 +51,15 @@
     say(onsave(node, state) ? 'saved in the code' : 'could not write it in the code')
   }
 
+  /** What the module says of itself, under its GUI. Whether it is shown is the same for every module. */
+  let info = $state.raw<[string, string][]>([])
+  $effect(() => {
+    if (!session.guiInfo) return
+    let current = true
+    void session.infoOf(node).then((rows) => current && (info = rows))
+    return () => (current = false)
+  })
+
   let slot: HTMLElement | undefined = $state()
   let panel: { bringUp: () => void } | undefined = $state()
   let layer = $state<number>()
@@ -53,7 +71,7 @@
   })
   const pressed = () => {
     const now = document.activeElement
-    if (now instanceof HTMLIFrameElement && now.title === 'wada-wada sandbox') panel?.bringUp()
+    if (now instanceof HTMLIFrameElement && 'wadaSandbox' in now.dataset) panel?.bringUp()
   }
 
   // the frame is over the body, wherever the panel is dragged to, and as it is made smaller or larger
@@ -68,6 +86,10 @@
           last = now
           session.placeGui({ x: left, y: top, width, height, layer: (layer ?? 11) + 1 })
         }
+      } else if (!slot && last !== 'away') {
+        // the information is in the place of the GUI: the frame is out of sight
+        last = 'away'
+        session.placeGui(undefined)
       }
       frame = requestAnimationFrame(follow)
     }
@@ -86,19 +108,50 @@
   bind:layer
   id="wam-window"
   title={node}
-  width={width + SIDES}
+  width={shownWidth + SIDES}
   onclose={() => session.closeGui()}
   data-wam-window
 >
   {#snippet actions()}
-    {#if keeps}
-      <span class="bar" data-wam-bar>
-        <span role="status">{said}</span>
+    <span class="bar" data-wam-bar>
+      <span role="status">{said}</span>
+      {#if session.guiParts}
+        <SplitButton
+          label="Shown"
+          items={session.guiParts}
+          exclusive={session.guiExclusive}
+          onchange={(part, on) => {
+            // a part is chosen to be seen: the table gives way to it
+            session.guiInfo = false
+            session.setGuiPart(part, on)
+          }}
+        />
+      {/if}
+      <button
+        type="button"
+        data-action="info"
+        aria-pressed={session.guiInfo}
+        onclick={() => (session.guiInfo = !session.guiInfo)}
+      >
+        Info
+      </button>
+      {#if keeps}
         <button type="button" data-action="save-state" onclick={save}>Save</button>
-      </span>
-    {/if}
+      {/if}
+    </span>
   {/snippet}
-  {#if !session.guiNone}
+  {#if session.guiInfo}
+    <!-- in the place of the GUI, as tall as the table is: the window grows and shrinks with it -->
+    <div class="info" data-wam-info style:width="{shownWidth}px">
+      <table>
+        <tbody>
+          {#each info as [name, value] (name)}
+            <tr><th scope="row">{name}</th><td>{value}</td></tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {:else if !session.guiNone}
     <div
       class="slot"
       data-wam-slot
@@ -128,15 +181,49 @@
     font: inherit;
     cursor: pointer;
   }
+  .bar button[aria-pressed='true'] {
+    background: color-mix(in srgb, currentColor 22%, transparent);
+  }
   .bar button:hover {
     background: color-mix(in srgb, currentColor 12%, transparent);
   }
   .bar span {
     opacity: 0.7;
   }
+  .info {
+    box-sizing: border-box;
+    min-width: 0;
+    max-height: calc(100vh - 160px);
+    overflow: auto;
+    padding: 0 4px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  tr + tr > * {
+    border-top: 1px solid var(--menu-rule);
+  }
+  th {
+    width: 28%;
+    padding: 4px 12px 4px 0;
+    color: var(--text-dim);
+    font-weight: normal;
+    text-align: left;
+    text-transform: uppercase;
+    font-size: 11px;
+    vertical-align: top;
+  }
+  td {
+    padding: 4px 0;
+    overflow-wrap: anywhere;
+  }
   .slot {
     box-sizing: border-box;
     min-width: 0;
+    /* in the middle of a window that is wider than it */
+    margin: 0 auto;
   }
   p {
     margin: 0;

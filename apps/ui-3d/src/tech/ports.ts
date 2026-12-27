@@ -4,7 +4,16 @@
 import type { GraphNode } from '@wada-wada/graph'
 import { PORT, TECH, TIP } from '../config.ts'
 import { saysKind } from '../nodes/tip.ts'
-import { edgesAt, endsOf, isNoteSink, isNoteTaker, isVariable, type Edges } from '../ports.ts'
+import {
+  edgesAt,
+  endsOf,
+  isNoteSink,
+  isNoteTaker,
+  isVariable,
+  NOTE_IN,
+  NOTE_OUT,
+  type Edges,
+} from '../ports.ts'
 import type { Placed } from './layout.ts'
 import { headerY, rowY, type BoxSize } from './size.ts'
 
@@ -102,8 +111,11 @@ function possible(node: GraphNode, size: BoxSize, inputs: boolean) {
   const ins = node.inputs || (isNoteTaker(node) ? 1 : 0)
   const outs = node.outputs || (node.event && !isNoteSink(node) && !isVariable(node) ? 1 : 0)
   for (let i = 0; i < outs; i++) found.set(`out:${i}`, 'out')
+  // a plugin that sends MIDI, or takes it, has a port for notes too
+  if (node.midi?.out) found.set(NOTE_OUT, 'out')
   if (!inputs) return found
   for (let i = 0; i < ins; i++) found.set(`in:${i}`, 'in')
+  if (node.midi?.in) found.set(NOTE_IN, 'in')
   for (const name of size.rows) found.set(`param:${name}`, 'param')
   return found
 }
@@ -160,6 +172,13 @@ export function techPortsOf(
     }
     const tip =
       saysKind(node.event?.kind) && kind === 'out' ? 'from' : id === 'tip' ? 'to' : undefined
-    return { id, kind, connected, note: note && !tip, tip, ...placed.get(id)! }
+    return {
+      id,
+      kind,
+      connected,
+      note: (note || id === NOTE_IN || id === NOTE_OUT) && !tip,
+      tip,
+      ...placed.get(id)!,
+    }
   })
 }

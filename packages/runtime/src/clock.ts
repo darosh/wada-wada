@@ -1,6 +1,7 @@
 // A clock that runs clips: patterns that start and stop on its cycles. See
 // doc/concept/patterns.md.
 import { Fraction, hasOnset, type Hap, type Pattern } from '@liminal-hq/undertone'
+import type { Transport } from '@wada-wada/transport'
 
 /** Windows of a cycle that are looked at, each on its own. Exact, unlike seconds. */
 export const GRID = 64
@@ -22,6 +23,13 @@ export interface ClockOptions {
    * `setInterval`. Tests drive `tick` themselves.
    */
   timer?: (tick: () => void, interval: number) => () => void
+  /**
+   * Runs on a transport: its cycles are the bars of the transport (or `cycleBeats` of it), so what plays is where the transport is,
+   * at its tempo, and only while it plays. Starting a clip does not start the transport, and `cps` is the transport's tempo.
+   */
+  transport?: Transport
+  /** Beats of the transport in a cycle, when they are not a bar of it. */
+  cycleBeats?: number
 }
 
 /** One event of a pattern that starts now. Times are in seconds of the audio clock. */
@@ -66,6 +74,11 @@ export class Clock {
   /** The next window to make events for. */
   #next = 0
   #clips = new Set<Clip<any>>()
+  readonly transport?: Transport
+  #cycleBeats?: number
+  #unbind: (() => void)[] = []
+  /** On a transport: whether it is rolling, which is when the clock is. */
+  #bound = false
 
   constructor(context: TimeSource, options: ClockOptions = {}) {
     this.context = context
@@ -73,14 +86,54 @@ export class Clock {
     this.lookahead = options.lookahead ?? 0.1
     this.interval = options.interval ?? 25
     this.#timer = options.timer ?? timeout
+    if (options.transport) {
+      this.transport = options.transport
+      this.#cycleBeats = options.cycleBeats
+      this.#bind(options.transport)
+    }
+  }
+
+  /** The beats of a cycle, on a transport. */
+  get cycleBeats() {
+    return this.#cycleBeats ?? this.transport?.barBeats ?? 0
+  }
+
+  /** The first window that is not before the beat. */
+  #windowOf(beat: number) {
+    return Math.ceil((beat / this.cycleBeats) * GRID - 1e-9)
+  }
+
+  #bind(transport: Transport) {
+    // it looks when the transport does: that is when the transport is playing, and the one timer is the transport's
+    const go = (beat: number) => {
+      this.#next = this.#windowOf(beat)
+      this.#bound = true
+    }
+    const halt = () => {
+      this.#bound = false
+    }
+    if (transport.playing) go(transport.beatAt(this.context.currentTime))
+    this.#unbind.push(
+      transport.on('play', (e) => go(e.beat)),
+      transport.on('seek', (e) => go(e.beat)),
+      transport.on('stop', halt),
+      transport.on('tick', () => this.tick()),
+    )
+  }
+
+  /** Lets go of the transport. */
+  dispose() {
+    for (const off of this.#unbind.splice(0)) off()
+    this.#bound = false
+    this.stop()
   }
 
   get running() {
-    return !!this.#stopTimer
+    return this.transport ? this.#bound : !!this.#stopTimer
   }
 
   get cps() {
-    return this.#cps
+    return this.transport ? this.transport.bpm / 60 / this.cycleBeats : this.#cps
   }
 
   /**
@@ -89,6 +142,10 @@ export class Clock {
    */
   set cps(value: number) {
     if (!(value > 0)) throw new RangeError('cps must be above 0')
+    if (this.transport) {
+      this.transport.bpm = value * 60 * this.cycleBeats
+      return
+    }
     if (this.running) {
       this.#anchorTime = this.#timeOf(this.#next)
       this.#anchor = this.#next
@@ -103,7 +160,8 @@ export class Clock {
 
   /** Starts counting cycles, from 0 a moment from now. Does nothing when it runs. */
   start() {
-    if (this.running) return
+    // on a transport it is the transport that starts
+    if (this.running || this.transport) return
     this.#anchor = this.#next = 0
     this.#anchorTime = this.context.currentTime + 0.05
     this.#stopTimer = this.#timer(() => this.tick(), this.interval)
@@ -117,6 +175,7 @@ export class Clock {
   }
 
   #timeOf(window: number) {
+    if (this.transport) return this.transport.timeAt((window / GRID) * this.cycleBeats) ?? Infinity
     return this.#anchorTime + (window - this.#anchor) / GRID / this.#cps
   }
 
@@ -127,7 +186,7 @@ export class Clock {
     while (this.#timeOf(this.#next) < now + this.lookahead) {
       const window = this.#next++
       const time = this.#timeOf(window)
-      for (const clip of this.#clips) clip.window(window, time, this.#cps, now)
+      for (const clip of this.#clips) clip.window(window, time, this.cps, now)
     }
   }
 
@@ -139,7 +198,12 @@ export class Clock {
   /** @internal The first window that a start or stop at this quantization waits for. */
   _boundary(quantize: number) {
     const step = Math.round(quantize * GRID)
-    return step > 0 ? Math.ceil(this.#next / step) * step : this.#next
+    // on a transport that is stopped, from where it stands
+    const next =
+      this.transport && !this.running
+        ? this.#windowOf(this.transport.beatAt(this.context.currentTime))
+        : this.#next
+    return step > 0 ? Math.ceil(next / step) * step : next
   }
 
   /** @internal */

@@ -1,6 +1,7 @@
 // Patterns of instruments, with their notes: `play("[kick <hats snare>]*2", { … })`.
 import { mini, noteToMidi, type Pattern } from '@liminal-hq/undertone'
 import { Clip, Clock, type ClipOptions, type Onset, type TimeSource } from './clock.ts'
+import type { Transport } from '@wada-wada/transport'
 import { argumentsFor, rolesOf } from './roles.ts'
 
 /** A function that plays a note. See `doc/concept/instruments.md`. */
@@ -98,6 +99,11 @@ export interface PlayOptions extends Omit<ClipOptions<Event>, 'trigger'> {
   ctx?: TimeSource
   /** The tempo of the clock that is made for `ctx`, in cycles per second. */
   cps?: number
+  /**
+   * A transport to follow, instead of a clock: the clip plays in its bars, while it plays, and a clock is made for it, and shared with the
+   * other clips that follow it.
+   */
+  transport?: Transport
 }
 
 /** What wada-wada puts in `globalThis.__w` for the runtime to call. Without it, nothing happens. */
@@ -111,10 +117,17 @@ interface Hooks {
 }
 
 const clocks = new WeakMap<TimeSource, Clock>()
+const transportClocks = new WeakMap<Transport, Clock>()
 
 /** A pattern of events as a clip, which starts by itself unless `autostart` is `false`. */
 export function clip(events: Pattern<Event>, options: PlayOptions = {}): Clip<Event> {
   let { clock } = options
+  if (!clock && options.transport) {
+    clock =
+      transportClocks.get(options.transport) ??
+      new Clock(options.transport.context, { transport: options.transport })
+    transportClocks.set(options.transport, clock)
+  }
   if (!clock) {
     if (!options.ctx) throw new Error('give a clock, or a ctx to make one')
     clock = clocks.get(options.ctx) ?? new Clock(options.ctx, { cps: options.cps })

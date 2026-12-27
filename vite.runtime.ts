@@ -1,16 +1,14 @@
 // `virtual:wada-loudness`: the loudness meter worklet, see `loudnessSource` below.
-// `virtual:wada-runtime`: the source text of `packages/runtime` as one file with its
-// dependencies inside. The sandbox sends it into its iframe, which can only load
-// blobs and can't resolve their relative imports. A project that uses the sandbox
-// adds this plugin to its Vite config.
+// `virtual:wada-lib/<name>`: the source text of a library of `packages/` (see `LIBRARIES` below) as one file, with its dependencies
+// inside, but for those that are other libraries: those it imports by name. The sandbox sends it into its iframe, which can only load
+// blobs and can't resolve their relative imports, and points the names at the blobs. A project that uses the sandbox adds this plugin
+// to its Vite config.
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build, type Plugin } from 'vite-plus'
 
-const entry = fileURLToPath(new URL('./packages/runtime/src/index.ts', import.meta.url))
-const id = 'virtual:wada-runtime'
 const loudnessId = 'virtual:wada-loudness'
 
 /**
@@ -36,14 +34,30 @@ function loudnessSource() {
   return `/*! loudness-worklet, https://github.com/lcweden/loudness-worklet\n\n${license}*/\n${source}`
 }
 
+/** The libraries of this repository: the name that scripts import each by, and where its source is. */
+const LIBRARIES: Record<string, string> = {
+  transport: 'packages/transport/src/index.ts',
+  runtime: 'packages/runtime/src/index.ts',
+  plugins: 'packages/plugins/src/index.ts',
+  'plugins-gui': 'packages/plugins-gui/src/index.ts',
+}
+const PREFIX = 'virtual:wada-lib/'
+
 export function runtimeBundle(): Plugin {
   return {
     name: 'wada-runtime-bundle',
-    resolveId: (source) => (source === id || source === loudnessId ? `\0${source}` : undefined),
+    resolveId: (source) =>
+      source === loudnessId ||
+      (source.startsWith(PREFIX) && source.slice(PREFIX.length) in LIBRARIES)
+        ? `\0${source}`
+        : undefined,
     async load(resolved) {
       if (resolved === `\0${loudnessId}`)
         return `export default ${JSON.stringify(loudnessSource())};`
-      if (resolved !== `\0${id}`) return
+      if (!resolved.startsWith(`\0${PREFIX}`)) return
+      const entry = fileURLToPath(
+        new URL(`./${LIBRARIES[resolved.slice(PREFIX.length + 1)]}`, import.meta.url),
+      )
       const result = await build({
         configFile: false,
         logLevel: 'silent',
@@ -51,15 +65,19 @@ export function runtimeBundle(): Plugin {
           write: false,
           minify: false,
           target: 'esnext',
-          lib: { entry, formats: ['es'], fileName: 'runtime' },
-          rolldownOptions: { output: { codeSplitting: false } },
+          lib: { entry, formats: ['es'], fileName: 'library' },
+          // what it imports of the others is left as their names: the frame points those at the modules that it has made of them
+          rolldownOptions: {
+            external: (id: string) => id.startsWith('@wada-wada/'),
+            output: { codeSplitting: false },
+          },
         },
       })
       const outputs = (Array.isArray(result) ? result : [result]).flatMap((r) =>
         'output' in r ? r.output : [],
       )
       const chunk = outputs.find((o) => o.type === 'chunk' && o.isEntry)
-      if (chunk?.type !== 'chunk') throw new Error('the runtime did not build')
+      if (chunk?.type !== 'chunk') throw new Error('the library did not build')
       for (const file of chunk.moduleIds) if (!file.startsWith('\0')) this.addWatchFile(file)
       return `export default ${JSON.stringify(chunk.code)};`
     },

@@ -1,4 +1,5 @@
 // One running document: the sandbox, its graph and what changes while it plays.
+import { appColors } from './colors.ts'
 import {
   emptyGraph,
   mixGroups,
@@ -21,6 +22,8 @@ import {
   type ClipLive,
   type ClipNote,
   type HostRequest,
+  type GuiPart,
+  type MidiMessage,
   type Note,
   type PolicyLine,
   type Progress,
@@ -100,6 +103,14 @@ export class Session {
   guiWhy = $state<string | undefined>()
   /** The module of the window has no GUI: the window is only the bar of its state. */
   guiNone = $state(false)
+  /** The parts of the GUI that are shown or hidden (the parameters, the editor), when it has more than one. */
+  guiParts = $state.raw<GuiPart[] | undefined>()
+  /** One of the parts is shown at a time. */
+  guiExclusive = $state(false)
+  /** What is shown of the parts of the GUIs, by id: the same for every module, and kept when the window is closed. */
+  guiView = $state.raw<Record<string, boolean>>({})
+  /** The window shows what the module says of itself, under its GUI: for every module. */
+  guiInfo = $state(false)
   /** Counts the clicks on a module: the window of one that is open comes to the front. */
   guiTouched = $state(0)
   scopes = $state.raw<Record<string, ScopeData>>({})
@@ -148,6 +159,9 @@ export class Session {
 
   /** Told the notes that sequences are about to play, by the node of the sequence. Set by the app. */
   onNotes?: (notes: SentNote[]) => void
+
+  /** Told what plugins send as MIDI, a moment before it is heard, by the id of the plugin's node. Set by the app. */
+  onMidi?: (messages: MidiMessage[]) => void
 
   /** Nodes that are muted, and soloed, by id. They stay over runs and edits. */
   muted = $state.raw<ReadonlySet<string>>(new Set())
@@ -299,16 +313,27 @@ export class Session {
   /** What changes while it plays, as the app shows it. */
   #show(live: Awaited<ReturnType<Sandbox['live']>>) {
     this.blocked = live.blocked
-    const size = live.gui && { width: live.gui.width, height: live.gui.height }
-    if (size?.width !== this.guiSize?.width || size?.height !== this.guiSize?.height)
-      this.guiSize = this.guiNode === undefined ? undefined : size
+    this.#showGui(live.gui)
     this.live = withClips(live.nodes, this.graph, live.clips)
     this.#passNotes(live.notes, live.clips)
+    if (live.midi.length) this.onMidi?.(live.midi)
     if (JSON.stringify(live.clips) !== JSON.stringify(this.clips)) this.clips = live.clips
     this.scopes = live.scopes
     if (JSON.stringify(live.says) !== JSON.stringify(this.says)) this.says = live.says
     const errors = this.#errorsOf(live)
     if (errors.length !== this.errors.length) this.errors = errors
+  }
+
+  /** What the sandbox says of the window that is open: its size, its parts, and what is shown of them. */
+  #showGui(gui: Awaited<ReturnType<Sandbox['live']>>['gui']) {
+    const size = gui && { width: gui.width, height: gui.height }
+    if (size?.width !== this.guiSize?.width || size?.height !== this.guiSize?.height)
+      this.guiSize = this.guiNode === undefined ? undefined : size
+    const parts = this.guiNode === undefined ? undefined : gui?.parts
+    if (JSON.stringify(parts) !== JSON.stringify(this.guiParts)) this.guiParts = parts
+    this.guiExclusive = !!gui?.exclusive
+    if (gui?.view && JSON.stringify(gui.view) !== JSON.stringify(this.guiView))
+      this.guiView = gui.view
   }
 
   /** The graph of a warm-up of this very text, if there is one that a run may build on. */
@@ -362,7 +387,8 @@ export class Session {
   }
 
   #hosts() {
-    return { policy: currentPolicy(), once: this.#allowed }
+    // a run that loads plugins or samples from the net takes a while to end
+    return { policy: currentPolicy(), once: this.#allowed, vars: appColors(), runTimeout: 60_000 }
   }
 
   /** What a script asks of hosts that nothing allows or refused yet. */
@@ -420,7 +446,7 @@ export class Session {
     this.loading = undefined
     this.#sandbox?.dispose()
     this.#sandbox = undefined
-    this.guiNode = this.guiSize = this.guiWhy = undefined
+    this.guiNode = this.guiSize = this.guiWhy = this.guiParts = undefined
     this.guiNone = false
     this.playing = false
     this.blocked = false
@@ -539,6 +565,11 @@ export class Session {
     this.#sandbox?.release(voice).catch(() => {})
   }
 
+  /** MIDI to a plugin of the code that takes it, by the id of its node. */
+  sendMidi(node: string, bytes: number[]) {
+    this.#sandbox?.sendMidi(node, bytes).catch(() => {})
+  }
+
   /** Tries another value for a number of the code, without changing it. */
   preview(start: number, value: number) {
     this.#sandbox?.preview(start, value).catch(() => {})
@@ -557,11 +588,13 @@ export class Session {
   }
 
   async #openGui(node: string) {
-    if (this.guiNode && this.guiNode !== node) this.closeGui()
+    // the window stays as it is, with the GUI that it has, until the one of this node is made: it replaces it
     this.guiTouched++
     this.guiNode = node
     this.guiWhy = undefined
     this.guiNone = false
+    // the parts that were shown for the last are shown for this
+    await this.#sandbox?.guiView(this.guiView).catch(() => {})
     const why = await this.#sandbox?.gui(node, true).catch((error: Error) => error.message)
     if (this.guiNode !== node) return
     // no GUI, only the bar; a failure of one that there is gets to be read
@@ -569,9 +602,20 @@ export class Session {
     else if (why) this.guiWhy = why
   }
 
+  /** Shows or hides a part of the GUI. */
+  setGuiPart(part: string, on: boolean) {
+    this.#sandbox?.guiPart(part, on).catch(() => {})
+  }
+
+  /** What a module says of itself, as the lines of a table. */
+  infoOf(node: string): Promise<[string, string][]> {
+    return this.#sandbox?.info(node).catch(() => []) ?? Promise.resolve([])
+  }
+
   closeGui() {
     const node = this.guiNode
-    this.guiNode = this.guiSize = this.guiWhy = undefined
+    this.guiNode = this.guiSize = this.guiWhy = this.guiParts = undefined
+    this.guiExclusive = false
     this.guiNone = false
     this.#sandbox?.place(undefined)
     if (node) void this.#sandbox?.gui(node, false).catch(() => {})

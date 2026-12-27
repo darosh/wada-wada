@@ -120,6 +120,10 @@ export interface GraphNode {
   bases?: string[]
   /** A Web Audio Module, which has parameters of its own and may have a GUI. */
   wam?: boolean
+  /**
+   * A plugin that takes MIDI, and one that sends it: it has a port for notes, as a keyboard has, besides those for sound.
+   */
+  midi?: { in: boolean; out: boolean }
   /** Where it is created. For a destination, where its context is created. */
   source?: SourceSite
   /** The library objects it is part of, outermost first, such as a synth. */
@@ -154,6 +158,9 @@ export interface GraphEdge {
   kind: EdgeKind
   /** Target parameter of a modulation edge. */
   param?: string
+  /** The ports of a cable that does not use the first, of sound: `out:note` and `in:note` of a plugin. */
+  outPort?: string
+  inPort?: string
   output: number
   input: number
   /** Every `connect` that made this edge. */

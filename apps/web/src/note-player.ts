@@ -1,7 +1,7 @@
 // What happens when a note is played from the page: an instrument of the code sounds, a MIDI
 // output gets the bytes, a monitor, keyboard or pad shows it, and all of it is shown in the 3D view.
 
-import { isNodeEntry } from '@wada-wada/graph'
+import { isNodeEntry, JIG_PREFIX } from '@wada-wada/graph'
 import type { Session } from './session.svelte.ts'
 import { createMidiOutput } from './midi.ts'
 import type { createNoteLog } from './notelog.ts'
@@ -23,7 +23,13 @@ export function createNotePlayer(
     session.graph.edges
       .filter((e) => e.from === sender)
       .flatMap((e) => {
-        const event = session.graph.nodes.find((n) => n.id === e.to)?.event
+        const to = session.graph.nodes.find((n) => n.id === e.to)
+        const event = to?.event
+        // a plugin that takes MIDI: the cables from the code (`connectMidi`) are its own, only the block's are played here
+        if (to && !event && to.midi?.in && e.inPort === 'in:note')
+          return session.graph.nodes.find((n) => n.id === sender)?.event
+            ? [`${JIG_PREFIX}${e.to}`]
+            : []
         return event?.kind === 'instrument'
           ? [event.name]
           : event?.kind === 'midiOut' ||
@@ -101,6 +107,16 @@ export function createNotePlayer(
   async function playNote(name: string, note?: number, velocity?: number, path: string[] = []) {
     if (name.startsWith('keyboard:') || name.startsWith('pad:'))
       return receive(name, note, velocity, path)
+    if (name.startsWith(JIG_PREFIX)) {
+      // a plugin of the code takes the note as MIDI, and has its own voices
+      if (note === undefined) return
+      const id = name.slice(JIG_PREFIX.length)
+      const voice = --lastVoice
+      sounding.set(voice, { node: name, note })
+      noteLog.on(id, note)
+      session.sendMidi(id, [0x90, note, Math.max(1, Math.round((velocity ?? 0.8) * 127))])
+      return voice
+    }
     if (name.startsWith('monitor:')) {
       if (note === undefined) return
       const voice = --lastVoice
@@ -144,11 +160,17 @@ export function createNotePlayer(
       return session.release(voice)
     }
     sounding.delete(voice)
-    noteLog.off(found.node, found.note)
+    noteLog.off(
+      found.node.startsWith(JIG_PREFIX) ? found.node.slice(JIG_PREFIX.length) : found.node,
+      found.note,
+    )
     if (found.through) {
       // what it passed on ends with it
       for (const to of found.through) void to.then((v) => v !== undefined && releaseNote(v))
       return hear(found.node, found.note, false)
+    }
+    if (found.node.startsWith(JIG_PREFIX)) {
+      return session.sendMidi(found.node.slice(JIG_PREFIX.length), [0x80, found.note, 0])
     }
     if (found.node.startsWith('monitor:')) return view()?.note(found.node, found.note, false)
     const event = session.graph.nodes.find((n) => n.id === found.node)?.event
@@ -226,6 +248,41 @@ export function scheduleNotes(
             true,
           )
         })
+    }
+  }
+
+  // What a plugin sends as MIDI goes on to what it is connected to in the block: a note on plays them, and the note off ends it.
+  // The plugins that it is connected to in the code get it from the plugin itself.
+  const held = new Map<string, Promise<number | undefined>>()
+  session.onMidi = (messages) => {
+    for (const { node, at, bytes } of messages) {
+      const [status = 0, note = 0, velocity = 0] = bytes
+      const kind = status & 0xf0
+      if (kind !== 0x90 && kind !== 0x80) continue
+      const on = kind === 0x90 && velocity > 0
+      const channel = status & 0x0f
+      for (const to of routed(node)) {
+        const key = `${node}|${to}|${channel}|${note}`
+        if (on)
+          later(at, () => {
+            held.set(
+              key,
+              playNote(to, note, velocity / 127).catch(() => undefined),
+            )
+            noteLog.on(node, note)
+          })
+        else
+          later(
+            at,
+            () => {
+              const started = held.get(key)
+              held.delete(key)
+              noteLog.off(node, note)
+              void started?.then((voice) => voice !== undefined && releaseNote(voice))
+            },
+            true,
+          )
+      }
     }
   }
 

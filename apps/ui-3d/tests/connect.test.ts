@@ -107,3 +107,44 @@ describe('wiring', () => {
     expect(Math.abs(crowded[0]!.end.y - 300)).toBeGreaterThanOrEqual(18)
   })
 })
+
+describe('notes between plugins', () => {
+  const plugin = (id: string, midi: { in: boolean; out: boolean }) =>
+    node({ id, type: 'JigNode', wam: true, midi, inputs: 1, outputs: 1 })
+  const melody = plugin('m', { in: true, out: true })
+  const strings = plugin('s', { in: true, out: false })
+  const delay = plugin('d', { in: false, out: false })
+  const keys = node({ id: 'k', event: { kind: 'keyboard', pitch: 60, range: 1, thru: true } })
+  const monitor = node({ id: 'mon', event: { kind: 'monitor', mode: 'roll' } })
+  const player = node({ id: 'p', event: { kind: 'instrument', name: 'p' } as never })
+  const NOTES = { from: 'out:note', to: 'in:note' }
+
+  test('from the port for notes of one plugin to the port for notes of another', () => {
+    expect(fits(melody, strings, 'in', NOTES)).toBe(true)
+    // one that sends nothing has no such port to start from, and one that takes nothing none to end at
+    expect(fits(strings, melody, 'in', NOTES)).toBe(false)
+    expect(fits(melody, delay, 'in', NOTES)).toBe(false)
+    // not onto the port for sound, nor onto a parameter
+    expect(fits(melody, strings, 'in', { from: 'out:note', to: 'in:0' })).toBe(false)
+    expect(fits(melody, strings, 'param', { from: 'out:note' })).toBe(false)
+    // dropped on the plugin itself: its port for notes
+    expect(fits(melody, strings, 'in', { from: 'out:note' })).toBe(true)
+  })
+
+  test('sound is not notes: the output for sound does not go to a port for notes, nor the other way', () => {
+    expect(fits(melody, strings, 'in', { from: 'out:0', to: 'in:0' })).toBe(true)
+    expect(fits(melody, strings, 'in', { from: 'out:0', to: 'in:note' })).toBe(false)
+    expect(fits(melody, monitor, 'in', { from: 'out:0' })).toBe(false)
+  })
+
+  test('notes of a plugin go to what shows or plays them, and what sends notes goes to a plugin that takes them', () => {
+    expect(fits(melody, monitor, 'in', { from: 'out:note' })).toBe(true)
+    expect(fits(melody, player, 'in', { from: 'out:note' })).toBe(true)
+    expect(fits(keys, strings, 'in', { to: 'in:note' })).toBe(true)
+    // dropped on the plugin, with no port
+    expect(fits(keys, strings, 'in')).toBe(true)
+    expect(fits(keys, delay, 'in')).toBe(false)
+    // a monitor sends nothing
+    expect(fits(monitor, strings, 'in', { to: 'in:note' })).toBe(false)
+  })
+})

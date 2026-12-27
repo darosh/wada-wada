@@ -118,7 +118,13 @@ export async function createView(
     /** A property of a node was chosen. */
     onprop?: (node: string, prop: string, value: Primitive) => void
     /** A cable was drawn from one node to another, to a parameter of it or not. */
-    onconnect?: (from: string, to: string, param?: string) => void
+    onconnect?: (
+      from: string,
+      to: string,
+      param?: string,
+      /** The ports of the cable, which tell notes from sound. */
+      ports?: { from?: string; to?: string },
+    ) => void
     /** A key of a keyboard went down while playing, as a MIDI note, and came up. */
     onplay?: (node: string, note: number) => void
     onrelease?: (node: string, note: number) => void
@@ -864,26 +870,37 @@ export async function createView(
   /** Where a cable that is let go ends: on an input, or on a node, which takes its sound input. */
   function wireEnd(event: PointerEvent) {
     const from = wiring && state?.graph.nodes.find((n) => n.id === wiring!.node)
+    const fromPort = wiring?.port
     wiring = undefined
     if (!from) return
     track(event)
     const nodeOf = (id: string) => state?.graph.nodes.find((n) => n.id === id)
     let to = portNear(at!, (id, port) => {
       const node = nodeOf(id)
-      return !!node && port.kind !== 'out' && !port.tip && fits(from, node, port.kind)
+      return (
+        !!node &&
+        port.kind !== 'out' &&
+        !port.tip &&
+        fits(from, node, port.kind, { from: fromPort, to: port.id })
+      )
     })
     if (!to) {
       const id = nodeNear(at!)
       const node = id === undefined ? undefined : nodeOf(id)
       // a tip is not written in the code, so it can be about what no code can wire
       const wirable = saysText(from.type) || !state?.unwired?.[id!]
-      if (node && wirable && fits(from, node, 'in')) to = { node: node.id, port: 'in:0' }
+      if (node && wirable && fits(from, node, 'in', { from: fromPort }))
+        to = { node: node.id, port: fromPort === 'out:note' ? 'in:note' : 'in:0' }
     }
     if (to)
       options.onconnect?.(
         from.id,
         to.node,
         to.port.startsWith('param:') ? to.port.slice(6) : undefined,
+        // only a cable of notes says its ports: the others are of sound
+        ...(fromPort === 'out:note' || to.port === 'in:note'
+          ? [{ from: fromPort, to: to.port }]
+          : []),
       )
   }
   addEventListener('pointermove', wireMove)

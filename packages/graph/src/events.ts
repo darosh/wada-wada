@@ -7,6 +7,7 @@ import { inlineTipsOf, type InlineTip } from './inline-tips.ts'
 import { instrumentsOf, type Instrument } from './instruments.ts'
 import {
   KEYBOARD_PITCH,
+  JIG_PREFIX,
   KEYBOARD_RANGE,
   MIDI_OUT_CHANNEL,
   isNodeEntry,
@@ -517,13 +518,21 @@ function clipCables(
   meta: ReturnType<typeof readMeta>['meta'],
   nodes: GraphNode[],
   outs: ReadonlySet<string>,
-  cable: (from: string, to: string) => void,
+  cable: (from: string, to: string, ports?: Ports) => void,
 ): void {
   const ids = new Set(nodes.map((n) => n.id))
   for (const [name, { instruments = [] }] of Object.entries(meta?.clips ?? {}))
     if (ids.has(`clip:${name}`))
-      for (const to of instruments) if (isNodeEntry(to) && outs.has(to)) cable(`clip:${name}`, to)
+      for (const to of instruments) {
+        if (to.startsWith(JIG_PREFIX)) cable(`clip:${name}`, to.slice(JIG_PREFIX.length), TO_NOTES)
+        else if (isNodeEntry(to) && outs.has(to)) cable(`clip:${name}`, to)
+      }
 }
+
+/** The ports of a cable that goes to or from the port for notes of a plugin. */
+type Ports = Pick<GraphEdge, 'outPort' | 'inPort'>
+const TO_NOTES: Ports = { inPort: 'in:note' }
+const FROM_NOTES: Ports = { outPort: 'out:note' }
 
 /** Keyboards and pads show and pass on the notes that other nodes send them. */
 const takesNotes = (type: string) => type === 'Keyboard' || type === 'Pad'
@@ -538,39 +547,17 @@ function senderNode(document: string, { id, type, event, entry }: Sender): Graph
   }
 }
 
-/** Nodes and cables of instruments, sequences and keyboards of a document. */
-export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
-  const nodes: GraphNode[] = []
-  const edges: GraphEdge[] = []
-  const instruments = instrumentsOf(document)
-  const cable = (from: string, to: string, sources: SourceSite[]): void => {
-    const id = `${from}>${to}`
-    const known = edges.find((e) => e.id === id)
-    if (known) known.sources.push(...sources)
-    else
-      edges.push({ id, from, to, kind: 'event', output: 0, input: 0, sources, live: 0, total: 0 })
-  }
+type Cable = (from: string, to: string, sources: SourceSite[], ports?: Ports) => void
 
-  for (const instrument of instruments)
-    nodes.push({
-      ...make(instrumentId(instrument.name), 'Instrument', 1, 0),
-      source: site(document, instrument.start, instrument.end, 'declare', instrument.name),
-      event: {
-        kind: 'instrument',
-        name: instrument.name,
-        pitch: instrument.pitch,
-        gate: instrument.gate,
-        description: instrument.description,
-      },
-    })
-
-  let program: Program | undefined
-  try {
-    program = parseProgram(document)
-  } catch {
-    // code that can't be parsed has no graph either
-  }
-  for (const clip of program ? clipSites(program) : []) {
+/** The nodes of the clips that `play()` makes, and the cables from each to the instruments that it plays. */
+function clipNodes(
+  document: string,
+  program: Program,
+  instruments: ReturnType<typeof instrumentsOf>,
+  nodes: GraphNode[],
+  cable: Cable,
+) {
+  for (const clip of clipSites(program)) {
     const { start, end } = clip.call
     nodes.push({
       ...make(clip.id, 'Clip', 0, 1),
@@ -598,6 +585,66 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
         ])
     }
   }
+}
+
+/** What a plugin that sends MIDI plays, which the block says by the id of the plugin. */
+function pluginCables(
+  jigs: NonNullable<ReturnType<typeof readMeta>['meta']>['jigs'] & object,
+  instruments: ReturnType<typeof instrumentsOf>,
+  outs: Set<string>,
+  cable: Cable,
+) {
+  for (const [id, { instruments: played = [] }] of Object.entries(jigs))
+    for (const to of played)
+      if (instruments.some((i) => i.name === to)) cable(id, instrumentId(to), [], FROM_NOTES)
+      else if (to.startsWith(JIG_PREFIX)) continue
+      else if (isNodeEntry(to) && outs.has(to)) cable(id, to, [], FROM_NOTES)
+}
+
+/** Nodes and cables of instruments, sequences and keyboards of a document. */
+export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
+  const nodes: GraphNode[] = []
+  const edges: GraphEdge[] = []
+  const instruments = instrumentsOf(document)
+  const cable = (from: string, to: string, sources: SourceSite[], ports: Ports = {}): void => {
+    const id = `${from}>${to}`
+    const known = edges.find((e) => e.id === id)
+    if (known) known.sources.push(...sources)
+    else
+      edges.push({
+        id,
+        from,
+        to,
+        kind: 'event',
+        ...ports,
+        output: 0,
+        input: 0,
+        sources,
+        live: 0,
+        total: 0,
+      })
+  }
+
+  for (const instrument of instruments)
+    nodes.push({
+      ...make(instrumentId(instrument.name), 'Instrument', 1, 0),
+      source: site(document, instrument.start, instrument.end, 'declare', instrument.name),
+      event: {
+        kind: 'instrument',
+        name: instrument.name,
+        pitch: instrument.pitch,
+        gate: instrument.gate,
+        description: instrument.description,
+      },
+    })
+
+  let program: Program | undefined
+  try {
+    program = parseProgram(document)
+  } catch {
+    // code that can't be parsed has no graph either
+  }
+  if (program) clipNodes(document, program, instruments, nodes, cable)
 
   // what only the metadata block has, and sends notes to instruments
   const outs = new Set<string>()
@@ -614,10 +661,14 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
     for (const instrument of sender.played)
       if (instruments.some((i) => i.name === instrument))
         cable(sender.id, instrumentId(instrument), [])
+      else if (instrument.startsWith(JIG_PREFIX))
+        // a plugin is a node of the code: the graph of the run has it
+        cable(sender.id, instrument.slice(JIG_PREFIX.length), [], TO_NOTES)
       else if (isNodeEntry(instrument) && instrument !== sender.id && outs.has(instrument))
         cable(sender.id, instrument, [])
   }
-  clipCables(readMeta(document).meta, nodes, outs, (from, to) => cable(from, to, []))
+  pluginCables(readMeta(document).meta?.jigs ?? {}, instruments, outs, cable)
+  clipCables(readMeta(document).meta, nodes, outs, (from, to, ports) => cable(from, to, [], ports))
   const variables = variableNodes(document)
   const taken = new Set(variables.map((n) => n.id))
   nodes.push(
@@ -634,12 +685,15 @@ export function withEvents(graph: Graph, document: string): Graph {
   const events = eventsOf(document)
   const ids = new Set(graph.nodes.filter(isEventNode).map((n) => n.id))
   const nodes = [...graph.nodes.filter((n) => !ids.has(n.id)), ...events.nodes]
+  const known = new Set(nodes.map((n) => n.id))
   return {
     nodes,
     // a tip can be about a node of the code, so its cables need them all
     edges: withTipCables(document, nodes, [
-      ...graph.edges.filter((e) => e.kind !== 'event'),
-      ...events.edges,
+      // cables of notes between plugins are those that the run found (`connectMidi`), not the block's
+      ...graph.edges.filter((e) => e.kind !== 'event' || e.outPort),
+      // those of the block that are to or from a plugin need it to be there
+      ...events.edges.filter((e) => known.has(e.from) && known.has(e.to)),
     ]),
   }
 }

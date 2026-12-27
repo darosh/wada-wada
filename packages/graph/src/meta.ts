@@ -93,6 +93,18 @@ export interface MetaMonitor {
 /** The node id of a monitor, which a sender keeps in its `instruments` like that of a MIDI output. */
 export const MONITOR_PREFIX = 'monitor:'
 
+/** A plugin that sends MIDI, as a sender of the graph: the nodes that its notes are played on. */
+export interface MetaJig {
+  /** As `instruments` of a pad: instruments of the code by name, and nodes of the block by id. */
+  instruments?: string[]
+}
+
+/**
+ * The node id of a plugin that takes MIDI, which a sender keeps in its `instruments` like that of a MIDI output: the id
+ * of its node follows.
+ */
+export const JIG_PREFIX = 'jig:'
+
 /**
  * The node ids of a keyboard and of a pad, which a sender keeps in its `instruments` too: a
  * keyboard or pad that is sent notes shows them, and passes them on unless its `thru` is off.
@@ -104,6 +116,7 @@ export const PAD_PREFIX = 'pad:'
 export const isNodeEntry = (entry: string) =>
   entry.startsWith(MIDI_OUT_PREFIX) ||
   entry.startsWith(MONITOR_PREFIX) ||
+  entry.startsWith(JIG_PREFIX) ||
   entry.startsWith(KEYBOARD_PREFIX) ||
   entry.startsWith(PAD_PREFIX)
 
@@ -200,6 +213,8 @@ export interface Meta {
   infos?: Record<string, MetaInfo>
   /** By name, the node is `slider:<name>`. */
   sliders?: Record<string, MetaSlider>
+  /** By the id of a plugin that sends MIDI, which is a node of the code: what its notes go to. */
+  jigs?: Record<string, MetaJig>
   /** Anything else is kept as it is. */
   [key: string]: unknown
 }

@@ -18,7 +18,9 @@ export function cursorFor(
     const face = selected === undefined ? undefined : scene.faceOf(selected)
     if (target.legend.startsWith('port:')) return 'idle'
     if (!face || face.kind.info) return 'idle'
-    return face.off.has(target.legend) ? 'disabled' : 'upDown'
+    if (face.off.has(target.legend)) return 'disabled'
+    // a choice is turned, as the type of an oscillator is, and a number is dragged
+    return face.kind.cursor(target.legend, face.off) === 'turn' ? 'turn' : 'upDown'
   }
   const face = target.zone === undefined ? undefined : scene.faceOf(target.node)
   if (!face) return 'move'

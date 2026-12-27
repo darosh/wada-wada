@@ -1,0 +1,20 @@
+{
+  "name": "@wada-wada/plugins",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Plugins that a script loads: Jig (loadJig) and Web Audio Modules (wamParam, wamGui). Follows a transport, and has no other part of the runtime.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test --passWithNoTests"
+  },
+  "dependencies": {
+    "@wada-wada/transport": "workspace:*"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  }
+}

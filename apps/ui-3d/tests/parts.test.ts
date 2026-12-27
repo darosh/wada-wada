@@ -310,3 +310,44 @@ test('the cable of a tip leaves it at its rectangle and comes in beside the inpu
   const alone = portsOf({ ...at, nodes: [tip], edges: [] }, centers)
   expect(alone.get('tip:a')).toMatchObject([{ id: 'out:0', connected: false }])
 })
+
+const plugin = (id: string, midi: { in: boolean; out: boolean }) => ({
+  ...node(id),
+  wam: true,
+  midi,
+})
+
+test('a plugin that takes and sends MIDI has ports for notes beside those for sound, a cable of notes uses them', () => {
+  const notes: Graph = {
+    nodes: [plugin('m', { in: true, out: true }), plugin('s', { in: true, out: false })],
+    edges: [{ ...edge('m', 's'), kind: 'event', outPort: 'out:note', inPort: 'in:note' }],
+  }
+  const ports = portsOf(
+    notes,
+    new Map([
+      ['m', { x: 0, y: 0 }],
+      ['s', { x: 2, y: 0 }],
+    ]),
+  )
+  const ids = (id: string) =>
+    ports
+      .get(id)!
+      .map((p) => p.id)
+      .toSorted()
+  // both of sound stay, as nothing of sound is connected
+  expect(ids('m')).toEqual(['in:0', 'in:note', 'out:0', 'out:note'])
+  expect(ids('s')).toEqual(['in:0', 'in:note', 'out:0'])
+  const note = (id: string, port: string) => ports.get(id)!.find((p) => p.id === port)!
+  expect(note('m', 'out:note')).toMatchObject({ kind: 'out', note: true, connected: true })
+  expect(note('s', 'in:note')).toMatchObject({ kind: 'in', note: true, connected: true })
+  expect(note('m', 'out:0')).toMatchObject({ note: false, connected: false })
+  expect(endsOf(notes.edges[0]!)).toEqual({ from: 'out:note', to: 'in:note' })
+  // a plugin with no MIDI has none
+  const plain = portsOf({ nodes: [node('a')], edges: [] }, new Map([['a', { x: 0, y: 0 }]]))
+  expect(
+    plain
+      .get('a')!
+      .map((p) => p.id)
+      .toSorted(),
+  ).toEqual(['in:0', 'out:0'])
+})

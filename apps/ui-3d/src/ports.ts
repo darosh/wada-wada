@@ -89,10 +89,14 @@ export function linkEnd(port: Port): Vec3 {
 }
 
 /** The ports that a link goes from and to. */
-export const endsOf = ({ output, input, param, kind }: GraphEdge) => ({
-  from: `out:${output}`,
-  to: kind === 'tip' ? 'tip' : param ? `param:${param}` : `in:${input}`,
+export const endsOf = ({ output, input, param, kind, outPort, inPort }: GraphEdge) => ({
+  from: outPort ?? `out:${output}`,
+  to: kind === 'tip' ? 'tip' : (inPort ?? (param ? `param:${param}` : `in:${input}`)),
 })
+
+/** The ports for notes of a plugin that takes MIDI or sends it: besides those for sound. */
+export const NOTE_IN = 'in:note'
+export const NOTE_OUT = 'out:note'
 
 /** Non-decreasing numbers closest to these (pool adjacent violators). */
 function rising(values: number[]) {
@@ -197,16 +201,32 @@ export const isNoteSink = (node: GraphNode) =>
 /** How a port is drawn: small for the cable of a tip, and square for notes. */
 function styleOf(node: GraphNode, id: string): Pick<Port, 'tip' | 'note'> {
   if (saysKind(node.event?.kind)) return { tip: 'from' }
+  if (id === NOTE_IN || id === NOTE_OUT) return { note: true }
   return id === 'tip' ? { tip: 'to' } : { note: !!node.event && node.event.kind !== 'slider' }
 }
 
-function portsFor(
+/** The ports of a node, with whether each takes or gives, and what is at the other end of its cables. */
+type Found = Map<string, { kind: Port['kind']; peers: string[] }>
+
+/** Whether a node has an outlet for sound that nothing is connected from yet. */
+function offersOutlet(
   node: GraphNode,
-  edges: Edges,
+  outgoing: GraphEdge[],
   centers: Map<string, Point>,
-  view?: Basis,
-): Omit<Port, 'center'>[] {
-  const found = new Map<string, { kind: Port['kind']; peers: string[] }>()
+): boolean {
+  // what a composite sends out leaves by a node inside it, which is in sight: its own outlet
+  // is where nothing can be connected from, and is not offered
+  const opened = node.members?.some((member) => centers.has(member)) ?? false
+  return (
+    ((node.outputs ?? 0) > 0 || (!!node.event && !isNoteSink(node) && !isVariable(node))) &&
+    !outgoing.some((e) => endsOf(e).from !== NOTE_OUT) &&
+    !opened
+  )
+}
+
+/** Which ports a node has: those that cables arrive at or leave from, and those that it has whether or not one is connected. */
+function portsHeld(node: GraphNode, edges: Edges, centers: Map<string, Point>): Found {
+  const found: Found = new Map()
   const add = (id: string, kind: Port['kind'], peer?: string) => {
     const port = found.get(id) ?? { kind, peers: [] }
     if (peer !== undefined) port.peers.push(peer)
@@ -217,21 +237,25 @@ function portsFor(
   for (const e of incoming) if (!e.param) add(endsOf(e).to, 'in', e.from)
   // notes go into an instrument and come out of a keyboard or a sequence
   const takesNotes = isNoteTaker(node)
-  // the cables of tips come in at a point of their own, not at the input for sound
-  const fed = [...found.keys()].some((id) => id !== 'tip')
+  // the cables of tips and of notes come in at a point of their own, not at the input for sound
+  const fed = [...found.keys()].some((id) => id !== 'tip' && id !== NOTE_IN)
   if (((node.inputs ?? 0) > 0 || takesNotes) && !fed) add('in:0', 'in')
   for (const e of incoming) if (e.param) add(endsOf(e).to, 'param', e.from)
   for (const e of outgoing) add(endsOf(e).from, 'out', e.to)
-  // what a composite sends out leaves by a node inside it, which is in sight: its own outlet
-  // is where nothing can be connected from, and is not offered
-  const opened = node.members?.some((member) => centers.has(member)) ?? false
-  if (
-    ((node.outputs ?? 0) > 0 || (node.event && !isNoteSink(node) && !isVariable(node))) &&
-    !outgoing.length &&
-    !opened
-  )
-    add('out:0', 'out')
+  // a plugin that takes MIDI, or sends it, has a port for notes whether or not one is connected
+  if (node.midi?.in && !found.has(NOTE_IN)) add(NOTE_IN, 'in')
+  if (node.midi?.out && !found.has(NOTE_OUT)) add(NOTE_OUT, 'out')
+  if (offersOutlet(node, outgoing, centers)) add('out:0', 'out')
+  return found
+}
 
+function portsFor(
+  node: GraphNode,
+  edges: Edges,
+  centers: Map<string, Point>,
+  view?: Basis,
+): Omit<Port, 'center'>[] {
+  const found = portsHeld(node, edges, centers)
   const here = centers.get(node.id)!
   return [...found].map(([id, { kind, peers }]) => {
     let x = 0

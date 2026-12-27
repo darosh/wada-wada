@@ -23,7 +23,12 @@
     onplay: (node: string, note: number) => void
     onrelease: (node: string, note: number) => void
     /** A cable was drawn from a node to another, or to a parameter of it. */
-    onconnect: (from: string, to: string, param?: string) => void
+    onconnect: (
+      from: string,
+      to: string,
+      param?: string,
+      ports?: { from?: string; to?: string },
+    ) => void
     /** A clip was clicked, to start or stop it. */
     onclip: (node: string) => void
     /** A node was clicked on its disc. */
@@ -65,7 +70,7 @@
       onrelease: (node, note) => onrelease(node, note),
       onclip: (node) => onclip(node),
       onopen: (node) => onopen(node),
-      onconnect: (from, to, param) => onconnect(from, to, param),
+      onconnect: (from, to, param, ports) => onconnect(from, to, param, ports),
     }).then(
       (result) => {
         // it may arrive after this was taken down

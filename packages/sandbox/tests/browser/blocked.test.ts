@@ -12,8 +12,7 @@ osc.start()
 `
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const frameOf = () =>
-  document.querySelector<HTMLIFrameElement>('iframe[title="wada-wada sandbox"]')!
+const frameOf = () => document.querySelector<HTMLIFrameElement>('iframe[data-wada-sandbox]')!
 const faceOf = () => document.querySelector('.wada-unlock')
 const states = async (sandbox: Sandbox) => {
   const { blocked, contexts } = await sandbox.live()

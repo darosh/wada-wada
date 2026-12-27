@@ -5,5 +5,14 @@ export { clip, pattern, play, playEvent, sourceText } from './play.ts'
 export type { Event, Instrument, PlayOptions, Source } from './play.ts'
 export { argumentsFor, midiToHz, rolesOf } from './roles.ts'
 export type { Note, Role } from './roles.ts'
-export { wamParam } from './wam.ts'
-export type { WamParamOptions, WamTarget } from './wam.ts'
+export { createTransport } from '@wada-wada/transport'
+export type {
+  Transport,
+  TransportEvent,
+  TransportLoop,
+  TransportOptions,
+  TransportPosition,
+  TransportQuantize,
+  TransportSignature,
+  TransportState,
+} from '@wada-wada/transport'

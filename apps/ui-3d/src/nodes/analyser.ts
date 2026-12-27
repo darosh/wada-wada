@@ -136,7 +136,7 @@ export const analyser: NodeKind<Analyser> = {
   anchors,
   // only the marks on top: the rest of it moves the node
   zoneAt: (at) => (onZone(at, ARCS.type) ? 'mode' : undefined),
-  cursor: () => 'turn',
+  cursor: (zone) => (zone === 'mode' ? 'turn' : 'across'),
   step,
   drag: (_, from) => from,
   click: (zone, from) => (zone === 'mode' ? { ...from, mode: other(from.mode) } : undefined),

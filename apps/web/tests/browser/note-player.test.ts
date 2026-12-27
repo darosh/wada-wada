@@ -191,3 +191,67 @@ test('stopping drops the notes that did not begin and ends those that did', asyn
   await vi.waitFor(() => expect(noteLog.of('clip:c')[0][2]).not.toBeNull())
   expect(noteLog.of('clip:c')).toHaveLength(1)
 })
+
+function withPlugins() {
+  const session = {
+    graph: {
+      nodes: [
+        { id: 'keyboard:k', event: { kind: 'keyboard', thru: true } },
+        { id: 'monitor:m', event: { kind: 'monitor' } },
+        { id: 'synth', event: { kind: 'instrument', name: 'synth' } },
+        { id: 'melody', midi: { in: false, out: true } },
+        { id: 'strings', midi: { in: true, out: false } },
+      ],
+      edges: [
+        { from: 'keyboard:k', to: 'strings', inPort: 'in:note' },
+        { from: 'melody', to: 'monitor:m', outPort: 'out:note' },
+        { from: 'melody', to: 'synth', outPort: 'out:note' },
+        // a cable of the code between plugins is the plugin's own: nothing to route
+        { from: 'melody', to: 'strings', outPort: 'out:note', inPort: 'in:note' },
+      ],
+    },
+    play: vi.fn(async () => 11),
+    release: vi.fn(),
+    sendMidi: vi.fn(),
+    onNotes: undefined as undefined | ((notes: unknown[]) => void),
+    onMidi: undefined as undefined | ((messages: unknown[]) => void),
+  }
+  const view = { hit: vi.fn(), heard: vi.fn(), note: vi.fn() }
+  const noteLog = createNoteLog()
+  const player = createNotePlayer(session as never, noteLog, () => view)
+  return { session, view, noteLog, player }
+}
+
+test('a keyboard sends a note to a plugin as MIDI, and the note off with the release', async () => {
+  const { player, session, noteLog } = withPlugins()
+  expect(player.routed('keyboard:k')).toEqual(['jig:strings'])
+  const voice = await player.playNote('keyboard:k', 60, 0.5)
+  expect(session.sendMidi).toHaveBeenCalledWith('strings', [0x90, 60, 64])
+  expect(noteLog.of('strings')).toHaveLength(1)
+  player.releaseNote(voice!)
+  await vi.waitFor(() =>
+    expect(session.sendMidi).toHaveBeenLastCalledWith('strings', [0x80, 60, 0]),
+  )
+  expect(noteLog.of('strings')[0][2]).not.toBeNull()
+})
+
+test('what a plugin sends is played on what the block connects it to, and not on a plugin that it is connected to in the code', async () => {
+  const { player, session, view, noteLog } = withPlugins()
+  expect(player.routed('melody')).toEqual(['monitor:m', 'synth'])
+  const scheduler = scheduleNotes(session as never, noteLog, player)
+  const at = epoch() + 20
+  session.onMidi!([
+    { node: 'melody', at, bytes: [0x90, 64, 100] },
+    { node: 'melody', at: at + 80, bytes: [0x80, 64, 0] },
+    // not notes
+    { node: 'melody', at, bytes: [0xb0, 1, 5] },
+  ])
+  await vi.waitFor(() => expect(session.play).toHaveBeenCalledWith('synth', expect.anything()), {
+    timeout: 2000,
+  })
+  expect(view.note).toHaveBeenCalledWith('monitor:m', 64, true)
+  await vi.waitFor(() => expect(session.release).toHaveBeenCalledWith(11), { timeout: 2000 })
+  expect(view.note).toHaveBeenLastCalledWith('monitor:m', 64, false)
+  expect(session.sendMidi).not.toHaveBeenCalled()
+  scheduler.flush()
+})
