@@ -22,6 +22,8 @@ export function cursorFor(
     // a choice is turned, as the type of an oscillator is, and a number is dragged
     return face.kind.cursor(target.legend, face.off) === 'turn' ? 'turn' : 'upDown'
   }
+  // the button of a clip or a transport has nothing to start while the code does not run
+  if (target.zone === 'button' && !playing) return 'disabled'
   const face = target.zone === undefined ? undefined : scene.faceOf(target.node)
   if (!face) return 'move'
   return face.kind.cursor(target.zone!, face.off) ?? 'disabled'

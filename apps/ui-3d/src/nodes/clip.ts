@@ -41,10 +41,15 @@ export const clip: NodeKind<Clip> = {
           beat: Math.floor((found.cycle % 1) * CLIP.beats) + 1,
         }
       : undefined,
-  shapes({ state = 'off', autostart = true, lit = true, beat }, { palette }) {
+  shapes({ state = 'off', autostart = true, lit = true, beat }, { palette, hover }) {
     // stopped while the code runs: the stop sign. A play that cannot be pressed: the code does not run
     const stopped = state === 'stopped'
-    const color = state === 'off' || !lit ? palette.offText : palette.text
+    const color =
+      hover === 'button' && state !== 'off'
+        ? palette.off
+        : state === 'off' || !lit
+          ? palette.offText
+          : palette.text
     const button = stopped
       ? rectData(-0.26, -0.26, 0.52, 0.52)
       : polygonData([
@@ -94,8 +99,8 @@ export const clip: NodeKind<Clip> = {
   unused: () => ['position'],
   /** What shows while the code does not run. */
   idle: { state: 'off' },
-  zoneAt: () => undefined,
-  cursor: (zone) => (zone === 'autostart' ? 'select' : undefined),
+  zoneAt: (at) => (onButton(at) ? 'button' : undefined),
+  cursor: (zone) => (zone === 'autostart' || zone === 'button' ? 'select' : undefined),
   step: (_, from) => from,
   drag: (_, from) => from,
   click: (zone, from) =>

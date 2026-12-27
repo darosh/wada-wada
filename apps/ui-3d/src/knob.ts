@@ -17,6 +17,8 @@ export interface KnobEvents {
   edit(node: string, param: string, value: number): void
   /** A property was chosen. */
   prop(node: string, prop: string, value: Primitive): void
+  /** A button of the face was clicked, as the one of a clip that starts it. */
+  button(node: string): void
 }
 
 /** A node held by a part of its face, with what it showed then and shows now. */
@@ -145,6 +147,12 @@ export function createKnob(view: View3D, scene: Scene, on: KnobEvents) {
       (entry && zone !== 'device' && zone !== 'mode' && zone !== 'thru' && zone !== 'autostart')
     )
       return
+    if (zone === 'button') {
+      // a click on a control is not one on the node: it does not select it, nor take the observed one away
+      dragged = true
+      on.button(id)
+      return
+    }
     const off = scene.faceOf(id)?.off ?? new Set<string>()
     const next = kind.click?.(zone, from, off)
     if (!next) return

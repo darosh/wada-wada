@@ -3,6 +3,7 @@ import { expect, test } from 'vite-plus/test'
 import { gain, scaleOf } from '../src/nodes/gain.ts'
 import { baseWave, cyclesOf, oscillator } from '../src/nodes/oscillator.ts'
 import { clip } from '../src/nodes/clip.ts'
+import { transport } from '../src/nodes/transport.ts'
 import { compressor, outputOf } from '../src/nodes/compressor.ts'
 import { constant } from '../src/nodes/constant.ts'
 import { pan } from '../src/nodes/pan.ts'
@@ -267,6 +268,15 @@ test('a clip reads its blink from the position of its clock, four beats to a cyc
   expect(blink(0.1)!.lit).toBe(true)
   expect(blink(0.15)!.lit).toBe(false)
   expect(blink(0.25)!.lit).toBe(true)
+})
+
+test('the button of a clip and of a transport is a control of its face, with a cursor to click', () => {
+  for (const kind of [clip, transport]) {
+    expect(kind.zoneAt({ x: 0.1, y: 0 }, false)).toBe('button')
+    expect(kind.cursor('button', new Set())).toBe('select')
+    // dragging from it changes nothing
+    expect(kind.drag('button', {}, { x: 30, y: 0 }, new Set())).toEqual({})
+  }
 })
 
 test('a click on the autoplay of a clip turns it', () => {

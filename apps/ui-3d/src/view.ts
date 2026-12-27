@@ -34,7 +34,6 @@ import { cellsOf, nearestShift, widthOf } from './footprint.ts'
 import { fits } from './connect.ts'
 import { boundsOf } from './frame-bounds.ts'
 import { createHud } from './hud.ts'
-import { onButton } from './nodes/clip.ts'
 import { saysText } from './nodes/tip.ts'
 import { createKnob, discOf } from './knob.ts'
 import type { ViewState } from './hud-text.ts'
@@ -589,6 +588,12 @@ export async function createView(
   const knob = createKnob(view, scene, {
     preview: (node, param, value) => options.onpreview?.(node, param, value),
     edit: (node, param, value) => options.onedit?.(node, param, value),
+    button: (node) => {
+      const type = state?.graph.nodes.find((n) => n.id === node)?.type
+      if (!state?.playing || technical) return
+      if (type === 'Clip') options.onclip?.(node)
+      else if (type === 'Transport') options.ontransport?.(node)
+    },
     prop: (node, prop, value) => {
       options.onprop?.(node, prop, value)
       // a click on a device only asks the page to choose: the node keeps what it has until then
@@ -760,18 +765,6 @@ export async function createView(
       return false
     return linkAt(event.global, seen().paths(), project)
   }
-  /** A tap on a clip while playing: only its button counts, not the rest of the ball, which is to drag. */
-  function clipTapped(id: string, global: Point) {
-    const type = state?.graph.nodes.find((n) => n.id === id)?.type
-    if (technical || (type !== 'Clip' && type !== 'Transport')) return
-    const disc = discOf(view, scene, id)
-    if (!disc) return
-    const at = {
-      x: (global.x - disc.middle.x) / disc.radius,
-      y: (global.y - disc.middle.y) / disc.radius,
-    }
-    if (onButton(at)) (type === 'Clip' ? options.onclip : options.ontransport)?.(id)
-  }
   /** A click on the disc of a node opens it, and none on the selection area around it does. */
   function openTapped(id: string, event: Pointer3DEvent) {
     if (event.shiftKey || technical) return
@@ -789,7 +782,6 @@ export async function createView(
     // what a new node is placed at
     const cell = id === undefined ? clickedCell(event.global) : scene.cells.get(id)
     if (cell) pointed = cell
-    if (id !== undefined && state?.playing && !event.shiftKey) clipTapped(id, event.global)
     if (id !== undefined) openTapped(id, event)
     if (id !== undefined && event.shiftKey && (event.ctrlKey || event.metaKey) && joinGroup(id))
       return
@@ -816,7 +808,10 @@ export async function createView(
     if (!target || 'legend' in target) return scene.hover({})
     if ('link' in target) return scene.hover({ link: target.link })
     const face = target.zone === undefined ? undefined : scene.faceOf(target.node)
-    const zone = face && face.kind.cursor(target.zone!, face.off) ? target.zone : undefined
+    const zone =
+      face && face.kind.cursor(target.zone!, face.off) && cursorOf(target) !== 'disabled'
+        ? target.zone
+        : undefined
     scene.hover({ node: target.node, zone })
   }
 

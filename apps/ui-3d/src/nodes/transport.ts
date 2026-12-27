@@ -4,6 +4,7 @@
 import type { NodeLive } from '@wada-wada/graph'
 import { ARCS } from '../config.ts'
 import { polygonData, rectData } from '../solid.ts'
+import { onButton } from './clip.ts'
 import type { NodeKind } from './kind.ts'
 import { control, onArc, onZone, typeMarks, type Shape } from './shape.ts'
 
@@ -60,7 +61,14 @@ export const transport: NodeKind<Transport> = {
   shapes({ state = 'off', bpm = 120, beatInBar, beats = BEATS }, { palette, off, hover }) {
     const lit = (zone: string) => (hover === zone ? palette.off : undefined)
     return [
-      button(state, state === 'off' ? palette.offText : palette.text),
+      button(
+        state,
+        hover === 'button' && state !== 'off'
+          ? palette.off
+          : state === 'off'
+            ? palette.offText
+            : palette.text,
+      ),
       ...control(
         'bpm',
         ARCS.upper,
@@ -98,8 +106,9 @@ export const transport: NodeKind<Transport> = {
   // the tempo cannot be set while the code does not run, as there is nothing to set it on
   unused: ({ state = 'off' }) => ['position', ...(state === 'off' ? ['bpm'] : [])],
   idle: { state: 'off' },
-  zoneAt: (at) => (onZone(at, ARCS.upper) ? 'bpm' : undefined),
-  cursor: (zone, off) => (zone === 'bpm' && !off.has('bpm') ? 'across' : undefined),
+  zoneAt: (at) => (onButton(at) ? 'button' : onZone(at, ARCS.upper) ? 'bpm' : undefined),
+  cursor: (zone, off) =>
+    zone === 'button' ? 'select' : zone === 'bpm' && !off.has('bpm') ? 'across' : undefined,
   step: (param, from, pixels) =>
     param === 'bpm' && from.bpm !== undefined
       ? { ...from, bpm: clamped(from.bpm + pixels / 2) }
