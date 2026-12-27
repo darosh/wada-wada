@@ -52,6 +52,8 @@ async function buildLibrary(name: string, { minify = false, standalone = false }
     build: {
       write: false,
       minify,
+      // a file for a page of its own is read in a debugger: it has its map beside it
+      sourcemap: standalone,
       target: 'esnext',
       lib: { entry, formats: ['es'], fileName: 'library' },
       // what it imports of the others is left as their names: the frame points those at the modules that it has made of them
@@ -85,8 +87,20 @@ export function libraryFiles(): Plugin {
     apply: 'build',
     async generateBundle() {
       for (const name of PUBLIC) {
-        const { code } = await buildLibrary(name, { minify: true, standalone: true })
-        this.emitFile({ type: 'asset', fileName: `${name}.min.js`, source: code })
+        const { code, map } = await buildLibrary(name, { minify: true, standalone: true })
+        const file = `${name}.min.js`
+        // the build names its map after its own file: here it is beside the library, by the name that the library has
+        const source = code.replace(
+          '//# sourceMappingURL=library.js.map',
+          `//# sourceMappingURL=${file}.map`,
+        )
+        this.emitFile({ type: 'asset', fileName: file, source })
+        if (map)
+          this.emitFile({
+            type: 'asset',
+            fileName: `${file}.map`,
+            source: JSON.stringify({ ...map, file }),
+          })
       }
     },
   }

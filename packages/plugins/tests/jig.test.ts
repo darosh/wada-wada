@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
-import { loadJig } from '../src/jig.ts'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { fetchVerified, loadJig } from '../src/jig.ts'
 import { readProfile } from '../src/jig-profile.ts'
 
 const BASE = 'https://example.org/plugins/echo/'
@@ -264,4 +264,30 @@ test('the state of a processor is plain data that a document holds, and the byte
   // a large state is no trouble
   const big = new Uint8Array(200_000).map((_, i) => i % 251)
   expect(new Uint8Array(decodeState(encodeState(big)) as ArrayBuffer)).toEqual(big)
+})
+
+describe('fetchVerified', () => {
+  const answer = (() => new Response(new Uint8Array([1, 2, 3]))) as unknown as typeof fetch
+
+  test('a page that is not a secure context has no way to check, and says so', async () => {
+    vi.stubGlobal('crypto', {})
+    try {
+      await expect(
+        fetchVerified(answer, 'https://x/a.wasm', 'sha256-AAAA', 'file'),
+      ).rejects.toThrow(/not a secure context/)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test('what has another hash is refused, and what has its own is given back', async () => {
+    const bytes = new Uint8Array([1, 2, 3])
+    const hash = btoa(
+      String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))),
+    )
+    expect(await fetchVerified(answer, 'https://x/a', `sha256-${hash}`, 'file')).toEqual(bytes)
+    await expect(fetchVerified(answer, 'https://x/a', 'sha256-AAAA', 'file')).rejects.toThrow(
+      /differs/,
+    )
+  })
 })

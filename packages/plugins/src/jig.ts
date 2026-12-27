@@ -136,6 +136,11 @@ export async function fetchVerified(
   const response = await fetcher(url)
   if (!response.ok) throw new Error(`the ${what} at ${url} gave ${response.status}`)
   const bytes = new Uint8Array(await response.arrayBuffer())
+  // a page that is not a secure context (`about:blank`, plain http) has no `crypto.subtle`: nothing is run unchecked
+  if (!globalThis.crypto?.subtle)
+    throw new Error(
+      `the ${what} at ${url} cannot be checked: this page is not a secure context (https or localhost), so it has no crypto.subtle`,
+    )
   const hash = new Uint8Array(
     await crypto.subtle.digest(`SHA-${m[1]!.slice(3)}`, bytes as BufferSource),
   )
