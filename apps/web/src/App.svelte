@@ -227,7 +227,7 @@
   let autopilot = $state(kept.autopilot ?? false)
   /** The picture has its effects: bloom. */
   let autopilotFx = $state(kept.autopilotFx ?? false)
-  let autopilotSelects = $state(kept.autopilotSelects ?? false)
+  let autopilotSelects = $state(kept.autopilotSelects ?? true)
   let exclusiveSolo = $state(kept.exclusiveSolo ?? true)
   let agentSilent = $state(kept.silentAgent ?? true)
   /** How much of the notes of a dropped MIDI file must stay. */
