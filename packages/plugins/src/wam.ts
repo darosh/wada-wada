@@ -2,6 +2,7 @@
 // A module's parameters are values that it is told (`setParameterValues`), not `AudioParam`s, so
 // nothing can be connected to them. This is an `AudioParam` of a node of ours, which is read at
 // a steady pace, and what it says is told to the module.
+import type { Transport } from '@wada-wada/transport'
 
 /** What of a module's node is used: all of its `WamNode`s have it. */
 export interface WamTarget {
@@ -93,4 +94,61 @@ export async function preloadWam(urls: string[]): Promise<unknown[]> {
     urls.map((url) => import(/* @vite-ignore */ url) as Promise<{ default?: unknown }>),
   )
   return modules.map((module) => module.default ?? module)
+}
+
+/** What of a module's node is told a transport: all of its `WamNode`s have it. */
+export interface WamEventTarget {
+  context: BaseAudioContext
+  scheduleEvents(...events: { type: string; time: number; data: unknown }[]): void
+}
+
+/** What a module is told of a transport (`wam-transport` of the WAM spec): the bar, when it began, the tempo and the signature. */
+function wamTransport(transport: Transport, at: number, time: number, beat: number) {
+  const { bpm, signature, playing } = transport
+  const bar = Math.max(0, Math.floor(beat / transport.barBeats + 1e-9))
+  const into = beat - bar * transport.barBeats
+  return {
+    type: 'wam-transport',
+    time: at,
+    data: {
+      currentBar: bar,
+      // the time of the context at which the bar began: where the module takes its position from
+      currentBarStarted: time - (into * 60) / bpm,
+      tempo: bpm,
+      timeSigNumerator: signature.beatsPerBar,
+      timeSigDenominator: signature.beatUnit,
+      playing,
+    },
+  }
+}
+
+/**
+ * A module that follows a transport, as a plugin of Jig does with `{ transport }`: it is told (`wam-transport`) when the transport
+ * plays, stops, jumps or changes its tempo or signature, and as each bar begins. Gives back what ends it.
+ */
+export function followWam(node: WamEventTarget, transport: Transport): () => void {
+  // what was told last is told in its time: a bar is told ahead, and what the transport does meanwhile (a stop, a tempo) is told after
+  // it, as a module takes the events in the order that they are in, and would else end with the older word
+  let latest = 0
+  const tell = (time: number, beat: number) => {
+    const at = Math.max(time, latest)
+    latest = at
+    try {
+      node.scheduleEvents(wamTransport(transport, at, time, beat))
+    } catch {
+      // a module that is not ready, or is gone, is not a reason for the transport to stop
+    }
+  }
+  const stops = [
+    transport.subscribe((state) => {
+      const now = node.context.currentTime
+      // when it plays from a time to come it is told then, and the position is where it starts
+      const time = state.playing ? Math.max(now, state.time) : now
+      tell(time, state.playing ? state.beat : transport.beatAt(now))
+    }),
+    transport.on('bar', (event) => tell(event.time, event.beat)),
+  ]
+  return () => {
+    for (const stop of stops) stop()
+  }
 }

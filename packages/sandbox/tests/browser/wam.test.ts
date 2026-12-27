@@ -312,3 +312,32 @@ test('a cable to the parameter of a module is written as wamParam, and runs as t
   const seen = await speeds(written, 5)
   expect(Math.max(...seen) - Math.min(...seen)).toBeGreaterThan(1)
 }, 60_000)
+
+import pulse from '../../../../examples/test/external-wam-transport.js?raw'
+
+test('a module that follows a transport is silent while it is stopped, and clicks while it plays', async () => {
+  const sandbox = createSandbox(pulse)
+  const state = await fromClick(() => sandbox.run())
+  try {
+    expect(state.errors).toEqual([])
+    const peak = async () => {
+      let top = 0
+      for (let i = 0; i < 12; i++) {
+        top = Math.max(top, (await sandbox.live()).levels[0] ?? 0)
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      return top
+    }
+    await vi.waitFor(async () => expect((await sandbox.live()).transports.length).toBe(1), {
+      timeout: 15000,
+    })
+    expect(await peak()).toBeGreaterThan(0.01)
+    await sandbox.transport(0, 'stop')
+    await new Promise((r) => setTimeout(r, 400))
+    expect(await peak()).toBeLessThan(0.002)
+    await sandbox.transport(0, 'play')
+    expect(await peak()).toBeGreaterThan(0.01)
+  } finally {
+    sandbox.dispose()
+  }
+})

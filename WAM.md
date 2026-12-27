@@ -39,5 +39,6 @@ page of the wam-examples wiki, as a checklist. `[x]` is what wada-wada supports,
 
 ## wada-wada specific
 
+- A module that follows a transport is told it with `followWam(module.audioNode, transport)` of `@wada-wada/plugins`: `wam-transport` events at play, stop, a jump and a change of tempo or signature, and as each bar begins. It gives back what ends it. See `examples/test/external-wam-transport.js`, a module of its own that clicks on the beats. The Piano Roll and the sequencers of Burns Audio read these events too, but are built with `eval`, which the sandbox does not allow (its content security policy has no `unsafe-eval`).
 - A parameter of a module can be modulated by a node (`wamParam` of `@wada-wada/plugins`: an `AudioParam` that is read a hundred times a second and told to the module, held to its range; in the graph the cable goes to the parameter). Drawing a cable onto a parameter of a module in the editor writes that line (and the import); a parameter takes one such cable.
 - A module is told by its own functions, not by a class (`WamNode` or not), and its parameters can be edited in the code and in the view.

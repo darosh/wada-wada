@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
-import { preloadWam, wamParam, type WamTarget } from '../src/wam.ts'
+import { createTransport } from '@wada-wada/transport'
+import { followWam, preloadWam, wamParam, type WamTarget } from '../src/wam.ts'
 
 /** The little of node's `process` that is used here. */
 interface Process {
@@ -186,4 +187,118 @@ test('preloadWam gives what each module exports first, in the order of the URLs'
     'data:text/javascript,export default 2',
   ])
   expect([a, b]).toEqual(['first', 2])
+})
+
+// following a transport
+
+function followed(options: { bpm?: number; signature?: [number, number] } = {}) {
+  const ctx = { currentTime: 10 }
+  const ticks: (() => void)[] = []
+  const timer = (fn: () => void) => {
+    ticks.push(fn)
+    return () => void ticks.splice(ticks.indexOf(fn), 1)
+  }
+  const transport = createTransport(ctx, { bpm: 120, ...options, timer })
+  const told: { type: string; time: number; data: Record<string, number | boolean> }[] = []
+  const node = {
+    context: ctx as unknown as BaseAudioContext,
+    scheduleEvents: (...events: (typeof told)[number][]) => void told.push(...events),
+  }
+  const stop = followWam(node, transport)
+  const run = (until: number) => {
+    for (; ctx.currentTime < until; ctx.currentTime += 0.025) for (const t of Array.from(ticks)) t()
+  }
+  return { ctx, transport, told, stop, run }
+}
+
+test('a module is told the transport that it is on when it starts to follow, and at its play and stop', () => {
+  const { ctx, transport, told } = followed()
+  expect(told.at(-1)!.data).toMatchObject({ playing: false, tempo: 120, currentBar: 0 })
+  transport.play()
+  expect(told.at(-1)).toMatchObject({
+    type: 'wam-transport',
+    data: {
+      playing: true,
+      currentBar: 0,
+      currentBarStarted: 10,
+      timeSigNumerator: 4,
+      timeSigDenominator: 4,
+    },
+  })
+  ctx.currentTime = 11
+  transport.stop()
+  expect(told.at(-1)!.data).toMatchObject({ playing: false, currentBar: 0 })
+})
+
+test('the bar that it is in and when it began are told as the tempo changes', () => {
+  const { ctx, transport, told, run } = followed()
+  transport.play()
+  // 120 bpm: a bar of 4 beats is 2 seconds, and 3.5 seconds in is the middle of the second
+  run(13.5)
+  transport.bpm = 60
+  const last = told.at(-1)!.data
+  expect(last.tempo).toBe(60)
+  expect(last.currentBar).toBe(1)
+  // what the module makes of it is where the transport is: 7 beats in, at the time that it was changed
+  const beat =
+    (last.currentBar as number) * 4 +
+    ((ctx.currentTime - (last.currentBarStarted as number)) * 60) / 60
+  expect(beat).toBeCloseTo(7, 0)
+})
+
+test('each bar is told as it begins, ahead of its time, and the signature is that of the transport', () => {
+  const { transport, told, run } = followed({ signature: [3, 4] })
+  transport.play()
+  run(14.5)
+  const bars = told.filter((t) => t.data.currentBar !== undefined && t.time >= 10)
+  const starts = bars.filter((t) => Math.abs((t.data.currentBarStarted as number) - t.time) < 1e-6)
+  // 3 beats of 0.5 s: a bar every 1.5 s; the one at 14.5 is told ahead of it, as the run ends a moment before
+  const once = [...new Map(starts.map((t) => [t.data.currentBar, t])).values()]
+  expect(once.map((t) => [t.data.currentBar, Number(t.time.toFixed(2))])).toEqual([
+    [0, 10],
+    [1, 11.5],
+    [2, 13],
+    [3, 14.5],
+  ])
+  expect(told.at(-1)!.data).toMatchObject({ timeSigNumerator: 3, timeSigDenominator: 4 })
+})
+
+test('a module that is gone does not stop the transport, and what ends the following is told no more', () => {
+  const ctx = { currentTime: 0 }
+  const transport = createTransport(ctx, { timer: () => () => {} })
+  const calls: unknown[] = []
+  let broken = false
+  const stop = followWam(
+    {
+      context: ctx as unknown as BaseAudioContext,
+      scheduleEvents: (...e) => {
+        if (broken) throw new Error('gone')
+        calls.push(e)
+      },
+    },
+    transport,
+  )
+  broken = true
+  expect(() => transport.play()).not.toThrow()
+  broken = false
+  stop()
+  const before = calls.length
+  transport.stop()
+  expect(calls.length).toBe(before)
+})
+
+test('what the transport does after a bar was told ahead is told after it, so that the module ends with the newer word', () => {
+  const { ctx, transport, told, run } = followed()
+  transport.play()
+  // 120 bpm, a bar every 2 s: the bar at 12 is told at 11.9 or so
+  run(11.95)
+  const ahead = told.filter((t) => t.time > ctx.currentTime)
+  expect(ahead.length).toBeGreaterThan(0)
+  transport.stop()
+  const last = told.at(-1)!
+  expect(last.data.playing).toBe(false)
+  // not before what was told ahead of it
+  expect(last.time).toBeGreaterThanOrEqual(Math.max(...ahead.map((t) => t.time)))
+  const times = told.map((t) => t.time)
+  expect(times).toEqual([...times].sort((a, b) => a - b))
 })
