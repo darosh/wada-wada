@@ -77,6 +77,10 @@ export function createHud(
     notes.addChild(box)
     return (tagged[i] = { box, text })
   }
+  /** The line from the ring of the selected node to the scopes. */
+  const tie = new Graphics()
+  let tied = ''
+  notes.addChild(tie)
   /** The cable that is being drawn. */
   const wires = new Graphics()
   let cableDrawn = ''
@@ -153,6 +157,23 @@ export function createHud(
         one.position.set(end.x, end.y - 1)
       }
       for (const one of labels.slice(list.length)) one.visible = false
+    },
+    /** Ties a dot on the ring of a node to a place, or no line. */
+    tether(line?: { from: Point; to: Point }) {
+      const key = JSON.stringify([line, color])
+      if (key === tied) return
+      tied = key
+      tie.clear()
+      if (!line) return
+      // `Graphics.fill`, and not that of an array
+      // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type
+      tie.circle(line.from.x, line.from.y, LEGEND.dot).fill({ color })
+      // and the other end, on the border of the scopes
+      // `Graphics.fill`, and not that of an array
+      // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type
+      tie.circle(line.to.x, line.to.y, LEGEND.dot).fill({ color })
+      tie.moveTo(line.from.x, line.from.y).lineTo(line.to.x, line.to.y)
+      tie.stroke({ color, width: 1, alpha: 0.7 })
     },
     /** Draws a cable from a place to another, or none. */
     cable(cable?: { from: Point; to: Point }) {

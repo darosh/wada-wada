@@ -6,6 +6,7 @@
   import { KEEP, type Played } from './notelog.ts'
   import { ZOOMED_SCOPE_HEIGHT } from './config.ts'
   import { SCOPE_CLEAR, SCOPE_WIDTH } from './hud-fit.ts'
+  import { scopePlace } from './screen-effects.svelte.ts'
 
   interface Props {
     /** The signal of the selected node. Without it only the roll is shown. */
@@ -27,8 +28,12 @@
     left: number
     right: number
     faded: boolean
+    /** The signal of the selected node, when it has sent some: `data` may be that of the one before, which keeps the frames. */
+    fresh?: ScopeData
+    /** The node that they are of. A swap goes on from the one before: the history is of the signal, not of a node. */
+    id?: string
   }
-  let { data, midi, theme, show, inset, left, right, faded }: Props = $props()
+  let { data, fresh, midi, theme, show, inset, left, right, faded, id }: Props = $props()
 
   const parts = ['stereo', 'history', 'wave', 'spectrum', 'loudness', 'midi'] as const
   const CLEAR = SCOPE_CLEAR
@@ -44,6 +49,24 @@
       return { left: middle - half, right: screen - middle - half }
     }
     return { left, right: right + 12 }
+  })
+
+  let strip = $state<HTMLElement>()
+  // where the strip is, as it moves and changes its size
+  $effect(() => {
+    if (!strip) return
+    void [place, show, inset, screen, tall]
+    const report = () => {
+      const { left, top, width } = strip!.getBoundingClientRect()
+      scopePlace.rect = { x: left, y: top, width }
+    }
+    report()
+    const watch = new ResizeObserver(report)
+    watch.observe(strip)
+    return () => {
+      watch.disconnect()
+      scopePlace.rect = undefined
+    }
   })
 
   type Part = (typeof parts)[number]
@@ -87,7 +110,8 @@
   })
   /** Moments that the history keeps, which fill its width. */
   const HISTORY = 80
-  const past: [number, number][] = []
+  /** The lowest and the highest of each, and the node that it was of. */
+  const past: [number, number, string | undefined][] = []
 
   function wipe(canvas: HTMLCanvasElement) {
     const g = canvas.getContext('2d')!
@@ -97,10 +121,52 @@
     return g
   }
 
+  /** Each node has its own scale, in the history and in the wave: a loud one does not make the next flat. */
+  function reachesOf(moments: typeof past) {
+    const reaches = new Map<string | undefined, number>()
+    for (const [a, b, node] of moments)
+      reaches.set(node, Math.max(reaches.get(node) ?? 1e-3, -a, b))
+    return reaches
+  }
+
+  /** Where a value is on the canvas, when `of` is the most that it reaches. */
+  const level = (canvas: HTMLCanvasElement, x: number, of: number) =>
+    (canvas.height / 2) * (1 - x / of)
+
   /** The strongest of the stereometer, held for a moment so that its size does not jump. */
   let reach = 0
   /** How the two channels go together, -1 to 1, smoothed. */
   let together = 0
+
+  /** The node that the canvases show now. Another takes them over when its first data is ready. */
+  let painted: string | undefined
+  /** Another node took over: the peak that the meter holds is of the one before. */
+  let peakStale = false
+  const metered = new WeakSet<HTMLCanvasElement>()
+  /** A node that is silent, or has no stereo, is not waited for longer than this, in ms. */
+  const PATIENCE = 600
+  let impatient = $state(false)
+  $effect(() => {
+    void id
+    impatient = false
+    const timer = setTimeout(() => (impatient = true), PATIENCE)
+    return () => clearTimeout(timer)
+  })
+  /**
+   * Whether this data is drawn: until another node has data that is ready, the canvases keep the picture of the one before.
+   * Then it goes on as one signal that changed its source: the history keeps the part of the node before.
+   */
+  function admit(d: ScopeData | undefined) {
+    if (!d || (painted !== undefined && id !== painted && !ready(d))) return
+    if (painted !== id) peakStale = true
+    painted = id
+    return d
+  }
+  /** The first data of a tap is not a picture yet: it is silence. Stereo and loudness come later, and keep the picture of the one before. */
+  function ready(d: ScopeData) {
+    if (impatient) return true
+    return d.wave.some((x) => x !== 0)
+  }
 
   function drawStereo(stereo: HTMLCanvasElement, left: Float32Array, right: Float32Array) {
     const g = stereo.getContext('2d')!
@@ -140,6 +206,15 @@
     g.fillRect(centre, size - bar + 2, together * centre, bar - 2)
     g.fillStyle = theme.grid
     g.fillRect(0, size - bar, size, 2)
+  }
+
+  /** The meter is drawn when it has a value, or never was: without one it keeps what it shows, and is not wiped. */
+  function meter(canvas: HTMLCanvasElement, loud: Loudness | undefined) {
+    if (!loud && metered.has(canvas)) return
+    if (loud && peakStale) fallen = -Infinity
+    if (loud) peakStale = false
+    metered.add(canvas)
+    drawLoudness(canvas, loud)
   }
 
   /** The ends of the two columns of the loudness, in dB, and the marks between them. */
@@ -236,6 +311,7 @@
   })
 
   $effect(() => {
+    const data = admit(fresh)
     if (!data) return
     const { wave: samples } = data
     let low = Infinity
@@ -244,11 +320,10 @@
       low = Math.min(low, x)
       high = Math.max(high, x)
     }
-    past.push([low, high])
+    past.push([low, high, id])
     if (past.length > HISTORY) past.shift()
-    const top = Math.max(1e-3, ...past.map(([a, b]) => Math.max(-a, b)))
-    const y = (canvas: HTMLCanvasElement, x: number) => (canvas.height / 2) * (1 - x / top)
-
+    const reaches = reachesOf(past)
+    const near = reaches.get(id)!
     const { wave, history, spectrum, stereo, loudness } = canvases
     if (wave) {
       // start at a rising zero crossing, so a steady tone stands still
@@ -262,24 +337,28 @@
       }
       const g = wipe(wave)
       g.beginPath()
-      for (let i = 0; i < half; i++) g.lineTo((i / half) * wave.width, y(wave, samples[from + i]!))
+      for (let i = 0; i < half; i++)
+        g.lineTo((i / half) * wave.width, level(wave, samples[from + i]!, near))
       g.stroke()
     }
     if (history) {
       // the loudest and the quietest of each moment, to the right edge
       const step = history.width / (HISTORY - 1)
       const x = (i: number) => history.width - step * (past.length - 1 - i)
+      const scale = (i: number) => reaches.get(past[i]![2])!
       const g = wipe(history)
       g.beginPath()
-      for (const [i, range] of past.entries()) g.lineTo(x(i), y(history, range[1]))
-      for (let i = past.length - 1; i >= 0; i--) g.lineTo(x(i), y(history, past[i]![0]))
+      for (const [i, range] of past.entries()) g.lineTo(x(i), level(history, range[1], scale(i)))
+      for (let i = past.length - 1; i >= 0; i--)
+        g.lineTo(x(i), level(history, past[i]![0], scale(i)))
       g.closePath()
       g.globalAlpha = 0.3
       g.fill()
       g.globalAlpha = 1
       for (const side of [0, 1] as const) {
         g.beginPath()
-        for (const [i, range] of past.entries()) g.lineTo(x(i), y(history, range[side]))
+        for (const [i, range] of past.entries())
+          g.lineTo(x(i), level(history, range[side], scale(i)))
         g.stroke()
       }
     }
@@ -301,7 +380,7 @@
       g.globalAlpha = 1
     }
     if (stereo && data.left && data.right) drawStereo(stereo, data.left, data.right)
-    if (loudness) drawLoudness(loudness, data.loudness)
+    if (loudness) meter(loudness, data.loudness)
   })
 </script>
 
@@ -310,6 +389,7 @@
 <div
   class="strip"
   data-scopes
+  bind:this={strip}
   class:faded
   style:left="{place.left}px"
   style:right="{place.right}px"

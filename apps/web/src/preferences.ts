@@ -23,6 +23,8 @@ export interface Preferences {
   autopilot: boolean
   /** The effects of the picture of the autopilot: bloom. */
   autopilotFx: boolean
+  /** The autopilot selects the nodes that it films. */
+  autopilotSelects: boolean
   /** A solo that is switched on takes the place of the others. */
   exclusiveSolo: boolean
   /** What an agent runs sends nothing to the output. */
@@ -56,6 +58,7 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
       'fps',
       'autopilot',
       'autopilotFx',
+      'autopilotSelects',
       'exclusiveSolo',
       'silentAgent',
     ] as const) {

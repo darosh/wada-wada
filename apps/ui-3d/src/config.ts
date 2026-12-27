@@ -231,6 +231,10 @@ export const AUTOPILOT = {
   minCells: 2.5,
   /** The autopilot goes on this long, in ms, after the last input of the user. */
   resume: 4000,
+  /** What a constant source is wanted for a shot, as a part of other nodes: it is dull to look at. */
+  constant: 0.1,
+  /** A node that the autopilot selected stays selected at least this long, in ms. */
+  selectHold: 3000,
   /** How long the way back takes to settle, in ms. */
   back: 1800,
   /** A node that has no inputs and sounds is a generator, from this level. */

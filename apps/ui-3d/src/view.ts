@@ -455,6 +455,7 @@ export async function createView(
     wiring = undefined
     // what the honeycomb wrote on the screen goes, and comes back by itself
     hud.annotate([])
+    hud.tether()
     hud.tags([])
     light(undefined)
   }
@@ -536,6 +537,7 @@ export async function createView(
     framing,
     pose: poseNow,
     putAt,
+    select: (id) => options.onselect(id, false),
   })
 
   const panel = createPanel(element, {
@@ -638,6 +640,7 @@ export async function createView(
     state: () => state,
     project: (at) => project(at),
     hidden,
+    origin: () => app.canvas.getBoundingClientRect(),
     litGroups: (now) => litGroups(now),
   })
 

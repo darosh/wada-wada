@@ -14,6 +14,7 @@ const place = (id: string, x: number, y: number): Place => ({
   z: 0,
   floor: 0,
   generator: id === 'osc',
+  constant: false,
 })
 const places = [
   place('osc', 0, 0),
@@ -204,5 +205,30 @@ describe('Autopilot', () => {
     const pilot = make({ frame: () => ({ ...frame, yaw: 10 }) })
     pilot.start({ ...start, yaw: 350 })
     for (const p of run(pilot, 8000, {})) expect(p.yaw).toBeGreaterThan(300)
+  })
+})
+
+describe('selecting what it films', () => {
+  it('keeps a node for the least time before the next', () => {
+    const pilot = make()
+    pilot.start(start)
+    const seen: { at: number; id: string | undefined }[] = []
+    let t = 0
+    for (; t < 60_000; t += 16) {
+      pilot.tick(16, sounding)
+      if (pilot.watching !== seen.at(-1)?.id) seen.push({ at: t, id: pilot.watching })
+    }
+    expect(seen.length).toBeGreaterThan(1)
+    for (let i = 2; i < seen.length; i++)
+      expect(seen[i]!.at - seen[i - 1]!.at).toBeGreaterThanOrEqual(AUTOPILOT.selectHold - 16)
+  })
+
+  it('is none when it is off', () => {
+    const pilot = make()
+    pilot.start(start)
+    run(pilot, 1000)
+    expect(pilot.watching).toBeDefined()
+    pilot.halt()
+    expect(pilot.watching).toBeUndefined()
   })
 })

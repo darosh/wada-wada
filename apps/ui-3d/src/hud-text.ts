@@ -47,6 +47,10 @@ export interface ViewState {
   autopilot?: boolean
   /** The picture of the autopilot has its effects: bloom. */
   autopilotFx?: boolean
+  /** The autopilot selects the nodes that it films. */
+  autopilotSelects?: boolean
+  /** Where the scopes are on the page, in client pixels: the selected node is tied to their top edge. */
+  scopes?: { x: number; y: number; width: number }
   /** The user is not doing anything: what is over the view fades out. */
   faded?: boolean
   /** Every node shows its name, not only the selected one and the one under the pointer. */

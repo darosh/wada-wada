@@ -2,7 +2,7 @@
 
 import type { View3D } from '@pixi/3d'
 import { annotate, annotateOffers } from './annotate.ts'
-import { GRID, NODE } from './config.ts'
+import { BALL, GRID, NODE } from './config.ts'
 import type { createHud } from './hud.ts'
 import type { ViewState } from './hud-text.ts'
 import { discOf } from './knob.ts'
@@ -13,6 +13,13 @@ import type { Vec3 } from './line.ts'
 
 export type { Corner }
 
+const TETHER = {
+  /** From the left edge of the strip, in pixels: the line ends there, behind its rounded corner (16). */
+  corner: 24.5,
+  /** It is not drawn if it would be shorter than this beyond the ring. */
+  least: 12,
+}
+
 export interface LabelContext {
   view: View3D
   scene: Scene
@@ -22,6 +29,8 @@ export interface LabelContext {
   project: (at: Vec3) => Corner | undefined
   /** The floors that are not seen. */
   hidden: ReadonlySet<number>
+  /** Where the picture starts on the page, in client pixels. */
+  origin: () => { x: number; y: number }
   litGroups: (state: ViewState) => {
     name: string
     cells: Hex[]
@@ -38,8 +47,28 @@ export function createLabels({
   state,
   project,
   hidden,
+  origin,
   litGroups,
 }: LabelContext) {
+  /** From the ring of the selected node, straight to the top edge of the scopes, which are at the bottom. */
+  function tether(disc?: { middle: Corner; radius: number }) {
+    const strip = state()?.scopes
+    if (!disc || !strip) return hud.tether()
+    const { middle } = disc
+    const at = origin()
+    // always at the same place: at the same distance from the left edge of the strip
+    const to = { x: strip.x - at.x + TETHER.corner, y: strip.y - at.y }
+    const ring = (disc.radius * BALL.radius) / NODE.radius
+    const length = Math.hypot(to.x - middle.x, to.y - middle.y)
+    // a node on the strip, or at its side, has nothing to be tied to
+    if (length <= ring + TETHER.least) return hud.tether()
+    const from = {
+      x: middle.x + ((to.x - middle.x) * ring) / length,
+      y: middle.y + ((to.y - middle.y) * ring) / length,
+    }
+    hud.tether({ from, to })
+  }
+
   /** The names around the first selected node, if it has values to name. */
   let named: string[] = []
   function names(offered: ReadonlyMap<string, readonly string[]>) {
@@ -63,6 +92,7 @@ export function createLabels({
       notes = annotate(anchors, middle, radius, scene.halfOf(id!) / NODE.radius)
     }
     named = notes.map((n) => n.text)
+    tether(disc)
     // the inputs on offer are named between those
     const inputs = [...offered].flatMap(([node, list]) => {
       const around = discOf(view, scene, node)

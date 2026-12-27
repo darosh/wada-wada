@@ -24,6 +24,8 @@ export interface Spot {
   floor: number
   /** It has no inputs: it makes sound, it does not take it. */
   generator: boolean
+  /** A constant source: it does nothing to see, and is shot less. */
+  constant: boolean
   peak: number
   change: number
   low: number
@@ -37,6 +39,8 @@ export interface Shot {
   to: Pose
   /** A flyover: the poses to pass, the last of which is `to`. */
   path?: Pose[]
+  /** A flyover: the nodes of its path, in order. */
+  route?: string[]
   /** The node that is looked at, which ends the shot when it is gone. */
   focus?: string
   /** The nodes that a cluster is of. */
@@ -50,6 +54,8 @@ const slope = Math.tan((CAMERA.fov * Math.PI) / 360)
 const PAD = 1.5
 
 const activity = (s: Spot) => s.peak + s.change
+/** How much a spot is wanted: a constant source, which is dull to look at, is wanted `AUTOPILOT.constant` as much. */
+const wanted = (s: Spot, value: number) => value * (s.constant ? AUTOPILOT.constant : 1)
 
 /**
  * The least reach for a camera that looks at the floor at the height `z` from this tilt, with
@@ -117,15 +123,15 @@ export function pickShot(
 
   if (kind === 'detail') {
     const info = pickWeighted(INFO, (k) => AUTOPILOT.info[k] * most(k), random) ?? 'peak'
-    const one = pickWeighted(spots, (s) => s[info], random)!
+    const one = pickWeighted(spots, (s) => wanted(s, s[info]), random)!
     return { kind, hold, to: looking(one, frame.reach * between(move.reach)), focus: one.id }
   }
   if (kind === 'generator') {
-    const one = pickWeighted(generators, (s) => s.peak, random)!
+    const one = pickWeighted(generators, (s) => wanted(s, s.peak), random)!
     return { kind, hold, to: looking(one, frame.reach * between(move.reach)), focus: one.id }
   }
   if (kind === 'cluster') {
-    const ranked = active.toSorted((a, b) => activity(b) - activity(a))
+    const ranked = active.toSorted((a, b) => wanted(b, activity(b)) - wanted(a, activity(a)))
     // on the floor of the most active: one camera does not look at two
     const here = ranked.filter((s) => s.floor === ranked[0]!.floor)
     const members = here.slice(0, Math.max(2, Math.min(here.length, 3 + Math.floor(random() * 3))))
@@ -141,7 +147,7 @@ export function pickShot(
     }
   }
   if (kind === 'flyover') {
-    const ranked = spots.toSorted((a, b) => activity(b) - activity(a))
+    const ranked = spots.toSorted((a, b) => wanted(b, activity(b)) - wanted(a, activity(a)))
     const count = Math.min(ranked.length, 3 + Math.floor(random() * 3))
     // from the most active on to the nearest of the rest
     const left = ranked.slice(0, count)
@@ -162,7 +168,14 @@ export function pickShot(
       if (Math.hypot(hx, hy) > 1e-6) yaw = (Math.atan2(-hx, hy) * 180) / Math.PI
       return looking(s, frame.reach * between(move.reach), yaw + between(move.yaw) / 4)
     })
-    return { kind, hold, to: path.at(-1)!, path, focus: route.at(-1)!.id }
+    return {
+      kind,
+      hold,
+      to: path.at(-1)!,
+      path,
+      focus: route.at(-1)!.id,
+      route: route.map((s) => s.id),
+    }
   }
   return { kind: 'overview', hold, to: looking(frame, frame.reach * between(move.reach)) }
 }

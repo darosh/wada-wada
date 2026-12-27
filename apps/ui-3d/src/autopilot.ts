@@ -9,7 +9,7 @@ import { ease } from './ease.ts'
 import { pickShot, type Pose, type Shot, type ShotKind, type Spot } from './shots.ts'
 
 /** A node as the view knows it: where it is, and what it is. What it does comes from the live values. */
-export type Place = Pick<Spot, 'id' | 'x' | 'y' | 'z' | 'floor' | 'generator'>
+export type Place = Pick<Spot, 'id' | 'x' | 'y' | 'z' | 'floor' | 'generator' | 'constant'>
 
 interface Options {
   /** The pose that shows everything now. */
@@ -53,6 +53,9 @@ export class Autopilot {
   /** The path of a flyover, in two paths: where and how. */
   #where: { x: number; y: number; z: number }[] = []
   #how: { x: number; y: number; z: number }[] = []
+  #watching?: string
+  /** In ms: since the watched node was chosen. */
+  #watchedFor = 0
 
   constructor({ frame, spots, aspect, random }: Options) {
     this.#frame = frame
@@ -64,6 +67,11 @@ export class Autopilot {
   /** The shot that is being filmed, for tests. */
   get shot() {
     return this.#shot
+  }
+
+  /** The node that the camera is on: it holds for `AUTOPILOT.selectHold` before the next. */
+  get watching() {
+    return this.#watching
   }
 
   /** Starts from `from`, which is where it goes back to. Starting on the way back goes on filming. */
@@ -78,6 +86,7 @@ export class Autopilot {
       this.#activity.update({}, 0)
     }
     this.#shot = undefined
+    this.#watching = undefined
     this.state = 'filming'
   }
 
@@ -90,6 +99,7 @@ export class Autopilot {
   halt(): Pose | undefined {
     if (this.state === 'off') return
     this.state = 'off'
+    this.#watching = undefined
     return { ...this.#kept }
   }
 
@@ -102,12 +112,38 @@ export class Autopilot {
     if (this.#over(places)) this.#next(places)
     const shot = this.#shot!
     this.#age += ms
+    this.#watch(places, ms)
     const target = this.#reined(this.#aim(shot))
     for (const k of KEYS) {
       const to = k === 'yaw' ? turnTo(this.#springs.yaw.value, target.yaw) : target[k]
       this.#follow(k, to, AUTOPILOT.omega[k === 'x' || k === 'y' || k === 'z' ? 'move' : k], ms)
     }
     return this.#pose()
+  }
+
+  /**
+   * Of the nodes of the shot, the one that is nearest to the camera, the more active the nearer it counts.
+   * It is kept for `AUTOPILOT.selectHold`, unless it is gone. An overview has none, and keeps the last.
+   */
+  #watch(places: readonly Place[], ms: number) {
+    this.#watchedFor += ms
+    const shot = this.#shot!
+    const ids = shot.route ?? shot.members ?? (shot.focus ? [shot.focus] : [])
+    const s = this.#springs
+    let best: string | undefined
+    let nearest = Infinity
+    for (const p of places) {
+      if (!ids.includes(p.id)) continue
+      const { peak, change } = this.#activity.read(p.id)
+      const seen = (1 + peak + change) * (p.constant ? AUTOPILOT.constant : 1)
+      const d = Math.hypot(p.x - s.x.value, p.y - s.y.value, p.z - s.z.value) / seen
+      if (d < nearest) [best, nearest] = [p.id, d]
+    }
+    const here = this.#watching !== undefined && places.some((p) => p.id === this.#watching)
+    if (!best || best === this.#watching) return
+    if (here && this.#watchedFor < AUTOPILOT.selectHold) return
+    this.#watching = best
+    this.#watchedFor = 0
   }
 
   /** Whether the shot is done, or there is none, or what it looks at is gone. */

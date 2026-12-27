@@ -21,6 +21,8 @@ export interface FilmView {
   /** Where the camera is, or nothing while it has not been made. */
   pose: () => Pose | undefined
   putAt: (pose: Pose) => void
+  /** Selects the node alone, or none. */
+  select: (id: string | undefined) => void
 }
 
 export function createFilm(host: FilmView) {
@@ -51,10 +53,28 @@ export function createFilm(host: FilmView) {
         if (hidden.has(floor)) return []
         const n = nodes.get(id)
         const generator = !!n && n.inputs === 0 && (n.outputs ?? 0) > 0
-        return [{ id, x: c.x, y: c.y, z: seen().zOf(floor), floor, generator }]
+        const constant = n?.type === 'ConstantSourceNode'
+        return [{ id, x: c.x, y: c.y, z: seen().zOf(floor), floor, generator, constant }]
       })
     },
   })
+
+  /** The node that the autopilot selected. */
+  let mine: string | undefined
+  /** The user has the camera: what is selected stays, until the autopilot films again. */
+  let took = false
+  function selecting() {
+    const filming = pilot.state === 'filming'
+    if (filming) took = false
+    if (took) return
+    const want = filming && state()?.autopilotSelects ? pilot.watching : undefined
+    if (want === mine) return
+    // a selection that the user made is theirs
+    const chosen = state()?.selected ?? []
+    const ours = chosen.length === 0 || (chosen.length === 1 && chosen[0] === mine)
+    if (ours) host.select(want)
+    mine = ours ? want : undefined
+  }
 
   const touched = () => (lastInput = performance.now())
   // a press is not steering yet, and may be a click on a node: the camera goes home, which is where the user left it
@@ -62,6 +82,7 @@ export function createFilm(host: FilmView) {
     'pointerdown',
     () => {
       pilot.stop()
+      took = true
       touched()
     },
     { capture: true },
@@ -86,10 +107,12 @@ export function createFilm(host: FilmView) {
     /** The user steers: the camera is theirs, where it is. */
     adopt() {
       pilot.halt()
+      took = true
       touched()
     },
     /** Ends the autopilot where the camera is, and puts it back where it was: tilt, turn and all. */
     end() {
+      took = true
       const before = pilot.halt()
       if (before) host.putAt(before)
       touched()
@@ -104,6 +127,7 @@ export function createFilm(host: FilmView) {
     tick(ms: number) {
       filmWhilePlaying()
       const flown = pilot.tick(ms, live)
+      selecting()
       if (!flown || !host.pose()) {
         centring.value = centring.speed = 0
         return

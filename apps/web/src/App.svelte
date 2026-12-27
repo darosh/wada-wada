@@ -64,6 +64,7 @@
   import Optimizer from './Optimizer.svelte'
   import ScenarioDock from './ScenarioDock.svelte'
   import { HudWake } from './hud-wake.svelte.ts'
+  import { cursorless, holdLast, scopePlace } from './screen-effects.svelte.ts'
   import { Recorder } from './scenario/recorder.ts'
   import { LayoutSearch } from './layout-search.svelte.ts'
   import Scopes from './Scopes.svelte'
@@ -226,6 +227,7 @@
   let autopilot = $state(kept.autopilot ?? false)
   /** The picture has its effects: bloom. */
   let autopilotFx = $state(kept.autopilotFx ?? false)
+  let autopilotSelects = $state(kept.autopilotSelects ?? false)
   let exclusiveSolo = $state(kept.exclusiveSolo ?? true)
   let agentSilent = $state(kept.silentAgent ?? true)
   /** How much of the notes of a dropped MIDI file must stay. */
@@ -279,6 +281,7 @@
       fps: showFps,
       autopilot,
       autopilotFx,
+      autopilotSelects,
       exclusiveSolo,
       silentAgent: agentSilent,
       midiFidelity,
@@ -351,10 +354,14 @@
       ? lead
       : undefined,
   )
-  const leadData = $derived.by(() => {
-    const at = lead === undefined ? undefined : target(lead)
-    return at ? session.scopes[scopeId(at)] : undefined
-  })
+  const leadAt = $derived(lead === undefined ? undefined : target(lead))
+  const leadFresh = $derived(leadAt ? session.scopes[scopeId(leadAt)] : null)
+  const held = holdLast(
+    () => lead,
+    () => leadFresh,
+    800,
+  )
+  const leadData = $derived(held.value)
   /** The pictures at their full width keep their room: the buttons give way before they shrink. */
   const hudFits = $derived(
     hudFit(
@@ -874,6 +881,7 @@
     if (autopilot && session.playing) untrack(hush)
   })
 
+  cursorless(() => autopilot && session.playing && !hud.awake && !menuOpen)
   function load(next: string, file: string) {
     session.stop()
     session.forgetMix()
@@ -954,6 +962,7 @@
     showFps: () => (showFps = !showFps),
     autopilot: () => (autopilot = !autopilot),
     autopilotFx: () => (autopilotFx = !autopilotFx),
+    autopilotSelects: () => (autopilotSelects = !autopilotSelects),
     showAgent: () => (showAgent = !showAgent),
     exclusiveSolo: () => (exclusiveSolo = !exclusiveSolo),
     agentSilent: () => (agentSilent = !agentSilent),
@@ -1012,6 +1021,7 @@
           showFps,
           autopilot,
           autopilotFx,
+          autopilotSelects,
           showAgent,
           exclusiveSolo,
           agentSilent,
@@ -1098,6 +1108,8 @@
     hud: showFps && (hud.awake || menuOpen),
     autopilot,
     autopilotFx,
+    autopilotSelects,
+    scopes: autopilot && autopilotSelects && session.playing ? scopePlace.rect : undefined,
     faded: !hud.awake && !menuOpen,
     inset: editing ? panel : 0,
     names,
@@ -1314,6 +1326,7 @@
 {#if scoped && lead !== undefined && (leadData || midiLead)}
   <Scopes
     data={leadData}
+    fresh={leadFresh ?? undefined}
     midi={midiLead === undefined
       ? undefined
       : { log: () => noteLog.of(midiLead), now: noteLog.now }}
@@ -1330,6 +1343,7 @@
     left={leftEdge}
     right={hudWidth(2 + hudFits.size)}
     faded={false}
+    id={lead}
   />
 {/if}
 
@@ -1571,6 +1585,9 @@
     display: flex;
     flex-direction: column;
     border-right: 1px solid var(--code-line);
+  }
+  :global(html[data-cursorless], html[data-cursorless] *) {
+    cursor: none !important;
   }
   .grip {
     position: absolute;

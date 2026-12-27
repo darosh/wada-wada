@@ -56,6 +56,7 @@ const spot = (id: string, x: number, y: number, over: Partial<Spot> = {}): Spot 
   z: 0,
   floor: 0,
   generator: false,
+  constant: false,
   peak: 0,
   change: 0,
   low: 0,
@@ -224,5 +225,23 @@ describe('how close the camera may come', () => {
     expect(floorReach(0, 60, [0, 6])).toBeGreaterThan(floorReach(0, 60, [0, 3]))
     // a floor below changes nothing
     expect(floorReach(0, 60, [-3, 0])).toBe(floorReach(0, 60, [0]))
+  })
+})
+
+describe('constant sources', () => {
+  it('are filmed far less than the nodes that do something', () => {
+    const spots = [
+      spot('plain', 0, 0, { peak: 0.5, change: 0.5 }),
+      spot('const', 10, 0, { peak: 0.5, change: 0.5, constant: true }),
+    ]
+    const random = seeded(7)
+    const counts = { plain: 0, const: 0 }
+    for (let i = 0; i < 4000; i++) {
+      const shot = pickShot(spots, frame, undefined, random)
+      if (shot.kind === 'detail' && shot.focus) counts[shot.focus as 'plain' | 'const']++
+    }
+    expect(counts.const).toBeGreaterThan(0)
+    expect(counts.plain / counts.const).toBeGreaterThan(6)
+    expect(counts.plain / counts.const).toBeLessThan(16)
   })
 })

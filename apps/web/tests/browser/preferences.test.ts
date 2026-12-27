@@ -26,6 +26,7 @@ const all: Preferences = {
   fps: true,
   autopilot: true,
   autopilotFx: true,
+  autopilotSelects: true,
   exclusiveSolo: false,
   silentAgent: true,
   midiFidelity: 0.8,

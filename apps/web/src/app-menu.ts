@@ -34,6 +34,7 @@ export type Flag =
   | 'showFps'
   | 'autopilot'
   | 'autopilotFx'
+  | 'autopilotSelects'
   | 'showAgent'
   | 'exclusiveSolo'
   | 'agentSilent'
@@ -203,6 +204,7 @@ function runMenu(s: MenuState, a: MenuActions): MenuItem {
       },
       check(s, a, 'autopilot', 'Play autopilot', 'A'),
       check(s, a, 'autopilotFx', 'Autopilot FX'),
+      check(s, a, 'autopilotSelects', 'Autopilot selects nodes'),
       { kind: 'rule' },
       {
         kind: 'check',
