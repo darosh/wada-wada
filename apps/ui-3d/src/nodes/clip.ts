@@ -100,7 +100,7 @@ export const clip: NodeKind<Clip> = {
   /** What shows while the code does not run. */
   idle: { state: 'off' },
   zoneAt: (at) => (onButton(at) ? 'button' : undefined),
-  cursor: (zone) => (zone === 'autostart' || zone === 'button' ? 'select' : undefined),
+  cursor: (zone) => (zone === 'autostart' || zone === 'button' ? 'turn' : undefined),
   step: (_, from) => from,
   drag: (_, from) => from,
   click: (zone, from) =>

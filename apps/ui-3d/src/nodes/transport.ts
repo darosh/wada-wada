@@ -108,7 +108,7 @@ export const transport: NodeKind<Transport> = {
   idle: { state: 'off' },
   zoneAt: (at) => (onButton(at) ? 'button' : onZone(at, ARCS.upper) ? 'bpm' : undefined),
   cursor: (zone, off) =>
-    zone === 'button' ? 'select' : zone === 'bpm' && !off.has('bpm') ? 'across' : undefined,
+    zone === 'button' ? 'turn' : zone === 'bpm' && !off.has('bpm') ? 'across' : undefined,
   step: (param, from, pixels) =>
     param === 'bpm' && from.bpm !== undefined
       ? { ...from, bpm: clamped(from.bpm + pixels / 2) }
