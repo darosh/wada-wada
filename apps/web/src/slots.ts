@@ -2,7 +2,7 @@
 // Each slot is a key of its own, so one that is too big to keep does not take the others with it.
 
 /** More slots than this are kept, but the user is told to delete some. */
-export const SLOT_LIMIT = 24
+export const SLOT_LIMIT = 100
 
 /** Where a slot began: an example that was edited, a new file, or a file that was opened. */
 export type Origin = { example: string } | 'new' | 'file'
