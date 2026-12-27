@@ -127,3 +127,21 @@ test('a warm-up denied goes on and shows the errors', async () => {
   session.answer('deny', [])
   await vi.waitFor(() => expect(session.errors.join('\n')).toContain('unpkg.com'))
 })
+
+test('a warm-up of a host that the scan cannot see asks when the frame refuses it, and warms up again with the answer', async () => {
+  const hidden = `const base = 'https://unpkg.com/lodash-es@4.17.21/'\nconst m = await import(base + 'identity.js')\n`
+  void session.warmup(hidden)
+  await vi.waitFor(() => expect(session.asking?.[0]?.url).toContain('https://unpkg.com/'))
+  session.answer('session', [LINE])
+  await vi.waitFor(() => expect(session.ready).toBe(true))
+  await vi.waitFor(() => expect(session.errors).toEqual([]))
+})
+
+test('a warm-up of such a host that is denied shows the errors, and does not ask again', async () => {
+  const hidden = `const base = 'https://unpkg.com/lodash-es@4.17.21/'\nconst m = await import(base + 'identity.js')\n`
+  void session.warmup(hidden)
+  await vi.waitFor(() => expect(session.asking).toBeDefined())
+  session.answer('deny', [])
+  await vi.waitFor(() => expect(session.errors.join('\n')).toContain('unpkg.com'))
+  expect(session.asking).toBeUndefined()
+})

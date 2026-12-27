@@ -300,5 +300,5 @@ test('what the transport does after a bar was told ahead is told after it, so th
   // not before what was told ahead of it
   expect(last.time).toBeGreaterThanOrEqual(Math.max(...ahead.map((t) => t.time)))
   const times = told.map((t) => t.time)
-  expect(times).toEqual([...times].sort((a, b) => a - b))
+  expect(times).toEqual(times.toSorted((a, b) => a - b))
 })

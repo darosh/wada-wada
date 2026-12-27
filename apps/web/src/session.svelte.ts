@@ -445,12 +445,11 @@ export class Session {
 
   /**
    * The frame refused hosts that the scan did not see: asks, and runs again with the answer.
-   * True if it did, and the caller is done.
+   * True if it did, and the caller is done. `again` runs it once more, with the hosts that were let in.
    */
   async #restartForHosts(
     refused: readonly { url: string; directive: string }[],
-    source: string,
-    silent: boolean,
+    again: () => void,
   ) {
     const more = this.#refused(refused)
     if (!this.#asks || !more.length || this.#hostRestarts >= HOST_RESTARTS) return false
@@ -459,7 +458,7 @@ export class Session {
     // a denied host is not asked again, and the run goes on as it is
     if (decision === undefined) return true
     if (decision === 'deny') return false
-    void this.run(source, true, silent, this.#asks)
+    again()
     return true
   }
 
@@ -730,12 +729,19 @@ export class Session {
       skeleton = this.#skeleton = found
       this.instruments = [...sandbox.instruments]
       this.loading = { found: 0 }
-      const { graph, errors } = await sandbox.warm((snapshot, progress) => {
+      const { graph, errors, refused } = await sandbox.warm((snapshot, progress) => {
         if (this.#warming !== sandbox) return
         found.graph = snapshot.graph
         this.loading = progress
       })
       if (this.#warming !== sandbox) return
+      // hosts that the text built its addresses for were not seen before it ran: asked about now, and warmed up again with the answer
+      if (await this.#restartForHosts(refused, () => void this.warmup(source, true))) {
+        sandbox.dispose()
+        // a warm-up that was begun again has its own state
+        if (this.#warming === sandbox) this.#warming = this.loading = undefined
+        return
+      }
       const { nodes } = await sandbox.live()
       if (this.#warming !== sandbox) return
       this.graph = found.graph = graph
@@ -778,6 +784,7 @@ export class Session {
     this.#reset(source, keep, this.#merged(emptyGraph()))
     // hosts outside the policy are asked about before anything runs
     if (!(await this.#permit(source, ask))) return
+    const again = () => void this.run(source, true, silent, this.#asks)
     let sandbox: Sandbox | undefined
     try {
       sandbox =
@@ -795,7 +802,7 @@ export class Session {
       if (!this.#over && sandbox.instruments.length) void this.#warmBeside(source, sandbox)
       const first = await sandbox.run()
       if (this.#sandbox !== sandbox) return
-      if (await this.#restartForHosts(first.refused, source, silent)) return
+      if (await this.#restartForHosts(first.refused, again)) return
       let { graph, version } = first
       this.graph = this.#merged(graph)
       this.#learn(source)
@@ -811,7 +818,7 @@ export class Session {
           this.#sendMix()
           continue // the live values are keyed by the old graph
         }
-        if (await this.#restartForHosts(live.refused, source, silent)) return
+        if (await this.#restartForHosts(live.refused, again)) return
         this.#show(live)
         await new Promise((r) => setTimeout(r, INTERVAL))
       }
