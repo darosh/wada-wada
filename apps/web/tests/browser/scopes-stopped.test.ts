@@ -37,6 +37,8 @@ const select = (id: string) => {
   pointer('pointerup', at)
 }
 
+const ids = () => Object.keys(view().cells()).filter((n) => n !== 'destination' && !n.includes(':'))
+
 describe('scopes of a patch that does not play', () => {
   beforeAll(async () => {
     localStorage.clear()
@@ -48,8 +50,6 @@ describe('scopes of a patch that does not play', () => {
   }, 60_000)
 
   test('none show for a node selected after a run was stopped', async () => {
-    const ids = () =>
-      Object.keys(view().cells()).filter((n) => n !== 'destination' && !n.includes(':'))
     await vi.waitFor(() => expect(ids().length).toBeGreaterThan(1), 20_000)
     await settled(() => ids().map((id) => view().locate(id)))
     const [a, b] = ids()

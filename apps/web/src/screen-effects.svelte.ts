@@ -39,5 +39,13 @@ export function cursorless(gone: () => boolean) {
   })
 }
 
+/** The tooltips go with the buttons while `idle` is true: the user has done nothing for a while. */
+export function idleMark(idle: () => boolean) {
+  $effect(() => {
+    document.documentElement.toggleAttribute('data-idle', idle())
+    return () => document.documentElement.removeAttribute('data-idle')
+  })
+}
+
 /** Where the strip of scopes is on the page, in client pixels, for what is tied to it. */
 export const scopePlace = $state<{ rect?: { x: number; y: number; width: number } }>({})

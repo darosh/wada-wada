@@ -25,7 +25,6 @@
     infoNodes,
     removalReason,
     sourcesOf,
-    syntaxError,
     wiringReason,
     type Edit,
     type EventType,
@@ -57,6 +56,7 @@
   import { hudFit, hudWidth, scopesWidth } from './hud-fit.ts'
   import HexMenu from './HexMenu.svelte'
   import { hotkey } from './hotkeys.ts'
+  import { refreshState } from './refresh-state.svelte.ts'
   import { addMenu, appMenu, type Flag, type MenuActions } from './app-menu.ts'
   import DeviceMenus from './DeviceMenus.svelte'
   import { Devices } from './devices.svelte.ts'
@@ -65,7 +65,7 @@
   import Optimizer from './Optimizer.svelte'
   import ScenarioDock from './ScenarioDock.svelte'
   import { HudWake } from './hud-wake.svelte.ts'
-  import { cursorless, holdLast, scopePlace } from './screen-effects.svelte.ts'
+  import { cursorless, holdLast, idleMark, scopePlace } from './screen-effects.svelte.ts'
   import { Recorder } from './scenario/recorder.ts'
   import { LayoutSearch } from './layout-search.svelte.ts'
   import Scopes from './Scopes.svelte'
@@ -296,52 +296,14 @@
   /** The left of the screen: the code, the frame rate. The hud gives up buttons to leave it room. */
   const leftEdge = $derived((editing ? panel : 0) + (showFps ? 60 : 0))
   const hud = new HudWake()
-  // the tooltips go with the buttons when the user does nothing for a while, a pinned one too
-  $effect(() => {
-    const idle = !hud.awake && !menuOpen
-    document.documentElement.toggleAttribute('data-idle', idle)
-    return () => document.documentElement.removeAttribute('data-idle')
-  })
-  const { wake, hush } = hud
+  idleMark(() => !hud.awake && !menuOpen)
   let menuOpen = $state(false)
   let fullscreen = $state(!!document.fullscreenElement)
   let view3d = $state<View3d>()
 
   const devices = new Devices(session, workspace, (edit) => workspace.apply(edit))
 
-  const edited = $derived(session.source !== undefined && session.source !== workspace.code)
-  /** Why the typed code can't be applied, or empty. */
-  const unparsed = $derived(edited ? (syntaxError(workspace.code) ?? '') : '')
-  /** What the refresh button says: in step, a change on its way, one that asks, or code that does not parse. */
-  const sync = $derived(
-    unparsed
-      ? 'broken'
-      : edited
-        ? 'apply'
-        : session.pending
-          ? 'restart'
-          : session.loading || (session.playing && !session.ready)
-            ? 'busy'
-            : 'idle',
-  )
-  /** What the button says, and what is said beside it while something waits: the key in brackets is the shortcut of the tooltip. */
-  const syncTip = $derived(
-    sync === 'broken'
-      ? `The code does not parse\n${unparsed}`
-      : edited
-        ? `Code changed, apply (${hotkey('Mod+Enter')})`
-        : session.pending
-          ? `Pending changes, restart (${hotkey('Mod+Enter')})`
-          : sync === 'busy'
-            ? 'Adding to what plays…'
-            : `Run again (${hotkey('Mod+Enter')})`,
-  )
-
-  /** What the key and the button do: apply typed code, else run again, which also brings what is pending. */
-  function refresh() {
-    if (edited) workspace.applyTyped()
-    else if (sync === 'idle' || sync === 'restart') void session.run(workspace.code)
-  }
+  const button = refreshState(session, workspace)
 
   /** A node is watched at its output, a cable at the output it comes from. */
   const target = (id: string): ScopeTarget | undefined => {
@@ -394,7 +356,6 @@
       : undefined,
   )
   const leadAt = $derived(lead === undefined ? undefined : target(lead))
-  // nothing plays: none can come, and none is held from the node before the stop
   const leadFresh = $derived(leadAt && session.playing ? session.scopes[scopeId(leadAt)] : null)
   const held = holdLast(
     () => lead,
@@ -402,26 +363,26 @@
     800,
   )
   const leadData = $derived(held.value)
+  /** The pictures that are shown for the selected node. */
+  const pictures = $derived({
+    wave: showWave && !!leadData,
+    history: showHistory && !!leadData,
+    spectrum: showSpectrum && !!leadData,
+    stereo: showStereo && !!leadData,
+    loudness: showLoudness && !!leadData,
+    midi: midiLead !== undefined,
+  })
   /** The pictures at their full width keep their room: the buttons give way before they shrink. */
   const hudFits = $derived(
     hudFit(
       screenWidth - leftEdge,
       workspace.selected.length > 0,
-      scoped && lead !== undefined && (leadData || midiLead)
-        ? scopesWidth({
-            wave: showWave && !!leadData,
-            history: showHistory && !!leadData,
-            spectrum: showSpectrum && !!leadData,
-            stereo: showStereo && !!leadData,
-            loudness: showLoudness && !!leadData,
-            midi: midiLead !== undefined,
-          })
-        : 0,
+      scoped && lead !== undefined && (leadData || midiLead) ? scopesWidth(pictures) : 0,
     ),
   )
 
   // while a run is under way, the graph on screen may be of the text before it
-  const linked = $derived(session.ready && !edited)
+  const linked = $derived(session.ready && !button.edited)
   /** The text of a tip that is picked alone, for the user to type over: selected in the code. */
   const typeOver = $derived.by(() => {
     const [id, ...more] = workspace.selected
@@ -558,7 +519,7 @@
     session,
     workspace,
     view: () => view3d,
-    edited: () => edited,
+    edited: () => button.edited,
     apply,
   })
 
@@ -584,7 +545,7 @@
   const paramNames = (id: string) => Object.keys(session.live[id]?.params ?? {})
 
   const editor = $derived<GraphEditor | undefined>(
-    session.ready && !edited && session.source !== undefined
+    session.ready && !button.edited && session.source !== undefined
       ? {
           document: workspace.code,
           edit: (edit) => (edit.type === 'setProp' ? setProp(edit) : void apply(edit)),
@@ -644,7 +605,7 @@
   }
   $effect(() => {
     // typed text since then: what was chosen is for the text before it
-    if (edited) chosen = []
+    if (button.edited) chosen = []
     else if (editor) untrack(write)
   })
 
@@ -882,7 +843,7 @@
     }
     if (isApplyKey(event)) {
       event.preventDefault()
-      refresh()
+      button.refresh()
       return
     }
     if (isFocusEditorKey(event)) {
@@ -918,7 +879,7 @@
 
   // a camera that films by itself is for the picture alone: it starts with the HUD gone
   $effect(() => {
-    if (autopilot && session.playing) untrack(hush)
+    if (autopilot && session.playing) untrack(hud.hush)
   })
 
   cursorless(() => autopilot && session.playing && !hud.awake && !menuOpen)
@@ -940,7 +901,7 @@
 
   onMount(() => {
     if (!AUTO_RUN) void session.warmup(workspace.code)
-    wake()
+    hud.wake()
     flash()
     if (hello) say(hello)
     document.addEventListener('fullscreenchange', onfullscreen)
@@ -1120,10 +1081,10 @@
   {onkeyup}
   onpointerdowncapture={touch}
   onblur={() => voices.sustain(false)}
-  onpointermove={wake}
-  onpointerdown={wake}
-  onwheel={wake}
-  onkeydowncapture={wake}
+  onpointermove={hud.wake}
+  onpointerdown={hud.wake}
+  onwheel={hud.wake}
+  onkeydowncapture={hud.wake}
 />
 
 <View3d
@@ -1241,7 +1202,7 @@
         onchange={(next) => workspace.typed(next)}
         onescape={() => (editing = false)}
         onrun={toggleRun}
-        onapply={refresh}
+        onapply={button.refresh}
         oncursor={(position) => {
           if (linked) workspace.selected = findAt(session.graph, position)
         }}
@@ -1339,7 +1300,7 @@
       debug: (show) => (technical = show),
       ids: () => [...session.graph.nodes, ...shown.edges].map((n) => n.id),
       view: () => view3d,
-      hush,
+      hush: hud.hush,
     },
   }}
 />
@@ -1372,14 +1333,7 @@
       ? undefined
       : { log: () => noteLog.of(midiLead), now: noteLog.now }}
     theme={themeOf(theme)}
-    show={{
-      wave: showWave && !!leadData,
-      history: showHistory && !!leadData,
-      spectrum: showSpectrum && !!leadData,
-      stereo: showStereo && !!leadData,
-      loudness: showLoudness && !!leadData,
-      midi: midiLead !== undefined,
-    }}
+    show={pictures}
     inset={editing ? panel : 0}
     left={leftEdge}
     right={hudWidth(2 + hudFits.size)}
@@ -1413,9 +1367,9 @@
   onsolo={solo}
   onrun={() => session.run(workspace.code)}
   onstop={() => session.stop()}
-  onrefresh={refresh}
-  {sync}
-  {syncTip}
+  onrefresh={button.refresh}
+  sync={button.sync}
+  syncTip={button.tip}
   updates={session.updates}
   restarts={session.restarted}
   refusals={workspace.refusals}

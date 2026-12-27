@@ -34,11 +34,12 @@ const NEAR = 0.2
 /** The stiffness of the way back, per second: it settles in about `back`. */
 const settle = () => 10_000 / AUTOPILOT.back
 
-const nearestTo = (places: readonly Place[], s: Record<'x' | 'y' | 'z', Spring>) =>
-  places.reduce<Place | undefined>((a, p) => {
-    const d = (q: Place) => Math.hypot(q.x - s.x.value, q.y - s.y.value, q.z - s.z.value)
-    return !a || d(p) < d(a) ? p : a
-  }, undefined)
+const nearestTo = (places: readonly Place[], s: Record<'x' | 'y' | 'z', Spring>) => {
+  const d = (q: Place) => Math.hypot(q.x - s.x.value, q.y - s.y.value, q.z - s.z.value)
+  let nearest: Place | undefined
+  for (const p of places) if (!nearest || d(p) < d(nearest)) nearest = p
+  return nearest
+}
 
 export class Autopilot {
   state: 'off' | 'filming' | 'returning' = 'off'
