@@ -256,9 +256,10 @@ export async function createView(
   let film: Film | undefined
 
   /** Looks straight at the xy plane, with all nodes in sight. */
-  function frame() {
+  function frame(byUser = true) {
     unframed = false
-    film?.end()
+    // the framing that follows a run is not the user at the camera: the autopilot need not wait after it
+    film?.end(byUser)
     const { x, y, distance } = framing()
     // the orbit rewrites the camera from its own state: a new one starts from here
     orbit?.destroy()
@@ -285,7 +286,7 @@ export async function createView(
     })
     aimCamera()
   }
-  frame()
+  frame(false)
 
   cameraInput({
     view,
@@ -421,7 +422,7 @@ export async function createView(
         framed !== now.document ||
         (changed && !shrunk && untouched()))
     ) {
-      frame()
+      frame(false)
       framed = now.document
     }
   }
@@ -443,7 +444,7 @@ export async function createView(
   /** Shows the boxes in place of the honeycomb, or the other way. */
   function swap(on: boolean) {
     if (on === technical) return
-    film?.end()
+    film?.end(false)
     swapCamera(on)
     view.root.removeChild(on ? scene.root : tech.root)
     view.root.addChild(on ? tech.root : scene.root)

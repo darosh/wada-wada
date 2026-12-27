@@ -223,6 +223,55 @@ describe('selecting what it films', () => {
       expect(seen[i]!.at - seen[i - 1]!.at).toBeGreaterThanOrEqual(AUTOPILOT.selectHold - 16)
   })
 
+  it('has the destination on the first tick, or else a node', () => {
+    const out = places.map((p) => (p.id === 'out' ? { ...p, destination: true } : p))
+    const pilot = make({ spots: () => out })
+    pilot.start(start)
+    pilot.tick(16, sounding)
+    expect(pilot.watching).toBe('out')
+    const other = make()
+    other.start(start)
+    other.tick(16, sounding)
+    expect(other.watching).toBeDefined()
+  })
+
+  it('chooses a node of the type of the one before less', () => {
+    const typed = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => ({
+      ...place(id, i * 3, (i % 2) * 2),
+      generator: false,
+      type: i % 2 ? 'GainNode' : 'BiquadFilterNode',
+    }))
+    const live = Object.fromEntries(typed.map((p) => [p.id, heard(1)]))
+    const same = (factor: number) => {
+      const was = AUTOPILOT.sameType
+      ;(AUTOPILOT as { sameType: number }).sameType = factor
+      try {
+        const pilot = make({ spots: () => typed })
+        pilot.start(start)
+        const seen: string[] = []
+        for (let t = 0; t < 600_000; t += 16) {
+          pilot.tick(16, live)
+          if (pilot.watching && pilot.watching !== seen.at(-1)) seen.push(pilot.watching)
+        }
+        const type = (id: string) => typed.find((p) => p.id === id)!.type
+        return seen.filter((id, i) => i > 0 && type(id) === type(seen[i - 1]!)).length / seen.length
+      } finally {
+        ;(AUTOPILOT as { sameType: number }).sameType = was
+      }
+    }
+    expect(same(4)).toBeLessThan(same(1))
+  })
+
+  it('keeps the first node for the first hold', () => {
+    const pilot = make()
+    pilot.start(start)
+    pilot.tick(16, sounding)
+    const first = pilot.watching
+    let t = 16
+    for (; t < AUTOPILOT.firstHold - 100; t += 16) pilot.tick(16, sounding)
+    expect(pilot.watching).toBe(first)
+  })
+
   it('is none when it is off', () => {
     const pilot = make()
     pilot.start(start)

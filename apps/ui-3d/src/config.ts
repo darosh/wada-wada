@@ -235,6 +235,10 @@ export const AUTOPILOT = {
   constant: 0.1,
   /** A node that the autopilot selected stays selected at least this long, in ms. */
   selectHold: 3000,
+  /** The node that is selected first, on the start, stays selected this long, in ms. */
+  firstHold: 7000,
+  /** A node of the same type as the one selected before counts as this many times farther, so it is chosen less. */
+  sameType: 4,
   /** How long the way back takes to settle, in ms. */
   back: 1800,
   /** A node that has no inputs and sounds is a generator, from this level. */

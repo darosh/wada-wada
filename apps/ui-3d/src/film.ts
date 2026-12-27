@@ -54,13 +54,30 @@ export function createFilm(host: FilmView) {
         const n = nodes.get(id)
         const generator = !!n && n.inputs === 0 && (n.outputs ?? 0) > 0
         const constant = n?.type === 'ConstantSourceNode'
-        return [{ id, x: c.x, y: c.y, z: seen().zOf(floor), floor, generator, constant }]
+        const destination = n?.type === 'AudioDestinationNode'
+        return [
+          {
+            id,
+            x: c.x,
+            y: c.y,
+            z: seen().zOf(floor),
+            floor,
+            generator,
+            constant,
+            destination,
+            type: n?.type,
+          },
+        ]
       })
     },
   })
 
   /** The node that the autopilot selected. */
   let mine: string | undefined
+  /** A play has started, and the autopilot has not selected yet: what is selected then is let go. */
+  let claim = false
+  /** Whether the autopilot was asked to film at the last tick. */
+  let asked = false
   /** The user has the camera: what is selected stays, until the autopilot films again. */
   let took = false
   function selecting() {
@@ -68,10 +85,12 @@ export function createFilm(host: FilmView) {
     if (filming) took = false
     if (took) return
     const want = filming && state()?.autopilotSelects ? pilot.watching : undefined
-    if (want === mine) return
+    if (want === mine && !(claim && want)) return
     // a selection that the user made is theirs
     const chosen = state()?.selected ?? []
-    const ours = chosen.length === 0 || (chosen.length === 1 && chosen[0] === mine)
+    // a play that starts takes the selection once: the caret of the editor selects too, and that is not a choice
+    const ours = claim || chosen.length === 0 || (chosen.length === 1 && chosen[0] === mine)
+    if (want) claim = false
     if (ours) host.select(want)
     mine = ours ? want : undefined
   }
@@ -97,7 +116,12 @@ export function createFilm(host: FilmView) {
     const at = host.pose()
     if (!at) return
     const wanted = (state()?.autopilot ?? false) && (state()?.playing ?? false)
-    if (!wanted) return pilot.stop()
+    if (wanted && !asked) claim = true
+    asked = wanted
+    if (!wanted) {
+      claim = false
+      return pilot.stop()
+    }
     if (pilot.state === 'filming' || performance.now() - lastInput < AUTOPILOT.resume) return
     if (!seen().centers.size) return
     pilot.start(at)
@@ -111,11 +135,11 @@ export function createFilm(host: FilmView) {
       touched()
     },
     /** Ends the autopilot where the camera is, and puts it back where it was: tilt, turn and all. */
-    end() {
+    end(byUser = true) {
       took = true
       const before = pilot.halt()
       if (before) host.putAt(before)
-      touched()
+      if (byUser) touched()
     },
     live(nodes: Record<string, NodeLive>) {
       live = nodes

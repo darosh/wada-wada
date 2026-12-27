@@ -32,9 +32,9 @@ async function filmed(over: { playing?: boolean; autopilot?: boolean } = {}) {
   const canvas = element.querySelector('canvas')!
   const show = (more: object = {}) =>
     view.update({ ...idle, graph: chain(8), playing, autopilot, ...more })
+  view.live(Object.fromEntries(['n0', 'n1', 'n2', 'n3'].map((id) => [id, heard(1)])))
   show()
   await frames(3)
-  view.live(Object.fromEntries(['n0', 'n1', 'n2', 'n3'].map((id) => [id, heard(1)])))
   const at = view.locate('n3')!
   const moved = () => {
     const now = view.locate('n3')

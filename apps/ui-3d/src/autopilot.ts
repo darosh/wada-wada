@@ -9,7 +9,12 @@ import { ease } from './ease.ts'
 import { pickShot, type Pose, type Shot, type ShotKind, type Spot } from './shots.ts'
 
 /** A node as the view knows it: where it is, and what it is. What it does comes from the live values. */
-export type Place = Pick<Spot, 'id' | 'x' | 'y' | 'z' | 'floor' | 'generator' | 'constant'>
+export type Place = Pick<Spot, 'id' | 'x' | 'y' | 'z' | 'floor' | 'generator' | 'constant'> & {
+  /** The audio destination: it is what is selected first. */
+  destination?: boolean
+  /** The type of the node, to tell what is like the one before. */
+  type?: string
+}
 
 interface Options {
   /** The pose that shows everything now. */
@@ -28,6 +33,12 @@ const LONGEST = 12_000
 const NEAR = 0.2
 /** The stiffness of the way back, per second: it settles in about `back`. */
 const settle = () => 10_000 / AUTOPILOT.back
+
+const nearestTo = (places: readonly Place[], s: Record<'x' | 'y' | 'z', Spring>) =>
+  places.reduce<Place | undefined>((a, p) => {
+    const d = (q: Place) => Math.hypot(q.x - s.x.value, q.y - s.y.value, q.z - s.z.value)
+    return !a || d(p) < d(a) ? p : a
+  }, undefined)
 
 export class Autopilot {
   state: 'off' | 'filming' | 'returning' = 'off'
@@ -56,6 +67,8 @@ export class Autopilot {
   #watching?: string
   /** In ms: since the watched node was chosen. */
   #watchedFor = 0
+  /** The watched node is the first of the start: it is kept for `AUTOPILOT.firstHold`. */
+  #first = false
 
   constructor({ frame, spots, aspect, random }: Options) {
     this.#frame = frame
@@ -87,6 +100,7 @@ export class Autopilot {
     }
     this.#shot = undefined
     this.#watching = undefined
+    this.#first = false
     this.state = 'filming'
   }
 
@@ -130,20 +144,30 @@ export class Autopilot {
     const shot = this.#shot!
     const ids = shot.route ?? shot.members ?? (shot.focus ? [shot.focus] : [])
     const s = this.#springs
+    const current = places.find((p) => p.id === this.#watching)?.type
     let best: string | undefined
     let nearest = Infinity
     for (const p of places) {
       if (!ids.includes(p.id)) continue
       const { peak, change } = this.#activity.read(p.id)
       const seen = (1 + peak + change) * (p.constant ? AUTOPILOT.constant : 1)
-      const d = Math.hypot(p.x - s.x.value, p.y - s.y.value, p.z - s.z.value) / seen
+      const like = p.type !== undefined && p.type === current ? AUTOPILOT.sameType : 1
+      const d = (Math.hypot(p.x - s.x.value, p.y - s.y.value, p.z - s.z.value) / seen) * like
       if (d < nearest) [best, nearest] = [p.id, d]
+    }
+    if (!this.#watching) {
+      // on the start there is always one: the destination, or else the node that is nearest
+      const first = places.find((p) => p.destination) ?? nearestTo(places, s)
+      if (first) [this.#watching, this.#watchedFor, this.#first] = [first.id, 0, true]
+      return
     }
     const here = this.#watching !== undefined && places.some((p) => p.id === this.#watching)
     if (!best || best === this.#watching) return
-    if (here && this.#watchedFor < AUTOPILOT.selectHold) return
+    if (here && this.#watchedFor < (this.#first ? AUTOPILOT.firstHold : AUTOPILOT.selectHold))
+      return
     this.#watching = best
     this.#watchedFor = 0
+    this.#first = false
   }
 
   /** Whether the shot is done, or there is none, or what it looks at is gone. */
