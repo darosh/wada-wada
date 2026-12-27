@@ -144,9 +144,9 @@
       : 'const ctx = new AudioContext();\nconst osc = new OscillatorNode(ctx);\nosc.connect(ctx.destination);\nosc.start();\n'
   /** The code as it was loaded: only a difference from it is an edit. */
   let pristine = initial
-  const workspace = new Workspace(session, initial)
   /** What the user chose of the 3D view on an earlier visit. */
   const kept = recall(themeNames)
+  const workspace = new Workspace(session, initial, kept.pen)
   let generation = $state(0)
   /** The 3D view is laying out the boxes. */
   let laying = $state(false)
@@ -285,6 +285,7 @@
       autopilotSelects,
       exclusiveSolo,
       silentAgent: agentSilent,
+      pen: workspace.pen,
       midiFidelity,
     }),
   )
@@ -1064,8 +1065,7 @@
 
   async function open(input: HTMLInputElement) {
     const file = input.files?.[0]
-    if (!file) return
-    begin(await file.text(), file.name, 'file', 'Opened file')
+    if (file) begin(await file.text(), file.name, 'file', 'Opened file')
     input.value = ''
   }
 </script>
@@ -1354,6 +1354,8 @@
   theme={themeOf(theme)}
   fits={hudFits}
   playing={session.playing && !session.silent}
+  pen={workspace.pen}
+  onpen={() => (workspace.pen = !workspace.pen)}
   faded={!hud.awake}
   items={menu}
   {additions}

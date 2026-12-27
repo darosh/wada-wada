@@ -2,6 +2,7 @@
 import { tick } from 'svelte'
 import {
   isMetaEdit,
+  paramEditing,
   readMeta,
   stripMeta,
   syntaxError,
@@ -11,7 +12,7 @@ import {
   type NodeCell,
   type NodeType,
 } from '@wada-wada/graph'
-import { applyEdit } from './apply.ts'
+import { applyEdit, isInMeta } from './apply.ts'
 import {
   changedParams,
   changedProps,
@@ -66,6 +67,11 @@ export class Workspace {
   view?: WorkspaceView
   /** Is told of the changes of the text, to record them. */
   journal?: Recorder
+  /**
+   * The pen: on, a parameter edit made in the graph is written into the code; off, it is put on
+   * what plays only and the text is left as it is (EDITING.md, 10). Kept by the preferences.
+   */
+  pen = $state(true)
   /** The agent runs patches with no output: it measures and nobody hears. */
   silentAgent = $state(true)
 
@@ -80,9 +86,10 @@ export class Workspace {
 
   readonly session: Session
 
-  constructor(session: Session, initial: string) {
+  constructor(session: Session, initial: string, pen = true) {
     this.session = session
     this.code = initial
+    this.pen = pen
   }
 
   /** The text is not the one that the graph was made from. */
@@ -235,6 +242,8 @@ export class Workspace {
     const stale = this.edited
     if ((stale || !session.ready) && !isMetaEdit(edit)) return false
     this.#added = undefined
+    if (!this.pen && source === 'user' && edit.type === 'setParam' && !isInMeta(edit.node))
+      return this.#keepInRuntime(edit)
     const applied = applyEdit(this.code, session.graph, edit)
     if (!applied.ok) {
       this.refused = applied.reason
@@ -253,6 +262,18 @@ export class Workspace {
     this.#after = next
     if (this.#added) this.selected = [this.#added]
     if (!stale && session.source !== undefined) this.#carry(edit, next, ramped)
+    return true
+  }
+
+  /** The pen is off: the value goes to what plays and not into the text. False, with a reason, when it can't. */
+  #keepInRuntime(edit: Extract<Edit, { type: 'setParam' }>): boolean {
+    const { session } = this
+    if (!paramEditing(this.code, session.graph, edit.node, edit.param).live) {
+      this.refused =
+        'editing is off, and this value can only be changed by writing it into the code'
+      return false
+    }
+    void session.setParam(edit.node, edit.param, edit.value)
     return true
   }
 

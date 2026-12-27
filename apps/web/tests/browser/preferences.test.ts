@@ -29,6 +29,7 @@ const all: Preferences = {
   autopilotSelects: true,
   exclusiveSolo: false,
   silentAgent: true,
+  pen: false,
   midiFidelity: 0.8,
   theme: 'night',
 }

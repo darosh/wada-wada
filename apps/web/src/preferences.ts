@@ -27,6 +27,8 @@ export interface Preferences {
   autopilotSelects: boolean
   /** A solo that is switched on takes the place of the others. */
   exclusiveSolo: boolean
+  /** Editing is on: values changed in the graph are written into the code. */
+  pen: boolean
   /** What an agent runs sends nothing to the output. */
   silentAgent: boolean
   /** How much of the notes of a dropped MIDI file must stay, 0.5 to 1. */
@@ -61,6 +63,7 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
       'autopilotSelects',
       'exclusiveSolo',
       'silentAgent',
+      'pen',
     ] as const) {
       const value = (found as Record<string, unknown>)[key]
       if (typeof value === 'boolean') kept[key] = value

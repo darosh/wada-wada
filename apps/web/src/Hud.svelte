@@ -22,10 +22,17 @@
   const RESTART =
     'M 13.4889,14.739485 7.322211,18.587542 7.231921,4.9662665 19.427541,11.033734 m -7.518208,1.124169 4.124702,0.993403 -0.993403,4.124699'
 
+  /** The pen, and the pen struck out. */
+  const PEN =
+    'M 18.836168,7.9424103 8.7734025,17.675896 5.2265975,18.324104 5.9924065,14.80082 16.055172,5.0673343 Z'
+  const PEN_OFF = `M 4.5,4.5 19.5,19.5 ${PEN}`
+
   interface Props {
     /** The buttons take their colours from it. */
     theme: Theme
     playing: boolean
+    /** The pen is on: edits of values in the graph are written into the code. */
+    pen: boolean
     /**
      * What the refresh button says, by its shape: `idle` is in step (a circle, as inactive as a
      * button that is off), `busy` is a change on its way in, `apply` asks for the typed code to be
@@ -65,12 +72,14 @@
     onrefresh: () => void
     onremove: () => void
     onediting: () => void
+    onpen: () => void
     /** The menu is open, or was closed: the hud stays while it is open. */
     onmenu: (open: boolean) => void
   }
   let {
     theme,
     playing,
+    pen,
     sync,
     syncTip,
     updates,
@@ -94,6 +103,7 @@
     onrefresh,
     onremove,
     onediting,
+    onpen,
     onmenu,
   }: Props = $props()
 
@@ -443,6 +453,19 @@
     </svg>
   </button>
   <button
+    class="round corner pen"
+    class:off={!pen}
+    data-action="pen"
+    data-tip-side="right"
+    style:left="{left}px"
+    title={pen ? 'Editing is on' : 'Editing is off'}
+    aria-label={pen ? 'Editing is on' : 'Editing is off'}
+    aria-pressed={pen}
+    onclick={onpen}
+  >
+    <svg viewBox="0 0 24 24"><path d={pen ? PEN : PEN_OFF} /></svg>
+  </button>
+  <button
     class="round corner refresh"
     class:spin={sync === 'busy'}
     class:shake={shaking}
@@ -655,8 +678,11 @@
   .refresh.changed svg {
     animation: turn 0.6s ease-in-out;
   }
-  .corner.refresh {
+  .corner.pen {
     top: 56px;
+  }
+  .corner.refresh {
+    top: 112px;
   }
   @keyframes spin {
     to {
