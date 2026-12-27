@@ -22,7 +22,9 @@ import {
   SLIDER_PREFIX,
   sliderRange,
 } from './meta.ts'
-import { eventTypes, isEventNode, type Graph, type GraphNode } from './model.ts'
+import { followSites } from './followers.ts'
+import { eventTypes, isEventNode, type Graph, type GraphEdge, type GraphNode } from './model.ts'
+import { transportsOf } from './transports.ts'
 import { parseProgram, type AnyNode, type Program } from './program.ts'
 import { deleteEvent } from './event-deletes.ts'
 import { inlineTipsOf, isInlineName } from './inline-tips.ts'
@@ -95,12 +97,13 @@ const startOf = (document: string) =>
   splitFiles(stripMeta(document)).find((s) => s.file === 'index.js')?.offset ?? 0
 
 /** How the code names things of the runtime, with an import line for those it does not have. */
-export type RuntimeName = 'play' | 'Clock' | 'wamParam'
+export type RuntimeName = 'play' | 'Clock' | 'wamParam' | 'createTransport'
 /** Which of the two names of what a script gets of wada-wada has each: `wamParam` is of the plugins. */
 const SOURCE: Record<RuntimeName, 'runtime' | 'plugins'> = {
   play: 'runtime',
   Clock: 'runtime',
   wamParam: 'plugins',
+  createTransport: 'runtime',
 }
 export function runtimeNames(
   document: string,
@@ -163,6 +166,19 @@ function addInstrument(document: string, program: Program): Change[] {
 
 /** `clock` of `{ clock }`, or `ctx: audio` of a different name. */
 const option = (key: string, name: string) => (key === name ? key : `${key}: ${name}`)
+
+/** A transport of the code: a tempo and a signature, which nothing follows until a cable or a line says so. */
+function addTransport(document: string, program: Program): Change[] {
+  const context = audioContext(program)
+  if (!context) refuse('there is no `const … = new AudioContext()` at the top level')
+  const changes: Change[] = []
+  const create = runtimeNames(document, program, ['createTransport'], changes).createTransport!
+  const call = `${create}(${context!.name}, { bpm: 120, signature: [4, 4] })`
+  changes.push(
+    append(document, program, `/** @transport */\nconst ${fresh(program, 'transport')} = ${call};`),
+  )
+  return changes
+}
 
 function addClip(document: string, program: Program): Change[] {
   const context = audioContext(program)
@@ -691,6 +707,8 @@ function connectEvent(
     return connectTip(document, source!, target!)
   if (source!.type === 'Slider' || target!.type === 'Slider')
     return connectSlider(document, source!, target!, edit)
+  if (source!.type === 'Transport' || target!.type === 'Transport')
+    return connectClock(document, program(), source!, target!)
   // a plugin that takes MIDI, or sends it, has a port for notes
   if (source!.midi || target!.midi)
     return connectNotes(document, graph, instruments, source!, target!)
@@ -706,6 +724,70 @@ function connectEvent(
   const instrument = instrumentOf(instruments, to)!
 
   return connectClip(document, program(), instruments, instrument, from)
+}
+
+/**
+ * A transport to what follows it: `{ transport: name }` in the options of the call that makes the follower, which is a sequence
+ * (`play`) or a Jig (`loadJig`) of the top level. One that follows another transport follows this one instead.
+ */
+function connectClock(
+  document: string,
+  program: Program,
+  source: GraphNode,
+  target: GraphNode,
+): Change[] {
+  if (source.type !== 'Transport') refuse('a transport is connected from, to what follows it')
+  const site =
+    followSites(program).find((s) => s.node === target.id) ??
+    refuse(
+      `${target.id} does not follow a transport: it is not made by \`play\` or \`loadJig\` at the top level`,
+    )
+  const name = nameOf(source.id)
+  const declared = transportsOf(document).find((t) => t.name === name)
+  if (declared && declared.end > site!.call.start)
+    refuse(`${name} is declared below ${target.id}: move it above first`)
+  const option = name === 'transport' ? 'transport' : `transport: ${name}`
+  const { call, options, property } = site!
+  if (property) {
+    if (site!.transport === source.id) refuse('already connected')
+    return [{ from: property.start, to: property.end, insert: option }]
+  }
+  const args = call.arguments as AnyNode[]
+  if (options?.type === 'ObjectExpression') {
+    const last = (options.properties as AnyNode[]).at(-1)
+    return [
+      last
+        ? { from: last.end, to: last.end, insert: `, ${option}` }
+        : { from: options.start, to: options.end, insert: `{ ${option} }` },
+    ]
+  }
+  if (options)
+    refuse(`the options of ${target.id} are not written out: \`transport\` cannot be added to them`)
+  if (args.length < 2)
+    refuse(
+      `the call that makes ${target.id} has no ${args.length ? 'voices' : 'arguments'} to put options after`,
+    )
+  const end = args.at(-1)!.end
+  return [{ from: end, to: end, insert: `, { ${option} }` }]
+}
+
+/** Takes the option `transport` out of the call of what followed it. */
+function disconnectClock(program: Program, edge: GraphEdge): Change[] {
+  const site =
+    followSites(program).find((s) => s.node === edge.to && s.transport === edge.from) ??
+    refuse('the cable is not written as the option `transport` of a call')
+  const { options, property } = site!
+  const list = options!.properties as AnyNode[]
+  const at = list.indexOf(property!)
+  if (list.length === 1) {
+    // all that the options say: the argument goes, with the comma before it
+    const args = site!.call.arguments as AnyNode[]
+    const before = args[args.indexOf(options!) - 1]!
+    return [{ from: before.end, to: options!.end, insert: '' }]
+  }
+  return at > 0
+    ? [{ from: list[at - 1]!.end, to: property!.end, insert: '' }]
+    : [{ from: property!.start, to: list[1]!.start, insert: '' }]
 }
 
 /** What a sender keeps in its list for a node: a plugin by `jig:` and its id, the others as ever. */
@@ -791,6 +873,7 @@ function disconnectEvent(
       tips[nameOf(edge!.from)] = left.length ? { ...rest, to: left } : rest
     })
 
+  if (edge!.outPort === 'out:clock') return disconnectClock(program(), edge!)
   if (edge!.kind === 'control')
     return arrange(document, ({ sliders }) => {
       const { to: _, param: __, ...rest } = sliders[nameOf(edge!.from)] ?? {}
@@ -905,6 +988,25 @@ function isEventEdit(graph: Graph, edit: Edit): boolean {
   }
 }
 
+/** What an `add` of a node of this kind writes. A kind of the code that is not one of these is a sequence. */
+function addNode(document: string, program: () => Program, type: string): Change[] {
+  const simple: Record<string, (document: string) => Change[]> = {
+    Keyboard: addKeyboard,
+    Pad: addPad,
+    MidiIn: addMidi,
+    MidiOut: addMidiOut,
+    MidiMonitor: addMonitor,
+    Tip: addTip,
+  }
+  const made = simple[type]
+  if (made) return made(document)
+  if (type === 'Info')
+    return refuse('an info is made in the code: /** @info name */ before a console.info')
+  if (type === 'Slider') return addSlider(document, program())
+  if (type === 'Transport') return addTransport(document, program())
+  return type === 'Instrument' ? addInstrument(document, program()) : addClip(document, program())
+}
+
 /**
  * The changes of an edit that is about instruments, sequences or keyboards, and
  * nothing for any other edit.
@@ -917,18 +1019,7 @@ export function eventChanges(document: string, graph: Graph, edit: Edit): Change
     case 'importClips':
       return importClips(document, program(), edit)
     case 'add':
-      if (edit.nodeType === 'Keyboard') return addKeyboard(document)
-      if (edit.nodeType === 'Pad') return addPad(document)
-      if (edit.nodeType === 'MidiIn') return addMidi(document)
-      if (edit.nodeType === 'MidiOut') return addMidiOut(document)
-      if (edit.nodeType === 'MidiMonitor') return addMonitor(document)
-      if (edit.nodeType === 'Tip') return addTip(document)
-      if (edit.nodeType === 'Info')
-        return refuse('an info is made in the code: /** @info name */ before a console.info')
-      if (edit.nodeType === 'Slider') return addSlider(document, program())
-      return edit.nodeType === 'Instrument'
-        ? addInstrument(document, program())
-        : addClip(document, program())
+      return addNode(document, program, edit.nodeType)
     case 'connect':
       return connectEvent(document, program, graph, instruments, edit)
     case 'disconnect':

@@ -65,6 +65,7 @@ function addedId(edit: Extract<Edit, { type: 'add' }>, changes: { insert: string
   const name = /^const (\w+)/m.exec(changes.at(-1)!.insert)?.[1]
   if (name && edit.nodeType === 'Instrument') return `instrument:${name}`
   if (name && edit.nodeType === 'Clip') return `clip:${name}`
+  if (name && edit.nodeType === 'Transport') return `transport:${name}`
   return name
 }
 

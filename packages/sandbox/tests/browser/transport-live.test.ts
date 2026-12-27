@@ -21,8 +21,8 @@ test('each transport is live, in the order of the code, stopped at 1:1 until it 
   await start()
   const { transports } = await sandbox!.live()
   expect(transports).toEqual([
-    { id: 0, playing: false, bpm: 96, signature: [3, 4], bar: 1, beatInBar: 1 },
-    { id: 1, playing: false, bpm: 60, signature: [4, 4], bar: 1, beatInBar: 1 },
+    { id: 0, playing: false, starting: false, bpm: 96, signature: [3, 4], bar: 1, beatInBar: 1 },
+    { id: 1, playing: false, starting: false, bpm: 60, signature: [4, 4], bar: 1, beatInBar: 1 },
   ])
 })
 

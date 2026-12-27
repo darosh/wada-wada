@@ -769,3 +769,121 @@ test('autostart is written into the options of play, and off is the only thing w
     /on or off/,
   )
 })
+
+test('adding a transport writes a tagged const and the import, and deleting it takes both lines of it away', () => {
+  const empty = `const ctx = new AudioContext();\n`
+  const added = run(empty, { type: 'add', nodeType: 'Transport' })
+  expect(added).toContain(`import { createTransport } from "@wada-wada/runtime";`)
+  expect(added).toContain(
+    `/** @transport */\nconst transport = createTransport(ctx, { bpm: 120, signature: [4, 4] });`,
+  )
+  expect(eventsOf(added).nodes.map((n) => n.id)).toEqual(['transport:transport'])
+  // a second one has its own name and no second import
+  const twice = run(added, { type: 'add', nodeType: 'Transport' })
+  expect(twice.match(/import \{ createTransport \}/g)).toHaveLength(1)
+  expect(eventsOf(twice).nodes.map((n) => n.id)).toEqual([
+    'transport:transport',
+    'transport:transport2',
+  ])
+  // the import stays for others, and the lines of the one that is deleted go
+  const gone = run(twice, { type: 'delete', node: 'transport:transport2' })
+  expect(gone).not.toContain('transport2')
+  expect(eventsOf(gone).nodes.map((n) => n.id)).toEqual(['transport:transport'])
+  expect(refused('const a = 1;', { type: 'add', nodeType: 'Transport' })).toContain('AudioContext')
+})
+
+test('a transport that the code uses elsewhere is not deleted', () => {
+  const used = `const ctx = new AudioContext();\n/** @transport */\nconst t = createTransport(ctx, {});\nt.play();\n`
+  expect(refused(used, { type: 'delete', node: 'transport:t' })).toContain('also used on line 4')
+})
+
+const SONG = `import { createTransport, play } from "https://darosh.github.io/wada-wada/runtime.min.js";
+import { loadJig } from "https://darosh.github.io/wada-wada/plugins.min.js";
+const ctx = new AudioContext();
+/** @transport */
+const song = createTransport(ctx, { bpm: 90 });
+/** @transport */
+const other = createTransport(ctx, { bpm: 60 });
+const beat = await loadJig(ctx, "https://x/beat/", { transport: song });
+const bass = await loadJig(ctx, "https://x/bass/");
+const lead = play("a b", null, { transport: other, name: "lead" });
+const pad = play("c", null);
+`
+
+/** The graph that a document has, with the Jigs that the run would have made. */
+const withJigs = (document: string): Graph => {
+  const base = emptyGraph()
+  for (const id of ['beat', 'bass']) {
+    base.nodes.push({
+      id,
+      key: id,
+      type: 'JigNode',
+      instances: { created: 1, alive: 1, started: 0, ended: 0 },
+      params: {},
+      props: {},
+    })
+  }
+  return withEvents(base, document)
+}
+const refusedWired = (document: string, edit: Edit) => {
+  try {
+    editChanges(document, withJigs(document), edit)
+  } catch (error) {
+    return (error as Error).message
+  }
+}
+const wired = (document: string, edit: Edit) =>
+  applyChanges(document, editChanges(document, withJigs(document), edit))
+
+test('a transport has a cable to what follows it, from the option transport of the call, with ports of the clock', () => {
+  const { edges } = eventsOf(SONG)
+  expect(edges.map((e) => [e.id, e.outPort, e.inPort])).toEqual([
+    ['transport:song>beat', 'out:clock', 'in:clock'],
+    ['transport:other>clip:lead', 'out:clock', 'in:clock'],
+  ])
+  expect(edges.every((e) => e.kind === 'event')).toBe(true)
+  expect(SONG.slice(edges[0]!.sources[0]!.start, edges[0]!.sources[0]!.end)).toBe('transport: song')
+})
+
+test('a cable from a transport writes the option: into the options that there are, as a new one, or by a new argument', () => {
+  const lead = wired(SONG, { type: 'connect', from: 'transport:song', to: 'clip:pad' })
+  expect(lead).toContain('const pad = play("c", null, { transport: song });')
+  const bass = wired(SONG, { type: 'connect', from: 'transport:other', to: 'bass' })
+  expect(bass).toContain('loadJig(ctx, "https://x/bass/", { transport: other });')
+  // into options that are written out
+  const named = wired(SONG, { type: 'connect', from: 'transport:song', to: 'clip:lead' })
+  // a follower follows one: the other is replaced
+  expect(named).toContain('play("a b", null, { transport: song, name: "lead" })')
+  expect(eventsOf(named).edges.map((e) => e.id)).toEqual([
+    'transport:song>beat',
+    'transport:song>clip:lead',
+  ])
+})
+
+test('a cable that is there, a follower that the code does not make plainly, and a transport below it, are refused', () => {
+  expect(refusedWired(SONG, { type: 'connect', from: 'transport:song', to: 'beat' })).toBe(
+    'already connected',
+  )
+  expect(
+    refusedWired(SONG, { type: 'connect', from: 'transport:song', to: 'instrument:nothing' }),
+  ).toContain('no node')
+  const below =
+    SONG.replace(/\/\*\* @transport \*\/\nconst song[^\n]*\n/, '') +
+    '/** @transport */\nconst song = createTransport(ctx, { bpm: 90 });\n'
+  expect(refusedWired(below, { type: 'connect', from: 'transport:song', to: 'bass' })).toContain(
+    'declared below',
+  )
+})
+
+test('taking the cable away takes the option out, and the options that are then empty with it', () => {
+  const onlyOne = wired(SONG, { type: 'disconnect', edge: 'transport:song>beat' })
+  expect(onlyOne).toContain('const beat = await loadJig(ctx, "https://x/beat/");')
+  const kept = wired(SONG, { type: 'disconnect', edge: 'transport:other>clip:lead' })
+  expect(kept).toContain('play("a b", null, { name: "lead" })')
+  expect(eventsOf(kept).edges).toHaveLength(1)
+  // first of several, and last of several
+  const several = `${SONG}const more = play("d", null, { name: "m", transport: song });\n`
+  expect(wired(several, { type: 'disconnect', edge: 'transport:song>clip:more' })).toContain(
+    'play("d", null, { name: "m" })',
+  )
+})

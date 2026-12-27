@@ -15,7 +15,7 @@ import { cursorCss, type CursorName } from './cursor.ts'
 import { cursorFor } from './target-cursor.ts'
 import { keepCamera, putBack, type KeptCamera } from './kept-camera.ts'
 import { techSync } from './tech-sync.ts'
-import { isOutput, litGroupsOf, signature } from './view-math.ts'
+import { inletOf, isOutput, litGroupsOf, sayPorts, signature } from './view-math.ts'
 import { startApp } from './view-app.ts'
 import { gateRender, waking } from './render-gate.ts'
 import { createLabels, type Corner } from './view-labels.ts'
@@ -888,7 +888,7 @@ export async function createView(
       // a tip is not written in the code, so it can be about what no code can wire
       const wirable = saysText(from.type) || !state?.unwired?.[id!]
       if (node && wirable && fits(from, node, 'in', { from: fromPort }))
-        to = { node: node.id, port: fromPort === 'out:note' ? 'in:note' : 'in:0' }
+        to = { node: node.id, port: inletOf(fromPort) }
     }
     if (to)
       options.onconnect?.(
@@ -896,9 +896,7 @@ export async function createView(
         to.node,
         to.port.startsWith('param:') ? to.port.slice(6) : undefined,
         // only a cable of notes says its ports: the others are of sound
-        ...(fromPort === 'out:note' || to.port === 'in:note'
-          ? [{ from: fromPort, to: to.port }]
-          : []),
+        ...(sayPorts(fromPort, to.port) ? [{ from: fromPort, to: to.port }] : []),
       )
   }
   addEventListener('pointermove', wireMove)

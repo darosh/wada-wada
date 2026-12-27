@@ -155,3 +155,33 @@ describe('the timer', () => {
     t.dispose()
   })
 })
+
+describe('starting', () => {
+  it('is true while a start that is waited for is on its way, and not when it plays or is stopped', () => {
+    const { context, timer, advance } = fake()
+    const t = createTransport(context, { bpm: 120, timer })
+    expect(t.starting).toBe(false)
+    t.play({ at: 12 })
+    expect(t.starting).toBe(true)
+    expect(t.playing).toBe(false)
+    advance(11.95)
+    advance(12)
+    expect(t.playing).toBe(true)
+    expect(t.starting).toBe(false)
+    t.stop()
+    t.play({ at: 20 })
+    expect(t.starting).toBe(true)
+    t.stop()
+    expect(t.starting).toBe(false)
+  })
+
+  it('is true while it waits for the bar of another', () => {
+    const { context, timer } = fake()
+    const a = createTransport(context, { bpm: 120, timer })
+    const b = createTransport(context, { bpm: 120, timer })
+    a.play()
+    context.currentTime = 10.5
+    b.startWith(a, { quantize: 'bar' })
+    expect(b.starting).toBe(true)
+  })
+})

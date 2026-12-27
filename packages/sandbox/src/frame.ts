@@ -82,6 +82,7 @@ export function frame(
   interface TransportLike {
     bpm: number
     readonly playing: boolean
+    readonly starting?: boolean
     readonly signature: { beatsPerBar: number; beatUnit: number }
     readonly context: { currentTime: number }
     positionAt(time: number): { bar: number; beatInBar: number }
@@ -2166,6 +2167,7 @@ export function frame(
     return {
       id: index,
       playing: t.playing,
+      starting: !!t.starting,
       bpm: t.bpm,
       signature: [beatsPerBar, beatUnit] as [number, number],
       bar,

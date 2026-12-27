@@ -1,5 +1,5 @@
 // Nodes that need no Web Audio to be tested.
-import { expect, test } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 import { gain, scaleOf } from '../src/nodes/gain.ts'
 import { baseWave, cyclesOf, oscillator } from '../src/nodes/oscillator.ts'
 import { clip } from '../src/nodes/clip.ts'
@@ -192,7 +192,7 @@ const delayUp = (delayTime: number, y: number) =>
   delay.drag('delayTime', { delayTime }, { x: 0, y }, new Set()).delayTime
 const delayParts = (delayTime: number) =>
   delay.shapes({ delayTime }, look).map((shape) => [shape.key, shape.positions.length])
-const clipLook = (state: 'off' | 'stopped' | 'playing', extra = {}) =>
+const clipLook = (state: 'off' | 'stopped' | 'queued' | 'playing' | 'stopping', extra = {}) =>
   clip.shapes({ state, ...extra }, look)
 
 test('a delay is dragged up for more, on a scale that fits it', () => {
@@ -204,23 +204,40 @@ test('a delay is dragged up for more, on a scale that fits it', () => {
   expect(delayParts(2)).toEqual(delayParts(0.5))
 })
 
-const button = (state: 'off' | 'stopped' | 'playing', extra = {}) =>
+const button = (state: 'off' | 'stopped' | 'queued' | 'playing' | 'stopping', extra = {}) =>
   clipLook(state, extra).find((s) => s.key === 'button')!
 const keys = (state: 'off' | 'stopped' | 'playing', autostart?: boolean) =>
   clipLook(state, { autostart }).map((s) => s.key)
-const blink = (cycle: number) =>
-  clip.read({ clip: { id: 1, state: 'playing', cycle } } as never, { autostart: false })
+const stateRead = (state: string, now: number) => {
+  vi.spyOn(performance, 'now').mockReturnValue(now)
+  const read = clip.read({ clip: { id: 1, state, cycle: 0 } } as never, { autostart: false })
+  vi.restoreAllMocks()
+  return read
+}
 
-test('a clip is a stop sign while stopped, and a play sign that blinks while it plays', () => {
+test('a clip is a static square when stopped and a static arrow when it plays', () => {
   expect(button('off').color).toBe(look.palette.offText)
   expect(button('stopped').color).toBe(look.palette.text)
-  // a square when stopped while the code runs, a triangle otherwise
   expect(button('stopped').positions.length).toBe(12)
   expect(button('playing').positions.length).toBe(9)
   expect(button('off').positions.length).toBe(9)
-  // lit in the first half of a beat, dim in the second
+  // on its way to play it is the arrow, on its way to stop it is the square
+  expect(button('queued').positions.length).toBe(9)
+  expect(button('stopping').positions.length).toBe(12)
+})
+
+test('a clip blinks only while a start or a stop is waited for', () => {
+  for (const now of [0, 350, 700, 1050]) {
+    expect(stateRead('playing', now)!.lit).toBe(true)
+    expect(stateRead('stopped', now)!.lit).toBe(true)
+  }
+  for (const state of ['queued', 'stopping']) {
+    expect(stateRead(state, 0)!.lit).toBe(true)
+    expect(stateRead(state, 350)!.lit).toBe(false)
+    expect(stateRead(state, 700)!.lit).toBe(true)
+  }
+  expect(button('queued', { lit: false }).color).toBe(look.palette.offText)
   expect(button('playing', { lit: true }).color).toBe(look.palette.text)
-  expect(button('playing', { lit: false }).color).toBe(look.palette.offText)
 })
 
 /** What of the picture is the button and its line, and not the beats below. */
@@ -263,17 +280,11 @@ test('a clip says where its clock is, as the bar of its cycle and the beat in it
   expect(clip.anchors({ state: 'stopped', bar: 2, beat: 3 })[1]!.text).toBe('bar')
 })
 
-test('a clip reads its blink from the position of its clock, four beats to a cycle', () => {
-  expect(blink(0)).toMatchObject({ lit: true, autostart: false })
-  expect(blink(0.1)!.lit).toBe(true)
-  expect(blink(0.15)!.lit).toBe(false)
-  expect(blink(0.25)!.lit).toBe(true)
-})
-
 test('the button of a clip and of a transport is a control of its face, with a cursor to click', () => {
   for (const kind of [clip, transport]) {
     expect(kind.zoneAt({ x: 0.1, y: 0 }, false)).toBe('button')
-    expect(kind.cursor('button', new Set())).toBe('select')
+    // a cursor of a control, and not the one of what is moved
+    expect(['select', 'turn']).toContain(kind.cursor('button', new Set()))
     // dragging from it changes nothing
     expect(kind.drag('button', {}, { x: 30, y: 0 }, new Set())).toEqual({})
   }
@@ -586,4 +597,53 @@ test('the dot can be seen on a white key, a black key and a key that is held, in
         ).toBeGreaterThan(2)
     }
   }
+})
+
+/** What a transport reads of what plays, at a time of the page. */
+const transportAt = (found: object, now: number) => {
+  vi.spyOn(performance, 'now').mockReturnValue(now)
+  const values = transport.read(
+    {
+      transport: { id: 0, bpm: 100, signature: [4, 4], bar: 1, beatInBar: 1, ...found },
+    } as never,
+    undefined,
+  )
+  vi.restoreAllMocks()
+  return values!
+}
+
+test('a transport is a static square stopped, a blinking arrow while a start is waited for, and a static arrow while it plays', () => {
+  const drawn = (values: object) => transport.shapes(values, look).find((s) => s.key === 'button')!
+  expect(transportAt({ playing: false, starting: false }, 350)).toMatchObject({
+    state: 'stopped',
+    lit: true,
+  })
+  expect(transportAt({ playing: true, starting: false }, 350)).toMatchObject({
+    state: 'playing',
+    lit: true,
+  })
+  expect(transportAt({ playing: false, starting: true }, 0)).toMatchObject({
+    state: 'starting',
+    lit: true,
+  })
+  expect(transportAt({ playing: false, starting: true }, 350)).toMatchObject({
+    state: 'starting',
+    lit: false,
+  })
+  expect(drawn({ state: 'stopped' }).positions.length).toBe(12)
+  expect(drawn({ state: 'starting' }).positions.length).toBe(9)
+  expect(drawn({ state: 'starting', lit: false }).color).toBe(look.palette.offText)
+  expect(drawn({ state: 'playing' }).positions.length).toBe(9)
+})
+
+test('a transport says its signature, from the code while it does not run and from what plays', () => {
+  expect(transport.anchors({ beats: 3, unit: 4 }).find((a) => a.param === 'signature')!.text).toBe(
+    '3/4',
+  )
+  expect(transport.anchors({}).find((a) => a.param === 'signature')!.text).toBe('4/4')
+  expect(transport.anchors({ beats: 6, unit: 8 }).find((a) => a.param === 'signature')!.text).toBe(
+    '6/8',
+  )
+  expect(transportAt({ playing: true, signature: [7, 8] }, 0)).toMatchObject({ beats: 7, unit: 8 })
+  expect(transport.unused!({ state: 'playing' })).toContain('signature')
 })

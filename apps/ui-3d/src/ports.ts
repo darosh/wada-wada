@@ -97,6 +97,12 @@ export const endsOf = ({ output, input, param, kind, outPort, inPort }: GraphEdg
 /** The ports for notes of a plugin that takes MIDI or sends it: besides those for sound. */
 export const NOTE_IN = 'in:note'
 export const NOTE_OUT = 'out:note'
+/** The ports of the clock: a transport gives it, and a sequence or a plugin follows one. */
+export const CLOCK_IN = 'in:clock'
+export const CLOCK_OUT = 'out:clock'
+
+/** What follows a transport: a sequence, or a plugin. */
+export const followsClock = (node: GraphNode) => node.type === 'Clip' || node.type === 'JigNode'
 
 /** Non-decreasing numbers closest to these (pool adjacent violators). */
 function rising(values: number[]) {
@@ -201,7 +207,8 @@ export const isNoteSink = (node: GraphNode) =>
 /** How a port is drawn: small for the cable of a tip, and square for notes. */
 function styleOf(node: GraphNode, id: string): Pick<Port, 'tip' | 'note'> {
   if (saysKind(node.event?.kind)) return { tip: 'from' }
-  if (id === NOTE_IN || id === NOTE_OUT) return { note: true }
+  if (id === NOTE_IN || id === NOTE_OUT || id === CLOCK_IN || id === CLOCK_OUT)
+    return { note: true }
   return id === 'tip' ? { tip: 'to' } : { note: !!node.event && node.event.kind !== 'slider' }
 }
 
@@ -242,15 +249,26 @@ function portsHeld(node: GraphNode, edges: Edges, centers: Map<string, Point>): 
   // notes go into an instrument and come out of a keyboard or a sequence
   const takesNotes = isNoteTaker(node)
   // the cables of tips and of notes come in at a point of their own, not at the input for sound
-  const fed = [...found.keys()].some((id) => id !== 'tip' && id !== NOTE_IN)
+  const fed = [...found.keys()].some((id) => id !== 'tip' && id !== NOTE_IN && id !== CLOCK_IN)
   if (((node.inputs ?? 0) > 0 || takesNotes) && !fed) add('in:0', 'in')
   for (const e of incoming) if (e.param) add(endsOf(e).to, 'param', e.from)
   for (const e of outgoing) add(endsOf(e).from, 'out', e.to)
   // a plugin that takes MIDI, or sends it, has a port for notes whether or not one is connected
   if (node.midi?.in && !found.has(NOTE_IN)) add(NOTE_IN, 'in')
   if (node.midi?.out && !found.has(NOTE_OUT)) add(NOTE_OUT, 'out')
+  addClockPorts(node, found, add)
   if (offersOutlet(node, outgoing, centers)) add('out:0', 'out')
   return found
+}
+
+/** A transport gives its clock, and what can follow one takes it, whether or not a cable is there. */
+function addClockPorts(
+  node: GraphNode,
+  found: Found,
+  add: (id: string, kind: Port['kind']) => void,
+) {
+  if (node.event?.kind === 'transport' && !found.has(CLOCK_OUT)) add(CLOCK_OUT, 'out')
+  if (followsClock(node) && !found.has(CLOCK_IN)) add(CLOCK_IN, 'in')
 }
 
 function portsFor(

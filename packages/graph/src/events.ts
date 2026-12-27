@@ -28,6 +28,7 @@ import {
 import { parseProgram, type AnyNode, type Program } from './program.ts'
 import { libraryOf } from '@wada-wada/runtime/specifiers'
 import { variableSlidersOf } from './sliders.ts'
+import { followSites } from './followers.ts'
 import { transportId, transportsOf, type TransportSite } from './transports.ts'
 
 export const instrumentId = (name: string) => `instrument:${name}`
@@ -609,6 +610,17 @@ function pluginCables(
       else if (isNodeEntry(to) && outs.has(to)) cable(id, to, [], FROM_NOTES)
 }
 
+const CLOCK: Ports = { outPort: 'out:clock', inPort: 'in:clock' }
+
+/** The cable from a transport to what follows it: the option `transport` of the call that makes the follower. */
+function clockCables(document: string, program: Program, nodes: GraphNode[], cable: Cable) {
+  const known = new Set(nodes.map((n) => n.id))
+  for (const { node, transport, property } of followSites(program)) {
+    if (!transport || !known.has(transport)) continue
+    cable(transport, node, [site(document, property!.start, property!.end, 'call')], CLOCK)
+  }
+}
+
 /** Nodes and cables of instruments, sequences and keyboards of a document. */
 export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
   const nodes: GraphNode[] = []
@@ -654,6 +666,7 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
   }
   if (program) clipNodes(document, program, instruments, nodes, cable)
   for (const t of transportsOf(document)) nodes.push(transportNode(document, t))
+  if (program) clockCables(document, program, nodes, cable)
 
   // what only the metadata block has, and sends notes to instruments
   const outs = new Set<string>()

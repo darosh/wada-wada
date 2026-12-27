@@ -27,6 +27,9 @@ export const spare = (points: Point[], count: number): Point[] =>
     : [...points, ...Array.from({ length: count - points.length }, () => points.at(-1)!)]
 
 /** Coarse enough that a value which barely moves is not drawn again. */
+/** Half a second of lit, half a second of dim: what blinks for a change that is on its way (a start that is waited for, a stop). */
+export const blinking = (now = performance.now()) => Math.floor(now / 350) % 2 === 0
+
 export const rounded = (value: number) => Number(value.toPrecision(3))
 
 /** From one end of the arc of a detune to the middle, in cents. */

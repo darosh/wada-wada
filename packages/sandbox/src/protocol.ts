@@ -154,6 +154,8 @@ export interface TransportLive {
   /** The n-th that the code made. */
   id: number
   playing: boolean
+  /** A start that is waited for is on its way. */
+  starting: boolean
   bpm: number
   signature: [number, number]
   /** From 1, as `positionAt` has them. */

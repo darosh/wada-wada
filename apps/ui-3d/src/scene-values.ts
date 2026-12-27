@@ -41,7 +41,9 @@ function playerValues(
 ) {
   const { before, idle, running } = kept
   if (event.kind === 'clip') return { ...(running ? before : idle), autostart: event.autostart }
-  return running ? (before ?? idle) : { ...idle, bpm: event.bpm }
+  if (running) return before ?? idle
+  const [beats, unit] = event.signature ?? []
+  return { ...idle, bpm: event.bpm, beats, unit }
 }
 
 /** The values of a node that is not in the code, from what the graph knows of it. */
@@ -125,6 +127,17 @@ function changed(was: Values | undefined, key: string, value: unknown): Values |
   return was && was[key] !== value ? { ...was, [key]: value } : undefined
 }
 
+/** The values of a transport that does not run, with what its code says; none when they have it. */
+function saidBy(
+  was: Values,
+  event: { bpm?: number; signature?: [number, number] },
+): Values | undefined {
+  const [beats, unit] = event.signature ?? []
+  return was.bpm === event.bpm && was.beats === beats && was.unit === unit
+    ? undefined
+    : { ...was, bpm: event.bpm, beats, unit }
+}
+
 /** The values of a node that is not what its event says now, made so; none when they are. */
 function refreshed(event: GraphNode['event'], was: Values | undefined): Values | undefined {
   // what the code said last: no rebuild, as the text comes many times a second
@@ -136,8 +149,8 @@ function refreshed(event: GraphNode['event'], was: Values | undefined): Values |
     case 'clip':
       return changed(was, 'autostart', event.autostart)
     case 'transport':
-      // while the code does not run the tempo is the one that the code says
-      return was?.state === 'off' ? changed(was, 'bpm', event.bpm) : undefined
+      // while the code does not run the tempo and the signature are those that the code says
+      return was?.state === 'off' ? saidBy(was, event) : undefined
     case 'midi':
     case 'midiOut':
       return was?.channel === event.channel && was.device === event.device

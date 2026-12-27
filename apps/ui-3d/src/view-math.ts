@@ -21,6 +21,14 @@ export const signature = ({ graph, cells }: ViewState) =>
       .toSorted((a, b) => a.localeCompare(b)),
   ])
 
+/** The port that a cable lands on when it is let go on a node and not on a port: notes and the clock have their own. */
+export const inletOf = (from: string | undefined) =>
+  from === 'out:note' ? 'in:note' : from === 'out:clock' ? 'in:clock' : 'in:0'
+
+/** Only a cable of notes or of the clock says its ports: the others are of sound. */
+export const sayPorts = (from: string | undefined, to: string) =>
+  ['out:note', 'out:clock'].includes(from ?? '') || ['in:note', 'in:clock'].includes(to)
+
 export const isOutput = (_node: string, port: { kind: string }) => port.kind === 'out'
 
 /** How far the view sees to the side per unit of distance, for a field of view in degrees. */

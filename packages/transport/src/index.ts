@@ -71,6 +71,8 @@ export interface Transport {
   readonly playing: boolean
   /** The length of a bar, in beats. */
   readonly barBeats: number
+  /** A start that is waited for (`play` at a time to come, `startWith`) is on its way: it is not playing yet. */
+  readonly starting: boolean
   state(): TransportState
   /** The position, at a time of the context: when it is stopped it is where it stopped. */
   beatAt(time: number): number
@@ -268,6 +270,9 @@ export function createTransport(
     },
     get barBeats() {
       return barBeats()
+    },
+    get starting() {
+      return !!pending
     },
     state,
     beatAt,

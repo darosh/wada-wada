@@ -6,24 +6,30 @@ import { ARCS } from '../config.ts'
 import { polygonData, rectData } from '../solid.ts'
 import { onButton } from './clip.ts'
 import type { NodeKind } from './kind.ts'
-import { control, onArc, onZone, typeMarks, type Shape } from './shape.ts'
+import { blinking, control, onArc, onZone, typeMarks, type Shape } from './shape.ts'
 
-type State = 'off' | 'stopped' | 'playing'
+type State = 'off' | 'stopped' | 'starting' | 'playing'
 
 interface Transport {
   /** What is not known yet, as the code starts, looks as it does while the code does not run. */
   state?: State
+  /** The button is lit: it blinks while a start is waited for. Only of the view. */
+  lit?: boolean
   bpm?: number
   bar?: number
   /** From 1. */
   beatInBar?: number
   /** Beats of a bar. */
   beats?: number
+  /** The note that a beat is: 4 for a quarter. */
+  unit?: number
 }
 
 export const BPM = { min: 20, max: 300 }
 /** Beats of a bar, when the code does not say. */
 const BEATS = 4
+/** The note of a beat, when the code does not say. */
+const UNIT = 4
 
 const rounded = (bpm: number) => Math.round(bpm * 10) / 10
 const clamped = (bpm: number) => Math.min(BPM.max, Math.max(BPM.min, rounded(bpm)))
@@ -35,7 +41,7 @@ const names = (beats: number) => Array.from({ length: beats }, (_, i) => String(
 /** The button is that of a clip: the stop sign while it is stopped, the triangle while it plays. */
 function button(state: State, color: string): Shape {
   const shape =
-    state === 'playing'
+    state === 'playing' || state === 'starting'
       ? polygonData([
           [-0.22 + 0.02, 0.34],
           [-0.22 + 0.02, -0.34],
@@ -51,21 +57,26 @@ export const transport: NodeKind<Transport> = {
   read: ({ transport: found }: NodeLive) =>
     found
       ? {
-          state: found.playing ? 'playing' : 'stopped',
+          state: found.playing ? 'playing' : found.starting ? 'starting' : 'stopped',
+          lit: !found.starting || found.playing || blinking(),
           bpm: found.bpm,
           bar: found.bar,
           beatInBar: found.beatInBar,
           beats: found.signature[0],
+          unit: found.signature[1],
         }
       : undefined,
-  shapes({ state = 'off', bpm = 120, beatInBar, beats = BEATS }, { palette, off, hover }) {
+  shapes(
+    { state = 'off', lit: shown = true, bpm = 120, beatInBar, beats = BEATS },
+    { palette, off, hover },
+  ) {
     const lit = (zone: string) => (hover === zone ? palette.off : undefined)
     return [
       button(
         state,
         hover === 'button' && state !== 'off'
           ? palette.off
-          : state === 'off'
+          : state === 'off' || !shown
             ? palette.offText
             : palette.text,
       ),
@@ -88,7 +99,7 @@ export const transport: NodeKind<Transport> = {
       ),
     ]
   },
-  anchors: ({ state = 'off', bpm = 120, bar, beatInBar, beats = BEATS }) => [
+  anchors: ({ state = 'off', bpm = 120, bar, beatInBar, beats = BEATS, unit = UNIT }) => [
     {
       param: 'bpm',
       text: `${rounded(bpm)} BPM`,
@@ -102,9 +113,16 @@ export const transport: NodeKind<Transport> = {
       ...onArc(ARCS.beats, state === 'playing' && beatInBar ? (beatInBar - 0.5) / beats : 0.5),
       slot: { side: 'left', level: 1.3 },
     },
+    {
+      // the signature: told, as the code says it (there is nothing to set on the node)
+      param: 'signature',
+      text: `${beats}/${unit}`,
+      ...onArc(ARCS.beats, 0.5),
+      slot: { side: 'right', level: 1.3 },
+    },
   ],
   // the tempo cannot be set while the code does not run, as there is nothing to set it on
-  unused: ({ state = 'off' }) => ['position', ...(state === 'off' ? ['bpm'] : [])],
+  unused: ({ state = 'off' }) => ['position', 'signature', ...(state === 'off' ? ['bpm'] : [])],
   idle: { state: 'off' },
   zoneAt: (at) => (onButton(at) ? 'button' : onZone(at, ARCS.upper) ? 'bpm' : undefined),
   cursor: (zone, off) =>

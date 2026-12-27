@@ -227,6 +227,8 @@ export interface NodeLive {
     /** What the sandbox calls it, for `transport()`. */
     id: number
     playing: boolean
+    /** A start that is waited for (at a time, or with another transport) is on its way. */
+    starting: boolean
     bpm: number
     signature: [number, number]
     /** From 1. */

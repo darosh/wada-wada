@@ -111,6 +111,7 @@ export const HEX_MENU = {
         { type: 'Pad', cell: [-1, 0] },
         { type: 'Instrument', cell: [-3, 0] },
         { type: 'Clip', cell: [0, -1] },
+        { type: 'Transport', cell: [-2, -1] },
         { type: 'MidiIn', cell: [-1, 1] },
         { type: 'MidiOut', cell: [-2, 1] },
         { type: 'MidiMonitor', cell: [-1, -1] },

@@ -1,7 +1,7 @@
 // What a node can be wired to: its parameters, and which links fit.
 import type { GraphNode } from '@wada-wada/graph'
 import { saysKind } from './nodes/tip.ts'
-import { NOTE_IN, NOTE_OUT } from './ports.ts'
+import { CLOCK_IN, CLOCK_OUT, followsClock, NOTE_IN, NOTE_OUT } from './ports.ts'
 
 /** The parameters of a node, which a signal can modulate. */
 export const paramsOf = (node: GraphNode, known: readonly string[] = []): string[] =>
@@ -55,6 +55,24 @@ function fromPluginFits(
   return showsNotes(to) && to.event?.kind !== 'slider' && port !== NOTE_IN
 }
 
+/** The clock goes from a transport to what follows one, and to no other port; `undefined` when the cable is not of the clock. */
+function clockFits(
+  from: GraphNode,
+  to: GraphNode,
+  kind: 'in' | 'param',
+  ports: { from?: string; to?: string },
+): boolean | undefined {
+  if (from.event?.kind !== 'transport' && ports.from !== CLOCK_OUT && ports.to !== CLOCK_IN)
+    return undefined
+  return (
+    from.event?.kind === 'transport' &&
+    followsClock(to) &&
+    kind === 'in' &&
+    (ports.from === undefined || ports.from === CLOCK_OUT) &&
+    (ports.to === undefined || ports.to === CLOCK_IN)
+  )
+}
+
 /**
  * Whether a link can go from the output of a node to the input of another: sound to
  * sound or to a parameter, notes from a keyboard or a sequence to an instrument, or from or to the port for notes
@@ -67,6 +85,8 @@ export function fits(
   ports: { from?: string; to?: string } = {},
 ) {
   if (from.id === to.id) return false
+  const clock = clockFits(from, to, kind, ports)
+  if (clock !== undefined) return clock
   const notes = notesBetween(from, to, kind, ports)
   if (notes !== undefined) return notes
   // a tip points at what it is about, and only a tip or an info goes into one

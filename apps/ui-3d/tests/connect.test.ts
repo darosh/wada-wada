@@ -148,3 +148,27 @@ describe('notes between plugins', () => {
     expect(fits(monitor, strings, 'in', { to: 'in:note' })).toBe(false)
   })
 })
+
+describe('the clock', () => {
+  const song = node({
+    id: 'transport:song',
+    type: 'Transport',
+    event: { kind: 'transport', name: 'song' },
+  })
+  const clipNode = node({ id: 'clip:lead', type: 'Clip' })
+  const jig = node({ id: 'beat', type: 'JigNode' })
+  const gain = node({ id: 'gain' })
+
+  test('it goes from a transport to a sequence or a plugin, and to nothing else', () => {
+    expect(fits(song, clipNode, 'in', { from: 'out:clock', to: 'in:clock' })).toBe(true)
+    expect(fits(song, jig, 'in', { from: 'out:clock' })).toBe(true)
+    expect(fits(song, jig, 'in')).toBe(true)
+    expect(fits(song, gain, 'in', { from: 'out:clock' })).toBe(false)
+    expect(fits(song, jig, 'param', { from: 'out:clock' })).toBe(false)
+    // no sound or notes from a transport, and no clock into another port
+    expect(fits(song, jig, 'in', { from: 'out:clock', to: 'in:note' })).toBe(false)
+    expect(fits(gain, jig, 'in', { to: 'in:clock' })).toBe(false)
+    expect(fits(clipNode, jig, 'in', { from: 'out:clock' })).toBe(false)
+    expect(fits(song, song, 'in', { from: 'out:clock' })).toBe(false)
+  })
+})

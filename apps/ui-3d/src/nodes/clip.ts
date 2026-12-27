@@ -3,7 +3,7 @@ import type { NodeLive } from '@wada-wada/graph'
 import { ARCS, CLIP } from '../config.ts'
 import { polygonData, rectData } from '../solid.ts'
 import type { NodeKind } from './kind.ts'
-import { onArc, typeMarks } from './shape.ts'
+import { blinking, onArc, typeMarks } from './shape.ts'
 
 type State = 'off' | 'stopped' | 'queued' | 'playing' | 'stopping'
 
@@ -12,7 +12,7 @@ interface Clip {
   state?: State
   /** It starts by itself when the code runs. On, unless it says so. */
   autostart?: boolean
-  /** It plays and is in the first half of a beat, where its button is lit. Only of the view. */
+  /** The button is lit: it blinks while a start or a stop is waited for. Only of the view. */
   lit?: boolean
   /** Where its clock is, as the bar of its cycle and the beat in it, both from 1. Only of the view. */
   bar?: number
@@ -36,14 +36,14 @@ export const clip: NodeKind<Clip> = {
       ? {
           autostart: last?.autostart,
           state: found.state,
-          lit: found.state !== 'playing' || (found.cycle * CLIP.beats) % 1 < 0.5,
+          lit: (found.state !== 'queued' && found.state !== 'stopping') || blinking(),
           bar: Math.floor(found.cycle) + 1,
           beat: Math.floor((found.cycle % 1) * CLIP.beats) + 1,
         }
       : undefined,
   shapes({ state = 'off', autostart = true, lit = true, beat }, { palette, hover }) {
     // stopped while the code runs: the stop sign. A play that cannot be pressed: the code does not run
-    const stopped = state === 'stopped'
+    const stopped = state === 'stopped' || state === 'stopping'
     const color =
       hover === 'button' && state !== 'off'
         ? palette.off

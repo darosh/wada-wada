@@ -351,3 +351,22 @@ test('a plugin that takes and sends MIDI has ports for notes beside those for so
       .toSorted(),
   ).toEqual(['in:0', 'out:0'])
 })
+
+test('a transport has a port for its clock, and what follows one has a port for it, whether or not a cable is there', () => {
+  const song = {
+    ...node('transport:song', 'Transport', 0, 0),
+    event: { kind: 'transport' as const, name: 'song' },
+  }
+  const lead = node('clip:lead', 'Clip', 0, 0)
+  const beat = node('beat', 'JigNode', 0, 0)
+  const gain = node('gain', 'GainNode')
+  const graph = { nodes: [song, lead, beat, gain], edges: [] }
+  const centers = new Map(graph.nodes.map((n, i) => [n.id, { x: i * 3, y: 0 }]))
+  const ports = portsOf(graph, centers)
+  expect(ports.get('transport:song')!.map((p) => p.id)).toEqual(['out:clock'])
+  expect(ports.get('clip:lead')!.map((p) => p.id)).toContain('in:clock')
+  expect(ports.get('beat')!.map((p) => p.id)).toContain('in:clock')
+  expect(ports.get('gain')!.map((p) => p.id)).not.toContain('in:clock')
+  // drawn as those of notes are
+  expect(ports.get('transport:song')![0]).toMatchObject({ kind: 'out', note: true })
+})

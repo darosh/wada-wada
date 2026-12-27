@@ -3,6 +3,7 @@ import type { Change } from './changes.ts'
 import { instrumentOf, nameOf, replaying } from './event-names.ts'
 import { clipSites } from './events.ts'
 import { infosOf } from './infos.ts'
+import { transportId, transportsOf } from './transports.ts'
 import { inlineTipsOf, isInlineName } from './inline-tips.ts'
 import type { Instrument } from './instruments.ts'
 import {
@@ -150,6 +151,15 @@ function deleteClip(document: string, program: Program, id: string): Change[] {
   return [remove(document, clip!.statement), ...tidy(document, id)]
 }
 
+/** A transport of the code goes with its comment, unless something else of the code uses the variable. */
+function deleteTransport(document: string, program: Program, id: string): Change[] {
+  const site =
+    transportsOf(document).find((t) => transportId(t.name) === id) ??
+    refuse(`there is no node ${id}`)
+  usedAt(document, program, site.name, site.start, site.end)
+  return [remove(document, { start: site.start, end: site.end }), ...tidy(document, id)]
+}
+
 function deleteInstrument(
   document: string,
   program: Program,
@@ -203,5 +213,6 @@ export function deleteEvent(
   }
   if (type === 'Info') return deleteInfo(document, id)
   if (type === 'Clip') return deleteClip(document, program(), id)
+  if (type === 'Transport') return deleteTransport(document, program(), id)
   return deleteInstrument(document, program(), graph, instruments, id)
 }
