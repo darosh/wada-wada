@@ -51,7 +51,8 @@
   /** Frames that the lines are not drawn again, once the tokenizer is there, before the code is shown. */
   const QUIET_FRAMES = 3
   /** The most frames the code is kept hidden, if the lines never settle. */
-  const MAX_WAIT_FRAMES = 60
+  const MAX_WAIT_FRAMES = 48
+  const MIN_WAIT_FRAMES = 12
 
   /** Lines kept above the code brought into view, for the sticky lines of its nesting to sit in. */
   const SCROLL_HEADROOM = 5
@@ -249,10 +250,16 @@
     let quiet = 0
     const drawn = new MutationObserver(() => (quiet = 0))
     drawn.observe(host.querySelector('.view-lines') ?? host, { childList: true, subtree: true })
+
     for (let frame = 0; frame < MAX_WAIT_FRAMES && !gone; frame++) {
       await new Promise((resolve) => requestAnimationFrame(resolve))
       if (tokenized() && ++quiet >= QUIET_FRAMES) break
     }
+
+    for (let frame = 0; frame < MIN_WAIT_FRAMES; frame++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+
     drawn.disconnect()
     settled = !gone
   }
@@ -387,6 +394,7 @@
   {#if !settled}
     <div
       class="wait"
+      class:shown
       data-note="editor"
       role="status"
       aria-label={failed ? undefined : 'Loading editor'}
@@ -423,6 +431,16 @@
     padding: 12px;
     font-size: 13px;
     color: var(--text);
+  }
+  /* as the loader over the 3D view: a load that is quick is not to flash it. Started when the
+     editor is shown: it is there, hidden, from the start of the page */
+  .wait.shown {
+    animation: appear 0.4s ease-out 0.3s backwards;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
   }
   /* a background only: an outline would be drawn around each piece that the tokens cut it in */
   .host :global(.linked) {
