@@ -518,7 +518,7 @@
     <div
       class="floors"
       style:bottom="{PANEL.bottom + PANEL.height * height + FLOOR_CLEAR}px"
-      style:width="{PANEL.width}px"
+      style:width="{40}px"
     >
       <button
         class="round"
@@ -669,7 +669,6 @@
     right: 0;
     display: flex;
     flex-direction: column;
-    gap: 4px;
   }
   .floors .round {
     width: 100%;
