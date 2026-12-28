@@ -48,7 +48,10 @@
     marked: Monaco.editor.IEditorDecorationsCollection
   }
 
-  const WAIT_FRAMES = 15
+  /** Frames that the lines are not drawn again, once the tokenizer is there, before the code is shown. */
+  const QUIET_FRAMES = 3
+  /** The most frames the code is kept hidden, if the lines never settle. */
+  const MAX_WAIT_FRAMES = 60
 
   /** Lines kept above the code brought into view, for the sticky lines of its nesting to sit in. */
   const SCROLL_HEADROOM = 5
@@ -238,13 +241,19 @@
     // tests read and write the code with it, and see what is marked as wrong
     Object.assign(host, { editor, markers: () => monaco.editor.getModelMarkers({}) })
     if (wanted) editor.focus()
-    // Monaco paints its first frame before its theme, fonts and tokens settle: the host stays
-    // hidden for two frames, and the loader stays with it
-
-    for (let i = 0; i < WAIT_FRAMES; i++) {
+    // The first paint is plain text, then partly coloured, as the lazily loaded tokenizer arrives
+    // and runs. The code stays hidden, with the loader, until the tokenizer is there and the lines
+    // have been drawn with it and stop changing. Monaco has no event for either: its tokenizer
+    // tells plain text from a sample, and it draws the lines again when their tokens change.
+    const tokenized = () => monaco.editor.tokenize('const a = 1', 'javascript')[0]!.length > 1
+    let quiet = 0
+    const drawn = new MutationObserver(() => (quiet = 0))
+    drawn.observe(host.querySelector('.view-lines') ?? host, { childList: true, subtree: true })
+    for (let frame = 0; frame < MAX_WAIT_FRAMES && !gone; frame++) {
       await new Promise((resolve) => requestAnimationFrame(resolve))
+      if (tokenized() && ++quiet >= QUIET_FRAMES) break
     }
-
+    drawn.disconnect()
     settled = !gone
   }
 
