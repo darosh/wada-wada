@@ -26,6 +26,8 @@ describe('slots', () => {
     // the editor is made when the code is shown first
     await userEvent.keyboard('{Escape}')
     await vi.waitFor(() => expect(editor()).toBeTruthy(), 90_000)
+    // it is shown after a few frames, with its tokens
+    await vi.waitFor(() => expect(document.querySelector('[data-note="editor"]')).toBeNull())
   }, 150_000)
 
   test('an example is kept nowhere until it is changed', () => {
