@@ -125,13 +125,13 @@ describe('info and scopes', () => {
   test('the switches of the menu are kept, and the info panel tells the facts', async () => {
     // the frame rate is off until chosen
     expect(kept()).toMatchObject({ fps: false })
-    await menu('Show FPS')
+    await menu('FPS')
     expect(kept()).toMatchObject({ fps: true })
-    await menu('Show FPS')
-    await menu('Show wave')
+    await menu('FPS')
+    await menu('Wave')
     expect(document.querySelector('[data-scope="wave"]')).toBeNull()
     expect(document.querySelector('[data-scope="history"]')).not.toBeNull()
-    await menu('Show info')
+    await menu('Info')
     const info = one('[data-info]')
     expect(info.textContent).toContain('type')
     expect(info.textContent).toContain('created')

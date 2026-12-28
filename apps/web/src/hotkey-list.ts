@@ -24,8 +24,21 @@ export const HOTKEYS: HotkeyGroup[] = [
       { keys: ['M'], what: 'Mute the selected nodes' },
       { keys: ['S'], what: 'Solo the selected nodes' },
       { keys: ['R'], what: 'Scenario panel' },
-      { keys: ['?'], what: 'Show or hide these hotkeys' },
     ],
+  },
+  {
+    title: 'Mouse',
+    rows: [
+      { keys: ['Right click', 'Alt'], what: 'Menu of the hexagon, held down' },
+      { keys: ['Shift+Scroll'], what: 'A floor up or down' },
+      { keys: ['Scroll'], what: 'Zoom' },
+      { keys: ['Shift+Click'], what: 'Add to the selection' },
+      { keys: ['Mod+Shift+Click'], what: 'Select the group' },
+    ],
+  },
+  {
+    title: 'File',
+    rows: [{ keys: ['[', ']'], what: 'Previous or next example, or local file' }],
   },
   {
     title: 'Edit',
@@ -34,9 +47,9 @@ export const HOTKEYS: HotkeyGroup[] = [
       { keys: ['Mod+C'], what: 'Copy the selected nodes as code' },
       { keys: ['Mod+V'], what: 'Paste' },
       { keys: ['Delete', 'Backspace'], what: 'Delete the selected node or cable' },
+      { keys: ['+', '-'], what: 'Move the selected nodes a floor up or down' },
       { keys: ['Esc'], what: 'Show or hide the editor' },
       { keys: ['Shift+Esc'], what: 'Go into the code' },
-      { keys: ['[', ']'], what: 'Previous or next example, or local file' },
     ],
   },
   {
@@ -50,8 +63,7 @@ export const HOTKEYS: HotkeyGroup[] = [
       { keys: ['D'], what: 'Debug, the technical boxes' },
       { keys: ['W'], what: 'Wireframe' },
       { keys: ['O'], what: 'Balls' },
-      { keys: ['P'], what: 'Compare the places of ports' },
-      { keys: ['+', '-'], what: 'A floor up or down' },
+      { keys: ['Shift+Up', 'Shift+Down'], what: 'Tilt the camera' },
     ],
   },
   {
@@ -70,14 +82,7 @@ export const HOTKEYS: HotkeyGroup[] = [
     ],
   },
   {
-    title: 'Mouse',
-    rows: [
-      { keys: ['Right click', 'Alt'], what: 'Menu of the hexagon, held down' },
-      { keys: ['Alt+Scroll'], what: 'A floor up or down' },
-      { keys: ['Scroll'], what: 'Zoom' },
-      { keys: ['Shift+Click'], what: 'Add to the selection' },
-      { keys: ['Mod+Shift+Click'], what: 'Select the group' },
-      { keys: ['Arrows', 'Enter'], what: 'Walk the HUD of a node when it is open' },
-    ],
+    title: 'Help',
+    rows: [{ keys: ['?'], what: 'Show or hide these hotkeys' }],
   },
 ]

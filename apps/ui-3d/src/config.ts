@@ -108,8 +108,6 @@ export const PORT = {
   sides: 20,
   /** Between two of a node, in radians. */
   apart: 0.35,
-  /** Below this much of a direction showing on screen, that in the plane takes over. */
-  flat: 0.35,
 }
 
 export const BALL = {
@@ -274,7 +272,7 @@ export const CAMERA = {
    * (a wheel with Ctrl) comes in tiny deltas, so it counts `pinch` times, a line `line` pixels, a page `page`.
    */
   zoom: { base: 0.95, perUnit: 0.01, pinch: 10, line: 16, page: 100 },
-  /** A wheel with Alt changes the floor for each of this much. */
+  /** A wheel with Shift changes the floor for each of this much. */
   notch: 100,
 }
 

@@ -10,26 +10,26 @@ const mac =
 const symbols: Record<string, string> = {
   Mod: '⌘',
   Ctrl: '⌃',
-  Shift: '⇧',
   Alt: '⌥',
-  Enter: '↵',
   Delete: '⌫',
   Backspace: '⌫',
 }
 const names: Record<string, string> = { Mod: 'Ctrl', Delete: 'Del' }
 
+/** The keys of a combination: `Mod+Z` is Mod and Z, and `Mod++` is Mod and the plus key. */
+const keysOf = (spec: string) => spec.split(/\+(?=.)/)
+
 /** `Mod+C` is `⌘C` or `Ctrl+C`. Several are told apart by a slash. */
 export function hotkey(...specs: string[]): string {
   return specs
     .map((spec) => {
-      const keys = spec.split('+')
-      return mac
-        ? keys.map((key) => symbols[key] ?? key).join('')
-        : keys.map((key) => names[key] ?? key).join('+')
+      const keys = keysOf(spec).map((key) => (mac ? symbols[key] : names[key]) ?? key)
+      // symbols and single letters are written together, words are not: ⌘Z, Shift+Enter
+      return keys.join(mac && keys.every((key) => key.length === 1) ? '' : '+')
     })
     .join(' / ')
 }
 
 /** The caps of one key combination, each as it is written on this platform: `Mod+C` is ⌘ and C. */
 export const keycaps = (spec: string): string[] =>
-  spec.split('+').map((key) => (mac ? symbols[key] : names[key]) ?? key)
+  keysOf(spec).map((key) => (mac ? symbols[key] : names[key]) ?? key)

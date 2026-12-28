@@ -5,7 +5,7 @@ import { BloomEffect, OrbitCamera } from '@pixi/3d/extras'
 import { Point } from 'pixi.js'
 import { CAMERA, FLOORS, MOTION, POINTER, POST, TILT } from './config.ts'
 import { Glide } from './ease.ts'
-import { dollyFor, lensFor } from './camera-math.ts'
+import { dollyFor, lensFor, nextTilt } from './camera-math.ts'
 import { createFilm, type Film } from './film.ts'
 import { cameraInput } from './camera-input.ts'
 import type { Pose } from './shots.ts'
@@ -73,6 +73,8 @@ export interface View {
   autopiloting(): boolean
   /** Moves the selected nodes up or down by floors, to the same cells or else the nearest that fit them all. */
   shiftFloor(by: number): void
+  /** The camera goes to the next tilt of the panel, towards along the floor (1) or from above (-1). */
+  stepTilt(by: 1 | -1): void
   /** Shows a key of a keyboard as held, or none of it: for notes that come from elsewhere. */
   hit(node: string, notes?: number | readonly number[]): void
   /** The notes that are sent to a keyboard or a pad now, shown as a dot on its keys. */
@@ -493,7 +495,6 @@ export async function createView(
     scene.setLocked(state.locked ?? {})
     scene.show(state.selected, state.wireframe ?? false, state.balls ?? false)
     scene.setLabels(state.labels ? (state.classLabels ?? {}) : {})
-    scene.setFacingPorts(state.facingPorts ?? false)
     scene.mark(state)
     // nothing is built while a node is in the hand: it waits for the drop
     if (!drag.busy) boxes.sync(state)
@@ -942,6 +943,10 @@ export async function createView(
     pose: poseNow,
     putAt,
     autopiloting: () => film?.filming() ?? false,
+    stepTilt(by) {
+      film?.adopt()
+      tilt.to(nextTilt(tilt.target, by), MOTION.tilt)
+    },
     shiftFloor(by) {
       const ids = (state?.selected ?? []).filter((id) => scene.cells.has(id))
       if (!ids.length) return
@@ -1060,5 +1065,9 @@ export async function createView(
       app.destroy({ removeView: true }, { children: true })
     },
   }
-  return waking(api, 'update glow resetView shiftFloor hit heard note preview pointAt', wake)
+  return waking(
+    api,
+    'update glow resetView shiftFloor stepTilt hit heard note preview pointAt',
+    wake,
+  )
 }

@@ -266,10 +266,6 @@ test('a keyboard lies on its floor when the camera tilts, with its ports and lin
   expect(after.other / before.other).toBeCloseTo(1, 1)
   expect(after.port / before.port).toBeGreaterThan(0.9)
   await page.screenshot({ path: '__screenshots__/keyboard-turned.png' })
-  view.update({ ...idle, graph: keyboard, facingPorts: true })
-  await frames(3)
-  expect(reach().port / before.port).toBeGreaterThan(0.9)
-  await page.screenshot({ path: '__screenshots__/keyboard-turned-ports.png' })
   view.destroy()
 })
 

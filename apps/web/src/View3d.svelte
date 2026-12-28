@@ -105,6 +105,11 @@
   }
 
   /** The selected nodes go up or down by floors. */
+  /** The camera tilts to the next step of the panel. */
+  export function stepTilt(by: 1 | -1) {
+    view?.stepTilt(by)
+  }
+
   export function shiftFloor(by: number) {
     view?.shiftFloor(by)
   }

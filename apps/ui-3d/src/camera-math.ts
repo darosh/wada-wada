@@ -1,6 +1,7 @@
 // Where the pointer is on the floor, and what moving or zooming the camera does to it. Pure
 // maths on the camera of `aimCamera` in view.ts: it looks at a target from `reach` away,
 // tilted from straight above (0) towards along the floor (90), turned about the vertical.
+import { TILT } from './config.ts'
 
 /** The camera: the point it looks at, its distance, tilt, yaw and field of view (degrees). */
 export interface Rig {
@@ -111,4 +112,13 @@ export function lookedAtFor(
     x: point.x - px * perPixel * Math.cos(turned),
     y: point.y - px * perPixel * Math.sin(turned),
   }
+}
+
+/** The tilt of the panel after this one, towards along the floor (1) or from above (-1); the ends stay. */
+export function nextTilt(now: number, by: 1 | -1): number {
+  const { steps } = TILT
+  let near = 0
+  for (const [i, step] of steps.entries())
+    if (Math.abs(step - now) < Math.abs(steps[near]! - now)) near = i
+  return steps[Math.min(steps.length - 1, Math.max(0, near + by))]!
 }

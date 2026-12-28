@@ -73,9 +73,14 @@ test('+ and - move the selection a floor', () => {
   expect(sign('-')).toBe('floorDown')
 })
 
-test('p compares the ports, unless it is a note', () => {
-  expect(press('p', 'KeyP')).toBe('ports')
-  expect(keyAction(new KeyboardEvent('keydown', { key: 'p' }), true)).toBeUndefined()
+const arrow = (key: string, shiftKey: boolean, keyboard = false) =>
+  keyAction(new KeyboardEvent('keydown', { key, shiftKey }), keyboard)
+
+test('p does nothing, and Shift with the arrows tilts the camera, also when a keyboard is selected', () => {
+  expect(press('p', 'KeyP')).toBeUndefined()
+  expect(arrow('ArrowUp', true)).toBe('tiltUp')
+  expect(arrow('ArrowDown', true, true)).toBe('tiltDown')
+  expect(arrow('ArrowUp', false)).toBeUndefined()
 })
 
 test('h turns the cells, unless it is a note', () => {

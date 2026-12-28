@@ -99,7 +99,6 @@ export class Scene implements ViewScene {
   /** The text that stands for a type, in place of its picture, while labels are on. */
   #named: Record<string, string> = {}
   #balls = false
-  #facingPorts = false
   /** Parameters that nothing is connected to, shown as inputs for a node: to be wired to. */
   #offers: ReadonlyMap<string, readonly string[]> = new Map()
   /** Links that mute or solo closed. */
@@ -628,7 +627,7 @@ export class Scene implements ViewScene {
       if (at && group) group.position.set(at.x, at.y, at.z)
     }
     // head on, which decides what goes around what
-    const ports = portsOf(this.#graph!, this.centers, undefined, this.#offers, near, this.#edges)
+    const ports = portsOf(this.#graph!, this.centers, this.#offers, near, this.#edges)
     for (const [id, list] of ports) {
       const node = this.#nodes.get(id)
       if (!node) continue
@@ -677,13 +676,11 @@ export class Scene implements ViewScene {
 
   /**
    * Places the ports and shapes the links for how the camera is turned. Ports stay
-   * where they are head on, and only turn with the camera. With facing ports they
-   * face their peer as seen.
+   * where they are head on, and only turn with the camera.
    */
   #aim(only?: { nodes: ReadonlySet<string>; links: ReadonlySet<string> }) {
     const { right, up } = basis(this.#turn)
-    const view = this.#facingPorts ? { right, up } : undefined
-    const seen = portsOf(this.#graph!, this.centers, view, this.#offers, only?.nodes, this.#edges)
+    const seen = portsOf(this.#graph!, this.centers, this.#offers, only?.nodes, this.#edges)
     if (only) for (const [id, ports] of seen) this.#seen.set(id, ports)
     else this.#seen = seen
     for (const id of only?.nodes ?? this.#nodes.keys()) {
@@ -700,9 +697,7 @@ export class Scene implements ViewScene {
         const cell = port.center.x - this.centers.get(id)!.x
         // inside `face`, which has the turn of the camera: a place in the world is
         // expressed in the camera's frame
-        const [rx, ry, rz] = this.#facingPorts
-          ? [x, y, 0]
-          : [mine.right, mine.up, mineBack].map((axis) => along(x, y, axis))
+        const [rx, ry, rz] = [mine.right, mine.up, mineBack].map((axis) => along(x, y, axis))
         mesh.position.set(cell + rx!, ry!, rz!)
         // a triangle points the way of the signal, into the node
         // a note port stands on a corner that touches the node
@@ -724,7 +719,6 @@ export class Scene implements ViewScene {
       seen: this.#seen,
       centers: this.centers,
       basisOf: (id) => this.#basisOf(id),
-      facingPorts: this.#facingPorts,
     })
     ribbonLink(link, view, this.#kit.looks.linkLine, this.#wireframe)
   }
@@ -788,13 +782,6 @@ export class Scene implements ViewScene {
     const turned = (this.#facing.get(id)?.value ?? 0) > 1 - 1e-3
     const { x, y, z } = this.#turn
     return turned || Math.hypot(x, y, z) < 1e-3
-  }
-
-  /** Ports that face their peer as seen, instead of staying in the plane. */
-  setFacingPorts(facing: boolean) {
-    if (facing === this.#facingPorts) return
-    this.#facingPorts = facing
-    if (this.#graph) this.#aim()
   }
 
   /** Gives each mesh its shape and look, for the way of drawing and the selection. */

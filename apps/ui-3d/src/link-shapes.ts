@@ -3,13 +3,12 @@
 import { Geometry3D, type FlatMaterial, type Material3D, type Mesh3D } from '@pixi/3d'
 import type { GraphEdge } from '@wada-wada/graph'
 import { type Basis } from './basis.ts'
-import { LINK, SEGMENTS, TIP } from './config.ts'
-import { curveBetween, edgesOf, linkPieces, ribbonOf, type Vec3 } from './line.ts'
-import { endsOf, reachAt, type Port } from './ports.ts'
+import { LINK, TIP } from './config.ts'
+import { edgesOf, linkPieces, ribbonOf, type Vec3 } from './line.ts'
+import { endsOf, type Port } from './ports.ts'
 import { shifted, type End } from './route.ts'
 import type { Part } from './scene-shapes.ts'
 
-const minus = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const cross = (a: Vec3, b: Vec3): Vec3 => [
   a[1] * b[2] - a[2] * b[1],
   a[2] * b[0] - a[0] * b[2],
@@ -50,7 +49,6 @@ export interface PointsContext {
   seen: ReadonlyMap<string, Port[]>
   centers: ReadonlyMap<string, { x: number; y: number; z: number }>
   basisOf: (node: string) => Basis
-  facingPorts: boolean
 }
 
 /** From where the cell of a port is in the plane to where the turned node has it. */
@@ -65,34 +63,12 @@ export function pointsOf(link: Link, ctx: PointsContext) {
   const ids = endsOf(link.edge)
   const seen = (node: string, id: string) => {
     const port = ctx.seen.get(node)!.find((p) => p.id === id)!
-    const swing = swingOf(ctx, node, port)
-    const { x, y } = port.center
-    const { z } = ctx.centers.get(node)!
-    const [cos, sin] = [Math.cos(port.angle), Math.sin(port.angle)]
-    const { right, up } = ctx.basisOf(node)
-    const out: Vec3 = [
-      cos * right[0] + sin * up[0],
-      cos * right[1] + sin * up[1],
-      cos * right[2] + sin * up[2],
-    ]
-    const reach = reachAt(port)
-    const at: Vec3 = [
-      x + swing[0] + reach * out[0],
-      y + swing[1] + reach * out[1],
-      z + swing[2] + reach * out[2],
-    ]
-    return { at, out, swing }
+    return swingOf(ctx, node, port)
   }
   const a = seen(link.edge.from, ids.from)
   const b = seen(link.edge.to, ids.to)
-  if (!ctx.facingPorts) {
-    const still = [...a.swing, ...b.swing].every((d) => Math.abs(d) < 1e-9)
-    return still ? link.flat : shifted(link.flat, a.swing, b.swing)
-  }
-  if (!link.routed) return curveBetween(a.at, a.out, b.at, b.out, SEGMENTS.link)
-  // a way around stays in the plane, with a bend into each port
-  const [one, two] = link.ends!
-  return shifted(link.flat, minus(a.at, one.at), minus(b.at, two.at))
+  const still = [...a, ...b].every((d) => Math.abs(d) < 1e-9)
+  return still ? link.flat : shifted(link.flat, a, b)
 }
 
 /** The ribbon of a link along its points, turned to the camera. */

@@ -1,6 +1,6 @@
 <script lang="ts">
   // The buttons in the corner of the 3D view, and the menu of the hexagon.
-  import type { Theme } from '@wada-wada/ui-3d'
+  import { PANEL, type Theme } from '@wada-wada/ui-3d'
   import { tick, untrack } from 'svelte'
   import { hotkey } from './hotkeys.ts'
   import { pinTooltip } from './tooltip.ts'
@@ -21,6 +21,11 @@
     'M 15.764944,12.000001 H 8.2350573 m 0.5987599,7.358043 -4.2755702,-4.393951 0.083708,-6.1302758 4.3939502,-4.2755697 6.1302764,0.083708 4.27557,4.3939505 -0.08371,6.130276 -4.39395,4.27557 z'
   const RESTART =
     'M 13.4889,14.739485 7.322211,18.587542 7.231921,4.9662665 19.427541,11.033734 m -7.518208,1.124169 4.124702,0.993403 -0.993403,4.124699'
+
+  /** The size of a floor button, and the room around the two. */
+  const FLOOR_BUTTON = 36
+  const FLOOR_GAP = 4
+  const FLOOR_CLEAR = 8
 
   /** The pen, and the pen struck out. */
   const PEN =
@@ -71,6 +76,11 @@
     /** Applies what was typed, runs again what waits, or runs again. */
     onrefresh: () => void
     onremove: () => void
+    /** The selected nodes go a floor up (1) or down (-1). */
+    onfloor: (by: 1 | -1) => void
+    /** How far down the facts of the node are at the right, or 0 when they are not shown, and how high the view is. */
+    top: number
+    height: number
     onediting: () => void
     onpen: () => void
     /** The menu is open, or was closed: the hud stays while it is open. */
@@ -102,6 +112,9 @@
     onstop,
     onrefresh,
     onremove,
+    onfloor,
+    top,
+    height,
     onediting,
     onpen,
     onmenu,
@@ -156,6 +169,11 @@
     shaking = false
     void tick().then(() => (shaking = true))
   })
+
+  /** Where the panel of the tilt and the floors starts, from the top of the view. */
+  const panelTop = $derived(height * (1 - PANEL.height) - PANEL.bottom)
+  /** The floor buttons are above it, when both fit between it and what is at the top. They move the selected nodes: with none selected they are not there. */
+  const floorButtons = $derived(panelTop - top >= 2 * FLOOR_BUTTON + FLOOR_GAP + FLOOR_CLEAR)
 
   /** Which menu is open: that of the hexagon or that of the add button. */
   let which = $state<'main' | 'add'>()
@@ -495,6 +513,33 @@
       {/if}
     </svg>
   </button>
+  {#if floorButtons && selected}
+    <!-- over the panel of the tilt and the floors, -->
+    <div
+      class="floors"
+      style:bottom="{PANEL.bottom + PANEL.height * height + FLOOR_CLEAR}px"
+      style:width="{PANEL.width}px"
+    >
+      <button
+        class="round"
+        data-action="floor-up"
+        data-tip-side="left"
+        title="Floor up ({hotkey('+')})"
+        onclick={() => onfloor(1)}
+      >
+        <svg viewBox="0 0 24 24"><path d="M 6,14 12,8 18,14" /></svg>
+      </button>
+      <button
+        class="round"
+        data-action="floor-down"
+        data-tip-side="left"
+        title="Floor down ({hotkey('-')})"
+        onclick={() => onfloor(-1)}
+      >
+        <svg viewBox="0 0 24 24"><path d="M 6,10 12,16 18,10" /></svg>
+      </button>
+    </div>
+  {/if}
   <div class="buttons">
     <!-- from the right: the menu, play and stop, add, mute, solo, bypass, remove -->
     <button
@@ -617,6 +662,18 @@
     display: flex;
     flex-direction: row-reverse;
     gap: 8px;
+  }
+  /* at the right edge of the view, as wide as the upper half of the panel; the hud fades it */
+  .floors {
+    position: fixed;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .floors .round {
+    width: 100%;
+    height: 36px;
   }
   .round {
     width: 48px;

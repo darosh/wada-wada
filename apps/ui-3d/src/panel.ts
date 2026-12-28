@@ -33,6 +33,10 @@ export function tiltY(degrees: number, half: number) {
   return half - margin - (at / (steps.length - 1)) * (half - 2 * margin)
 }
 
+/** A part of the panel that the pointer is told about: invisible, over the rest. */
+const tip = (title: string, x: number, y: number, width: number, height: number) =>
+  `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="transparent" style="pointer-events:all" data-tip-side="left" title="${title}"/>`
+
 /** What is under the pointer: a button of a floor, the rest of the lower half, or the upper half. */
 type Hit = { zone: 'tilt' | 'floor' } | { zone: 'button'; n: number }
 
@@ -48,6 +52,8 @@ export function createPanel(
   const W = PANEL.width + PANEL.wider
   const root = document.createElement('div')
   root.dataset.panel = 'camera'
+  // the tooltips of its parts are beside the panel, not beside the part
+  root.dataset.tipEdge = ''
   Object.assign(root.style, {
     position: 'absolute',
     right: '0',
@@ -149,6 +155,17 @@ export function createPanel(
     }
     parts.push(`<circle data-dot r="0" fill="${colors.offText}"/>`)
     if (shown.length) parts.push(arrow('data-floor-mark', 1 + PANEL.gap, 1))
+    // what the pointer is told about, over all the rest
+    parts.push(tip('Tilt (Shift+Up/Down)', tickX, 0, W - tickX, half()))
+    // the lower half is one thing to press: one tip, and the buttons of floors over it
+    parts.push(tip('Floor', 0, half(), W, height - half()))
+    for (const n of shown) {
+      if (!occupied.has(n)) continue
+      const y0 = yOfFloor(n) - step() / 2
+      parts.push(
+        tip(`${hidden.has(n) ? 'Show' : 'Hide'} floor ${n}`, buttonX, y0, W - buttonX, step()),
+      )
+    }
     svg.innerHTML = parts.join('')
     tiltMark = svg.querySelector<SVGElement>('[data-tilt-mark]') ?? undefined
     floorMark = svg.querySelector<SVGElement>('[data-floor-mark]') ?? undefined

@@ -525,7 +525,6 @@ export class TechScene implements ViewScene {
     return !this.#hidden.has(this.floorOf(id))
   }
   setLabels() {}
-  setFacingPorts() {}
   setOffers() {}
   mark(_state: Pick<ViewState, 'muted' | 'bypassed' | 'silenced' | 'soloed' | 'closed'>) {}
 

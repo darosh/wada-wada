@@ -66,7 +66,7 @@ export function cameraInput(host: CameraHost) {
     target.y -= (to.x - from.x) * perPixel * Math.sin(turned)
   }
 
-  /** The wheel: closer to the floor under the pointer, or with Alt to another floor. */
+  /** The wheel: closer to the floor under the pointer, or with Shift to another floor. */
   let wheeled = 0
   canvas.addEventListener('wheel', (event) => {
     host.steer()
@@ -74,8 +74,9 @@ export function cameraInput(host: CameraHost) {
     if (!target) return
     const zoom = CAMERA.zoom
     const unit = event.deltaMode === 1 ? zoom.line : event.deltaMode === 2 ? zoom.page : 1
-    const delta = event.deltaY * unit
-    if (event.altKey) {
+    // with Shift some systems turn a wheel into a sideways one
+    const delta = (event.shiftKey ? event.deltaY || event.deltaX : event.deltaY) * unit
+    if (event.shiftKey) {
       wheeled += delta
       const steps = Math.trunc(wheeled / CAMERA.notch)
       if (!steps) return

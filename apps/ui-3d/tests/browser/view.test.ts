@@ -13,7 +13,6 @@ import {
   mount,
   pinView,
   pointer,
-  tiltTo,
 } from './view-helpers.ts'
 
 pinView()
@@ -296,28 +295,6 @@ test('Run after a warm-up keeps every node in place', async () => {
   await frames(3)
   expect(view.builds).toBe(builds)
   expect(view.locate('osc')).toEqual(at)
-  view.destroy()
-})
-
-test('ports stay in the plane, or face their peer from the side too', async () => {
-  const element = mount()
-  const view = await createView(element, { onselect: vi.fn() })
-  view.update({ ...idle, graph: drone, facingPorts: true })
-  await frames(3)
-  await tiltTo(element, 60)
-  const [gain, osc, port] = [
-    view.locate('gain')!,
-    view.locate('osc')!,
-    view.locatePort('gain', 'in:0')!,
-  ]
-  const angle = (p: { x: number; y: number }) => Math.atan2(p.y - gain.y, p.x - gain.x)
-  const off = angle(port) - angle(osc)
-  expect(Math.abs(Math.atan2(Math.sin(off), Math.cos(off)))).toBeLessThan(0.4)
-  await page.screenshot({ path: '__screenshots__/ports-turned.png' })
-  // the other way: points fixed in the plane, which only turn
-  view.update({ ...idle, graph: drone })
-  await frames(3)
-  await page.screenshot({ path: '__screenshots__/ports-fixed.png' })
   view.destroy()
 })
 

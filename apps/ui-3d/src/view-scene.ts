@@ -20,7 +20,6 @@ export interface ViewScene {
   setLocked(locked: Record<string, readonly string[]>): void
   setHidden(floors: ReadonlySet<number>): void
   setLabels(named: Record<string, string>): void
-  setFacingPorts(facing: boolean): void
   setOffers(offers: ReadonlyMap<string, readonly string[]>): void
   show(selected: readonly string[], wireframe: boolean, balls: boolean): void
   mark(state: Pick<ViewState, 'muted' | 'bypassed' | 'silenced' | 'soloed' | 'closed'>): void

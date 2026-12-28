@@ -16,8 +16,10 @@
     kept: string
     /** The hud is asleep. */
     faded: boolean
+    /** How high it is: for what is placed under it. */
+    height?: number
   }
-  let { graph, live, id, theme, kept, faded }: Props = $props()
+  let { graph, live, id, theme, kept, faded, height = $bindable(0) }: Props = $props()
 
   const node = $derived(graph.nodes.find((n) => n.id === id))
   const edge = $derived(graph.edges.find((e) => e.id === id))
@@ -49,6 +51,7 @@
 
 <aside
   class:faded
+  bind:offsetHeight={height}
   data-info
   style:--text={theme.text}
   style:--back={theme.background}

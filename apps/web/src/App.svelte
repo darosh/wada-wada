@@ -205,7 +205,6 @@
   /** The 3D view shows its honeycomb. */
   let grid = $state(kept.grid ?? true)
   /** The connection points of the 3D view face their peer as the camera turns. */
-  let facingPorts = $state(false)
   /** The colours of the 3D view. */
   let theme = $state<ThemeName>((kept.theme as ThemeName | undefined) ?? 'neon')
   /** Every node shows its name, or its type: the selected one and the one under the pointer always do. */
@@ -293,6 +292,9 @@
   let unavailable = $state('')
   /** The width of the code, in pixels, as the user dragged it, or as it is at first. */
   let screenWidth = $state(innerWidth)
+  let screenHeight = $state(innerHeight)
+  /** How high the facts of the selected node are, in the top right corner. */
+  let infoHeight = $state(0)
   let panel = $state(Math.min(1024, Math.round(innerWidth / 3)))
   /** The left of the screen: the code, the frame rate. The hud gives up buttons to leave it room. */
   const leftEdge = $derived((editing ? panel : 0) + (showFps ? 60 : 0))
@@ -811,7 +813,6 @@
     technical: () => (technical = !technical),
     grid: () => (grid = !grid),
     labels: () => (labels = !labels),
-    ports: () => (facingPorts = !facingPorts),
     theme: cycleTheme,
     hotkeys: () => (showHotkeys = !showHotkeys),
     fullscreen: toggleFullscreen,
@@ -866,6 +867,8 @@
     else if (action && action in switches) switches[action as keyof typeof switches]()
     else if (action === 'floorUp') view3d?.shiftFloor(1)
     else if (action === 'floorDown') view3d?.shiftFloor(-1)
+    else if (action === 'tiltUp') view3d?.stepTilt(1)
+    else if (action === 'tiltDown') view3d?.stepTilt(-1)
     else if (action === 'previous') step(-1)
     else if (action === 'next') step(1)
     else if (action === 'escape') toggleEditor(event)
@@ -989,6 +992,7 @@
     solo,
     undo,
     remove: () => removal && apply(removal),
+    floor: (by) => view3d?.shiftFloor(by),
     resetLayout: () => void apply({ type: 'place', cells: {} }),
     optimizeLayout: search.start,
     toggleFullscreen,
@@ -1044,6 +1048,7 @@
         soloState,
         canUndo: editing || workspace.history.length > 0,
         canRemove: removable && !!removal,
+        canMove: workspace.selected.length > 0,
         canOptimize: linked && (!search.run || search.run.done),
       },
       menuActions,
@@ -1072,6 +1077,7 @@
 
 <svelte:window
   bind:innerWidth={screenWidth}
+  bind:innerHeight={screenHeight}
   ondragovercapture={drop.ondragover}
   ondragleave={drop.ondragleave}
   ondropcapture={drop.ondrop}
@@ -1102,7 +1108,6 @@
     wireframe,
     grid,
     technical,
-    facingPorts,
     theme,
     title:
       slot !== undefined ? `Local #${slot}: ${shownName}` : name ? `Example: ${name}` : shownName,
@@ -1323,6 +1328,7 @@
     theme={themeOf(theme)}
     kept={whyKept}
     faded={!hud.awake && !menuOpen}
+    bind:height={infoHeight}
   />
 {/if}
 {#if scoped && lead !== undefined && (leadData || midiLead)}
@@ -1376,6 +1382,9 @@
   restarts={session.restarted}
   refusals={workspace.refusals}
   onremove={() => removal && apply(removal)}
+  onfloor={(by) => view3d?.shiftFloor(by)}
+  top={info && lead !== undefined ? infoHeight : 0}
+  height={screenHeight}
   left={sceneLeft}
   onediting={() => {
     editing = !editing

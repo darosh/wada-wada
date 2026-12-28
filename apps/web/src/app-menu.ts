@@ -62,6 +62,8 @@ export interface MenuState {
   soloState: 'on' | 'off' | 'mixed' | undefined
   canUndo: boolean
   canRemove: boolean
+  /** Nodes are selected, to move to another floor. */
+  canMove: boolean
   canOptimize: boolean
 }
 
@@ -81,6 +83,7 @@ export interface MenuActions {
   solo: () => void
   undo: () => void
   remove: () => void
+  floor: (by: 1 | -1) => void
   resetLayout: () => void
   optimizeLayout: () => void
   toggleFullscreen: () => void
@@ -260,6 +263,20 @@ function editMenu(s: MenuState, a: MenuActions): MenuItem {
         disabled: !s.canRemove,
         run: a.remove,
       },
+      {
+        kind: 'action',
+        label: 'Floor up',
+        hint: '+',
+        disabled: !s.canMove,
+        run: () => a.floor(1),
+      },
+      {
+        kind: 'action',
+        label: 'Floor down',
+        hint: '-',
+        disabled: !s.canMove,
+        run: () => a.floor(-1),
+      },
       { kind: 'rule' },
       { kind: 'action', label: 'Reset layout', run: a.resetLayout },
       {
@@ -314,15 +331,16 @@ function viewMenu(s: MenuState, a: MenuActions): MenuItem {
       // keep for debug: Balls (B) and Facing ports (P), which are not flags of the menu now
       check(s, a, 'wireframe', 'Wireframe', 'W'),
       { kind: 'rule' },
-      check(s, a, 'info', 'Show info'),
-      check(s, a, 'showStereo', 'Show stereo'),
-      check(s, a, 'showHistory', 'Show history'),
-      check(s, a, 'showWave', 'Show wave'),
-      check(s, a, 'showSpectrum', 'Show spectrum'),
-      check(s, a, 'showLoudness', 'Show loudness'),
-      check(s, a, 'showMidi', 'Show midi'),
-      check(s, a, 'showFps', 'Show FPS'),
-      check(s, a, 'showAgent', 'Show agent session'),
+      check(s, a, 'info', 'Info'),
+      check(s, a, 'showStereo', 'Stereo'),
+      check(s, a, 'showHistory', 'History'),
+      check(s, a, 'showWave', 'Wave'),
+      check(s, a, 'showSpectrum', 'Spectrum'),
+      check(s, a, 'showLoudness', 'Loudness'),
+      check(s, a, 'showMidi', 'MIDI'),
+      check(s, a, 'showFps', 'FPS'),
+      { kind: 'rule' },
+      check(s, a, 'showAgent', 'Agent session'),
     ],
   }
 }

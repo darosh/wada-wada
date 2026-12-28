@@ -69,8 +69,12 @@ const build = () => {
 
 /**
  * put it under the target, or over it where the window has no room under, kept inside the window;
- * a target with `data-tip-side="right"` has it beside it
+ * a target with `data-tip-side="right"` or `"left"` has it beside it; its nearest ancestor with
+ * `data-tip-edge` is where the left side is measured from, for a part of a bigger thing
  */
+const edgeOf = (target: HTMLElement) =>
+  (target.closest('[data-tip-edge]') ?? target).getBoundingClientRect().left
+
 const place = (target: HTMLElement) => {
   const tip = element!
   const [name, shortcut] = split(target.dataset.tip ?? '')
@@ -87,6 +91,13 @@ const place = (target: HTMLElement) => {
     // beside the target, centred on it
     side = 'right'
     left = box.right + GAP
+    top = Math.min(
+      Math.max(box.top + box.height / 2 - height / 2, MARGIN),
+      room.y - height - MARGIN,
+    )
+  } else if (target.dataset.tipSide === 'left' && edgeOf(target) - GAP - width - MARGIN >= 0) {
+    side = 'left'
+    left = edgeOf(target) - GAP - width
     top = Math.min(
       Math.max(box.top + box.height / 2 - height / 2, MARGIN),
       room.y - height - MARGIN,

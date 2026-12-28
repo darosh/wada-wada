@@ -199,7 +199,6 @@ test('connection points hold their cables, head on, turned and as lines', async 
   pointer(canvas, 'pointerdown', { x: 100, y: 500 }, right)
   pointer(canvas, 'pointermove', { x: 220, y: 440 }, right)
   pointer(canvas, 'pointerup', { x: 220, y: 440 }, right)
-  view.update({ ...idle, graph: drone, facingPorts: true })
   await frames(10)
   await page.screenshot({ path: '__screenshots__/ports-side.png' })
   view.update({ ...idle, graph: drone, wireframe: true })
@@ -579,7 +578,7 @@ test('the wheel zooms at the pointer, tilted', async () => {
   view.destroy()
 })
 
-test('a wheel with alt changes the floor, and not the zoom', async () => {
+test('a wheel with shift changes the floor, and not the zoom', async () => {
   const element = mount()
   const view = await createView(element, { onselect: vi.fn() })
   const canvas = element.querySelector('canvas')!
@@ -588,7 +587,7 @@ test('a wheel with alt changes the floor, and not the zoom', async () => {
   await tiltTo(element, 70)
   const here = view.locate('n2')!
   const floor = view.floor()
-  wheelAt(canvas, { x: 400, y: 300 }, -150, { altKey: true })
+  wheelAt(canvas, { x: 400, y: 300 }, -150, { shiftKey: true })
   await new Promise((done) => setTimeout(done, MOTION.floor.ms + 200))
   expect(view.floor()).toBe(floor + 1)
   expect(Math.abs(view.locate('n2')!.x - here.x)).toBeLessThan(8)

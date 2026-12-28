@@ -1,7 +1,6 @@
 // The connection points around a node: where on its rim each one sits.
 import { centerOf, widthOf } from './footprint.ts'
 import type { Graph, GraphEdge, GraphNode } from '@wada-wada/graph'
-import type { Basis } from './basis.ts'
 import { NODE, PORT, TIP } from './config.ts'
 import { saysKind, TIP_BOX } from './nodes/tip.ts'
 import type { Vec3 } from './line.ts'
@@ -171,24 +170,11 @@ export function fillGaps(angles: readonly number[], count: number): number[] {
   return added
 }
 
-/**
- * The direction from one node to another, as a vector of length 1 or less: that in the
- * plane, or as the camera sees it. Looking along it, what is seen would jitter.
- */
-function toward(here: Point, there: Point, view?: Basis): [number, number] {
-  const d: Vec3 = [there.x - here.x, there.y - here.y, (there.z ?? 0) - (here.z ?? 0)]
-  const length = Math.hypot(...d)
-  if (!length) return [0, 0]
-  const [x, y, z] = [d[0] / length, d[1] / length, d[2] / length]
-  if (!view) return [x, y]
-  const [sx, sy] = [view.right, view.up].map(([a, b, c]) => x * a + y * b + z * c) as [
-    number,
-    number,
-  ]
-  const seen = Math.hypot(sx, sy)
-  const t = Math.min(1, seen / PORT.flat)
-  if (!seen) return [x, y]
-  return [(t * sx) / seen + (1 - t) * x, (t * sy) / seen + (1 - t) * y]
+/** The direction from one node to another in the plane, as a vector of length 1. */
+function toward(here: Point, there: Point): [number, number] {
+  const [dx, dy] = [there.x - here.x, there.y - here.y]
+  const length = Math.hypot(dx, dy)
+  return length ? [dx / length, dy / length] : [0, 0]
 }
 
 /** Notes go into an instrument, a MIDI output, a monitor, or a keyboard or a pad. */
@@ -276,7 +262,6 @@ function portsFor(
   node: GraphNode,
   edges: Edges,
   centers: Map<string, Point>,
-  view?: Basis,
 ): Omit<Port, 'center'>[] {
   const found = portsHeld(node, edges, centers)
   const here = centers.get(node.id)!
@@ -284,7 +269,7 @@ function portsFor(
     let x = 0
     let y = 0
     for (const peer of peers) {
-      const [dx, dy] = toward(here, centers.get(peer)!, view)
+      const [dx, dy] = toward(here, centers.get(peer)!)
       x += dx
       y += dy
     }
@@ -294,14 +279,12 @@ function portsFor(
 }
 
 /**
- * The ports of each node, given where the nodes are. With a `view` the angles are as
- * seen by that camera, and without one in the plane. With `only`, the ports of these
- * nodes and no others, which is all that a move of their neighbours changes.
+ * The ports of each node, given where the nodes are, with the angles in the plane. With `only`,
+ * the ports of these nodes and no others, which is all that a move of their neighbours changes.
  */
 export function portsOf(
   graph: Graph,
   centers: Map<string, Point>,
-  view?: Basis,
   /** Parameters that nothing is connected to yet, to show as inputs, by node. */
   offers: ReadonlyMap<string, readonly string[]> = new Map(),
   only?: Iterable<string>,
@@ -313,7 +296,7 @@ export function portsOf(
     nodes
       .filter((n) => centers.has(n.id))
       .map((node) => {
-        const ports = portsFor(node, edges, centers, view)
+        const ports = portsFor(node, edges, centers)
         const angles = spread(ports.map((p) => p.angle))
         // the parameters on offer go into the gaps, and the others stay where they are
         const extra = (offers.get(node.id) ?? []).filter(

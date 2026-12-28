@@ -4,7 +4,6 @@ import { emptyGraph, type Graph } from '@wada-wada/graph'
 import { expect, test } from 'vite-plus/test'
 import { hudLines, type ViewState } from '../src/hud-text.ts'
 import { labelOf, typeName } from '../src/labels.ts'
-import type { Basis } from '../src/basis.ts'
 import { LINK, NODE, PORT } from '../src/config.ts'
 import { endsOf, linkEnd, placeOf, placeAt, portsOf, reachOf, type Port } from '../src/ports.ts'
 import { edgesOf } from '../src/line.ts'
@@ -72,49 +71,15 @@ test('ports face their peers and keep apart', () => {
 const pair: Graph = { nodes: [node('a'), node('b')], edges: [edge('a', 'b')] }
 const anglesOf = (
   b: { x: number; y: number },
-  view?: Basis,
   graph = pair,
   more: [string, { x: number; y: number }][] = [],
-) => portsOf(graph, new Map([['a', { x: 0, y: 0 }], ['b', b], ...more]), view)
-const out = (b: { x: number; y: number }, view: Basis) =>
-  anglesOf(b, view)
-    .get('a')!
-    .find((p) => p.id === 'out:0')!.angle
-
-test('head on, the camera changes no angle', () => {
-  expect(anglesOf({ x: 1, y: 1 }, { right: [1, 0, 0], up: [0, 1, 0] })).toEqual(
-    anglesOf({ x: 1, y: 1 }),
-  )
-})
-
-test('a tilted camera sees the direction to a peer foreshortened', () => {
-  const view: Basis = { right: [1, 0, 0], up: [0, 0.5, 0.866] }
-  const diagonal = Math.SQRT1_2
-  expect(out({ x: 1, y: 1 }, view)).toBeCloseTo(Math.atan2(0.5 * diagonal, diagonal))
-})
-
-/** Looking along x, turned a little off it. */
-const turned = (degrees: number): Basis => {
-  const a = (degrees * Math.PI) / 180
-  return { right: [Math.sin(a), 0, -Math.cos(a)], up: [0, 1, 0] }
-}
-
-test('looking along a link its points do not jitter', () => {
-  expect(out({ x: 1, y: 0 }, turned(0))).toBeCloseTo(0)
-  expect(Math.abs(out({ x: 1, y: 0 }, turned(0.5)) - out({ x: 1, y: 0 }, turned(0)))).toBeLessThan(
-    0.05,
-  )
-  expect(Math.abs(out({ x: 1, y: 0 }, turned(-0.5)))).toBeLessThan(0.05)
-})
-
-test('two peers in the same direction on screen keep their points apart', () => {
+) => portsOf(graph, new Map([['a', { x: 0, y: 0 }], ['b', b], ...more]))
+test('two peers in the same direction keep their points apart', () => {
   const graph: Graph = {
     nodes: [node('a'), node('b'), node('c')],
     edges: [edge('b', 'a'), edge('c', 'a', 'gain')],
   }
-  const found = anglesOf({ x: 1, y: 0 }, { right: [1, 0, 0], up: [0, 0.5, 0.866] }, graph, [
-    ['c', { x: 2, y: 0 }],
-  ]).get('a')!
+  const found = anglesOf({ x: 1, y: 0 }, graph, [['c', { x: 2, y: 0 }]]).get('a')!
   const [one, two] = ['in:0', 'param:gain'].map((id) => found.find((p) => p.id === id)!.angle)
   expect(Math.abs(one! - two!)).toBeGreaterThanOrEqual(0.35 - 1e-9)
 })
