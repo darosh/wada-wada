@@ -70,7 +70,7 @@ export class LabelTextures {
         fill,
       },
     })
-    letters.anchor.set(0.5, 0.4)
+    letters.anchor.set(0.5, 0.336)
     letters.position.set(SLIDER.texture / 2, SLIDER.texture / 2)
     tag.addChild(letters)
     texture = this.#renderer.generateTexture({
