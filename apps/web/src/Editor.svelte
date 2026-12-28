@@ -48,6 +48,8 @@
     marked: Monaco.editor.IEditorDecorationsCollection
   }
 
+  const WAIT_FRAMES = 15
+
   /** Lines kept above the code brought into view, for the sticky lines of its nesting to sit in. */
   const SCROLL_HEADROOM = 5
   /** Under the autopilot the jumps are glided slower than Monaco's own smooth scroll, fixed at 125 ms. */
@@ -144,6 +146,9 @@
   /** The most of a file that is put in the code, in bytes. */
   const MAX_DROPPED = 1024 * 1024
 
+  /** Monaco has had the frames to settle, and is shown. */
+  let settled = $state(false)
+
   async function load() {
     loading = true
     const library = await import('./monaco.ts')
@@ -233,6 +238,14 @@
     // tests read and write the code with it, and see what is marked as wrong
     Object.assign(host, { editor, markers: () => monaco.editor.getModelMarkers({}) })
     if (wanted) editor.focus()
+    // Monaco paints its first frame before its theme, fonts and tokens settle: the host stays
+    // hidden for two frames, and the loader stays with it
+
+    for (let i = 0; i < WAIT_FRAMES; i++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+
+    settled = !gone
   }
 
   // closed again before it was there: it must not take the keys once it is
@@ -361,8 +374,8 @@
   style:--line={colors.grid}
   style:--accent={colors.categories.misc.ring}
 >
-  <div class="host" bind:this={host}></div>
-  {#if !loaded}
+  <div class="host" class:hidden={!settled} bind:this={host}></div>
+  {#if !settled}
     <div
       class="wait"
       data-note="editor"
@@ -386,6 +399,9 @@
   }
   .editor {
     position: relative;
+  }
+  .hidden {
+    visibility: hidden;
   }
   .wait {
     position: absolute;

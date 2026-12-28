@@ -47,7 +47,8 @@ describe('overlay', () => {
     await vi.waitFor(() => expect(hidden()).toBe(true))
     await userEvent.keyboard('{Escape}')
     await there()
-    expect(document.querySelector('[data-note="editor"]')).toBeNull()
+    // shown only after a few frames, so that its first paint is not seen
+    await vi.waitFor(() => expect(document.querySelector('[data-note="editor"]')).toBeNull())
     await userEvent.keyboard('{Escape}')
     if (!hidden()) await userEvent.keyboard('{Escape}')
     expect(hidden()).toBe(true)
