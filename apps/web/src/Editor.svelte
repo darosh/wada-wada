@@ -49,10 +49,9 @@
   }
 
   /** Frames that the lines are not drawn again, once the tokenizer is there, before the code is shown. */
-  const QUIET_FRAMES = 3
+  const QUIET_FRAMES = 12
   /** The most frames the code is kept hidden, if the lines never settle. */
   const MAX_WAIT_FRAMES = 48
-  const MIN_WAIT_FRAMES = 12
 
   /** Lines kept above the code brought into view, for the sticky lines of its nesting to sit in. */
   const SCROLL_HEADROOM = 5
@@ -254,10 +253,6 @@
     for (let frame = 0; frame < MAX_WAIT_FRAMES && !gone; frame++) {
       await new Promise((resolve) => requestAnimationFrame(resolve))
       if (tokenized() && ++quiet >= QUIET_FRAMES) break
-    }
-
-    for (let frame = 0; frame < MIN_WAIT_FRAMES; frame++) {
-      await new Promise((resolve) => requestAnimationFrame(resolve))
     }
 
     drawn.disconnect()
