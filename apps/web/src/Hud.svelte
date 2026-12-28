@@ -458,8 +458,8 @@
     data-action="pen"
     data-tip-side="right"
     style:left="{left}px"
-    title={pen ? 'Editing is on' : 'Editing is off'}
-    aria-label={pen ? 'Editing is on' : 'Editing is off'}
+    title={pen ? 'Parameter editing is on' : 'Parameter editing is off'}
+    aria-label={pen ? 'Parameter editing is on' : 'Parameter editing is off'}
     aria-pressed={pen}
     onclick={onpen}
   >
