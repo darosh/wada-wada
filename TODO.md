@@ -156,9 +156,10 @@ Types of node the browser has (see the list in the README) that show only a labe
 - [x] autopilot hides cursor
 - [x] autopilot selects nodes
 - [x] code/graph/runtime state
-- [ ] editing on/off
+- [x] editing on/off
+- [x] edit mode? script vs runtime? current state summary in EDITING.md
+- [x] hotkeys / tooltips reorg
 - [ ] autopilot url param?
-- [ ] edit mode? script vs runtime? current state summary in EDITING.md
 - [ ] inline tip compound better target?
 - [ ] reorg examples
   - [ ] seq tone -> seq bell
