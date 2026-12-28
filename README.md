@@ -161,6 +161,16 @@ The libraries are plain files at `https://darosh.github.io/wada-wada/runtime.min
 
   The page must be a secure context (https): `about:blank` has no `crypto.subtle`, which a Jig is checked with. A page with a strict policy (a new tab, GitHub and most big sites) refuses the import. The console counts as a user action, so the sound starts; if it does not, `await ctx.resume()`.
 
+- **Worklets**: `audioWorklet.addModule` needs a module at a URL, which a single pasted file does not have. Outside the app, either keep the worklet in a separate file and give its URL (so the example becomes more than one file), or keep everything inline by turning the worklet function into a Blob URL:
+
+  ```js
+  const url = URL.createObjectURL(new Blob([`(${freeverbWorklet})()`], { type: 'text/javascript' }))
+  await ctx.audioWorklet.addModule(url)
+  URL.revokeObjectURL(url)
+  ```
+
+  Here `freeverbWorklet` is a function in the same file that calls `registerProcessor`. It must not use anything from the surrounding scope, because it runs in the worklet's own global scope.
+
 ## Live edit support
 
 What happens to a patch that **plays** when you change it. ✅ is heard at once, with no restart.
