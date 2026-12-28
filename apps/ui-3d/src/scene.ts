@@ -809,6 +809,8 @@ export class Scene implements ViewScene {
       const hovered = this.#hovered.node === id
       ring.material = chosen ? chosenLine : portLine
       ring.visible = chosen || hovered
+      if (chosen) node.turnFrom ??= this.#march
+      else node.turnFrom = undefined
       // one that is only under the pointer stands still
       if (!chosen && node.phase) this.#turnRing(node, 0)
       for (const port of ports.values()) paint(port)
@@ -983,7 +985,11 @@ export class Scene implements ViewScene {
     this.#turnNodes()
     this.#march = (this.#march + (ms / 1000) * RING.speed) % 1
     for (const [id, node] of this.#nodes)
-      if (this.#chosen.has(id)) this.#turnRing(node, this.#march)
+      if (this.#chosen.has(id)) {
+        // from where it stood when it was chosen, not from the shared march
+        node.turnFrom ??= this.#march
+        this.#turnRing(node, (((this.#march - node.turnFrom) % 1) + 1) % 1)
+      }
     this.#turnRims(ms)
     if (playing) {
       this.#time += ms / 1000

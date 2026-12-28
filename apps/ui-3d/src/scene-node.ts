@@ -56,6 +56,8 @@ export interface Node {
   ring: Mesh3D
   /** Where its dashes have moved to. */
   phase: number
+  /** The shared march when its dashes began to turn, so that they start from rest. */
+  turnFrom?: number
   /** By port id. */
   ports: Map<string, Part>
 }
