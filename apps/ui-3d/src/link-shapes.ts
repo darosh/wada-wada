@@ -4,7 +4,7 @@ import { Geometry3D, type FlatMaterial, type Material3D, type Mesh3D } from '@pi
 import type { GraphEdge } from '@wada-wada/graph'
 import { type Basis } from './basis.ts'
 import { LINK, TIP } from './config.ts'
-import { edgesOf, linkPieces, ribbonOf, type Vec3 } from './line.ts'
+import { edgesOf, linkPieces, pieceStarts, ribbonOf, type Vec3 } from './line.ts'
 import { endsOf, type Port } from './ports.ts'
 import { shifted, type End } from './route.ts'
 import type { Part } from './scene-shapes.ts'
@@ -25,6 +25,8 @@ export interface Link {
   level: number
   /** What its glow was last set to: the material gives it back in another precision. */
   strength?: number
+  /** The level that its dots were last set to. */
+  dots?: number
   /** What its opacity was last set to, for the same reason. */
   opacity?: number
   /** Whether it is in front of the links that run on it, opaque: under the pointer. */
@@ -76,12 +78,13 @@ export function ribbonLink(link: Link, view: Basis, linkLine: FlatMaterial, wire
   const back = cross(view.right, view.up)
   const { kind } = link.edge
   const width = kind === 'tip' ? LINK.width * TIP.link : LINK.width
-  const data = ribbonOf(linkPieces(link.points, kind), width, back)
+  const data = ribbonOf(linkPieces(link.points, kind), width, back, pieceStarts(link.points, kind))
   const { part } = link
   // the same number of points: only move them
   if (part && part.solid.geometry.positions.length === data.positions.length) {
     part.solid.geometry.positions = data.positions
     part.solid.geometry.normals = data.normals
+    part.solid.geometry.uvs = data.uvs
     part.wire.geometry.positions = data.positions
     return
   }

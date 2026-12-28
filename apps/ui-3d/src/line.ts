@@ -49,14 +49,16 @@ function lengthsOf(points: Vec3[]) {
  * A path as dashes of about `on` with about `off` between them, with a dash at both
  * ends. Each has `count` points, so that a path of the same length gives as many.
  */
-export function dashed(points: Vec3[], on: number, off: number, count: number): Vec3[][] {
-  const lengths = lengthsOf(points)
-  const length = lengths.at(-1)!
+function spanOf(length: number, on: number, off: number) {
   const dashes = Math.max(1, Math.round((length + off) / (on + off)))
   // stretched to fit
   const scale = dashes > 1 ? length / (dashes * on + (dashes - 1) * off) : 1
-  const dash = dashes > 1 ? on * scale : length
-  const period = (on + off) * scale
+  return { dashes, dash: dashes > 1 ? on * scale : length, period: (on + off) * scale }
+}
+
+export function dashed(points: Vec3[], on: number, off: number, count: number): Vec3[][] {
+  const lengths = lengthsOf(points)
+  const { dashes, dash, period } = spanOf(lengths.at(-1)!, on, off)
   /** The point this far along, from the piece it is in. */
   const at = (s: number) => {
     let i = 1
@@ -77,19 +79,30 @@ export function linkPieces(points: Vec3[], kind: EdgeKind): Vec3[][] {
     : dashed(points, LINK.width, LINK.dotGap, 2)
 }
 
+/** How far along the whole link each of its pieces starts, so that they map as one line. */
+export function pieceStarts(points: Vec3[], kind: EdgeKind): number[] {
+  if (kind === 'audio' || kind === 'tip') return [0]
+  const [on, off] = kind === 'modulation' ? [LINK.dash, LINK.dashGap] : [LINK.width, LINK.dotGap]
+  const { dashes, dash, period } = spanOf(lengthsOf(points).at(-1)!, on, off)
+  // with the gaps left out of the map, the end of a dash is where the next one starts
+  return Array.from({ length: dashes }, (_, d) => d * (LINK.flow.gapsMapped ? period : dash))
+}
+
 /**
  * A flat band of some width along each path, turned to a camera that looks along
  * `-back`. Where a path runs right at the camera there is no way across, and that of
  * the point before is kept.
  */
-export function ribbonOf(paths: Vec3[][], width: number, back: Vec3) {
+export function ribbonOf(paths: Vec3[][], width: number, back: Vec3, starts: number[] = []) {
   const total = paths.reduce((sum, path) => sum + path.length, 0)
   const positions = new Float32Array(total * 6)
   const normals = new Float32Array(total * 6)
+  // along the whole link in world units (`starts` is where each piece is on it), and across it from 0 to 1: the flow of a link reads them
+  const uvs = new Float32Array(total * 4)
   const indices = new Uint32Array((total - paths.length) * 6)
   let vertex = 0
   let index = 0
-  for (const path of paths) {
+  for (const [p, path] of paths.entries()) {
     /** Across the path at a point, or nothing where it runs at the camera. */
     const acrossAt = (i: number): Vec3 | undefined => {
       const before = path[i - 1] ?? path[i]!
@@ -112,8 +125,11 @@ export function ribbonOf(paths: Vec3[][], width: number, back: Vec3) {
       side = found
       break
     }
+    let along = starts[p] ?? 0
     for (const [i, point] of path.entries()) {
       side = acrossAt(i) ?? side
+      if (i) along += Math.hypot(...point.map((d, k) => d - path[i - 1]![k]!))
+      uvs.set([along, 1, along, 0], vertex * 2)
       for (const way of [0.5, -0.5]) {
         for (let k = 0; k < 3; k++) {
           positions[vertex * 3 + k] = point[k]! + way * width * side[k]!
@@ -128,7 +144,7 @@ export function ribbonOf(paths: Vec3[][], width: number, back: Vec3) {
       }
     }
   }
-  return { positions, normals, indices }
+  return { positions, normals, uvs, indices }
 }
 
 /** The point this far along a circle, or a pill with `half` of straight to each side. */

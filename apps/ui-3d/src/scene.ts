@@ -48,7 +48,15 @@ import { linkCurve, ringDashes, type Vec3 } from './line.ts'
 import { sameData } from './same-data.ts'
 import { driftPhase } from './drift.ts'
 
-import { DIM, BRIGHT, HOVER, biasOf, frontBias, linkMaterial, type Part } from './scene-shapes.ts'
+import {
+  biasOf,
+  dotsOf,
+  frontBias,
+  glowOf,
+  linkBase,
+  linkMaterial,
+  type Part,
+} from './scene-shapes.ts'
 
 type Position = { x: number; y: number; z: number }
 
@@ -99,6 +107,8 @@ export class Scene implements ViewScene {
   /** The text that stands for a type, in place of its picture, while labels are on. */
   #named: Record<string, string> = {}
   #balls = false
+  /** The signal dots run along the links. */
+  #flow = false
   /** Parameters that nothing is connected to, shown as inputs for a node: to be wired to. */
   #offers: ReadonlyMap<string, readonly string[]> = new Map()
   /** Links that mute or solo closed. */
@@ -362,7 +372,7 @@ export class Scene implements ViewScene {
     for (const edge of graph.edges) {
       const { id, from, to } = edge
       if (from === to || !this.centers.has(from) || !this.centers.has(to)) continue
-      const material = linkMaterial(this.#kit.theme.link, id)
+      const material = linkMaterial(this.#kit.theme.link, id, this.#flow)
       const mesh = new Mesh3D({ material })
       this.root.addChild(mesh)
       this.#links.set(id, {
@@ -883,12 +893,19 @@ export class Scene implements ViewScene {
     for (const id of this.#values.keys()) this.#draw(id)
   }
 
-  show(selected: readonly string[], wireframe: boolean, balls: boolean) {
+  show(selected: readonly string[], wireframe: boolean, balls: boolean, flow = false) {
     this.#chosen = new Set(selected)
     // one selected node turns to the camera; with more, or none, all lie on their floor
     for (const [id, glide] of this.#facing) glide.to(this.#faces(id) ? 1 : 0, MOTION.billboard)
     this.#wireframe = wireframe
     this.#balls = balls
+    if (flow !== this.#flow) {
+      this.#flow = flow
+      for (const link of this.#links.values()) {
+        link.dots = undefined
+        link.material.baseColor = linkBase(this.#kit.theme.link, flow)
+      }
+    }
     for (const id of this.#values.keys()) this.#draw(id)
     this.#paint()
   }
@@ -984,12 +1001,19 @@ export class Scene implements ViewScene {
     const metered = playing && output === 0 && !this.#closed.has(id)
     const peak = metered ? this.#signals[from]?.signal?.peak : undefined
     link.level = smooth(link.level, level(peak ?? 0, kind), ms)
-    const lit = id === this.#hovered.link ? HOVER : 0
+    const glow = glowOf(this.#flow)
+    const lit = id === this.#hovered.link ? glow.hover : 0
     const shown = Math.max(link.level, lit)
-    const strength = DIM + BRIGHT * shown
+    const strength = glow.dim + glow.bright * shown
     const { emissive } = link.material
     if (emissive && link.strength !== strength) {
       link.strength = emissive.strength = strength
+      this.changes++
+    }
+    // the dots run with the signal only, not with the pointer
+    if (link.dots !== link.level) {
+      link.dots = link.level
+      Object.assign(link.material.data, dotsOf(link.level, kind !== 'audio', this.#flow))
       this.changes++
     }
     // more or less of it, as the patch plays or is stopped

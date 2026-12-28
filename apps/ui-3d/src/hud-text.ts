@@ -43,8 +43,8 @@ export interface ViewState {
   hud?: boolean
   /** The autopilot films the patch while it plays. */
   autopilot?: boolean
-  /** The picture of the autopilot has its effects: bloom. */
-  autopilotFx?: boolean
+  /** The signal dots run along the links. */
+  flowFx?: boolean
   /** The autopilot selects the nodes that it films. */
   autopilotSelects?: boolean
   /** Where the scopes are on the page, in client pixels: the selected node is tied to their top edge. */

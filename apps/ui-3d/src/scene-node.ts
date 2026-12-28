@@ -67,7 +67,8 @@ function bodyParts(kit: Kit, width: number, { ring: color, cap }: Palette): Part
   return [
     { geometry: shapes.cap, wire: shapes.capWire, material: kit.flat(cap) },
     { geometry: shapes.rim, wire: shapes.rimWire, material: rim },
-  ].map(({ geometry, wire, material }) => ({
+  ].map(({ geometry, wire, material }, i) => ({
+    plate: i === 0,
     mesh: new Mesh3D({ geometry, material }),
     solid: { geometry, material },
     wire: { geometry: wire, material: kit.line(color) },
@@ -78,6 +79,7 @@ function bodyParts(kit: Kit, width: number, { ring: color, cap }: Palette): Part
 export function applyPart(kit: Kit, wireframe: boolean, part: Part, highlight?: Material3D) {
   const { geometry, material } = wireframe ? part.wire : part.solid
   part.mesh.geometry = geometry
+  part.mesh.visible = !(wireframe && part.plate)
   part.mesh.material = highlight ? (wireframe ? kit.looks.chosenLine : highlight) : material
 }
 

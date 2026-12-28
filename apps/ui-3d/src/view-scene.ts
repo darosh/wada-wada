@@ -21,7 +21,7 @@ export interface ViewScene {
   setHidden(floors: ReadonlySet<number>): void
   setLabels(named: Record<string, string>): void
   setOffers(offers: ReadonlyMap<string, readonly string[]>): void
-  show(selected: readonly string[], wireframe: boolean, balls: boolean): void
+  show(selected: readonly string[], wireframe: boolean, balls: boolean, flow?: boolean): void
   mark(state: Pick<ViewState, 'muted' | 'bypassed' | 'silenced' | 'soloed' | 'closed'>): void
   live(nodes: Record<string, NodeLive>, playing: boolean): void
   tick(ms: number, playing: boolean): void

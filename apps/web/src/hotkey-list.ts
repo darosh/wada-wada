@@ -20,6 +20,7 @@ export const HOTKEYS: HotkeyGroup[] = [
       { keys: ['Space', 'Shift+Enter'], what: 'Play or stop' },
       { keys: ['Mod+Enter'], what: 'Apply the typed code, or run again' },
       { keys: ['A'], what: 'Autopilot, the camera films by itself' },
+      { keys: ['X'], what: 'Flow FX, signals run along the links' },
       { keys: ['B'], what: 'Bypass the selected nodes' },
       { keys: ['M'], what: 'Mute the selected nodes' },
       { keys: ['S'], what: 'Solo the selected nodes' },
@@ -78,7 +79,7 @@ export const HOTKEYS: HotkeyGroup[] = [
     title: 'Scenario recording',
     rows: [
       { keys: ['V'], what: 'Write the camera' },
-      { keys: ['X'], what: 'Write a screenshot' },
+      { keys: ['P'], what: 'Write a screenshot' },
     ],
   },
   {

@@ -21,8 +21,8 @@ export interface Preferences {
   fps: boolean
   /** The camera films the patch by itself while it plays. */
   autopilot: boolean
-  /** The effects of the picture of the autopilot: bloom. */
-  autopilotFx: boolean
+  /** The signal dots that run along the links. */
+  flowFx: boolean
   /** The autopilot selects the nodes that it films. */
   autopilotSelects: boolean
   /** A solo that is switched on takes the place of the others. */
@@ -59,7 +59,7 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
       'midi',
       'fps',
       'autopilot',
-      'autopilotFx',
+      'flowFx',
       'autopilotSelects',
       'exclusiveSolo',
       'silentAgent',

@@ -225,8 +225,8 @@
   let showFps = $state(kept.fps ?? false)
   /** The camera films the patch by itself while it plays. */
   let autopilot = $state(kept.autopilot ?? false)
-  /** The picture has its effects: bloom. */
-  let autopilotFx = $state(kept.autopilotFx ?? false)
+  /** The signal dots run along the links. */
+  let flowFx = $state(kept.flowFx ?? false)
   let autopilotSelects = $state(kept.autopilotSelects ?? true)
   let exclusiveSolo = $state(kept.exclusiveSolo ?? true)
   let agentSilent = $state(kept.silentAgent ?? true)
@@ -280,7 +280,7 @@
       midi: showMidi,
       fps: showFps,
       autopilot,
-      autopilotFx,
+      flowFx,
       autopilotSelects,
       exclusiveSolo,
       silentAgent: agentSilent,
@@ -822,6 +822,7 @@
     solo,
     scenario: () => scenarios?.toggle(),
     autopilot: () => (autopilot = !autopilot),
+    flowFx: () => (flowFx = !flowFx),
     camera: () => recorder.camera(view3d?.pose()),
     screenshot: () => recorder.page({ do: 'screenshot' }),
   }
@@ -966,7 +967,7 @@
     showMidi: () => (showMidi = !showMidi),
     showFps: () => (showFps = !showFps),
     autopilot: () => (autopilot = !autopilot),
-    autopilotFx: () => (autopilotFx = !autopilotFx),
+    flowFx: () => (flowFx = !flowFx),
     autopilotSelects: () => (autopilotSelects = !autopilotSelects),
     showAgent: () => (showAgent = !showAgent),
     exclusiveSolo: () => (exclusiveSolo = !exclusiveSolo),
@@ -1026,7 +1027,7 @@
           showMidi,
           showFps,
           autopilot,
-          autopilotFx,
+          flowFx,
           autopilotSelects,
           showAgent,
           exclusiveSolo,
@@ -1067,12 +1068,6 @@
   })
   /** Where the 3D view can be seen from: the code, when it is shown, covers the left of it. */
   const sceneLeft = $derived(editing ? panel : 0)
-
-  async function open(input: HTMLInputElement) {
-    const file = input.files?.[0]
-    if (file) begin(await file.text(), file.name, 'file', 'Opened file')
-    input.value = ''
-  }
 </script>
 
 <svelte:window
@@ -1113,7 +1108,7 @@
       slot !== undefined ? `Local #${slot}: ${shownName}` : name ? `Example: ${name}` : shownName,
     hud: showFps && (hud.awake || menuOpen),
     autopilot,
-    autopilotFx,
+    flowFx,
     autopilotSelects,
     scopes: autopilot && autopilotSelects && session.playing ? scopePlace.rect : undefined,
     faded: !hud.awake && !menuOpen,
@@ -1275,7 +1270,11 @@
   type="file"
   accept=".js"
   hidden
-  onchange={(e) => open(e.currentTarget)}
+  onchange={async ({ currentTarget }) => {
+    const file = currentTarget.files?.[0]
+    if (file) begin(await file.text(), file.name, 'file', 'Opened file')
+    currentTarget.value = ''
+  }}
 />
 
 <ScenarioDock

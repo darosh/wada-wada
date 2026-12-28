@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test'
 import { LINK, RING } from '../src/config.ts'
-import { dashed, linkPieces, ribbonOf, ringDashes, type Vec3 } from '../src/line.ts'
+import { dashed, linkPieces, pieceStarts, ribbonOf, ringDashes, type Vec3 } from '../src/line.ts'
 
 const straight: Vec3[] = [
   [0, 0, 0],
@@ -98,5 +98,27 @@ test('the dashes of a ring lie on a circle or a pill, and move along it', () => 
     const stride = RING.points * 2 * 3
     for (const [i, v] of ringDashes(half, 1, 0.99999).entries())
       expect(v).toBeCloseTo(still[(i + stride) % still.length]!, 3)
+  }
+})
+
+test('the pieces of a dashed link map as one line, and the ribbon has its distance along it', () => {
+  const straight: Vec3[] = [
+    [0, 0, 0],
+    [10, 0, 0],
+  ]
+  expect(pieceStarts(straight, 'audio')).toEqual([0])
+  const pieces = linkPieces(straight, 'modulation')
+  const starts = pieceStarts(straight, 'modulation')
+  expect(starts).toHaveLength(pieces.length)
+  const { uvs } = ribbonOf(pieces, LINK.width, [0, 0, 1], starts)
+  let vertex = 0
+  for (const [d, piece] of pieces.entries()) {
+    // each piece starts at its own start and runs on by its own length
+    expect(uvs[vertex * 2]).toBeCloseTo(starts[d]!)
+    const last = vertex + (piece.length - 1) * 2
+    expect(uvs[last * 2]! - uvs[vertex * 2]!).toBeCloseTo(piece.at(-1)![0]! - piece[0]![0]!)
+    // across: 1 on one edge and 0 on the other
+    expect([uvs[vertex * 2 + 1], uvs[vertex * 2 + 3]]).toEqual([1, 0])
+    vertex += piece.length * 2
   }
 })

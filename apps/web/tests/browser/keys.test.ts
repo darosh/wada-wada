@@ -76,8 +76,8 @@ test('+ and - move the selection a floor', () => {
 const arrow = (key: string, shiftKey: boolean, keyboard = false) =>
   keyAction(new KeyboardEvent('keydown', { key, shiftKey }), keyboard)
 
-test('p does nothing, and Shift with the arrows tilts the camera, also when a keyboard is selected', () => {
-  expect(press('p', 'KeyP')).toBeUndefined()
+test('k does nothing, and Shift with the arrows tilts the camera, also when a keyboard is selected', () => {
+  expect(press('k', 'KeyK')).toBeUndefined()
   expect(arrow('ArrowUp', true)).toBe('tiltUp')
   expect(arrow('ArrowDown', true, true)).toBe('tiltDown')
   expect(arrow('ArrowUp', false)).toBeUndefined()
@@ -117,11 +117,13 @@ test('r shows the scenario panel, unless it is a note', () => {
   expect(keyAction(new KeyboardEvent('keydown', { key: 'r' }), true)).toBeUndefined()
 })
 
-test('v saves the camera and x takes a shot of a recording, unless they are notes or have Shift', () => {
+test('v saves the camera and p takes a shot of a recording, unless they are notes or have Shift', () => {
   expect(press('v', 'KeyV')).toBe('camera')
-  expect(press('x', 'KeyX')).toBe('screenshot')
+  expect(press('p', 'KeyP')).toBe('screenshot')
+  expect(press('x', 'KeyX')).toBe('flowFx')
   expect(press('V', 'KeyV', true)).toBeUndefined()
   expect(keyAction(new KeyboardEvent('keydown', { key: 'v' }), true)).toBeUndefined()
+  expect(keyAction(new KeyboardEvent('keydown', { key: 'p' }), true)).toBeUndefined()
   expect(keyAction(new KeyboardEvent('keydown', { key: 'x' }), true)).toBeUndefined()
 })
 

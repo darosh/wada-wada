@@ -33,7 +33,7 @@ export type Flag =
   | 'showMidi'
   | 'showFps'
   | 'autopilot'
-  | 'autopilotFx'
+  | 'flowFx'
   | 'autopilotSelects'
   | 'showAgent'
   | 'exclusiveSolo'
@@ -206,7 +206,7 @@ function runMenu(s: MenuState, a: MenuActions): MenuItem {
         run: a.toggleRun,
       },
       check(s, a, 'autopilot', 'Play autopilot', 'A'),
-      check(s, a, 'autopilotFx', 'Autopilot FX'),
+      check(s, a, 'flowFx', 'Flow FX', 'X'),
       check(s, a, 'autopilotSelects', 'Autopilot selects nodes'),
       { kind: 'rule' },
       {

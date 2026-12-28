@@ -57,7 +57,8 @@ const letters = {
   d: 'technical',
   a: 'autopilot',
   v: 'camera',
-  x: 'screenshot',
+  x: 'flowFx',
+  p: 'screenshot',
 } as const
 
 export type KeyAction =
@@ -76,7 +77,7 @@ export type KeyAction =
 /**
  * Space and Shift+Enter run and stop. Escape shows or hides the editor over the 3D view. Delete removes the selected node or cable. `o` the balls, `w` the wireframe and `g` the
  * grid, `l` the labels of classes, `t` the theme, `[` and `]` load the example or local file before and after, `b` bypasses, `m` mutes and `s` solos, and `f` goes full screen, `c` collapses the nodes that are made of others, and `r` shows or hides the panel of
- * scenarios, to run or record one, while recording `v` writes the camera and `x` a shot, and `d` swaps the discs for the technical boxes, and `a` starts and ends the autopilot, which films the patch by itself. With a keyboard of the graph selected the letters are notes.
+ * scenarios, to run or record one, while recording `v` writes the camera and `p` a shot, `x` shows or hides the flow of signals along the links, and `d` swaps the discs for the technical boxes, and `a` starts and ends the autopilot, which films the patch by itself. With a keyboard of the graph selected the letters are notes.
  */
 export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyAction | undefined {
   if (event.repeat || event.metaKey || typed(event)) return
@@ -87,13 +88,19 @@ export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyA
   if (isRunKey(event)) return 'run'
   if (event.key === 'Escape' && !event.shiftKey) return 'escape'
   if (event.key === 'Delete' || event.key === 'Backspace') return 'remove'
+  const symbol = symbolAction(event)
+  if (symbol) return symbol
+  if (event.shiftKey || keyboardSelected) return
+  return letterAction(event)
+}
+
+/** The keys that are symbols: they are Shift and another key on many layouts, so Shift does not count. */
+function symbolAction(event: KeyboardEvent): KeyAction | undefined {
   // + is Shift and = on most layouts, - and _ are on one key
   if (event.key === '+' || event.key === '=') return 'floorUp'
   if (event.key === '-' || event.key === '_') return 'floorDown'
   // ? is Shift and / on most layouts
   if (event.key === '?') return 'hotkeys'
-  if (event.shiftKey || keyboardSelected) return
-  return letterAction(event)
 }
 
 /** Shift and the arrows tilt the camera, as the panel at the side does. */

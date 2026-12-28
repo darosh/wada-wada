@@ -59,6 +59,34 @@ export const SEGMENTS = {
 /** The ribbon of a link, in world units. */
 export const LINK = {
   width: 0.05,
+  /**
+   * How a link glows as a whole. `dim` is how bright it is without a signal and `bright` what a
+   * full signal adds. `own` is how much of its colour it has by itself, the rest comes with the
+   * signal. `hover` is the least that a link under the pointer glows.
+   */
+  glow: { dim: 0.15, bright: 1.2, own: 0.4, hover: 0.5 },
+  /** The same while the Flow FX is on: the dots show the signal, so the line itself glows less. */
+  glowFlow: { dim: 0.15, bright: 0.25, own: 0.4, hover: 0.5 },
+  /**
+   * The signal dots along a link, in world units: the gap between two, how fast they run, the
+   * tail of a faint and of a full signal, the size of the head, how much light they add, and how
+   * fast they appear with the signal (the level times this is how much of them is seen).
+   */
+  flow: {
+    period: 1.2,
+    speed: 0.8,
+    tail: { least: 0.05, most: 0.8 },
+    head: 0.05,
+    gain: 4,
+    appear: 10,
+    /**
+     * Whether the gaps of a dashed link have a length on the map of the flow: the dots run across
+     * them and the dashes are windows on one flow. If not, a dash goes on where the one before ended.
+     */
+    gapsMapped: false,
+    /** A dashed link, of modulation or events, shows only pieces of a trail: it is made longer and brighter by these. */
+    dashed: { tail: 2, reach: 2 },
+  },
   /** A dash of modulation, the gap after it, and the points along it. */
   dash: 0.16,
   dashGap: 0.1,
@@ -241,18 +269,6 @@ export const AUTOPILOT = {
   back: 1800,
   /** A node that has no inputs and sounds is a generator, from this level. */
   loud: 0.15,
-}
-
-/**
- * The post-processing of the picture, which the user switches on as the autopilot effects. It
- * fades in and out over `fade` ms, as a fraction of its strength.
- */
-export const POST = {
-  /** Whether it shows whatever the autopilot does, and not only while it films. */
-  always: false,
-  fade: 600,
-  /** Bloom: what is brighter than the threshold (linear light) glows. */
-  bloom: { threshold: 0.00000001, intensity: 0.5, radius: 0.1, levels: 3, resolution: 0.5 },
 }
 
 export const CAMERA = {

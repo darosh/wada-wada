@@ -23,6 +23,10 @@ export async function startApp(element: HTMLElement, first: Theme) {
 
   const view = new View3D({
     autoResize: true,
+    // Options to consider
+    // toneMapping: 'aces',
+    // toneMapping: 'reinhard',
+    // toneMapping: 'uncharted2',
     environment: { skyColor: first.sky, groundColor: first.ground, intensity: 0.9 },
   })
   const sun = new DirectionalLight({ intensity: 2 })

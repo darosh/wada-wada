@@ -1,19 +1,20 @@
 // The shapes, looks and meshes that many nodes of the scene share.
-import { FlatMaterial, Geometry3D, Material3D, Mesh3D, SphereGeometry } from '@pixi/3d'
+import {
+  FlatMaterial,
+  Geometry3D,
+  Material3D,
+  Mesh3D,
+  SphereGeometry,
+  srgbToLinear,
+} from '@pixi/3d'
 import { Color } from 'pixi.js'
 import { centerOf } from './footprint.ts'
 import { BALL, LINK, MIX, NODE, PORT, SEGMENTS } from './config.ts'
 import { dashesOf, discData, extrudeData, lineData, puckData, type Point } from './solid.ts'
 import type { Theme } from './theme.ts'
 import { edgesOf } from './line.ts'
+import { flowBit } from './flow-bit.ts'
 
-/** How bright a link is without a signal, and what a full one adds. */
-export const DIM = 0.15
-export const BRIGHT = 1.5
-/** How much of its colour a link has by itself: the rest comes with the signal. */
-export const OWN = 0.4
-/** The least that a link under the pointer glows. */
-export const HOVER = 0.5
 /** A depth bias of a link, from its id, so that it is the same each time it is made. */
 export const biasOf = (id: string) => {
   let hash = 0
@@ -24,20 +25,49 @@ export const biasOf = (id: string) => {
 /** The depth bias of a link in front of the others: one that is selected, or under the pointer. */
 export const frontBias = () => -(LINK.bias.steps + 1) * LINK.bias.unit
 
+/** How a link glows as a whole, with the Flow FX on or off. */
+export const glowOf = (flow: boolean) => (flow ? LINK.glowFlow : LINK.glow)
+
+/** The colour that a link has by itself: darker than its own, so that the glow can be told. */
+export const linkBase = (color: string, flow: boolean) => {
+  const { own } = glowOf(flow)
+  return new Color(color).multiply([own, own, own]).toNumber()
+}
+
+/**
+ * The dots of a link at a level of its signal: a stronger one has a longer, brighter trail. A
+ * dashed link has them boosted, as it shows only pieces of the trail. Nothing is seen when the
+ * dots are off.
+ */
+export const dotsOf = (level: number, dashed: boolean, on = true) => {
+  const { tail, appear, dashed: boost } = LINK.flow
+  const full = Math.min(1, level)
+  return {
+    tail: (tail.least + (tail.most - tail.least) * full) * (dashed ? boost.tail : 1),
+    reach: full * (dashed ? boost.reach : 1),
+    seen: on ? Math.min(1, level * appear) : 0,
+  }
+}
+
 /**
  * The look of one link. Darker than its colour, so that the glow can be told. Two links that
  * run on each other are at the same depth: the bias tells which one is in front, so that they do
  * not flicker into stripes (WebGL only, WebGPU ignores it).
  */
-export const linkMaterial = (color: string, id: string) => {
+export const linkMaterial = (color: string, id: string, flow = false) => {
   const material = new Material3D({
-    baseColor: new Color(color).multiply([OWN, OWN, OWN]).toNumber(),
+    baseColor: linkBase(color, flow),
     roughness: 0.5,
     metallic: 0,
     alphaMode: 'blend',
     alpha: LINK.idle.stop,
-    emissive: { color, strength: DIM },
+    emissive: { color, strength: glowOf(flow).dim },
+    extraBits: [flowBit],
   })
+  const { period, speed, head, gain } = LINK.flow
+  Object.assign(material.data, { period, speed, head, gain, ...dotsOf(0, false) })
+  // linear light, as the shader adds it to the emissive
+  material.data.tint = [...new Color(color).toArray().slice(0, 3).map(srgbToLinear), 1]
   material.state.polygonOffset = biasOf(id)
   return material
 }
@@ -72,6 +102,8 @@ export const line = (color: string) => new FlatMaterial({ baseColor: color })
 /** A mesh in both ways of drawing it. */
 export interface Part {
   mesh: Mesh3D
+  /** The front plate of a body: it is not drawn as a wireframe, which would cover what is on it. */
+  plate?: boolean
   solid: { geometry: Geometry3D; material: Material3D | FlatMaterial }
   wire: { geometry: Geometry3D; material: FlatMaterial }
 }
