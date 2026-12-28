@@ -167,24 +167,24 @@ const clock = new Clock(ctx, { cps: 100 / 60 / 4 })
 
 play(
   `[
-    kick ~ ~ ~ ~ ~ kick ~ ~ ~ kick ~ ~ kick ~ ~,
-    ~ ~ ~ ~ snare ~ ~ ~ ~ ~ ~ ~ snare ~ ~ ~,
-    hat ~ hat hat hat ~ hat ~ hat ~ hat ~ hat ~ hat hat,
-    ~ ~ ~ ~ ~ ~ ~ open ~ ~ ~ ~ ~ ~ ~ ~,
-    ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ clap ~ ~ ~,
-    ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ lowtom lowtom,
-    ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ hightom hightom ~ ~,
-    ride ~ ~ ~ ride ~ ~ ~ ride ~ ~ ~ ride ~ ~ ~
+    k ~ ~ ~ ~ ~ k ~ ~ ~ k ~ ~ k ~ ~,
+    ~ ~ ~ ~ s ~ ~ ~ ~ ~ ~ ~ s ~ ~ ~,
+    h ~ h h h ~ h ~ h ~ h ~ h ~ h h,
+    ~ ~ ~ ~ ~ ~ ~ o ~ ~ ~ ~ ~ ~ ~ ~,
+    ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ c ~ ~ ~,
+    ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ l l,
+    ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ t t ~ ~,
+    r ~ ~ ~ r ~ ~ ~ r ~ ~ ~ r ~ ~ ~
   ]`,
   {
-    kick: playKick,
-    snare: playSnare,
-    hat: playHat,
-    open: playOpen,
-    clap: playClap,
-    lowtom: playLowTom,
-    hightom: playHighTom,
-    ride: playRide,
+    k: playKick,
+    s: playSnare,
+    h: playHat,
+    o: playOpen,
+    c: playClap,
+    l: playLowTom,
+    t: playHighTom,
+    r: playRide,
   },
   { clock },
 )
