@@ -212,7 +212,7 @@ describe('page commands of a scenario', () => {
     await vi.waitFor(() => expect(opacity()).toBe('1'))
   }, 30_000)
 
-  test('while recording, t, v and x write the theme, the camera and a shot, and not otherwise', async () => {
+  test('while recording, t, v and p write the theme, the camera and a shot, and not otherwise', async () => {
     const scenario = (
       window as unknown as {
         wada: { scenario: { record(): void; stop(): string; view(): string } }
@@ -224,13 +224,13 @@ describe('page commands of a scenario', () => {
     await userEvent.keyboard('t')
     await vi.waitFor(() => expect(scenario.view()).toMatch(/^theme \w+$/m))
     await userEvent.keyboard('v')
-    await userEvent.keyboard('x')
+    await userEvent.keyboard('p')
     const text = scenario.stop()
     log.mockRestore()
     expect(text).toMatch(/^camera (-?[\d.]+ ){5}-?[\d.]+$/m)
     expect(text).toMatch(/^screenshot shot1$/m)
     await userEvent.keyboard('v')
-    await userEvent.keyboard('x')
+    await userEvent.keyboard('p')
     expect(scenario.view()).toBe(text)
   }, 30_000)
 
