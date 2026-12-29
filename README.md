@@ -109,41 +109,85 @@ Live demo: https://darosh.github.io/wada-wada
 
 ## Hotkeys
 
-Keys of the page work when no field has the focus. The code editor keeps its own keys, except for the ones marked.
+The same list as Help > Hotkeys (<kbd>?</kbd>). Keys of the page work when no field has the focus. The code editor keeps its own keys, except for the ones marked. <kbd>Mod</kbd> is <kbd>Cmd</kbd> on a Mac, <kbd>Ctrl</kbd> elsewhere.
 
-| Key                                              | Does                                                                                                                |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| <kbd>Space</kbd>                                 | Play/Stop (not in the code, where it is a space)                                                                    |
-| <kbd>Shift + Enter</kbd>                         | Play/Stop, everywhere, **also in the code**                                                                         |
-| <kbd>Ctrl + Enter</kbd> / <kbd>Cmd + Enter</kbd> | In the code: apply what was typed to what plays                                                                     |
-| <kbd>Esc</kbd>                                   | Show/hide the code over the 3D view. In the code, it first closes what is open there (suggestions, find, selection) |
-| <kbd>[</kbd> / <kbd>]</kbd>                      | Load the example before / after (also with <kbd>Alt</kbd>)                                                          |
-| <kbd>Delete</kbd> / <kbd>Backspace</kbd>         | Remove the selected node or cable                                                                                   |
-| <kbd>M</kbd> / <kbd>S</kbd>                      | Mute / solo the selected nodes, or all                                                                              |
-| <kbd>B</kbd>                                     | Bypass                                                                                                              |
-| <kbd>O</kbd>                                     | Balls                                                                                                               |
-| <kbd>W</kbd>                                     | Wireframe                                                                                                           |
-| <kbd>G</kbd>                                     | Grid                                                                                                                |
-| <kbd>D</kbd>                                     | Debug view: the nodes as boxes with their params, instead of the discs                                              |
-| <kbd>L</kbd>                                     | Labels of classes                                                                                                   |
-| <kbd>T</kbd>                                     | Theme                                                                                                               |
-| <kbd>P</kbd>                                     | Compare the places of ports                                                                                         |
-| <kbd>F</kbd>                                     | Full screen                                                                                                         |
-| <kbd>C</kbd>                                     | Collapse the nodes that are made of others                                                                          |
-| <kbd>Shift + click</kbd>                         | Select an additional node                                                                                           |
-| <kbd>Ctrl + Shift + click</kbd>                  | Group nodes                                                                                                         |
-| <kbd>Ctrl + C</kbd> / <kbd>Ctrl + V</kbd>        | Copy/paste the selected nodes to/from the clipboard                                                                 |
-| <kbd>-</kbd> / <kbd>+</kbd>                      | Lower / Raise node floor                                                                                            |
-| <kbd>R</kbd>                                     | Scenario                                                                                                            |
-| <kbd>Alt</kbd>                                   | Add node menu                                                                                                       |
+**Run**
 
-With a keyboard node selected, the letters play notes instead (`B W G L T P F C M S` and `[` `]` do nothing then, <kbd>Space</kbd>, <kbd>Shift + Enter</kbd>, <kbd>Esc</kbd> and <kbd>Delete</kbd> still work):
+| Key                                         | Does                                                                           |
+| ------------------------------------------- | ------------------------------------------------------------------------------ |
+| <kbd>Space</kbd> / <kbd>Shift + Enter</kbd> | Play or stop (<kbd>Shift + Enter</kbd> also in the code, <kbd>Space</kbd> not) |
+| <kbd>Mod + Enter</kbd>                      | Apply the typed code, or run again                                             |
+| <kbd>A</kbd>                                | Autopilot, the camera films by itself                                          |
+| <kbd>X</kbd>                                | Flow FX, signals run along the links                                           |
+| <kbd>B</kbd>                                | Bypass the selected nodes                                                      |
+| <kbd>M</kbd>                                | Mute the selected nodes                                                        |
+| <kbd>S</kbd>                                | Solo the selected nodes                                                        |
+| <kbd>R</kbd>                                | Scenario panel                                                                 |
+
+**Mouse**
+
+| Key                                     | Does                           |
+| --------------------------------------- | ------------------------------ |
+| <kbd>Right click</kbd> / <kbd>Alt</kbd> | Menu of the hexagon, held down |
+| <kbd>Scroll</kbd>                       | Zoom                           |
+| <kbd>Shift + Scroll</kbd>               | A floor up or down             |
+| <kbd>Shift + Click</kbd>                | Add to the selection           |
+| <kbd>Mod + Shift + Click</kbd>          | Select the group               |
+
+**File**
+
+| Key                         | Does                                    |
+| --------------------------- | --------------------------------------- |
+| <kbd>[</kbd> / <kbd>]</kbd> | Previous or next example, or local file |
+
+**Edit**
+
+| Key                                      | Does                                                                                                    |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| <kbd>Mod + Z</kbd>                       | Undo                                                                                                    |
+| <kbd>Mod + C</kbd>                       | Copy the selected nodes as code                                                                         |
+| <kbd>Mod + V</kbd>                       | Paste                                                                                                   |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Delete the selected node or cable                                                                       |
+| <kbd>+</kbd> / <kbd>-</kbd>              | Move the selected nodes a floor up or down                                                              |
+| <kbd>Esc</kbd>                           | Show or hide the editor (in the code, it first closes what is open there: suggestions, find, selection) |
+| <kbd>Shift + Esc</kbd>                   | Go into the code                                                                                        |
+
+**View**
+
+| Key                                             | Does                         |
+| ----------------------------------------------- | ---------------------------- |
+| <kbd>F</kbd>                                    | Fullscreen                   |
+| <kbd>T</kbd>                                    | Next theme                   |
+| <kbd>C</kbd>                                    | Collapse the composite nodes |
+| <kbd>L</kbd>                                    | Labels                       |
+| <kbd>G</kbd>                                    | Grid                         |
+| <kbd>D</kbd>                                    | Debug, the technical boxes   |
+| <kbd>W</kbd>                                    | Wireframe                    |
+| <kbd>O</kbd>                                    | Balls                        |
+| <kbd>Shift + Up</kbd> / <kbd>Shift + Down</kbd> | Tilt the camera              |
+
+**Playing**
+
+With a keyboard node selected, the letters play notes instead. The letter keys of the other groups and `[` `]` do nothing then, while <kbd>Space</kbd>, <kbd>Shift + Enter</kbd>, <kbd>Esc</kbd> and <kbd>Delete</kbd> still work.
 
 | Key                                      | Does                                                        |
 | ---------------------------------------- | ----------------------------------------------------------- |
 | <kbd>A W S E D F T G Y H U J K O L</kbd> | Notes from C4: white keys on the home row, black ones above |
-| <kbd>Z</kbd> / <kbd>X</kbd>              | Octave down / up                                            |
-| <kbd>Shift</kbd> (held)                  | Sustains the notes                                          |
+| <kbd>Z</kbd> / <kbd>X</kbd>              | Octave down or up                                           |
+| <kbd>Shift</kbd> (held)                  | Hold the notes that are let go (<kbd>Caps Lock</kbd> too)   |
+
+**Scenario recording**
+
+| Key          | Does               |
+| ------------ | ------------------ |
+| <kbd>V</kbd> | Write the camera   |
+| <kbd>P</kbd> | Write a screenshot |
+
+**Help**
+
+| Key          | Does                       |
+| ------------ | -------------------------- |
+| <kbd>?</kbd> | Show or hide these hotkeys |
 
 ## File format
 
