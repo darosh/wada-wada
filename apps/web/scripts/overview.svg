@@ -1,0 +1,284 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- The annotations of the overview picture: `vp run overview` lays them over the shot of overview.wada
+     (1700x1000), in one color. Positions are of that shot; change the camera or the size there, and
+     move these. -->
+
+<svg
+   viewBox="0 0 1700 1000"
+   width="1700"
+   height="1000"
+   font-family="Helvetica, Arial, sans-serif"
+   font-size="20"
+   version="1.1"
+   id="svg15"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs1">
+    <marker
+       id="dot"
+       viewBox="0 0 10 10"
+       refX="5"
+       refY="5"
+       markerWidth="7"
+       markerHeight="7">
+      <circle
+         cx="5"
+         cy="5"
+         r="4"
+         fill="#00bcff"
+         id="circle1" />
+    </marker>
+    <style
+       id="style1">
+      .t { fill: #00bcff; font-weight: 600; }
+      .l { stroke: #00bcff; stroke-width: 2; fill: none; marker-end: url(#dot); }
+      .r { stroke: #00bcff; stroke-width: 2; fill: none; stroke-dasharray: 6 5; }
+      .bg { fill: #000; fill-opacity: .8; stroke: #00bcff; stroke-width: 1.5; }
+    </style>
+  </defs>
+  <rect
+     class="bg"
+     x="650"
+     y="5"
+     width="80.191071"
+     height="38"
+     rx="8"
+     id="rect2"
+     ry="8" />
+  <text
+     class="t"
+     x="662"
+     y="31"
+     id="text2">Editor</text>
+  <path
+     class="l"
+     d="M 650 24 L 612 24"
+     id="path2" />
+  <rect
+     class="bg"
+     x="650"
+     y="60"
+     width="188.28935"
+     height="38"
+     rx="8"
+     id="rect3"
+     ry="8" />
+  <text
+     class="t"
+     x="662"
+     y="86"
+     id="text3">Write parameters</text>
+  <path
+     class="l"
+     d="M 650 79 L 612 79"
+     id="path3" />
+  <rect
+     class="bg"
+     x="650"
+     y="116"
+     width="160.95087"
+     height="38"
+     rx="8"
+     id="rect4"
+     ry="8" />
+  <text
+     class="t"
+     x="662"
+     y="142"
+     id="text4">Engine restart</text>
+  <path
+     class="l"
+     d="M 650 135 L 612 135"
+     id="path4" />
+  <rect
+     class="bg"
+     x="610"
+     y="900"
+     width="62.015465"
+     height="38"
+     rx="8"
+     id="rect5"
+     ry="8" />
+  <text
+     class="t"
+     x="621"
+     y="926"
+     id="text5">FPS</text>
+  <path
+     class="l"
+     d="M 640 938 L 598 952"
+     id="path5" />
+  <rect
+     class="bg"
+     x="1250"
+     y="215"
+     width="183.62291"
+     height="38"
+     rx="7.9999995"
+     id="rect6"
+     ry="8" />
+  <text
+     class="t"
+     x="1262"
+     y="241"
+     id="text6">Composite node</text>
+  <path
+     class="l"
+     d="M 1250 245 L 1200 300"
+     id="path6" />
+  <rect
+     class="bg"
+     x="1197.5728"
+     y="895"
+     width="142.4272"
+     height="38"
+     rx="8"
+     id="rect7"
+     ry="8" />
+  <text
+     class="t"
+     x="1210"
+     y="921"
+     id="text7">Delete node</text>
+  <path
+     class="l"
+     d="M 1328 933 L 1328 952"
+     id="path7" />
+  <rect
+     class="bg"
+     x="1440"
+     y="895"
+     width="120"
+     height="38"
+     rx="8"
+     id="rect8" />
+  <text
+     class="t"
+     x="1452"
+     y="921"
+     id="text8">Add node</text>
+  <path
+     class="l"
+     d="M 1552 933 L 1552 952"
+     id="path8" />
+  <rect
+     class="bg"
+     x="1570"
+     y="895"
+     width="61.615746"
+     height="38"
+     rx="8"
+     id="rect9"
+     ry="8" />
+  <text
+     class="t"
+     x="1581"
+     y="921"
+     id="text9">Run</text>
+  <path
+     class="l"
+     d="M 1608 933 L 1608 952"
+     id="path9" />
+  <rect
+     class="bg"
+     x="1343"
+     y="840"
+     width="206.8837"
+     height="38"
+     rx="8"
+     id="rect10"
+     ry="8" />
+  <text
+     class="t"
+     x="1355"
+     y="866"
+     id="text10">Bypass, Mute, Solo</text>
+  <path
+     class="l"
+     d="M 1410 878 L 1410 952"
+     id="path10" />
+  <path
+     class="l"
+     d="M 1664 878 L 1664 952"
+     id="path11" />
+  <path
+     class="r"
+     d="M 1370 952 L 1510 952 M 1370 960 L 1370 952 M 1510 960 L 1510 952"
+     id="path12" />
+  <rect
+     class="bg"
+     x="1465.1208"
+     y="640"
+     width="134.87914"
+     height="38"
+     rx="8"
+     id="rect12"
+     ry="8" />
+  <text
+     class="t"
+     x="1479"
+     y="666"
+     id="text12">Floor &amp; Tilt</text>
+  <path
+     class="l"
+     d="M 1600 659 L 1638 659"
+     id="path13" />
+  <rect
+     class="bg"
+     x="1330"
+     y="296"
+     width="138.44151"
+     height="38"
+     rx="8"
+     id="rect13"
+     ry="8" />
+  <text
+     class="t"
+     x="1342"
+     y="322"
+     id="text13">Parameters</text>
+  <path
+     class="l"
+     d="M 1330 315 L 1288 315"
+     id="path14" />
+  <rect
+     class="bg"
+     x="900.00006"
+     y="880"
+     width="97.627678"
+     height="38"
+     rx="8"
+     id="rect15"
+     ry="8" />
+  <text
+     class="t"
+     x="912"
+     y="906"
+     id="text15">Scopes</text>
+  <path
+     class="l"
+     d="M 955 918 L 955 948"
+     id="path15" />
+  <path
+     class="r"
+     d="m 672.02842,948 h 575.33638 m -575.33638,8 v -8 m 575.33638,8 v -8"
+     id="path16" />
+  <path
+     class="r"
+     d="M 1640.5,905.00919 V 425.00148 m 8,480.00771 h -8 m 8,-480.00771 h -8"
+     id="path17" />
+  <rect
+     class="bg"
+     x="1566"
+     y="840"
+     width="132"
+     height="38"
+     rx="8"
+     id="rect11" />
+  <text
+     class="t"
+     x="1578"
+     y="866"
+     id="text11">Main menu</text>
+</svg>

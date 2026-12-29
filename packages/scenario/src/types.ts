@@ -40,6 +40,10 @@ export type PageAction =
   | { do: 'info'; show: boolean }
   /** The debug view of the 3D view (the technical boxes in place of the discs). */
   | { do: 'debug'; show: boolean }
+  /** Flow FX: the signals run along the links. */
+  | { do: 'flow'; show: boolean }
+  /** The frame rate meter. */
+  | { do: 'fps'; show: boolean }
 
 export type Command = { line: number } & (
   | { kind: 'step'; step: Step; as?: string; try: boolean }

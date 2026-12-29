@@ -71,7 +71,7 @@ test.each([
   [['--compression', '-1'], 'compression'],
   [['--size', '800'], 'size'],
   [['--frame', '5'], 'frame'],
-  [['--format', 'png'], 'format'],
+  [['--format', 'jpg'], 'format'],
   [['--format', 'gif,webp'], 'format'],
   [['--format'], 'format'],
   [['--nonsense'], '--nonsense'],
@@ -125,4 +125,8 @@ test('gif: a palette pass and an encode pass, the dither follows the compression
   expect(gifArgs('x', parseOptions(['--compression', '75']), 'p').encode.join(' ')).toContain(
     'dither=bayer:bayer_scale=3',
   )
+})
+
+test('png keeps the shots only', () => {
+  expect(parseOptions(['--format', 'png']).format).toBe('png')
 })

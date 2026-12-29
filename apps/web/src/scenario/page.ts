@@ -32,6 +32,10 @@ export interface PageHost {
   info(show: boolean): void
   /** Shows or hides the debug view of the 3D view. */
   debug(show: boolean): void
+  /** Switches Flow FX, the signals that run along the links. */
+  flow(show: boolean): void
+  /** Shows or hides the frame rate meter. */
+  fps(show: boolean): void
   view(): { pose(): Pose | undefined; putAt(pose: Pose): void } | undefined
   /** Takes away what is over the picture, and gives what brings it back. */
   bare(): Promise<() => void>
@@ -67,6 +71,10 @@ export function pageActions(host: PageHost) {
       host.info(action.show)
     } else if (action.do === 'debug') {
       host.debug(action.show)
+    } else if (action.do === 'flow') {
+      host.flow(action.show)
+    } else if (action.do === 'fps') {
+      host.fps(action.show)
     } else if (action.do === 'camera') {
       const view = host.view()
       if (!view?.pose()) return 'there is no camera yet: nothing is shown'

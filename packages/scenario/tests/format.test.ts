@@ -74,6 +74,7 @@ const pages: PageAction[] = [
   { do: 'info', show: false },
   { do: 'debug', show: true },
   { do: 'debug', show: false },
+  { do: 'flow', show: true },
 ]
 
 test.each(pages)('a page command is read back as it was written: %o', (action) => {

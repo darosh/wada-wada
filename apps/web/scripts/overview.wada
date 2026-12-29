@@ -1,0 +1,14 @@
+# The shot of the overview: composite-fx, black and white, the editor open, the signals running.
+hide info
+show hud
+theme bw
+load example composite-fx
+open editor
+camera -7.4 0 0 25 0 0
+show flow
+show fps
+select tremolo
+run
+wait 3000
+screenshot overview
+stop

@@ -4,7 +4,7 @@
 // The app runs in the installed Chrome, with the GPU, at the size of the flags. The scenario takes a
 // shot with `screenshot`, which calls `window.__wadaCapture.shot(name)`: this script puts that on the
 // page, and it saves what the window shows. ffmpeg scales the frames and makes the GIF, and
-// `img2webp` makes the animated WebP, as `--format` says (one of the two).
+// `img2webp` makes the animated WebP, as `--format` says (one of the two; png keeps the shots only).
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer } from 'node:net'
@@ -193,6 +193,10 @@ async function main() {
     if (taken === 0) throw new Failure('the scenario took no shot')
     if (o.shots !== undefined && taken !== o.shots)
       throw new Failure(`the scenario took ${taken} shots, ${o.shots} were expected`)
+    if (o.format === 'png') {
+      console.log(`the shots are in ${frames}`)
+      return
+    }
     mkdirSync(path.dirname(o.out), { recursive: true })
     run('ffmpeg', scaleArgs(frames, o, pattern(small)))
     if (o.format === 'gif') {

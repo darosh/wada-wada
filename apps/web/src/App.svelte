@@ -1302,6 +1302,8 @@
       hud: hud.pinTo,
       info: (show) => (info = show),
       debug: (show) => (technical = show),
+      flow: (show) => (flowFx = show),
+      fps: (show) => (showFps = show),
       ids: () => [...session.graph.nodes, ...shown.edges].map((n) => n.id),
       view: () => view3d,
       hush: hud.hush,

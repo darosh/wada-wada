@@ -274,8 +274,11 @@ function pageCommand(line: number, verb: string, args: Token[]): Command | undef
 function panelCommand(line: number, verb: string, args: Token[]): Command | undefined {
   if (verb === 'show' || verb === 'hide') {
     const what = args[0]?.text
-    if (args.length !== 1 || (what !== 'hud' && what !== 'info' && what !== 'debug'))
-      throw new Error(`${verb} takes hud, info or debug`)
+    if (
+      args.length !== 1 ||
+      (what !== 'hud' && what !== 'info' && what !== 'debug' && what !== 'flow' && what !== 'fps')
+    )
+      throw new Error(`${verb} takes hud, info, debug, flow or fps`)
     return { line, kind: 'page', action: { do: what, show: verb === 'show' } }
   }
   if (verb === 'select') {

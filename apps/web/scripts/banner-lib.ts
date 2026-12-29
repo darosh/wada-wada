@@ -9,7 +9,7 @@ export interface Options {
   /** 0 to 100: higher is smaller and rougher. */
   compression: number
   /** One format for a run: the file is `out` and this extension. */
-  format: 'gif' | 'webp'
+  format: 'gif' | 'webp' | 'png'
   /** The path of the outputs, without `.gif` and `.webp`. */
   out: string
   scenario: string
@@ -59,8 +59,10 @@ const FLAGS: Record<string, (o: Options, next: () => string | undefined) => void
   },
   '--format': (o, next) => {
     const format = next()
-    if (format !== 'gif' && format !== 'webp')
-      throw new Error('--format (the format) is gif or webp')
+    if (format !== 'gif' && format !== 'webp' && format !== 'png')
+      throw new Error(
+        '--format (the format) is gif, webp or png (the shots as they are, no file made)',
+      )
     o.format = format
   },
   '--shots': (o, next) => void (o.shots = number('--shots', next())),

@@ -13,6 +13,9 @@ docs/
 # The shots of the banner, made by `vp run banner`
 apps/web/scripts/banner-work/
 
+# The shot of the overview, made by `vp run overview`
+apps/web/scripts/overview-work/
+
 # Temp
 examples/dev/*.js
 labs/
