@@ -5,13 +5,17 @@
 /** What a type shows by default: its values, as its kind in `apps/ui-3d/src/nodes` has them. */
 export const values: Record<string, object> = {
   AnalyserNode: {
-    mode: 'wave',
+    mode: 'spectrum',
     fftSize: 2048,
     smoothingTimeConstant: 0.8,
     minDecibels: -100,
     maxDecibels: -30,
     wave: Array.from({ length: 128 }, (_, i) => Math.sin(i / 8) * 0.7),
-    spectrum: Array.from({ length: 64 }, (_, i) => Math.exp(-i / 14)),
+    // a fall with peaks, as music has
+    spectrum: Array.from({ length: 64 }, (_, i) => {
+      const peak = (at: number, height: number) => height * Math.exp(-(((i - at) / 1.6) ** 2))
+      return Math.min(1, 0.55 * Math.exp(-i / 18) + peak(6, 0.5) + peak(15, 0.35) + peak(27, 0.2))
+    }),
   },
   AudioBufferSourceNode: {
     peaks: Array.from({ length: 64 }, (_, i) => 0.2 + 0.7 * Math.abs(Math.sin(i / 5))),

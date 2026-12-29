@@ -1,5 +1,5 @@
 // The pictures of nodes as SVG: the shapes of a node, flat, as they are on the disc.
-import { LABEL, NODE, RING } from './config.ts'
+import { LABEL, NODE, PICTURE, RING } from './config.ts'
 import type { Shape } from './nodes/shape.ts'
 
 const number = (n: number) => String(Number(n.toFixed(3)))
@@ -52,6 +52,9 @@ export const LETTERS = {
   long: (LABEL.longFont / LABEL.texture) * 2,
 }
 
+/** The id of the clip of waves that drift. */
+const CLIP = 'wave'
+
 /** A pill, or a disc where `reach` is 1, in this colour, this much smaller on every side. */
 const plate = (reach: number, inset: number, fill: string) =>
   `<rect x="${number(-reach + inset)}" y="${number(-1 + inset)}" width="${number(2 * (reach - inset))}" height="${number(2 * (1 - inset))}" rx="${number(1 - inset)}" fill="${fill}"/>`
@@ -69,15 +72,24 @@ export function svgOf(
     .filter((shape) => shape.positions.every(Number.isFinite) && shape.indices.length >= 3)
     .map((shape, order) => ({ shape, order }))
     .toSorted((a, b) => a.shape.layer - b.shape.layer || a.order - b.order)
-    .map(({ shape }) => `<path fill="${shape.color}" d="${pathOf(shape)}"/>`)
+    .map(({ shape }) => {
+      const path = `<path fill="${shape.color}" d="${pathOf(shape)}"/>`
+      // a wave that drifts is cut at the edges of the picture, as the view's shader does
+      return shape.drift ? `<g clip-path="url(#${CLIP})">${path}</g>` : path
+    })
   const behind = body ? [plate(reach, 0, body.ring), plate(reach, RIM, body.cap)] : []
   if (dashed)
     behind.push(
       `<rect x="${number(-dashed.width / 2)}" y="${number(-dashed.height / 2)}" width="${number(dashed.width)}" height="${number(dashed.height)}" fill="${dashed.fill}" stroke="${dashed.color}" stroke-width="${number(DASH.line)}" stroke-dasharray="${number(DASH.on)} ${number(DASH.off)}"/>`,
     )
+  const clip = shapes.some((shape) => shape.drift)
+    ? [
+        `<clipPath id="${CLIP}"><rect x="${number(-PICTURE.wide)}" y="-1" width="${number(2 * PICTURE.wide)}" height="2"/></clipPath>`,
+      ]
+    : []
   const letters = label ? [`<path fill="${label.color}" d="${label.path}"/>`] : []
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${number(-across)} ${number(-high)} ${number(2 * across)} ${number(2 * high)}" width="${number((size * across) / high)}" height="${size}">` +
-    `${[...behind, ...paths, ...letters].join('')}</svg>\n`
+    `${[...clip, ...behind, ...paths, ...letters].join('')}</svg>\n`
   )
 }
