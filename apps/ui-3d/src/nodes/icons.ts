@@ -78,15 +78,15 @@ export function gear(turn = 0): Mesh[] {
 }
 
 /**
- * A sun, for a module: the circle of the gear and twelve rays along its radii, one gap of the gear
- * away from it. A ray is at most `ICON.ray.max` long, and `pulse`, 0 to 1, makes it from half of that
+ * A sun, for a module: the circle of the gear and its rays (`ICON.ray.count`, or as many as are asked
+ * for) along its radii, one gap of the gear away from it. A ray is at most `ICON.ray.max` long, and `pulse`, 0 to 1, makes it from half of that
  * to all of it. The farthest end is as far from the rim as the nearest is from the circle.
  */
-export function sunOf(turn: number, pulse: number): Mesh[] {
+export function sunOf(turn: number, pulse: number, count = ICON.ray.count): Mesh[] {
   const from = 0.3 + 1.5 * ICON.stroke
   const to = from + ICON.ray.max * (0.5 + 0.5 * pulse)
-  const rays = Array.from({ length: ICON.ray.count }, (_, i) => {
-    const angle = ((i * 360) / ICON.ray.count + turn) * (Math.PI / 180)
+  const rays = Array.from({ length: count }, (_, i) => {
+    const angle = ((i * 360) / count + turn) * (Math.PI / 180)
     const [c, s] = [Math.cos(angle), Math.sin(angle)]
     return stroke([
       [from * c, from * s],

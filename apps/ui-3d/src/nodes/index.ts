@@ -28,7 +28,7 @@ import { slider } from './slider.ts'
 import { streamOut } from './stream-out.ts'
 import { tip } from './tip.ts'
 import { transport } from './transport.ts'
-import { wam } from './wam.ts'
+import { jig, wam } from './wam.ts'
 import { worklet } from './worklet.ts'
 
 export const kinds: Record<string, NodeKind> = {
@@ -100,6 +100,7 @@ export const kindOf = (type: string, facts?: NodeFacts): NodeKind | undefined =>
   if (kinds[type]) return kinds[type]
   if (!isCustom(type)) return undefined
   // a module is a sun, also when it is made of nodes of its own
+  if (type === 'JigNode') return jig
   if (facts?.wam || facts?.bases?.includes('WamNode')) return wam
   if (facts?.members?.length) return composite
   return isWorklet(facts) ? worklet : composite
