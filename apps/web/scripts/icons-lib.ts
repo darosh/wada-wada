@@ -7,7 +7,7 @@ import { iconOf } from '../../ui-3d/src/nodes/icons.ts'
 import { composite, MEMBERS } from '../../ui-3d/src/nodes/composite.ts'
 import { kinds } from '../../ui-3d/src/nodes/index.ts'
 import type { NodeKind } from '../../ui-3d/src/nodes/kind.ts'
-import { wam } from '../../ui-3d/src/nodes/wam.ts'
+import { jig, wam } from '../../ui-3d/src/nodes/wam.ts'
 import { worklet } from '../../ui-3d/src/nodes/worklet.ts'
 import { svgOf, LETTERS } from '../../ui-3d/src/svg.ts'
 import { themeOf } from '../../ui-3d/src/theme.ts'
@@ -28,7 +28,8 @@ export const NAMED = ['ScriptProcessorNode']
  */
 const extra: Record<string, NodeKind> = {
   Wam: wam,
-  Jig: worklet,
+  // the view takes a jig for a module, as it has the methods of one: a sun, until it has a look of its own
+  Jig: jig,
   Composite: composite,
   Instrument: { ...worklet, shapes: (_, { theme }) => iconOf('Instrument', theme) ?? [] },
 }
