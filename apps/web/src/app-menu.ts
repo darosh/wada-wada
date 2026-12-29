@@ -205,8 +205,8 @@ function runMenu(s: MenuState, a: MenuActions): MenuItem {
         hint: hotkey('Space', 'Shift+Enter'),
         run: a.toggleRun,
       },
-      check(s, a, 'autopilot', 'Play autopilot', 'A'),
       check(s, a, 'flowFx', 'Flow FX', 'X'),
+      check(s, a, 'autopilot', 'Play autopilot', 'A'),
       check(s, a, 'autopilotSelects', 'Autopilot selects nodes'),
       { kind: 'rule' },
       {
