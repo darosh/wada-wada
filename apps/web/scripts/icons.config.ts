@@ -50,10 +50,10 @@ export const values: Record<string, object> = {
   Slider: { value: 0.5, min: 0, max: 1, step: 0.01 },
   Keyboard: { pitch: 60, range: 12 },
   ConstantSourceNode: { offset: 1 },
-  ConvolverNode: { input: 2, buffer: 2 },
+  ConvolverNode: { input: 2, buffer: 4 },
   IIRFilterNode: { feedforward: [0.1, 0.2, 0.1], feedback: [1, -0.5, 0.2], sampleRate: 48000 },
   DynamicsCompressorNode: { threshold: -24, knee: 30, ratio: 12, attack: 0.003, release: 0.25 },
-  StereoPannerNode: { pan: 0.4 },
+  StereoPannerNode: { pan: 0.75 },
   PannerNode: { positionX: 1, positionY: 0, positionZ: 0, refDistance: 1, rolloffFactor: 1 },
   DelayNode: { delayTime: 0.25 },
   WaveShaperNode: {
@@ -67,3 +67,24 @@ export const values: Record<string, object> = {
 
 /** Laid over `values` of a type, key by key: for an icon that does not look good by default. */
 export const overrides: Record<string, object> = {}
+
+/**
+ * Where a type that is not of the browser is told about, from the root of the repository:
+ * a file and a heading of it, the closest there is. A type of the browser is linked to MDN.
+ */
+export const links: Record<string, string> = {
+  Clip: 'packages/runtime/README.md#clip',
+  Transport: 'packages/runtime/README.md#createtransportctx-options-transport',
+  Pad: 'README.md#notes-and-midi',
+  Keyboard: 'README.md#notes-and-midi',
+  MidiIn: 'README.md#notes-and-midi',
+  MidiOut: 'README.md#notes-and-midi',
+  MidiMonitor: 'README.md#notes-and-midi',
+  Instrument: 'FILE_FORMAT.md#instruments',
+  Slider: 'FILE_FORMAT.md#variable-sliders',
+  Tip: 'FILE_FORMAT.md#inline-tips',
+  Info: 'FILE_FORMAT.md#info-nodes',
+  Composite: 'FILE_FORMAT.md#composites',
+  Jig: 'JIG.md#the-node',
+  Wam: 'WAM.md#wada-wada-specific',
+}

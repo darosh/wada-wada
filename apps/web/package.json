@@ -22,9 +22,12 @@
     "monaco-editor": "catalog:"
   },
   "devDependencies": {
+    "@fontsource/noto-sans": "catalog:",
     "@sveltejs/vite-plugin-svelte": "catalog:",
     "@types/node": "catalog:",
+    "@types/opentype.js": "catalog:",
     "@vitest/browser-playwright": "catalog:",
+    "opentype.js": "catalog:",
     "playwright": "catalog:",
     "svelte": "catalog:",
     "svelte-check": "catalog:",

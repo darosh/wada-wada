@@ -186,6 +186,9 @@ catalogs:
     '@darosh/twlch':
       specifier: 0.6.0
       version: 0.6.0
+    '@fontsource/noto-sans':
+      specifier: ^5.3.1
+      version: 5.3.1
     '@pixi/3d':
       specifier: 0.1.0
       version: 0.1.0
@@ -201,6 +204,9 @@ catalogs:
     '@types/node':
       specifier: ^26.6.11
       version: 26.6.11
+    '@types/opentype.js':
+      specifier: ^1.3.10
+      version: 1.3.10
     '@vitest/browser-playwright':
       specifier: 5.1.2
       version: 5.1.2
@@ -222,6 +228,9 @@ catalogs:
     monaco-editor:
       specifier: 0.58.0
       version: 0.58.0
+    opentype.js:
+      specifier: ^2.0.2
+      version: 2.0.2
     pixi.js:
       specifier: 8.23.0
       version: 8.23.0
@@ -338,15 +347,24 @@ importers:
         specifier: 'catalog:'
         version: 0.58.0
     devDependencies:
+      '@fontsource/noto-sans':
+        specifier: 'catalog:'
+        version: 5.3.1
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.3(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.11)(typescript@6.0.3))(svelte@5.60.2)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
+      '@types/opentype.js':
+        specifier: 'catalog:'
+        version: 1.3.10
       '@vitest/browser-playwright':
         specifier: 'catalog:'
         version: 5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.11)(typescript@6.0.3))(playwright@1.65.2)(vitest@5.1.2)
+      opentype.js:
+        specifier: 'catalog:'
+        version: 2.0.2
       playwright:
         specifier: 'catalog:'
         version: 1.65.2
@@ -546,6 +564,9 @@ packages:
   '@darosh/twlch@0.6.0':
     resolution: {integrity: sha512-Lo3S8Hzi/BVeJ/hr9KPUU9RtVO7t6vNNYakBzbadh6zE/GC8FwIVBj6PRclCKNunTf2PG9V+SB0DofKXLyZ05g==}
     engines: {node: '>=22.18.0'}
+
+  '@fontsource/noto-sans@5.3.1':
+    resolution: {integrity: sha512-jCGTbYXOPiAZJXQdxQU9DXhjBxLyfd4htSC8rcy0S7KQg0jsHQ7XfCasA4Uoth4ehDe4r+dhSpFb+Jy7ZRoohA==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -955,6 +976,9 @@ packages:
 
   '@types/node@26.6.11':
     resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
+
+  '@types/opentype.js@1.3.10':
+    resolution: {integrity: sha512-F67EFyk6j02okHz5JCgata3ZRAcZi9GLnzmkHw/rzJq3OCc8/ZVdoKrxMTYjcQP6IYHGBz2cav1cpzkOkPiPCQ==}
 
   '@types/trusted-types@2.0.7':
     resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
@@ -1455,6 +1479,10 @@ packages:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
 
+  opentype.js@2.0.2:
+    resolution: {integrity: sha512-LliKRkSHBh8+muxnIv+d+C09WDH8KOJWttdsbRDpekgfSet0KkhbVVFPci+W8D+ijV52VhPvTipL+6FuYL0F+w==}
+    hasBin: true
+
   oxfmt@0.83.0:
     resolution: {integrity: sha512-adO1lpcbDm74FxJyBCbVUmYGP7I2mNYk+7nph3lcKVgmRklELS3x2dXVB0Os/tVN3DxY/13bWqGaXxRcKismSA==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -1724,6 +1752,8 @@ snapshots:
     dependencies:
       colorjs.io: 0.7.1
 
+  '@fontsource/noto-sans@5.3.1': {}
+
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
@@ -1985,6 +2015,8 @@ snapshots:
   '@types/node@26.6.11':
     dependencies:
       undici-types: 8.9.0
+
+  '@types/opentype.js@1.3.10': {}
 
   '@types/trusted-types@2.0.7':
     optional: true
@@ -2358,6 +2390,8 @@ snapshots:
     optional: true
 
   obug@3.0.0: {}
+
+  opentype.js@2.0.2: {}
 
   oxfmt@0.83.0(svelte@5.60.2)(vite-plus@1.11.1(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(playwright@1.65.2)(svelte@5.60.2)(typescript@6.0.3)):
     dependencies:

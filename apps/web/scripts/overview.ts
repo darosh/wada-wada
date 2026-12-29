@@ -16,8 +16,7 @@ const out = path.join(root, 'assets', 'overview.png')
 const SIZE = '1700x1000'
 
 function fail(message: string): never {
-  console.error(message)
-  process.exit(1)
+  throw new Error(message)
 }
 
 function need(tool: string, how: string) {
@@ -40,8 +39,14 @@ try {
     'vpx',
     [
       path.join(scripts, 'banner.ts'),
-      ...['--size', SIZE, '--format', 'png', '--shots', '1'],
-      ...['--scenario', path.join(scripts, 'overview.wada')],
+      '--size',
+      SIZE,
+      '--format',
+      'png',
+      '--shots',
+      '1',
+      '--scenario',
+      path.join(scripts, 'overview.wada'),
       ...process.argv.slice(2),
     ],
     { stdio: 'inherit', cwd: root },

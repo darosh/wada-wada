@@ -2,18 +2,22 @@
 import { NODE } from '../../ui-3d/src/config.ts'
 import { centerOf, widthOf } from '../../ui-3d/src/footprint.ts'
 import { labelOf } from '../../ui-3d/src/labels.ts'
+import { TIP_BOX } from '../../ui-3d/src/nodes/tip.ts'
 import { iconOf } from '../../ui-3d/src/nodes/icons.ts'
 import { composite, MEMBERS } from '../../ui-3d/src/nodes/composite.ts'
 import { kinds } from '../../ui-3d/src/nodes/index.ts'
 import type { NodeKind } from '../../ui-3d/src/nodes/kind.ts'
 import { wam } from '../../ui-3d/src/nodes/wam.ts'
 import { worklet } from '../../ui-3d/src/nodes/worklet.ts'
-import { svgOf } from '../../ui-3d/src/svg.ts'
+import { svgOf, LETTERS } from '../../ui-3d/src/svg.ts'
 import { themeOf } from '../../ui-3d/src/theme.ts'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import opentype from 'opentype.js'
 import * as config from './icons.config.ts'
 
-/** Nodes that are only their text: they have no picture. */
-export const TEXTS = new Set(['Tip', 'Info'])
+/** Nodes that are only their text, in a dashed outline: a tip and an info. */
+export const TEXTS = ['Tip', 'Info']
 
 /** Types that the view has no picture for: it writes their short name. */
 export const NAMED = [
@@ -35,7 +39,7 @@ const extra: Record<string, NodeKind> = {
 }
 
 const named: Record<string, NodeKind> = {
-  ...Object.fromEntries(Object.entries(kinds).filter(([type]) => !TEXTS.has(type))),
+  ...Object.fromEntries(Object.entries(kinds).filter(([type]) => !TEXTS.includes(type))),
   ...extra,
 }
 
@@ -49,7 +53,37 @@ const reachOf = (type: string) => {
 }
 
 /** The type of every icon, in order. */
-export const typesOf = () => [...Object.keys(named), ...NAMED]
+export const typesOf = () => [...Object.keys(named), ...NAMED, ...TEXTS]
+
+/** The font of the view's labels, Noto Sans, from which letters are made into curves. */
+const font = (() => {
+  const file = readFileSync(
+    new URL(
+      '../node_modules/@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff',
+      import.meta.url,
+    ),
+  )
+  return opentype.parse(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength))
+})()
+
+/** The outlines of letters across the middle of the disc, as the view puts them: of one size, spaced alike. */
+export function lettersOf(text: string): string {
+  const size = text.length > 4 ? LETTERS.long : LETTERS.size
+  const em = size / font.unitsPerEm
+  const glyphs = text.split('').map((letter) => font.charToGlyph(letter))
+  const width =
+    glyphs.reduce((sum, { advanceWidth = 0 }) => sum + advanceWidth * em, 0) +
+    LETTERS.spacing * (glyphs.length - 1)
+  // capital letters: the middle of their height is the middle of the disc
+  const base = (((font.tables.os2 as { sCapHeight?: number }).sCapHeight ?? 714) * em) / 2
+  let x = -width / 2
+  const paths = glyphs.map((glyph) => {
+    const d = glyph.getPath(x, base, size).toPathData(3)
+    x += (glyph.advanceWidth ?? 0) * em + LETTERS.spacing
+    return d
+  })
+  return paths.join('')
+}
 
 /** An SVG for each type, by its name. `overrides` are laid over the values of each type. */
 export function iconsOf(overrides: Record<string, object> = config.overrides) {
@@ -82,24 +116,96 @@ export function iconsOf(overrides: Record<string, object> = config.overrides) {
   }
   for (const type of NAMED) {
     const { name } = theme.palette(type)
-    icons.set(type, svgOf([], { body: body(type), label: { text: labelOf(type), color: name } }))
+    icons.set(
+      type,
+      svgOf([], { body: body(type), label: { path: lettersOf(labelOf(type)), color: name } }),
+    )
+  }
+  const { width, height } = TIP_BOX
+  for (const type of TEXTS) {
+    const { ring, name, cap } = theme.palette(type)
+    icons.set(
+      type,
+      svgOf([], {
+        dashed: {
+          width: width / NODE.radius,
+          height: height / NODE.radius,
+          color: ring,
+          fill: cap,
+        },
+        label: { path: lettersOf(labelOf(type)), color: name },
+      }),
+    )
   }
   return icons
 }
 
-/** The README: each icon over its name, six to a row, narrow enough for GitHub without scrolling. */
-export function tableOf(names: readonly string[], across = 6) {
-  const header = `|${' |'.repeat(across)}`
-  const rule = `|${' :-: |'.repeat(across)}`
+export const MARKS = { open: '<!-- <node-icons> -->', close: '<!-- </node-icons> -->' }
+
+/** Where the icons are, from the root of the repository. */
+export const ICONS = 'apps/web/assets/icons'
+
+/** A type of the Web Audio API: its page of MDN is under its name. */
+export const isApi = (type: string) => type.endsWith('Node') && type !== 'Composite'
+const MDN = 'https://developer.mozilla.org/en-US/docs/Web/API/'
+
+/**
+ * Where a type is told about: MDN for a type of the browser, for the others a place in our own
+ * documents (`file#heading`, from the root, as `config.links` has it). `dir` is the folder of the
+ * file that links, from the root.
+ */
+export function hrefOf(type: string, dir = ICONS): string | undefined {
+  if (isApi(type)) return MDN + type
+  const link = config.links[type]
+  if (!link) return undefined
+  const [file, hash] = link.split('#')
+  return path.posix.relative(dir || '.', file!) + (hash ? `#${hash}` : '')
+}
+
+/** The anchor that GitHub makes of a heading. */
+export const slugOf = (heading: string) =>
+  heading
+    .toLowerCase()
+    .replaceAll(/[^\p{L}\p{N} _-]/gu, '')
+    .replaceAll(' ', '-')
+
+/** Behind the table: as dark as the plates of the icons. */
+const BACKGROUND = themeOf('bw').palette('misc').cap
+
+/**
+ * The icons as an HTML table, each with its name at its side, three to a row, linked to what
+ * tells of the type. `dir` is the folder of the file that has the table, from the root.
+ */
+export function tableOf(names: readonly string[], dir = ICONS, across = 3) {
+  const folder = path.posix.relative(dir || '.', ICONS) || '.'
   const rows: string[] = []
   for (let i = 0; i < names.length; i += across) {
     const cells = Array.from({ length: across }, (_, k) => {
       const name = names[i + k]
-      return name
-        ? `<img src="${name}.svg" height="40"><br><sub>${name.replace(/Node$/, '')}</sub>`
-        : ' '
+      if (!name) return `<td bgcolor="${BACKGROUND}"></td>`
+      const image = `<img src="${folder}/${name}.svg" height="40" align="absmiddle">`
+      const title = name.replace(/Node$/, '')
+      const href = hrefOf(name, dir)
+      const text = href ? `<a href="${href}" title="${name}">${title}</a>` : title
+      return `<td bgcolor="${BACKGROUND}">${image} ${text}</td>`
     })
-    rows.push(`| ${cells.join(' | ')} |`)
+    rows.push(`<tr>${cells.join('')}</tr>`)
   }
-  return `# Node icons\n\nMade by \`vp run icons\` from the pictures of the 3D view. Values: \`apps/web/scripts/icons.config.ts\`.\n\n${[header, rule, ...rows].join('\n')}\n`
+  return `<table bgcolor="${BACKGROUND}">\n${rows.join('\n')}\n</table>`
 }
+
+/** The table between its marks. */
+export const blockOf = (names: readonly string[], dir?: string) =>
+  `${MARKS.open}\n${tableOf(names, dir)}\n${MARKS.close}`
+
+/** `text` with what is between its marks replaced, or nothing if it has no marks. */
+export function replaced(text: string, block: string): string | undefined {
+  const from = text.indexOf(MARKS.open)
+  const to = text.indexOf(MARKS.close, from)
+  if (from < 0 || to < 0) return undefined
+  return text.slice(0, from) + block + text.slice(to + MARKS.close.length)
+}
+
+/** The README of the icons, for a table. */
+export const readmeOf = (names: readonly string[]) =>
+  `# Node icons\n\nMade by \`vp run icons\` from the pictures of the 3D view. Values: \`apps/web/scripts/icons.config.ts\`.\n\n${blockOf(names)}\n`
