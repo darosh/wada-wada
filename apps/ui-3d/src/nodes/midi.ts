@@ -30,6 +30,9 @@ const clamp = (channel: number) => Math.max(0, Math.min(CHANNELS, Math.round(cha
 /** The radius of the half circle, and the side of a square, in discs. */
 const RADIUS = 0.62
 const SIDE = 0.085
+/** The angle between two channels, and the gap between two squares. */
+const STEP = Math.PI / (CHANNELS - 1)
+const GAP = 0.045
 /** The length of the arrow. */
 const TAIL = 0.5
 
@@ -50,20 +53,20 @@ export function halfShapes(
   active: readonly number[] = [],
 ): Shape[] {
   const sign = up ? 1 : -1
-  // the middle of the half circle is the middle of the node
-  const base = 0
   const squares = Array.from({ length: CHANNELS }, (_, i): Shape => {
     const on = !channel || channel === i + 1
     const angle = Math.PI * (1 - i / (CHANNELS - 1))
-    const x = RADIUS * Math.cos(angle)
-    const y = base + sign * RADIUS * Math.sin(angle)
-    // turned round the middle, so that its sides follow the circle
-    const turn = sign * angle
-    const corner = (dx: number, dy: number): Point => [
-      x + dx * Math.cos(turn) - dy * Math.sin(turn),
-      y + dx * Math.sin(turn) + dy * Math.cos(turn),
-    ]
-    const h = SIDE / 2
+    // a piece of the ring, its sides parallel to the line half way to the next channel,
+    // so that the gap to the next one is the same on the inner and on the outer side
+    const edge = (r: number, side: number): Point => {
+      const phi = sign * (angle + side * (STEP / 2 - Math.asin(GAP / 2 / r)))
+      return [r * Math.cos(phi), r * Math.sin(phi)]
+    }
+    const inner = RADIUS - SIDE / 2
+    const outer = RADIUS + SIDE / 2
+    const corners: Point[] = [edge(inner, -1), edge(outer, -1), edge(outer, 1), edge(inner, 1)]
+    // mirrored for an output, which turns it round
+    if (!up) corners.reverse()
     return {
       key: `channel ${i + 1}`,
       color: active.includes(i + 1)
@@ -74,7 +77,7 @@ export function halfShapes(
             ? palette.offText
             : palette.text,
       layer: on ? 1 : 0,
-      ...polygonData([corner(-h, -h), corner(h, -h), corner(h, h), corner(-h, h)]),
+      ...polygonData(corners),
     }
   })
   // the same arrow as the output's, turned down
