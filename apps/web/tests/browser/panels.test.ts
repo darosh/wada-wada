@@ -35,12 +35,14 @@ afterEach(() => {
 
 const cards = () => ({
   theme,
-  confirming: undefined as string | undefined,
+  confirming: undefined as { node: string; label: string } | undefined,
   midiDevices: undefined as { node: string; names: string[]; chosen: string } | undefined,
-  outputs: undefined as { id: string; label: string }[] | undefined,
+  inputDevices: undefined as { node: string; names: string[]; chosen: string } | undefined,
+  outputs: undefined as { node: string; devices: { id: string; label: string }[] } | undefined,
   output: undefined as string | undefined,
   onconfirm: vi.fn(),
   onmidi: vi.fn(),
+  oninput: vi.fn(),
   onoutput: vi.fn(),
   oncancel: vi.fn(),
 })
@@ -51,11 +53,11 @@ test('with nothing to choose there is no card', () => {
 })
 
 test('a device that needs the sandbox open says so, and can be confirmed or left', async () => {
-  const state = props({ ...cards(), confirming: 'Speakers' })
+  const state = props({ ...cards(), confirming: { node: 'destination#2', label: 'Speakers' } })
   show(DeviceMenus, state)
   expect(document.querySelector('[role=alertdialog]')?.textContent).toContain('Speakers')
   await userEvent.click(button(/Lower security/))
-  expect(state.onconfirm).toHaveBeenCalledWith('Speakers')
+  expect(state.onconfirm).toHaveBeenCalledWith('destination#2', 'Speakers')
   await userEvent.click(button('Cancel'))
   expect(state.oncancel).toHaveBeenCalledOnce()
 })
@@ -89,21 +91,43 @@ test('a device that the node has but is not connected is still listed', async ()
   expect(state.onmidi).toHaveBeenCalledWith('midi:a', 'Gone')
 })
 
+test('the inputs of a node are listed after the default device, the one it has marked', async () => {
+  const state = props({
+    ...cards(),
+    inputDevices: { node: 'mic', names: ['Built-in', 'Interface'], chosen: 'Interface' },
+  })
+  show(DeviceMenus, state)
+  expect(buttons().map((b) => b.textContent?.trim())).toEqual([
+    'Default device',
+    'Built-in',
+    'Interface',
+    'Cancel',
+  ])
+  expect(button('Interface').classList.contains('on')).toBe(true)
+  await userEvent.click(button('Built-in'))
+  expect(state.oninput).toHaveBeenCalledWith('mic', 'Built-in')
+  await userEvent.click(button('Default device'))
+  expect(state.oninput).toHaveBeenLastCalledWith('mic', '')
+})
+
 test('outputs are listed with the one in use marked, and the default is chosen as no name', async () => {
   const state = props({
     ...cards(),
-    outputs: [
-      { id: 'default', label: 'Default' },
-      { id: 'b', label: 'Buds' },
-    ],
+    outputs: {
+      node: 'destination#2',
+      devices: [
+        { id: 'default', label: 'Default' },
+        { id: 'b', label: 'Buds' },
+      ],
+    },
     output: undefined as string | undefined,
   })
   show(DeviceMenus, state)
   expect(button('Default').classList.contains('on')).toBe(true)
   await userEvent.click(button('Buds'))
-  expect(state.onoutput).toHaveBeenCalledWith('Buds')
+  expect(state.onoutput).toHaveBeenCalledWith('destination#2', 'Buds')
   await userEvent.click(button('Default'))
-  expect(state.onoutput).toHaveBeenLastCalledWith('')
+  expect(state.onoutput).toHaveBeenLastCalledWith('destination#2', '')
   state.output = 'Buds'
   flushSync()
   expect(button('Buds').classList.contains('on')).toBe(true)

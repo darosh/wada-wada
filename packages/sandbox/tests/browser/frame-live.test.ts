@@ -227,6 +227,28 @@ test('the output device is moved, and a name that no device has says so', async 
   enumerate.mockRestore()
 })
 
+test('a device is moved for the context at one place only, and says so for the others', async () => {
+  await sound(`
+const one = new AudioContext();
+const two = new AudioContext();
+new GainNode(one).connect(one.destination);
+new GainNode(two).connect(two.destination);
+`)
+  expect(await ask({ type: 'sink', device: '', index: 1 })).toBeUndefined()
+  const enumerate = vi
+    .spyOn(navigator.mediaDevices, 'enumerateDevices')
+    .mockResolvedValue([
+      { kind: 'audiooutput', label: 'Speakers', deviceId: 'x' } as MediaDeviceInfo,
+    ])
+  // the first context is not asked, so a device that is not there does not stop the second
+  expect(await ask({ type: 'sink', device: 'Gone', index: 1 })).toMatch(/no output device is named/)
+  expect(await ask({ type: 'sink', device: '', index: 0 })).toBeUndefined()
+  enumerate.mockRestore()
+  const now = await live()
+  expect(now.nodes['destination:0']).toBeDefined()
+  expect(now.nodes['destination:1']).toBeDefined()
+})
+
 test('a silent run has contexts with no output', async () => {
   await sound(TONE, { silent: true })
   const now = await live()

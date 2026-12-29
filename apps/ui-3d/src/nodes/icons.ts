@@ -16,6 +16,22 @@ const bend = (x: number, radius: number, from: number, to: number) =>
     }),
   )
 
+/** The same part of a circle in `count` dashes, each of them `fill` of its share and in the middle of it. */
+const dashed = (x: number, radius: number, from: number, to: number, count: number, fill = 0.6) =>
+  Array.from({ length: count }, (_, k) => {
+    const share = (to - from) / count
+    const start = from + share * k + (share * (1 - fill)) / 2
+    return bend(x, radius, start, start + share * fill)
+  })
+
+/** The head of an arrow alone, with its tip at `x` and pointing to the right, or to the left with a negative `size`. */
+const chevron = (x: number, size = 0.5, high = 0.5) =>
+  stroke([
+    [x - size, high],
+    [x, 0],
+    [x - size, -high],
+  ])
+
 /** A line to the right with its head. */
 const arrow = (from: number, to: number) => [
   stroke([
@@ -245,6 +261,14 @@ const icons: Record<string, (turn: number, channels: number, matrix: Matrix) => 
   ChannelMergerNode: (_, channels) => fan(channels, true),
   // out of a circle that is open to the right, about the middle of the circle
   AudioDestinationNode: () => [bend(0, 0.4, 40, 320), ...arrow(-0.04, 0.6)],
+  // the output turned around: into a circle that is open to the left
+  MediaStreamAudioSourceNode: () => [...dashed(0, 0.4, 140, -140, 5), ...arrow(-0.5, 0.14)],
+  // the output, with its circle in dashes: a stream is made of pieces
+  MediaStreamAudioDestinationNode: () => [...dashed(0, 0.4, 40, 320, 5), ...arrow(-0.04, 0.6)],
+  // the input, with a head of an arrow in place of the circle: an element is a file or a stream that plays
+  MediaElementAudioSourceNode: () => [chevron(0.5), ...arrow(-0.5, 0.14)],
+  // a call and its answer: <>
+  ScriptProcessorNode: () => [chevron(-0.6, -0.5), chevron(0.6)],
   // into a call: ->()
   Instrument: () => [...arrow(-0.5, -0.04), bend(0.56, 0.42, 135, 225), bend(0.1, 0.42, -45, 45)],
   Clip: () => [

@@ -6,16 +6,19 @@
   interface Props {
     theme: Theme
     /** The output device that was asked for, and needs the sandbox to be less isolated. */
-    confirming?: string
+    confirming?: { node: string; label: string }
     /** The MIDI devices to choose from for a node. */
     midiDevices?: { node: string; names: string[]; chosen: string }
-    /** The output devices to choose from. */
-    outputs?: { id: string; label: string }[]
-    /** The label of the output device in use. */
+    /** The input devices to choose from for a node. */
+    inputDevices?: { node: string; names: string[]; chosen: string }
+    /** The output devices to choose from for a destination. */
+    outputs?: { node: string; devices: { id: string; label: string }[] }
+    /** The label of the output device that the destination has. */
     output?: string
-    onconfirm: (label: string) => void
+    onconfirm: (node: string, label: string) => void
     onmidi: (node: string, device: string) => void
-    onoutput: (label: string) => void
+    oninput: (node: string, device: string) => void
+    onoutput: (node: string, label: string) => void
     /** Closes whichever card is open. */
     oncancel: () => void
   }
@@ -24,10 +27,12 @@
     theme,
     confirming,
     midiDevices,
+    inputDevices,
     outputs,
     output,
     onconfirm,
     onmidi,
+    oninput,
     onoutput,
     oncancel,
   }: Props = $props()
@@ -52,14 +57,14 @@
 
 {#snippet confirmBody()}
   <p>
-    <strong>{confirming}</strong> needs a less isolated code sandbox. Scripts that import code from
-    internet URLs could then read what is saved in <strong>{location.host}</strong>. Fine for your
-    own scripts, risky for others'.
+    <strong>{confirming?.label}</strong> needs a less isolated code sandbox. Scripts that import
+    code from internet URLs could then read what is saved in <strong>{location.host}</strong>. Fine
+    for your own scripts, risky for others'.
   </p>
   <p>Choose the default device to get the secure code sandbox back. Your code runs again.</p>
   <hr />
   <div class="row">
-    <button role="menuitem" onclick={() => onconfirm(confirming!)}>
+    <button role="menuitem" onclick={() => onconfirm(confirming!.node, confirming!.label)}>
       Lower security, use this device
     </button>
     {@render cancel()}
@@ -88,12 +93,34 @@
   {@render cancel()}
 {/snippet}
 
+{#snippet inputBody()}
+  {#each ['', ...inputDevices!.names] as device (device)}
+    <button
+      role="menuitem"
+      class:on={device === inputDevices!.chosen}
+      onclick={() => oninput(inputDevices!.node, device)}
+    >
+      {device || 'Default device'}
+    </button>
+  {/each}
+  {#if inputDevices!.chosen && !inputDevices!.names.includes(inputDevices!.chosen)}
+    <button
+      role="menuitem"
+      class="on"
+      onclick={() => oninput(inputDevices!.node, inputDevices!.chosen)}
+    >
+      {inputDevices!.chosen} (not connected)
+    </button>
+  {/if}
+  {@render cancel()}
+{/snippet}
+
 {#snippet outputBody()}
-  {#each outputs! as device (device.id)}
+  {#each outputs!.devices as device (device.id)}
     <button
       role="menuitem"
       class:on={device.label === (output ?? '') || (!output && device.id === 'default')}
-      onclick={() => onoutput(device.id === 'default' ? '' : device.label)}
+      onclick={() => onoutput(outputs!.node, device.id === 'default' ? '' : device.label)}
     >
       {device.label}
     </button>
@@ -105,6 +132,8 @@
   {@render card('alertdialog', 'output device', confirmBody)}
 {:else if midiDevices}
   {@render card('menu', 'MIDI device', midiBody)}
+{:else if inputDevices}
+  {@render card('menu', 'input device', inputBody)}
 {:else if outputs}
   {@render card('menu', 'output device', outputBody)}
 {/if}

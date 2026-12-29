@@ -110,23 +110,61 @@ export function rememberScript(code: string, filename: string) {
   }
 }
 
-const OUTPUT = 'wada-wada:output'
+const INPUTS = 'wada-wada:inputs'
 
-/** The name of the output device the user chose, as the browser showed it. */
-export function recallOutput(): string | undefined {
+/** The input device the user chose for each node, by its id, as the browser named it. */
+export function recallInputs(): Record<string, string> {
   try {
-    const found: unknown = JSON.parse(localStorage.getItem(OUTPUT) ?? 'null')
-    const label = found && typeof found === 'object' ? (found as Record<string, unknown>).label : ''
-    return typeof label === 'string' && label ? label : undefined
+    const found: unknown = JSON.parse(localStorage.getItem(INPUTS) ?? 'null')
+    if (!found || typeof found !== 'object') return {}
+    return Object.fromEntries(
+      Object.entries(found).filter(
+        (e): e is [string, string] => typeof e[1] === 'string' && !!e[1],
+      ),
+    )
   } catch {
-    return undefined
+    return {}
   }
 }
 
-export function rememberOutput(label: string | undefined) {
+export function rememberInputs(inputs: Record<string, string>) {
   try {
-    if (label) localStorage.setItem(OUTPUT, JSON.stringify({ label }))
-    else localStorage.removeItem(OUTPUT)
+    if (Object.keys(inputs).length) localStorage.setItem(INPUTS, JSON.stringify(inputs))
+    else localStorage.removeItem(INPUTS)
+  } catch {
+    // full or not allowed: the choice is only for this visit
+  }
+}
+
+const OUTPUT = 'wada-wada:output'
+const OUTPUTS = 'wada-wada:outputs'
+
+/**
+ * The output device the user chose for each destination, by its id, as the browser named it. The
+ * one device of an earlier visit, which was for the only destination, is the first one's.
+ */
+export function recallOutputs(): Record<string, string> {
+  try {
+    const found: unknown = JSON.parse(localStorage.getItem(OUTPUTS) ?? 'null')
+    if (found && typeof found === 'object')
+      return Object.fromEntries(
+        Object.entries(found).filter(
+          (e): e is [string, string] => typeof e[1] === 'string' && !!e[1],
+        ),
+      )
+    const old: unknown = JSON.parse(localStorage.getItem(OUTPUT) ?? 'null')
+    const label = old && typeof old === 'object' ? (old as Record<string, unknown>).label : ''
+    return typeof label === 'string' && label ? { destination: label } : {}
+  } catch {
+    return {}
+  }
+}
+
+export function rememberOutputs(outputs: Record<string, string>) {
+  try {
+    localStorage.removeItem(OUTPUT)
+    if (Object.keys(outputs).length) localStorage.setItem(OUTPUTS, JSON.stringify(outputs))
+    else localStorage.removeItem(OUTPUTS)
   } catch {
     // full or not allowed: the choice is only for this visit
   }

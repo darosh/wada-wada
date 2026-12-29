@@ -1226,6 +1226,9 @@ export function frame(
   }
   /** The name of the output device that the page chose. Not for what the code asks itself. */
   let sink = ''
+  /** The device of the context at each place, over `sink`. */
+  let sinks: string[] = []
+  const sinkOf = (index: number) => sinks[index] ?? sink
   /** The contexts have no output device. */
   let silent = false
   /** Not in every browser, nor in the types of the DOM yet. */
@@ -1251,6 +1254,31 @@ export function frame(
     if (!match) throw new Error(`no output device is named "${name}"`)
     return match.deviceId
   }
+  /** The devices of the audio inputs, by call, and how many calls the run has made. */
+  let inputNames: string[] = []
+  let inputCalls = 0
+  const mediaDevices = navigator.mediaDevices
+  const getUserMedia = mediaDevices?.getUserMedia?.bind(mediaDevices)
+  if (getUserMedia) {
+    // the code asks as it would anywhere: the device it gets is the one that the user chose for that call
+    mediaDevices.getUserMedia = async (constraints?: MediaStreamConstraints) => {
+      const name = inputNames[inputCalls++]
+      if (!name || !constraints?.audio) return getUserMedia(constraints)
+      let found = await mediaDevices.enumerateDevices()
+      if (found.some((d) => d.kind === 'audioinput' && !d.label)) {
+        // names show once the origin has been allowed to listen
+        for (const track of (await getUserMedia({ audio: true })).getTracks()) track.stop()
+        found = await mediaDevices.enumerateDevices()
+      }
+      const match = found.find((d) => d.kind === 'audioinput' && d.label === name)
+      if (!match) throw new Error(`no input device is named "${name}"`)
+      const own = constraints.audio === true ? {} : constraints.audio
+      return getUserMedia({
+        ...constraints,
+        audio: { ...own, deviceId: { exact: match.deviceId } },
+      })
+    }
+  }
   const route = async (context: Sinking, name: string) => {
     if (typeof context.setSinkId !== 'function') return 'this browser cannot choose an output'
     try {
@@ -1260,13 +1288,15 @@ export function frame(
     }
   }
   /** Moves the contexts that play to another device. Returns why one could not go. */
-  const moveSink = async (device: string) => {
-    const results = await Promise.all(
-      contexts.filter((c) => !c.retired).map(({ context }) => route(context, device)),
-    )
+  const moveSink = async (device: string, index?: number) => {
+    const wanted = contexts.filter((c, i) => !c.retired && (index === undefined || i === index))
+    const results = await Promise.all(wanted.map(({ context }) => route(context, device)))
     const why = results.find(Boolean)
-    if (!why) sink = device
-    return why
+    if (why) return why
+    if (index === undefined) {
+      sink = device
+      sinks = []
+    } else sinks[index] = device
   }
   const AudioContextProxy: typeof AudioContext = new Proxy(NativeContext, {
     construct(target, args, newTarget) {
@@ -1279,7 +1309,8 @@ export function frame(
       if (warmup) hush(context)
       else if (silent && typeof (context as Sinking).sinkId !== 'object')
         fail(new Error('this browser cannot run silently'))
-      else if (sink) void route(context, sink).then((why) => why && fail(new Error(why)))
+      else if (sinkOf(contexts.length))
+        void route(context, sinkOf(contexts.length)).then((why) => why && fail(new Error(why)))
       // listens to whatever reaches the destination, and is not part of the graph
       const entry: (typeof contexts)[number] = {
         context,
@@ -1899,6 +1930,17 @@ export function frame(
     }
     if (audioNode instanceof AudioBufferSourceNode && audioNode.buffer)
       result.peaks = peaksOf(audioNode.buffer)
+    if (audioNode instanceof MediaStreamAudioSourceNode) {
+      const track = audioNode.mediaStream.getAudioTracks()[0]
+      const settings = track?.getSettings()
+      result.input = {
+        sampleRate: audioNode.context.sampleRate,
+        baseLatency: (audioNode.context as AudioContext).baseLatency,
+        inputLatency: (settings as { latency?: number } | undefined)?.latency ?? 0,
+        channels: settings?.channelCount ?? 0,
+        device: track?.label ?? '',
+      }
+    }
     if (audioNode instanceof ConvolverNode)
       result.channels = {
         input: counters.get(audioNode)?.input ?? 1,
@@ -2075,7 +2117,7 @@ export function frame(
         outputLatency: context.outputLatency ?? 0,
         channels: context.destination.channelCount,
         maxChannels: context.destination.maxChannelCount,
-        device: typeof sinking.sinkId === 'string' && sinking.sinkId ? sink : '',
+        device: typeof sinking.sinkId === 'string' && sinking.sinkId ? sinkOf(i) : '',
         silent: typeof sinking.sinkId === 'object' && sinking.sinkId?.type === 'none',
         sinkable: typeof sinking.setSinkId === 'function',
       }
@@ -2261,6 +2303,9 @@ export function frame(
   const run = async (request: Extract<Request, { type: 'run' }>) => {
     warmup = request.warmup
     sink = request.sink
+    sinks = request.sinks ?? []
+    inputNames = request.inputs ?? []
+    inputCalls = 0
     silent = request.silent
     mix = request.mix
     // the colours of the app, for the panels that a module is given
@@ -2377,7 +2422,7 @@ export function frame(
       midi: (request) => sendMidi(request.key, request.bytes),
       clip: (request) => toggle(request.id, request.action),
       transport: (request) => driveTransport(request.id, request.action, request.value),
-      sink: (request) => moveSink(request.device),
+      sink: (request) => moveSink(request.device, request.index),
       resume: () => resume(),
     }
   const handle = async (request: Request) => {

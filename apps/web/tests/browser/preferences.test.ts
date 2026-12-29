@@ -2,10 +2,10 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import {
   recall,
-  recallOutput,
+  recallOutputs,
   recallScript,
   remember,
-  rememberOutput,
+  rememberOutputs,
   rememberScript,
   type Preferences,
 } from '../../src/preferences.ts'
@@ -74,16 +74,26 @@ test('the script comes back with its file name, if both are text', () => {
   expect(recallScript()).toBeUndefined()
 })
 
-test('the output device is kept by its name, and forgotten with none', () => {
-  expect(recallOutput()).toBeUndefined()
-  rememberOutput('Speakers')
-  expect(recallOutput()).toBe('Speakers')
-  rememberOutput(undefined)
-  expect(recallOutput()).toBeUndefined()
+test('the output devices are kept by their names for each destination, and forgotten with none', () => {
+  expect(recallOutputs()).toEqual({})
+  rememberOutputs({ destination: 'Speakers', 'destination#2': 'Buds' })
+  expect(recallOutputs()).toEqual({ destination: 'Speakers', 'destination#2': 'Buds' })
+  rememberOutputs({})
+  expect(recallOutputs()).toEqual({})
+  localStorage.setItem('wada-wada:outputs', JSON.stringify({ destination: 3, other: 'Buds' }))
+  expect(recallOutputs()).toEqual({ other: 'Buds' })
+  localStorage.setItem('wada-wada:outputs', '{')
+  expect(recallOutputs()).toEqual({})
+})
+
+test('the one device of an earlier visit is the first destination’s, until it is kept anew', () => {
+  localStorage.setItem('wada-wada:output', JSON.stringify({ label: 'Speakers' }))
+  expect(recallOutputs()).toEqual({ destination: 'Speakers' })
+  rememberOutputs({ destination: 'Speakers' })
+  expect(localStorage.getItem('wada-wada:output')).toBeNull()
   localStorage.setItem('wada-wada:output', JSON.stringify({ label: 3 }))
-  expect(recallOutput()).toBeUndefined()
-  localStorage.setItem('wada-wada:output', '{')
-  expect(recallOutput()).toBeUndefined()
+  localStorage.removeItem('wada-wada:outputs')
+  expect(recallOutputs()).toEqual({})
 })
 
 test('a storage that refuses is no error', () => {
@@ -95,6 +105,6 @@ test('a storage that refuses is no error', () => {
   })
   expect(() => remember(all)).not.toThrow()
   expect(() => rememberScript('a', 'b')).not.toThrow()
-  expect(() => rememberOutput('x')).not.toThrow()
-  expect(() => rememberOutput(undefined)).not.toThrow()
+  expect(() => rememberOutputs({ a: 'x' })).not.toThrow()
+  expect(() => rememberOutputs({})).not.toThrow()
 })

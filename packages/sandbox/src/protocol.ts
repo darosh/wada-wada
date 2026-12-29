@@ -49,6 +49,16 @@ export type Request =
       instrumentSites: number[]
       /** The name of the output device of the contexts it makes, `''` for the default. */
       sink: string
+      /**
+       * The output device of each context, by the order they are made in: a name, or `''` for the
+       * default one. A context past the end, or with none, gets `sink`.
+       */
+      sinks?: string[]
+      /**
+       * The device of each audio input that the code asks for, by the order of its `getUserMedia` calls:
+       * a name, or `''` for the one the browser would give. Calls past the end get the default.
+       */
+      inputs?: string[]
       /** Nothing is sent to the output, while everything is measured. */
       silent: boolean
       /** What is muted and soloed from the start, by node key. */
@@ -72,7 +82,8 @@ export type Request =
   /** What is muted and soloed now, by node key. */
   | { type: 'mix'; mix: Mix }
   /** Moves every context to the output device of this name. Answered with why it cannot. */
-  | { type: 'sink'; device: string }
+  /** Moves the context at this place, or all of them when there is none, and the ones made later. */
+  | { type: 'sink'; device: string; index?: number }
   | { type: 'set'; key: string; param: string; value: number }
   /** The GUI of a module is made or ended. Answered with why not, if it could not be made. */
   | { type: 'gui'; key: string; open: boolean; libraries?: LibrarySource[] }

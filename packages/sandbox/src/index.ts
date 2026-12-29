@@ -142,9 +142,10 @@ export interface Sandbox {
   setParam(node: string, param: string, value: number): Promise<void>
   /**
    * Moves the contexts of the code to the output device of this name, `''` being the
-   * default one. Returns why it cannot, if so.
+   * default one. Returns why it cannot, if so. With an `index` only the context made in that place
+   * moves, and the others keep their devices.
    */
-  setSink(device: string): Promise<string | undefined>
+  setSink(device: string, index?: number): Promise<string | undefined>
   /**
    * Mutes and solos, in place of what was before, with groups of node keys as
    * `mixGroups` makes them.
@@ -229,6 +230,16 @@ export interface SandboxOptions {
    * letting it use the device. Moving to or from the default needs a new sandbox.
    */
   sink?: string
+  /**
+   * The code uses an audio input (`getUserMedia`). A browser lets only a page with a real origin
+   * ask for the microphone, so, like with `sink`, the sandbox has the origin of the page and can
+   * reach it. Moving to or from it needs a new sandbox.
+   */
+  input?: boolean
+  /** The output device of each context, by the order they are made in, over `sink`. */
+  sinks?: string[]
+  /** The device of each audio input, by the order of the calls that ask for it, see `Request`. */
+  inputs?: string[]
   /** The libraries that code may import by name, see `library-registry.ts`. Those of this repository if not given. */
   libraries?: Libraries
   /** The hosts that the code may load from, see `policy.ts`. The default policy if not given. */
@@ -399,12 +410,20 @@ interface Frame {
   park(): void
 }
 
-function createFrame(csp: string, sink?: string): Frame {
+/** A device or an input needs the origin of the page. */
+const isShared = (
+  sink: string | undefined,
+  input: boolean | undefined,
+  sinks: string[] | undefined,
+) => !!(sink || input || sinks?.some(Boolean))
+
+function createFrame(csp: string, shared: boolean): Frame {
   const iframe = document.createElement('iframe')
   // A browser lets only a page of a real origin use an output device, so a sandbox
   // with a device shares the origin of the app. Without one it has none of its own.
-  iframe.setAttribute('sandbox', sink ? 'allow-scripts allow-same-origin' : 'allow-scripts')
-  iframe.allow = 'autoplay; speaker-selection'
+  iframe.setAttribute('sandbox', shared ? 'allow-scripts allow-same-origin' : 'allow-scripts')
+  // `microphone` only does something with a real origin, and without one `getUserMedia` fails
+  iframe.allow = shared ? 'autoplay; speaker-selection; microphone' : 'autoplay; speaker-selection'
   iframe.style.cssText = HIDDEN
   // a title would show as a tooltip over the GUI of a module that lies over the page: it is named for a screen reader only
   iframe.setAttribute('aria-label', 'wada-wada sandbox')
@@ -607,6 +626,9 @@ export function createSandbox(
     libraryTweaks = true,
     warmup = false,
     sink,
+    sinks,
+    input,
+    inputs,
     libraries: libraryList = DEFAULT_LIBRARIES,
     policy = DEFAULT_LINES,
     once = [],
@@ -623,9 +645,11 @@ export function createSandbox(
   code = `__w.start();${code}${current.tail}`
 
   const csp = cspOf(policy, once)
-  const usable = !warmup && !sink && spare?.csp === csp ? spare : undefined
+  // with the origin of the page, for a device or an input: never shared with another run
+  const shared = isShared(sink, input, sinks)
+  const usable = !warmup && !shared && spare?.csp === csp ? spare : undefined
   if (usable) spare = undefined
-  const host = usable ?? createFrame(csp, sink)
+  const host = usable ?? createFrame(csp, shared)
   const { iframe, port, waiting, ready } = host
   // a library that was loaded by an earlier run has to be loaded anew
   const run_ = host.runs++
@@ -672,7 +696,7 @@ export function createSandbox(
     offer(false)
     layout()
     // one that did not answer is stuck, and one with the origin of the page is not shared
-    if (reason || warmup || sink || !(keep || host.tapped)) host.remove()
+    if (reason || warmup || shared || !(keep || host.tapped)) host.remove()
     else host.park()
   }
 
@@ -853,6 +877,8 @@ export function createSandbox(
           warmup,
           instrumentSites: instrumentSites(current),
           sink: silent ? '' : (sink ?? ''),
+          sinks: silent ? [] : sinks,
+          inputs,
           silent,
           mix: mixed,
           vars,
@@ -991,10 +1017,13 @@ export function createSandbox(
       mixed = next
       await ask<void>({ type: 'mix', mix: next })
     },
-    setSink: async (device) => {
-      const why = await ask<string | undefined>({ type: 'sink', device })
-      if (!why) sink = device
-      return why
+    setSink: async (device, index) => {
+      const why = await ask<string | undefined>({ type: 'sink', device, index })
+      if (why) return why
+      if (index === undefined) {
+        sink = device
+        sinks = []
+      } else sinks = Object.assign([...(sinks ?? [])], { [index]: device })
     },
     update,
     extend,

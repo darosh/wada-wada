@@ -42,6 +42,12 @@ const HOST_RESTARTS = 5
 
 export type HostDecision = 'session' | 'always' | 'deny'
 
+/**
+ * Experiment: a document that asks for an audio input needs the origin of the page, like a device,
+ * and so does its warm-up, which runs it as well. By its text, which a spelled-out name escapes.
+ */
+const asksForInput = (source: string) => /\bgetUserMedia\b/.test(source)
+
 const hostKey = (r: HostRequest) => `${r.role === 'media' ? 'media ' : ''}${lineFor(r.url)}`
 
 /**
@@ -227,7 +233,12 @@ export class Session {
   async #warmBeside(source: string, running: Sandbox) {
     let warming: Sandbox | undefined
     try {
-      warming = this.#warming = createSandbox(source, { warmup: true, ...this.#hosts() })
+      warming = this.#warming = createSandbox(source, {
+        warmup: true,
+        input: asksForInput(source),
+        inputs: this.#inputsOfGraph(),
+        ...this.#hosts(),
+      })
       const { graph } = await warming.warm()
       if (this.#warming !== warming || this.#sandbox !== running) return
       this.#skeleton = this.#over = { sandbox: warming, source, graph }
@@ -681,14 +692,43 @@ export class Session {
     return this.#sandbox?.setParam(node, param, value).catch(() => {}) ?? Promise.resolve()
   }
 
-  /** The name of the output device of what plays: the default one when empty. */
-  sink = ''
+  /** The output device that the user chose for each destination, by its node id. */
+  outputDevices: Record<string, string> = {}
 
-  /** Moves what plays to an output device, for the next run too. Returns why not. */
-  async setSink(device: string) {
-    const why = await this.#sandbox?.setSink(device).catch(() => undefined)
-    if (!why) this.sink = device
-    return why
+  /** The place of the context of a destination in the order they are made in, which its key says. */
+  #contextOf(node: string) {
+    const key = this.graph.nodes.find((n) => n.id === node)?.key
+    return key?.startsWith('destination:') ? Number(key.slice('destination:'.length)) : undefined
+  }
+
+  /** The devices of the contexts that the code makes, by the order of them: of the graph on screen. */
+  #sinksOfGraph(): string[] | undefined {
+    const sinks: string[] = []
+    for (const { id, key } of this.graph.nodes) {
+      if (!key.startsWith('destination:')) continue
+      const device = this.outputDevices[id]
+      if (device) sinks[Number(key.slice('destination:'.length))] = device
+    }
+    return sinks.length ? Array.from(sinks, (device) => device ?? '') : undefined
+  }
+
+  /** The input device that the user chose for each audio input, by its node id. */
+  inputDevices: Record<string, string> = {}
+
+  /**
+   * The devices to give the audio inputs of the code, by the order of its calls for them: the order
+   * of the input nodes of the graph that is on screen, which is of the code.
+   */
+  #inputsOfGraph(): string[] | undefined {
+    const nodes = this.graph.nodes.filter((n) => n.type === 'MediaStreamAudioSourceNode')
+    return nodes.length ? nodes.map((n) => this.inputDevices[n.id] ?? '') : undefined
+  }
+
+  /** Moves what a destination plays to an output device, for the next run too. Returns why not. */
+  async setSink(node: string, device: string) {
+    const index = this.#contextOf(node)
+    if (index === undefined) return undefined
+    return await this.#sandbox?.setSink(device, index).catch(() => undefined)
   }
 
   /**
@@ -736,6 +776,8 @@ export class Session {
         this.#last =
           createSandbox(source, {
             warmup: true,
+            input: asksForInput(source),
+            inputs: this.#inputsOfGraph(),
             ...this.#hosts(),
           })
       const found: Skeleton = { sandbox, source, graph: emptyGraph() }
@@ -805,7 +847,9 @@ export class Session {
         this.#sandbox =
         this.#last =
           createSandbox(source, {
-            sink: this.sink,
+            sinks: this.#sinksOfGraph(),
+            input: asksForInput(source),
+            inputs: this.#inputsOfGraph(),
             silent,
             mix,
             ...this.#hosts(),

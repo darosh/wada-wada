@@ -26,6 +26,13 @@ export const values: Record<string, object> = {
     channels: 2,
     maxChannels: 2,
   },
+  MediaStreamAudioSourceNode: {
+    sampleRate: 48000,
+    baseLatency: 0.01,
+    inputLatency: 0.02,
+    channels: 2,
+    device: '',
+  },
   AudioWorkletNode: { gain: 0.5, rate: 2 },
   Wam: {},
   Jig: { gain: 0.5, rate: 2 },

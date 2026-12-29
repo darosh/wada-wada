@@ -19,11 +19,10 @@ import * as config from './icons.config.ts'
 /** Nodes that are only their text, in a dashed outline: a tip and an info. */
 export const TEXTS = ['Tip', 'Info']
 
-/** Types that the view has no picture for: it writes their short name. */
+/** Types that have no node kind: the picture of the view if it has one, else its short name. */
 export const NAMED = [
   'ScriptProcessorNode',
   'MediaElementAudioSourceNode',
-  'MediaStreamAudioSourceNode',
   'MediaStreamAudioDestinationNode',
 ]
 
@@ -116,9 +115,13 @@ export function iconsOf(overrides: Record<string, object> = config.overrides) {
   }
   for (const type of NAMED) {
     const { name } = theme.palette(type)
+    const shapes = iconOf(type, theme)
     icons.set(
       type,
-      svgOf([], { body: body(type), label: { path: lettersOf(labelOf(type)), color: name } }),
+      svgOf(shapes ?? [], {
+        body: body(type),
+        ...(shapes ? {} : { label: { path: lettersOf(labelOf(type)), color: name } }),
+      }),
     )
   }
   const { width, height } = TIP_BOX

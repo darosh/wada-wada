@@ -1154,9 +1154,11 @@
         ? apply({ type: 'setProp', node, prop, value })
         : /^midi(out)?:/.test(node)
           ? void devices.chooseMidi(node)
-          : prop === 'device'
-            ? void devices.chooseOutput()
-            : editor?.edit({ type: 'setProp', node, prop, value })}
+          : prop === 'device' && devices.isInput(node)
+            ? void devices.chooseInput(node)
+            : prop === 'device'
+              ? void devices.chooseOutput(node)
+              : editor?.edit({ type: 'setProp', node, prop, value })}
   onplay={(node, note) => {
     noteLog.on(node, note)
     voices.down(`${node} ${note}`, playedBy(node), note)
@@ -1257,10 +1259,12 @@
   theme={themeOf(theme)}
   confirming={devices.confirming}
   midiDevices={devices.midiDevices}
+  inputDevices={devices.inputDevices}
   outputs={devices.outputs}
-  output={devices.output}
+  output={devices.outputs ? session.outputDevices[devices.outputs.node] : undefined}
   onconfirm={devices.useOutput}
   onmidi={devices.useMidi}
+  oninput={devices.useInput}
   onoutput={devices.chooseDevice}
   oncancel={devices.cancel}
 />

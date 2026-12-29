@@ -237,6 +237,8 @@ export interface NodeLive {
   }
   /** For a destination: what the output runs at. */
   output?: OutputInfo
+  /** For a source of an audio input: what it takes in. */
+  input?: InputInfo
   /** For a destination: how the engine is doing. */
   engine?: EngineStats
   /**
@@ -277,6 +279,18 @@ export interface EngineStats {
   lag: number
   /** The longest stop of the audio clock in the last ten seconds, in ms. */
   stall: number
+}
+
+/** What the stream of an audio input runs at, as its track tells: a browser leaves out what it does not know. */
+export interface InputInfo {
+  /** The rate of the context, which the stream is resampled to. */
+  sampleRate: number
+  baseLatency: number
+  /** 0 where the browser does not tell. */
+  inputLatency: number
+  channels: number
+  /** The name of the device that the stream comes from, `''` where the browser does not tell. */
+  device: string
 }
 
 export interface OutputInfo {

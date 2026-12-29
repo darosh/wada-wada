@@ -12,6 +12,7 @@ import { delay } from './delay.ts'
 import { filter } from './filter.ts'
 import { gain } from './gain.ts'
 import { iir } from './iir.ts'
+import { input } from './input.ts'
 import type { NodeKind } from './kind.ts'
 import { keyboard } from './keyboard.ts'
 import { oscillator } from './oscillator.ts'
@@ -33,6 +34,7 @@ export const kinds: Record<string, NodeKind> = {
   AudioBufferSourceNode: buffer,
   AudioDestinationNode: output,
   AudioWorkletNode: worklet,
+  MediaStreamAudioSourceNode: input,
   ChannelMergerNode: merger,
   ChannelSplitterNode: splitter,
   Clip: clip,

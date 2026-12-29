@@ -5,7 +5,7 @@ import type { Session } from '../../src/session.svelte.ts'
 import type { Workspace } from '../../src/workspace.svelte.ts'
 
 interface FakeSession {
-  sink: string
+  outputDevices: Record<string, string>
   playing: boolean
   graph: { nodes: { id: string; event?: unknown }[] }
   setSink: ReturnType<typeof vi.fn>
@@ -13,9 +13,9 @@ interface FakeSession {
 }
 
 function setup(saved?: string) {
-  if (saved) localStorage.setItem('wada-wada:output', JSON.stringify({ label: saved }))
+  if (saved) localStorage.setItem('wada-wada:outputs', JSON.stringify({ destination: saved }))
   const session: FakeSession = {
-    sink: '',
+    outputDevices: {},
     playing: false,
     graph: { nodes: [] },
     setSink: vi.fn(async () => undefined),
@@ -38,19 +38,21 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('the device of the last visit is the one in use', () => {
-  const { devices, session } = setup('Speakers')
-  expect(devices.output).toBe('Speakers')
-  expect(session.sink).toBe('Speakers')
+test('the devices of the last visit are the ones in use, by destination', () => {
+  const { session } = setup('Speakers')
+  expect(session.outputDevices).toEqual({ destination: 'Speakers' })
   localStorage.clear()
-  expect(setup().session.sink).toBe('')
+  expect(setup().session.outputDevices).toEqual({})
+  // the one device of the version that had one for all
+  localStorage.setItem('wada-wada:output', JSON.stringify({ label: 'Old' }))
+  expect(setup().session.outputDevices).toEqual({ destination: 'Old' })
 })
 
 test('cancel closes the card that is open, the newest first', () => {
   const { devices } = setup()
-  devices.outputs = [{ id: 'a', label: 'A' }]
+  devices.outputs = { node: 'destination', devices: [{ id: 'a', label: 'A' }] }
   devices.midiDevices = { node: 'n', names: [], chosen: '' }
-  devices.confirming = 'A'
+  devices.confirming = { node: 'destination', label: 'A' }
   devices.cancel()
   expect(devices.confirming).toBeUndefined()
   expect(devices.midiDevices).toBeDefined()
@@ -63,55 +65,76 @@ test('cancel closes the card that is open, the newest first', () => {
 
 test('a device asks for agreement while the default one is in use', async () => {
   const { devices, session } = setup()
-  devices.chooseDevice('Speakers')
-  expect(devices.confirming).toBe('Speakers')
+  devices.chooseDevice('destination', 'Speakers')
+  expect(devices.confirming).toEqual({ node: 'destination', label: 'Speakers' })
   expect(session.setSink).not.toHaveBeenCalled()
 })
 
 test('from one device to another needs no new sandbox, and is kept', async () => {
   const { devices, session, workspace } = setup('Speakers')
-  devices.chooseDevice('Headphones')
-  await vi.waitFor(() => expect(devices.output).toBe('Headphones'))
-  expect(session.setSink).toHaveBeenCalledWith('Headphones')
+  devices.chooseDevice('destination', 'Headphones')
+  await vi.waitFor(() => expect(session.outputDevices).toEqual({ destination: 'Headphones' }))
+  expect(session.setSink).toHaveBeenCalledWith('destination', 'Headphones')
   expect(session.run).not.toHaveBeenCalled()
-  expect(JSON.parse(localStorage.getItem('wada-wada:output')!)).toEqual({ label: 'Headphones' })
+  expect(JSON.parse(localStorage.getItem('wada-wada:outputs')!)).toEqual({
+    destination: 'Headphones',
+  })
   expect(workspace.refused).toBe('old')
 })
 
 test('a device that is refused says why and stays unused', async () => {
   const { devices, session, workspace } = setup('Speakers')
   session.setSink.mockResolvedValue('no such device')
-  await devices.useOutput('Gone')
+  await devices.useOutput('destination', 'Gone')
   expect(workspace.refused).toBe('no such device')
-  expect(devices.output).toBe('Speakers')
+  expect(session.outputDevices).toEqual({ destination: 'Speakers' })
 })
 
 test('to the default device the sandbox is made again, and the code runs if it played', async () => {
   const { devices, session } = setup('Speakers')
   session.playing = true
-  await devices.useOutput('')
-  expect(devices.output).toBeUndefined()
-  expect(session.sink).toBe('')
+  await devices.useOutput('destination', '')
+  expect(session.outputDevices).toEqual({})
   expect(session.run).toHaveBeenCalledWith('play()', true)
-  expect(localStorage.getItem('wada-wada:output')).toBeNull()
+  expect(localStorage.getItem('wada-wada:outputs')).toBeNull()
 })
 
 test('a device confirmed from the default one makes a new sandbox and stays silent when stopped', async () => {
   const { devices, session } = setup()
-  devices.chooseDevice('Speakers')
-  await devices.useOutput('Speakers')
-  expect(session.sink).toBe('Speakers')
+  devices.chooseDevice('destination', 'Speakers')
+  await devices.useOutput('destination', 'Speakers')
+  expect(session.outputDevices).toEqual({ destination: 'Speakers' })
   expect(devices.confirming).toBeUndefined()
   expect(session.run).not.toHaveBeenCalled()
 })
 
+test('each destination has a device of its own, and the second needs no new sandbox', async () => {
+  const { devices, session } = setup('Speakers')
+  devices.chooseDevice('destination#2', 'Headphones')
+  await vi.waitFor(() =>
+    expect(session.outputDevices).toEqual({
+      destination: 'Speakers',
+      'destination#2': 'Headphones',
+    }),
+  )
+  expect(session.setSink).toHaveBeenCalledWith('destination#2', 'Headphones')
+  expect(session.run).not.toHaveBeenCalled()
+  // the first goes back to the default one, and the sandbox stays with the second
+  await devices.useOutput('destination', '')
+  expect(session.outputDevices).toEqual({ 'destination#2': 'Headphones' })
+  expect(session.run).not.toHaveBeenCalled()
+  expect(JSON.parse(localStorage.getItem('wada-wada:outputs')!)).toEqual({
+    'destination#2': 'Headphones',
+  })
+})
+
 test('a browser with a picker gives the chosen device', async () => {
-  const { devices } = setup('Speakers')
+  const { devices, session } = setup('Speakers')
   stubMedia({
     selectAudioOutput: async () => ({ deviceId: 'x', label: 'Headphones' }),
   } as Partial<MediaDevices>)
-  await devices.chooseOutput()
-  await vi.waitFor(() => expect(devices.output).toBe('Headphones'))
+  await devices.chooseOutput('destination')
+  await vi.waitFor(() => expect(session.outputDevices).toEqual({ destination: 'Headphones' }))
 })
 
 test('a browser without a picker lists the devices, asking for the microphone for names', async () => {
@@ -129,12 +152,15 @@ test('a browser without a picker lists the devices, asking for the microphone fo
       return { getTracks: () => [{ stop }] } as never
     },
   } as never)
-  await devices.chooseOutput()
+  await devices.chooseOutput('destination')
   expect(stop).toHaveBeenCalledOnce()
-  expect(devices.outputs).toEqual([
-    { id: 'default', label: 'Default' },
-    { id: 'b', label: 'Buds' },
-  ])
+  expect(devices.outputs).toEqual({
+    node: 'destination',
+    devices: [
+      { id: 'default', label: 'Default' },
+      { id: 'b', label: 'Buds' },
+    ],
+  })
 })
 
 test('names that are known need no microphone', async () => {
@@ -144,15 +170,15 @@ test('names that are known need no microphone', async () => {
     enumerateDevices: async () => [{ kind: 'audiooutput', deviceId: 'a', label: 'A' }],
     getUserMedia,
   } as never)
-  await devices.chooseOutput()
+  await devices.chooseOutput('destination')
   expect(getUserMedia).not.toHaveBeenCalled()
-  expect(devices.outputs).toEqual([{ id: 'a', label: 'A' }])
+  expect(devices.outputs).toEqual({ node: 'destination', devices: [{ id: 'a', label: 'A' }] })
 })
 
 test('a page that is not secure can not list outputs', async () => {
   const { devices, workspace } = setup()
   stubMedia({})
-  await devices.chooseOutput()
+  await devices.chooseOutput('destination')
   expect(workspace.refused).toMatch(/not secure/)
   expect(devices.outputs).toBeUndefined()
 })
@@ -164,7 +190,7 @@ test('closing the picker is no error, a refused microphone is told', async () =>
       throw denied()
     },
   } as never)
-  await devices.chooseOutput()
+  await devices.chooseOutput('destination')
   expect(workspace.refused).toBe('')
 
   stubMedia({
@@ -173,7 +199,7 @@ test('closing the picker is no error, a refused microphone is told', async () =>
       throw denied()
     },
   } as never)
-  await devices.chooseOutput()
+  await devices.chooseOutput('destination')
   expect(workspace.refused).toBe('allow the microphone to list output devices')
 })
 
