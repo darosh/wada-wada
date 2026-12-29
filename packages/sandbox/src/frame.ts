@@ -8,12 +8,14 @@
 import type {
   Mix,
   mixOf,
+  MediaInfo,
   NodeLive,
   Primitive,
   Report,
   ReportEdge,
   ReportNode,
   ScopeData,
+  StreamOutInfo,
 } from '@wada-wada/graph'
 import type { readings } from './frame-readings.ts'
 import type { taps } from './frame-taps.ts'
@@ -491,10 +493,25 @@ export function frame(
   /** The gate is taken off its param, which takes its connection to the analyser with it. */
   const untapParam = (gate: GainNode) => tapOfGate.get(gate)?.gates.delete(gate)
 
+  /**
+   * Where a tap listens to a node. A stream out has no output: what it takes in is heard as its
+   * stream, taken into the context again, by a node of the runtime that is not in the graph.
+   */
+  const outlets = new WeakMap<AudioNode, AudioNode>()
+  const outletOf = (audioNode: AudioNode) => {
+    if (!(audioNode instanceof MediaStreamAudioDestinationNode)) return audioNode
+    let outlet = outlets.get(audioNode)
+    if (!outlet) {
+      outlet = createMediaStreamSource.call(audioNode.context, audioNode.stream)
+      outlets.set(audioNode, outlet)
+    }
+    return outlet
+  }
+
   const attach = (tap: Tap, audioNode: AudioNode) => {
     tap.analyser ??= createAnalyser.call(audioNode.context)
     try {
-      nativeConnect.call(audioNode, tap.analyser, tap.output)
+      nativeConnect.call(outletOf(audioNode), tap.analyser, tap.output)
     } catch {
       return // no such output, or another context
     }
@@ -508,7 +525,7 @@ export function frame(
     tap.inputs.delete(ref)
     if (!audioNode) return
     try {
-      nativeDisconnect.call(audioNode, tap.analyser, tap.output)
+      nativeDisconnect.call(outletOf(audioNode), tap.analyser, tap.output)
     } catch {
       // the code already disconnected it
     }
@@ -1173,6 +1190,7 @@ export function frame(
   }
   const { createAnalyser, createChannelSplitter, createConstantSource, createGain } =
     BaseAudioContext.prototype
+  const { createMediaStreamSource } = AudioContext.prototype
   /**
    * Keeps a context silent while the code takes it for running: its clock counts
    * real seconds, so that the code's own scheduler calls its voices.
@@ -1922,6 +1940,45 @@ export function frame(
     return { ...status(), report: withBridges(report) }
   }
 
+  /** How an element plays, as it tells. */
+  const mediaOf = (element: HTMLMediaElement): MediaInfo => {
+    const { duration } = element
+    const state = element.ended
+      ? 'ended'
+      : element.paused
+        ? 'paused'
+        : element.readyState < 3
+          ? 'loading'
+          : 'playing'
+    const file = element.currentSrc ? new URL(element.currentSrc).pathname.split('/').pop()! : ''
+    return {
+      state,
+      position: element.currentTime,
+      duration: Number.isFinite(duration) ? duration : 0,
+      playbackRate: element.playbackRate,
+      loop: element.loop,
+      name: element.srcObject ? 'stream' : decodeURIComponent(file),
+    }
+  }
+  /** What a stream out is made of. */
+  const streamOutOf = (audioNode: MediaStreamAudioDestinationNode): StreamOutInfo => {
+    const tracks = audioNode.stream.getAudioTracks()
+    return {
+      sampleRate: audioNode.context.sampleRate,
+      channels: audioNode.channelCount,
+      tracks: tracks.length,
+      live: tracks.some((t) => t.readyState === 'live'),
+    }
+  }
+
+  /** What the media nodes tell. */
+  const addMedia = (audioNode: AudioNode, result: NodeLive) => {
+    if (audioNode instanceof MediaElementAudioSourceNode)
+      result.media = mediaOf(audioNode.mediaElement)
+    if (audioNode instanceof MediaStreamAudioDestinationNode)
+      result.streamOut = streamOutOf(audioNode)
+  }
+
   /** What a node shows as a picture besides its values. */
   const addPicture = (audioNode: AudioNode, result: NodeLive) => {
     if (audioNode instanceof OscillatorNode && audioNode.type === 'custom') {
@@ -1941,6 +1998,7 @@ export function frame(
         device: track?.label ?? '',
       }
     }
+    addMedia(audioNode, result)
     if (audioNode instanceof ConvolverNode)
       result.channels = {
         input: counters.get(audioNode)?.input ?? 1,

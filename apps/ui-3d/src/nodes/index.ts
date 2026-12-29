@@ -9,6 +9,7 @@ import { compressor } from './compressor.ts'
 import { constant } from './constant.ts'
 import { convolver } from './convolver.ts'
 import { delay } from './delay.ts'
+import { element } from './element.ts'
 import { filter } from './filter.ts'
 import { gain } from './gain.ts'
 import { iir } from './iir.ts'
@@ -24,6 +25,7 @@ import { monitor } from './monitor.ts'
 import { panner } from './panner.ts'
 import { shaper } from './shaper.ts'
 import { slider } from './slider.ts'
+import { streamOut } from './stream-out.ts'
 import { tip } from './tip.ts'
 import { transport } from './transport.ts'
 import { wam } from './wam.ts'
@@ -35,6 +37,8 @@ export const kinds: Record<string, NodeKind> = {
   AudioDestinationNode: output,
   AudioWorkletNode: worklet,
   MediaStreamAudioSourceNode: input,
+  MediaElementAudioSourceNode: element,
+  MediaStreamAudioDestinationNode: streamOut,
   ChannelMergerNode: merger,
   ChannelSplitterNode: splitter,
   Clip: clip,

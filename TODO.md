@@ -96,9 +96,15 @@ Types of node the browser has (see the list in the README) that show only a labe
 - [x] `IIRFilterNode`: a response curve like `BiquadFilterNode` has, from its coefficients
 - [x] `ChannelSplitterNode`: one output per channel, a layout for several outputs
 - [x] `ChannelMergerNode`: one input per channel, a layout for several inputs
-- [ ] `ScriptProcessorNode`: deprecated, at least a sign for "runs code on the main thread"
-- [ ] `MediaElementAudioSourceNode`, `MediaStreamAudioSourceNode`, `MediaStreamAudioDestinationNode`: a sign for each (element, stream in, stream out)
-- [ ] icons: only the destination, worklet and buffer source have one
+- [x] `ScriptProcessorNode`: a sign, `<>` (2026-12-29); open: `bufferSize` in samples and ms, the channel counts, a note that it runs on the main thread
+- [x] `MediaElementAudioSourceNode`, `MediaStreamAudioSourceNode`, `MediaStreamAudioDestinationNode`: a sign and the facts of each (2026-12-29), the device of an input and of each destination is chosen on its node
+- [ ] `MediaElementAudioSourceNode`: play and pause by a click, scrub the position by a drag, `loop` and `playbackRate` to change. They are properties of the element, which the code makes: a new message to the frame, and not written to the code
+- [ ] `MediaStreamAudioDestinationNode`: `channelCount` to edit and write to the code; a record button (`MediaRecorder` on its stream, a download)
+- [ ] a bar for the position on the sign of the element source
+- [ ] a node of the code that nothing refers to any more may be collected, and then shows no values (a node in a `try` block, as in `examples/test/multiple-destinations.js` before it was moved out): `kept` only holds those of classes of the code
+- [ ] ask before a document that says `getUserMedia` gets the origin of the page, as a chosen output device is asked about; the text is only matched, so a spelled-out name escapes it
+- [ ] an input device is matched to its node by the order of the `getUserMedia` calls and of the input nodes in the code; calls in a loop or behind a condition can mix them up
+- [ ] icons: the sign of every type is done, but the add menu has none of the new nodes
 - [ ] the add menu has no `AudioBufferSourceNode` (needs a buffer), `AudioWorkletNode` (needs a registered name), `MediaElementAudioSourceNode` and `MediaStreamAudioSourceNode` (need an element or a stream), `ScriptProcessorNode` and `MediaStreamAudioDestinationNode`
 
 ## Research

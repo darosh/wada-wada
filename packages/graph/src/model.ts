@@ -239,6 +239,10 @@ export interface NodeLive {
   output?: OutputInfo
   /** For a source of an audio input: what it takes in. */
   input?: InputInfo
+  /** For a source of a media element: how the element plays. */
+  media?: MediaInfo
+  /** For a destination of a stream: what the stream is. */
+  streamOut?: StreamOutInfo
   /** For a destination: how the engine is doing. */
   engine?: EngineStats
   /**
@@ -279,6 +283,28 @@ export interface EngineStats {
   lag: number
   /** The longest stop of the audio clock in the last ten seconds, in ms. */
   stall: number
+}
+
+/** How the element of a media element source plays: all of it as the element tells. */
+export interface MediaInfo {
+  state: 'playing' | 'paused' | 'ended' | 'loading'
+  /** Seconds. */
+  position: number
+  /** Seconds, 0 for a stream, which has no end. */
+  duration: number
+  playbackRate: number
+  loop: boolean
+  /** The file of the element, or `stream` for a stream, `''` for none. */
+  name: string
+}
+
+/** What a stream out is made of, as the browser tells. */
+export interface StreamOutInfo {
+  sampleRate: number
+  channels: number
+  tracks: number
+  /** The tracks have not ended. */
+  live: boolean
 }
 
 /** What the stream of an audio input runs at, as its track tells: a browser leaves out what it does not know. */

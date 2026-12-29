@@ -45,12 +45,18 @@ const fromElement = new MediaElementAudioSourceNode(first, { mediaElement: playe
 const quieter = new GainNode(first, { gain: 0.3 })
 fromElement.connect(quieter).connect(first.destination)
 
-// the microphone, muted: it is only there to be seen and measured
+// the microphone, muted: it is only there to be seen and measured. The nodes are kept in the scope
+// of the file: one that nothing refers to may be collected, and its values are not shown any more.
+let stream, microphone, listen, mute
 try {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-  const microphone = new MediaStreamAudioSourceNode(first, { mediaStream: stream })
-  const listen = new AnalyserNode(first, { fftSize: 2048 })
-  const mute = new GainNode(first, { gain: 0 })
+  // the raw signal: with the voice processing that `audio: true` brings, a virtual input such as
+  // BlackHole can stall the request for good
+  stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  })
+  microphone = new MediaStreamAudioSourceNode(first, { mediaStream: stream })
+  listen = new AnalyserNode(first, { fftSize: 2048 })
+  mute = new GainNode(first, { gain: 0 })
   microphone.connect(listen).connect(mute).connect(first.destination)
 } catch (error) {
   console.warn(`no audio input: ${error.message}`)

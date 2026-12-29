@@ -249,6 +249,39 @@ new GainNode(two).connect(two.destination);
   expect(now.nodes['destination:1']).toBeDefined()
 })
 
+test('a stream out has a level and a scope, though it has no output, and tells what it is', async () => {
+  const state = await sound(`
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 440 });
+const out = new MediaStreamAudioDestinationNode(ctx);
+osc.connect(out);
+osc.start();
+`)
+  const key = keyOf(state, 'MediaStreamAudioDestinationNode')
+  await vi.waitFor(async () => {
+    const now = await live([{ key, output: 0 }])
+    expect(now.nodes[key]!.signal!.peak).toBeGreaterThan(0.1)
+    expect(now.scopes[`${key}|0`]?.wave.some((x) => Math.abs(x) > 0.1)).toBe(true)
+  })
+  const { streamOut } = (await live()).nodes[key]!
+  expect(streamOut).toMatchObject({ channels: 2, tracks: 1, live: true })
+  // a helper of the runtime is no node of the graph
+  expect(state.report.nodes.map((n) => n.type)).not.toContain('MediaStreamAudioSourceNode')
+})
+
+test('a media element tells how it plays', async () => {
+  const state = await sound(`
+const ctx = new AudioContext();
+const player = new Audio();
+player.loop = true;
+player.playbackRate = 1.5;
+const source = new MediaElementAudioSourceNode(ctx, { mediaElement: player });
+source.connect(ctx.destination);
+`)
+  const { media } = (await live()).nodes[keyOf(state, 'MediaElementAudioSourceNode')]!
+  expect(media).toMatchObject({ state: 'paused', loop: true, playbackRate: 1.5, name: '' })
+})
+
 test('a silent run has contexts with no output', async () => {
   await sound(TONE, { silent: true })
   const now = await live()

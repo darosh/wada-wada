@@ -20,11 +20,7 @@ import * as config from './icons.config.ts'
 export const TEXTS = ['Tip', 'Info']
 
 /** Types that have no node kind: the picture of the view if it has one, else its short name. */
-export const NAMED = [
-  'ScriptProcessorNode',
-  'MediaElementAudioSourceNode',
-  'MediaStreamAudioDestinationNode',
-]
+export const NAMED = ['ScriptProcessorNode']
 
 /**
  * The types with icons that are not in `kinds`: what a class of the code can be, each with
