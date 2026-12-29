@@ -43,15 +43,15 @@
          cx="5"
          cy="5"
          r="4"
-         fill="#00bcff"
+         fill="#4493f8"
          id="circle1" />
     </marker>
     <style
        id="style1">
-      .t { fill: #00bcff; font-weight: 600; }
-      .l { stroke: #00bcff; stroke-width: 2; fill: none; marker-end: url(#dot); }
-      .r { stroke: #00bcff; stroke-width: 2; fill: none; stroke-dasharray: 6 5; }
-      .bg { fill: #000; fill-opacity: .8; stroke: #00bcff; stroke-width: 1.5; }
+      .t { fill: #4493f8; font-weight: 600; }
+      .l { stroke: #4493f8; stroke-width: 2; fill: none; marker-end: url(#dot); }
+      .r { stroke: #4493f8; stroke-width: 2; fill: none; stroke-dasharray: 6 5; }
+      .bg { fill: #000; fill-opacity: .8; stroke: #4493f8; stroke-width: 1.5; }
     </style>
   </defs>
   <rect
