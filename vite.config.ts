@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite-plus'
 
-const ignorePatterns = ['doc/**', 'examples/**']
+const ignorePatterns = ['doc/**', 'examples/**', 'apps/web/assets/icons/**']
 
 export default defineConfig({
   staged: {
