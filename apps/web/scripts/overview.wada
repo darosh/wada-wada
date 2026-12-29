@@ -1,5 +1,5 @@
 # The shot of the overview: composite-fx, black and white, the editor open, the signals running.
-hide info
+show info
 show hud
 theme bw
 load example composite-fx
