@@ -45,3 +45,17 @@ level.connect(ctx.destination);
   expect(off['slider:loose']).toEqual(['value'])
   expect(off['slider:driven']).toEqual(['value'])
 }, 30_000)
+
+test('the device of an input or an output is not locked by how the code makes its node', async () => {
+  // made by an assignment, which has no declaration to write a value to
+  const code = `let ctx;
+ctx = new AudioContext();
+const osc = new OscillatorNode(ctx);
+osc.connect(ctx.destination);
+`
+  const made = (session = new Session())
+  await made.warmup(code)
+  const off = lockedValues(made, { document: code } as Editor)
+  expect(off.destination).not.toContain('device')
+  expect(lockedValues(made, undefined).destination).not.toContain('device')
+}, 30_000)

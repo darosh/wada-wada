@@ -96,8 +96,11 @@ function lockedNow(session: Session, editor: Editor | undefined) {
           ? params.filter((param) => fixedParam(editor.document, session.graph, param, id))
           : params),
         ...(editor
-          ? props.filter((prop) => fixedProp(editor.document, session.graph, prop, id))
-          : props),
+          ? props.filter(
+              // the device is of the browser, chosen apart from the code, which never says it
+              (prop) => prop !== 'device' && fixedProp(editor.document, session.graph, prop, id),
+            )
+          : props.filter((prop) => prop !== 'device')),
       ]
       return [[id, off]]
     }),
