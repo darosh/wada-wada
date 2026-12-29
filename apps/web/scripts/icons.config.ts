@@ -28,6 +28,8 @@ export const values: Record<string, object> = {
   },
   AudioWorkletNode: { gain: 0.5, rate: 2 },
   Wam: {},
+  Jig: { gain: 0.5, rate: 2 },
+  Instrument: {},
   Composite: {},
   ChannelMergerNode: { inputs: 6 },
   ChannelSplitterNode: { outputs: 6 },
@@ -65,6 +67,3 @@ export const values: Record<string, object> = {
 
 /** Laid over `values` of a type, key by key: for an icon that does not look good by default. */
 export const overrides: Record<string, object> = {}
-
-/** For a wide node: from its middle to its end, in discs. The icon is a square, so nothing is wide. */
-export const reaches: Record<string, number> = { Keyboard: 1 }
