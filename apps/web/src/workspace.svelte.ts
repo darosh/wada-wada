@@ -242,14 +242,7 @@ export class Workspace {
     const stale = this.edited
     if ((stale || !session.ready) && !isMetaEdit(edit)) return false
     this.#added = undefined
-    if (
-      !this.pen &&
-      !this.#saving &&
-      source === 'user' &&
-      edit.type === 'setParam' &&
-      !isInMeta(edit.node)
-    )
-      return this.#keepInRuntime(edit)
+    if (this.#staysInRuntime(edit, source)) return this.#keepInRuntime(edit)
     const applied = applyEdit(this.code, session.graph, edit)
     if (!applied.ok) {
       this.refused = applied.reason
@@ -313,6 +306,17 @@ export class Workspace {
       this.#saving = false
     }
     return { params, nodes: written.size }
+  }
+
+  /** A value the user sets with editing off, which goes to what plays and not into the text. */
+  #staysInRuntime(edit: Edit, source: ChangeSource): edit is Extract<Edit, { type: 'setParam' }> {
+    return (
+      !this.pen &&
+      !this.#saving &&
+      source === 'user' &&
+      edit.type === 'setParam' &&
+      !isInMeta(edit.node)
+    )
   }
 
   /** The pen is off: the value goes to what plays and not into the text. False, with a reason, when it can't. */

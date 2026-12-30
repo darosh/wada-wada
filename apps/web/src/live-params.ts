@@ -5,11 +5,14 @@ import {
   choicesOf,
   paramEditing,
   propEditing,
+  sliderEdit,
   sliderReads,
   variableSlidersOf,
   type Graph,
   type GraphNode,
 } from '@wada-wada/graph'
+import { isInMeta } from './apply.ts'
+import type { Session } from './session.svelte.ts'
 
 /** A document and the graph made from it, whose source links point into it. */
 export interface Version {
@@ -120,4 +123,38 @@ export function variableParams(
 export function runsAgain(version: Version, variable: string, names: (node: string) => string[]) {
   const { params, once } = sliderReads(version.code, variable)
   return once || params > variableParams(version, variable, names).length
+}
+
+/**
+ * A slider that is being dragged tries its value on what plays: a Variable slider gives it to the
+ * variable and to the params that only it sets, a Parameter slider to its target.
+ */
+export function previewSlider(
+  session: Session,
+  code: string,
+  slider: string,
+  name: string,
+  chosen: number,
+  names: (node: string) => string[],
+) {
+  const event = session.graph.nodes.find((n) => n.id === slider)?.event
+  const variable = event?.kind === 'slider' ? event.variable : undefined
+  if (variable !== undefined) {
+    if (name !== 'value') return
+    session.setVariable(variable, chosen)
+    const version = { code, graph: session.graph }
+    for (const { node, param } of variableParams(version, variable, names))
+      void session.setParam(node, param, chosen)
+    return
+  }
+  const { node, param, value } = sliderEdit(session.graph, {
+    type: 'setParam',
+    node: slider,
+    param: name,
+    value: chosen,
+  })
+  if (isInMeta(node)) return
+  const { main, live } = paramEditing(code, session.graph, node, param)
+  if (live) void session.setParam(node, param, value)
+  if (main) session.preview(main.start, value)
 }

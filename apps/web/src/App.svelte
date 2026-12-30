@@ -15,7 +15,6 @@
     constructorProps,
     fileLabel,
     nodeTypes,
-    paramEditing,
     sliderEdit,
     propEditing,
     readMeta,
@@ -73,6 +72,7 @@
   import Instruments from './Instruments.svelte'
   import MidiInputs from './MidiInputs.svelte'
   import { downloadText, toggleFullscreen } from './browser.ts'
+  import { plural } from './plural.ts'
   import { openScriptLink, shareScript } from './script-link.ts'
   import { createClipboard } from './clipboard.ts'
   import { lockedValues } from './locked-values.ts'
@@ -94,8 +94,7 @@
     isFocusEditorKey,
   } from './keys.ts'
   import { installAgent } from './agent/index.ts'
-  import { isInMeta } from './apply.ts'
-  import { variableParams } from './live-params.ts'
+  import { previewSlider } from './live-params.ts'
   import {
     hasNotes,
     keyboardsOf,
@@ -557,11 +556,6 @@
     return apply(edit)
   }
 
-  /** The variable of a Variable slider. */
-  const variableOf = (id: string) => {
-    const event = session.graph.nodes.find((n) => n.id === id)?.event
-    return event?.kind === 'slider' ? event.variable : undefined
-  }
   const paramNames = (id: string) => Object.keys(session.live[id]?.params ?? {})
 
   const editor = $derived<GraphEditor | undefined>(
@@ -569,28 +563,8 @@
       ? {
           document: workspace.code,
           edit: (edit) => (edit.type === 'setProp' ? setProp(edit) : void apply(edit)),
-          preview: (slider, name, chosen) => {
-            const variable = variableOf(slider)
-            if (variable !== undefined) {
-              if (name !== 'value') return
-              session.setVariable(variable, chosen)
-              const version = { code: workspace.code, graph: session.graph }
-              for (const { node, param } of variableParams(version, variable, paramNames))
-                void session.setParam(node, param, chosen)
-              return
-            }
-            // a Parameter slider tries its value on its target
-            const { node, param, value } = sliderEdit(session.graph, {
-              type: 'setParam',
-              node: slider,
-              param: name,
-              value: chosen,
-            })
-            if (isInMeta(node)) return
-            const { main, live } = paramEditing(workspace.code, session.graph, node, param)
-            if (live) session.setParam(node, param, value)
-            if (main) session.preview(main.start, value)
-          },
+          preview: (slider, name, chosen) =>
+            previewSlider(session, workspace.code, slider, name, chosen, paramNames),
         }
       : undefined,
   )
@@ -837,9 +811,7 @@
     const done = workspace.saveParams()
     if ('reason' in done) return say(`Parameters not saved: ${done.reason}`)
     if (!done.params) return say('No parameters to save: the code has their values')
-    const s = (n: number) => (n === 1 ? '' : 's')
-    const text = `Saved ${done.params} parameter${s(done.params)} of ${done.nodes} node${s(done.nodes)}`
-    say(text)
+    say(`Saved ${plural(done.params, 'parameter')} of ${plural(done.nodes, 'node')}`)
   }
 
   function toggleRun() {
