@@ -7,7 +7,7 @@ import { seeded, splineAt, stepSpring, turnTo, type Spring } from './autopilot-m
 import { AUTOPILOT, CAMERA, TILT } from './config.ts'
 import { ease } from './ease.ts'
 import { Move, moveMs, type Rates } from './move.ts'
-import { pickShot, type Pose, type Shot, type ShotKind, type Spot } from './shots.ts'
+import { floorReach, pickShot, type Pose, type Shot, type ShotKind, type Spot } from './shots.ts'
 
 /** A node as the view knows it: where it is, and what it is. What it does comes from the live values. */
 export type Place = Pick<Spot, 'id' | 'x' | 'y' | 'z' | 'floor' | 'generator' | 'constant'> & {
@@ -32,6 +32,9 @@ const KEYS = ['x', 'y', 'z', 'reach', 'tilt', 'yaw'] as const
 const LONGEST = 12_000
 /** The stiffness of the way back, per second: it settles in about `back`. */
 const settle = () => 10_000 / AUTOPILOT.back
+
+/** How soft the least reach is held, as a share of the reach: the corner where it takes hold is rounded over this. */
+const SOFT = 0.1
 
 const zero = (): Rates => ({ x: 0, y: 0, z: 0, reach: 0, tilt: 0, yaw: 0 })
 
@@ -148,7 +151,7 @@ export class Autopilot {
     const before = this.#raw()
     const aim = this.#aimAt(shot)
     this.#settle(before, aim, ms)
-    return this.#pose()
+    return this.#pose([...new Set(places.map((p) => p.z))])
   }
 
   /**
@@ -275,16 +278,22 @@ export class Autopilot {
     stepSpring(this.#springs[k], this.#carrots[k].value, omega, ms)
   }
 
-  #pose(): Pose {
+  /**
+   * The pose the camera takes. With the `floors` that have nodes, it never comes closer than
+   * `AUTOPILOT.minCells` allow: a move that starts with speed overshoots the reach of its shot.
+   * The limit is a smooth maximum of the logarithms: it is never below it, and the camera's
+   * speeding up has no jump where it takes hold.
+   */
+  #pose(floors: readonly number[] = []): Pose {
     const s = this.#springs
-    return {
-      x: s.x.value,
-      y: s.y.value,
-      z: s.z.value,
-      reach: Math.max(CAMERA.minDistance, s.reach.value),
-      tilt: Math.min(TILT.limit - 1, Math.max(0, s.tilt.value)),
-      yaw: s.yaw.value,
+    const tilt = Math.min(TILT.limit - 1, Math.max(0, s.tilt.value))
+    const z = s.z.value
+    let reach = Math.max(CAMERA.minDistance, s.reach.value)
+    if (floors.length) {
+      const [a, b] = [Math.log(reach), Math.log(floorReach(z, tilt, floors))]
+      reach = Math.exp((a + b + Math.hypot(a - b, SOFT)) / 2)
     }
+    return { x: s.x.value, y: s.y.value, z, reach, tilt, yaw: s.yaw.value }
   }
 
   #back(ms: number): Pose {

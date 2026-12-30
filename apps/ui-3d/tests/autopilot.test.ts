@@ -2,7 +2,8 @@ import type { NodeLive } from '@wada-wada/graph'
 import { describe, expect, it } from 'vite-plus/test'
 import { Autopilot, type Place } from '../src/autopilot.ts'
 import { seeded } from '../src/autopilot-math.ts'
-import { AUTOPILOT, CAMERA } from '../src/config.ts'
+import { dollyFor, lensFor } from '../src/camera-math.ts'
+import { AUTOPILOT, CAMERA, GRID } from '../src/config.ts'
 import type { Pose, Shot } from '../src/shots.ts'
 
 const start: Pose = { x: 3, y: -2, z: 0, reach: 30, tilt: 10, yaw: 0 }
@@ -54,6 +55,25 @@ const away = (a: Pose, b: Pose) =>
   Math.hypot(a.x - b.x, a.y - b.y, a.reach - b.reach, a.tilt - b.tilt)
 
 describe('Autopilot', () => {
+  it('never has fewer than the least cells on screen, also while a move overshoots', () => {
+    const pitch = GRID.cell * Math.sqrt(3)
+    for (const seed of [1, 2, 4]) {
+      const pilot = new Autopilot({ frame: () => frame, spots: () => places, random: seeded(seed) })
+      pilot.start(start)
+      for (const pose of run(pilot, 240_000)) {
+        const lens = lensFor(pose.tilt, {
+          flat: CAMERA.topFov,
+          full: CAMERA.fov,
+          until: CAMERA.fovUntil,
+          curve: CAMERA.fovCurve,
+        })
+        const cells =
+          (2 * pose.reach * dollyFor(lens, CAMERA.fov) * Math.tan((lens * Math.PI) / 360)) / pitch
+        expect(cells).toBeGreaterThanOrEqual(AUTOPILOT.minCells - 1e-6)
+      }
+    }
+  })
+
   it('flies a far shot no faster than a near one: its speed is held to the pace of the config', () => {
     const far = Array.from({ length: 4 }, (_, i) => place(i ? `n${i}` : 'osc', i * 400, 0))
     const pilot = make({ spots: () => far })
