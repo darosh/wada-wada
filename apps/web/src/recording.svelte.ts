@@ -152,7 +152,7 @@ export class Recording {
   #ended(name: string | undefined) {
     this.#take = undefined
     clearInterval(this.#clock)
-    this.#finish(name, 'the run ended, ')
+    this.#finish(name, '')
   }
 
   #finish(name: string | undefined, why = '') {

@@ -43,10 +43,11 @@
     pointer-events: none;
   }
   .dot {
-    width: 9px;
-    height: 9px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
     background: var(--rec);
+    margin-top: 2px;
   }
   .dot.hollow {
     background: none;
