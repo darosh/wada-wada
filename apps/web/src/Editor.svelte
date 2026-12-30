@@ -1,5 +1,6 @@
 <script lang="ts">
   // The code, in Monaco, which is loaded when the editor is first shown.
+  import { splitFiles } from '@wada-wada/graph'
   import { themeOf, type ThemeName } from '@wada-wada/ui-3d'
   import { onMount, untrack } from 'svelte'
   import Loader from './Loader.svelte'
@@ -158,9 +159,14 @@
     if (gone) return
     const { monaco } = library
     library.paint(untrack(() => theme))
+    // a file name of its own: without an extension TypeScript has to guess what kind of file it reads
+    const model = monaco.editor.createModel(
+      untrack(() => value),
+      'typescript',
+      monaco.Uri.parse('file:///main.ts'),
+    )
     const editor = monaco.editor.create(host, {
-      value: untrack(() => value),
-      language: 'javascript',
+      model,
       automaticLayout: true,
       fontSize: 12,
       minimap: { enabled: false },
@@ -278,6 +284,14 @@
   })
 
   $effect(() => loaded?.library.paint(theme))
+
+  // a document with a TypeScript file in it is AssemblyScript: its types are there
+  const assembly = $derived(splitFiles(value).some((s) => s.file.endsWith('.ts')))
+  $effect(() => {
+    const on = assembly
+    // the editor works without these types: a failure is not shown in its place
+    loaded?.library.assemblyScript(on).catch((error) => console.warn(error))
+  })
 
   let opened = untrack(() => generation)
   $effect(() => {

@@ -1775,6 +1775,8 @@ export function frame(
 
   // virtual files: the blob URLs must be made inside the iframe
   const files = new Map<string, string>()
+  /** The text of each of them, for `import text from './name?raw'`. */
+  const fileTexts = new Map<string, string>()
   const blobUrl = (source: string) =>
     URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
   const { addModule } = AudioWorklet.prototype
@@ -2381,7 +2383,11 @@ export function frame(
       if (global.speechSynthesis) global.speechSynthesis.speak = () => {}
     }
     if (request.libraryTweaks) library = createLibraries(host)
-    for (const [name, source] of Object.entries(request.files)) files.set(name, blobUrl(source))
+    fileTexts.clear()
+    for (const [name, source] of Object.entries(request.files)) {
+      files.set(name, blobUrl(source))
+      fileTexts.set(name, source)
+    }
     // no import map: a frame that has loaded modules may not take one any more
     let { code } = request
     code = await withLibraries(code, request.libraries)
@@ -2414,9 +2420,28 @@ export function frame(
       (_, before, quote, name) => `${before}${quote}${libraryUrls.get(name)}${quote}`,
     )
   }
-  async function withLibraries(code: string, sources: LibrarySource[] | undefined) {
-    await loadLibraries(sources)
-    return pointAtLibraries(code)
+  /** The modules that give the text of a file, by the text: one blob each, as long as the text is the same. */
+  const rawUrls = new Map<string, string>()
+  /**
+   * `import text from './name?raw'` (or `import('./name?raw')`) of a file of the document, a section such as
+   * `/// name`, gives its text as the default export. The address is changed for the blob of a module that has
+   * it, so that the import stays one, on the same line.
+   */
+  function pointAtRaw(code: string) {
+    if (!fileTexts.size || !code.includes('?raw')) return code
+    return code.replace(
+      /(\bfrom\s*|\bimport\s*\(?\s*)(['"`])(?:\.\/)?([^'"`?]+)\?raw\2/g,
+      (found, before, quote, name) => {
+        const text = fileTexts.get(name)
+        if (text === undefined) return found
+        if (!rawUrls.has(text)) rawUrls.set(text, blobUrl(`export default ${JSON.stringify(text)}`))
+        return `${before}${quote}${rawUrls.get(text)}${quote}`
+      },
+    )
+  }
+  async function withLibraries(code: string, libs: LibrarySource[] | undefined) {
+    await loadLibraries(libs)
+    return pointAtRaw(pointAtLibraries(code))
   }
 
   /** Runs what the document got at its end, in a module that has the names of the first one. */

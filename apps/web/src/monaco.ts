@@ -14,26 +14,28 @@ self.MonacoEnvironment = {
     label === 'javascript' || label === 'typescript' ? new TypeScriptWorker() : new EditorWorker(),
 }
 
-// types of the browser, Web Audio with them, also for plain JavaScript
-typescript.javascriptDefaults.setCompilerOptions({
-  allowJs: true,
-  allowNonTsExtensions: true,
-  checkJs: true,
-  strict: false,
-  target: typescript.ScriptTarget.ESNext,
-  module: typescript.ModuleKind.ESNext,
-})
-typescript.javascriptDefaults.setDiagnosticsOptions({
-  // what is imported comes from a CDN or the sandbox: there is nothing to find here.
-  // And the code runs as a module, with `await` at its top, also without an import.
-  diagnosticCodesToIgnore: [1375, 1378, 2306, 2307, 2792, 7016, 2556],
-  noSuggestionDiagnostics: true,
-})
+// types of the browser, Web Audio with them. The code is TypeScript in the editor, with or without
+// types in it, so the options are the same for both
+for (const defaults of [typescript.javascriptDefaults, typescript.typescriptDefaults]) {
+  defaults.setCompilerOptions({
+    allowJs: true,
+    allowNonTsExtensions: true,
+    checkJs: true,
+    strict: false,
+    target: typescript.ScriptTarget.ESNext,
+    module: typescript.ModuleKind.ESNext,
+  })
+  defaults.setDiagnosticsOptions({
+    // what is imported comes from a CDN or the sandbox: there is nothing to find here.
+    // And the code runs as a module, with `await` at its top, also without an import.
+    diagnosticCodesToIgnore: [1375, 1378, 2306, 2307, 2792, 7016, 2556],
+    noSuggestionDiagnostics: true,
+  })
+}
 
 // what the code finds that the types of the browser lack: the scope of a worklet, which
 // is a section of the document, and the global that Tone.js sets
-typescript.javascriptDefaults.addExtraLib(
-  `declare class AudioWorkletProcessor {
+const WADA_TYPES = `declare class AudioWorkletProcessor {
   constructor(options?: AudioWorkletNodeOptions)
   readonly port: MessagePort
 }
@@ -42,9 +44,44 @@ declare const currentFrame: number
 declare const currentTime: number
 declare const sampleRate: number
 declare const Tone: any
-`,
-  'file:///wada.d.ts',
-)
+`
+for (const defaults of [typescript.javascriptDefaults, typescript.typescriptDefaults])
+  defaults.addExtraLib(WADA_TYPES, 'file:///wada.d.ts')
+
+// The types of AssemblyScript (`i32`, `f32`, `StaticArray`, `Mathf`, `changetype`...), for a
+// document that has a TypeScript file in it. They are the standard library's own declarations,
+// text of a few hundred kilobytes, which is only fetched when there is such a document. They
+// share a program with the types of the browser, so a few names (`Math`) are declared twice:
+// the editor takes the first, and the errors would be in the declarations, which nobody opens.
+const ASSEMBLYSCRIPT_TYPES =
+  'https://cdn.jsdelivr.net/npm/assemblyscript@0.28.9/std/assembly/index.d.ts'
+let assemblyScriptText: Promise<string> | undefined
+let assemblyScriptLib: { dispose(): void } | undefined
+
+/** The types of AssemblyScript are there, or are not. */
+export async function assemblyScript(on: boolean) {
+  if (!on) {
+    assemblyScriptLib?.dispose()
+    assemblyScriptLib = undefined
+    return
+  }
+  if (assemblyScriptLib) return
+  assemblyScriptText ??= fetch(ASSEMBLYSCRIPT_TYPES).then((r) => {
+    if (!r.ok) throw new Error(`${ASSEMBLYSCRIPT_TYPES}: ${r.status}`)
+    return r.text()
+  })
+  const text = await assemblyScriptText.catch((error) => {
+    assemblyScriptText = undefined
+    throw error
+  })
+  // turned off while it was coming
+  if (assemblyScriptLib) return
+  assemblyScriptLib = typescript.typescriptDefaults.addExtraLib(
+    // (its `no-default-lib` would take the types of the browser and of ES away from the whole program)
+    text.replace(/^\/\/\/ <reference no-default-lib="true"\/>\s*$/m, ''),
+    'file:///node_modules/assemblyscript/std/assembly/index.d.ts',
+  )
+}
 
 /** The icons of the suggestions, in the colours of the code instead of the defaults. */
 function symbols({ code, shell, text }: ReturnType<typeof themeOf>) {
