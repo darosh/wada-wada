@@ -21,8 +21,8 @@ catalog:
   svelte: ^5.59.1
   svelte-check: ^4.7.8
   typescript: ~6.0.3
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
-  vite-plus: 1.11.1
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
+  vite-plus: 1.12.0
   loudness-worklet: 2.1.0
   midi-file: ^1.2.4
   '@tonaljs/chord-detect': ^4.12.0
