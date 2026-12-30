@@ -437,7 +437,7 @@ const GROUP_TITLES: Partial<Record<CategoryName, string>> = {
   instrument: 'Instruments',
 }
 /** The types that are not in a sub-menu, but on the menu itself. */
-const ROOT_TYPES = new Set<string>(['Tip', 'AnalyserNode'])
+const ROOT_TYPES = new Set<string>(['Tip', 'Info', 'AnalyserNode'])
 const addable = [...nodeTypes, ...eventTypes, ...compositeTypes]
 const menuGroups = Object.fromEntries(
   categoryNames.flatMap((category) => {

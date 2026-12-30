@@ -4,6 +4,7 @@
   // First prototype: in the DOM, in one SVG. Meant to move to the scene later.
   import { abbreviate, HEX_MENU, type Cell, type HexItem } from './hexmenu-config.ts'
   import { typed } from './keys.ts'
+  import { iconOf } from './node-icons.ts'
 
   interface Props {
     /** The node types that can be added now: what is not here is left out of the menu. */
@@ -167,6 +168,12 @@
   let last = { x: 0, y: 0, over: false }
 
   const size = HEX_MENU.size
+
+  /** The picture of the cell under the pointer, shown in the middle of the root menu. */
+  const icon = $derived.by(() => {
+    const type = hover ? levels[hover.level]?.cells[hover.index]?.item.type : undefined
+    return type ? iconOf(type) : undefined
+  })
 
   /** The menus that are open: the root, and the submenu of each folder that is open. */
   const levels = $derived.by((): Level[] => {
@@ -522,6 +529,10 @@
           </g>
         {/each}
       {/each}
+      {#if icon}
+        {@const d = 2 * (size - gap) * COS}
+        <image href={icon} x={-d / 2} y={-d / 2} width={d} height={d} />
+      {/if}
     </g>
   </svg>
 {/if}
