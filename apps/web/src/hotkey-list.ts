@@ -62,7 +62,10 @@ export const HOTKEYS: HotkeyGroup[] = [
       { keys: ['F'], what: 'Fullscreen' },
       { keys: ['T'], what: 'Next theme' },
       { keys: ['C'], what: 'Collapse the composite nodes' },
-      { keys: ['L'], what: 'Labels' },
+      {
+        keys: ['L'],
+        what: 'Labels (@label)',
+      },
       { keys: ['G'], what: 'Grid' },
       { keys: ['D'], what: 'Debug, the technical boxes' },
       { keys: ['W'], what: 'Wireframe' },

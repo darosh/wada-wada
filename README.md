@@ -154,17 +154,17 @@ The same list as Help > Hotkeys (<kbd>?</kbd>). Keys of the page work when no fi
 
 **View**
 
-| Key                                             | Does                         |
-| ----------------------------------------------- | ---------------------------- |
-| <kbd>F</kbd>                                    | Fullscreen                   |
-| <kbd>T</kbd>                                    | Next theme                   |
-| <kbd>C</kbd>                                    | Collapse the composite nodes |
-| <kbd>L</kbd>                                    | Labels                       |
-| <kbd>G</kbd>                                    | Grid                         |
-| <kbd>D</kbd>                                    | Debug, the technical boxes   |
-| <kbd>W</kbd>                                    | Wireframe                    |
-| <kbd>O</kbd>                                    | Balls                        |
-| <kbd>Shift + Up</kbd> / <kbd>Shift + Down</kbd> | Tilt the camera              |
+| Key                                             | Does                                                 |
+| ----------------------------------------------- | ---------------------------------------------------- |
+| <kbd>F</kbd>                                    | Fullscreen                                           |
+| <kbd>T</kbd>                                    | Next theme                                           |
+| <kbd>C</kbd>                                    | Collapse the composite nodes                         |
+| <kbd>L</kbd>                                    | Labels ([@label](./FILE_FORMAT.md#composite-labels)) |
+| <kbd>G</kbd>                                    | Grid                                                 |
+| <kbd>D</kbd>                                    | Debug, the technical boxes                           |
+| <kbd>W</kbd>                                    | Wireframe                                            |
+| <kbd>O</kbd>                                    | Balls                                                |
+| <kbd>Shift + Up</kbd> / <kbd>Shift + Down</kbd> | Tilt the camera                                      |
 
 **Playing**
 
