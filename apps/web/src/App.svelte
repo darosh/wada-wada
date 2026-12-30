@@ -3,14 +3,12 @@
     bypassable,
     eventTypes,
     findAt,
-    isEventNode,
     mixable,
     mixMarks,
     soloToggled,
     stateIn,
     toggled,
     cablesBehind,
-    collapseGraph,
     classLabels,
     compositeTypes,
     type CompositeType,
@@ -24,8 +22,6 @@
     tipsOf,
     infoNodes,
     removalReason,
-    sourcesOf,
-    wiringReason,
     type Edit,
     type EventType,
     type NodeType,
@@ -80,7 +76,7 @@
   import { openScriptLink, shareScript } from './script-link.ts'
   import { createClipboard } from './clipboard.ts'
   import { lockedValues } from './locked-values.ts'
-  import { shownGraph } from './shown-graph'
+  import { viewGraph } from './shown-graph'
   import { createNotePlayer, scheduleNotes } from './note-player.ts'
   import { createNoteLog } from './notelog.ts'
   import Loader from './Loader.svelte'
@@ -93,7 +89,18 @@
   import { installAgent } from './agent/index.ts'
   import { isInMeta } from './apply.ts'
   import { variableParams } from './live-params.ts'
-  import { rangeOfParam } from './slider-range.ts'
+  import {
+    hasNotes,
+    keyboardsOf,
+    marksOf,
+    midiInputsOf,
+    nextInRing,
+    rangeBetween,
+    removalOf,
+    scopeTargetOf,
+    typeOverOf,
+    unwiredOf,
+  } from './app-derive.ts'
   import { Session } from './session.svelte.ts'
   import { Workspace } from './workspace.svelte.ts'
   import View3d from './View3d.svelte'
@@ -349,17 +356,8 @@
   const button = refreshState(session, workspace)
 
   /** A node is watched at its output, a cable at the output it comes from. */
-  const target = (id: string): ScopeTarget | undefined => {
-    // a cable of the collapsed view is watched where the cable of the code comes from
-    const edge = session.graph.edges.find((e) => e.id === (cablesOf(id)[0] ?? id))
-    if (edge)
-      return /event|tip/.test(edge.kind) ? undefined : { node: edge.from, output: edge.output }
-    const node = session.graph.nodes.find((n) => n.id === id)
-    // notes have no signal to look at, nor has a plugin that only sends them
-    return node && !isEventNode(node) && !(node.midi && !node.outputs)
-      ? { node: id, output: 0 }
-      : undefined
-  }
+  const target = (id: string): ScopeTarget | undefined =>
+    scopeTargetOf(session.graph, id, cablesOf(id))
   // notes have no signal, but they can be looked at and removed
   const inspected = $derived(
     workspace.selected
@@ -386,18 +384,7 @@
   const noteLog = createNoteLog()
   /** The selected node is one that has notes to show. */
   const midiLead = $derived(
-    showMidi &&
-      lead !== undefined &&
-      session.graph.nodes.some(
-        (n) =>
-          n.id === lead &&
-          (!!n.midi?.out ||
-            ['MidiIn', 'MidiOut', 'MidiMonitor', 'Keyboard', 'Pad', 'Instrument', 'Clip'].includes(
-              n.type,
-            )),
-      )
-      ? lead
-      : undefined,
+    showMidi && lead !== undefined && hasNotes(session.graph, lead) ? lead : undefined,
   )
   const leadAt = $derived(lead === undefined ? undefined : target(lead))
   const leadFresh = $derived(leadAt && session.playing ? session.scopes[scopeId(leadAt)] : null)
@@ -428,26 +415,6 @@
   // while a run is under way, the graph on screen may be of the text before it
   const linked = $derived(session.ready && !button.edited)
   /** The text of a tip that is picked alone, for the user to type over: selected in the code. */
-  const typeOver = $derived.by(() => {
-    const [id, ...more] = workspace.selected
-    const { source } =
-      (id?.startsWith('tip:') && !more.length && tips.find((t) => t.id === id)) || {}
-    if (!id || !source) return undefined
-    // the text of a tip of the block is a string: inside its quotes, so typing keeps them
-    const quoted = +!id.startsWith('tip:@')
-    return { start: source.start + quoted, end: source.end - quoted }
-  })
-  const marks = $derived(
-    workspace.selected.flatMap((id) =>
-      id.startsWith('tip:')
-        ? (tips.find((t) => t.id === id)?.source ?? [])
-        : id.startsWith('info:')
-          ? (infos.find((t) => t.id === id)?.source ?? [])
-          : linked
-            ? sourcesOf(shown, id)
-            : [],
-    ),
-  )
 
   const block = $derived(readMeta(workspace.code))
 
@@ -494,21 +461,19 @@
   const tips = $derived(tipsOf(workspace.code))
   /** The infos are those of the tags in the text, with what the running code said. */
   const infos = $derived(infoNodes(workspace.code, session.says))
-  const shown = $derived.by(() => {
-    const { nodes } = session.graph
-    // not before the graph is there: alone they would be laid out on a bare grid, under the loader
-    const waiting = !!session.loading || (!session.ready && !nodes.length)
-    return collapseGraph(
-      shownGraph(
-        session.graph,
-        workspace.code,
-        waiting ? [] : tips,
-        workspace.deleted,
-        waiting ? [] : infos,
-      ),
-      workspace.folded ? session.graph.nodes.filter((n) => n.members).map((n) => n.id) : [],
-    )
-  })
+  const shown = $derived(
+    viewGraph(
+      session.graph,
+      workspace.code,
+      tips,
+      infos,
+      workspace.deleted,
+      !!session.loading || (!session.ready && !session.graph.nodes.length),
+      workspace.folded,
+    ),
+  )
+  const typeOver = $derived(typeOverOf(workspace.selected, tips))
+  const marks = $derived(marksOf(workspace.selected, tips, infos, linked ? shown : undefined))
   $effect(() => {
     if (
       workspace.deleted.size &&
@@ -621,14 +586,9 @@
 
   const cablesOf = (id: string) => cablesBehind(session.graph, shown, id)
   /** The edit that the X in the corner makes: of the first selected node or cable. */
-  const removal = $derived.by(() => {
-    const [id] = workspace.selected
-    if (id === undefined || !editor) return
-    if (session.graph.nodes.some((n) => n.id === id)) return { type: 'delete', node: id } as const
-    // a cable of the collapsed view is one of the code, if it is made of one
-    const [cable, ...others] = cablesOf(id)
-    if (cable !== undefined && !others.length) return { type: 'disconnect', edge: cable } as const
-  })
+  const removal = $derived(
+    removalOf(session.graph, workspace.selected, cablesOf(workspace.selected[0] ?? ''), !!editor),
+  )
   /** Why the selected cannot be removed, or empty. */
   const whyKept = $derived(
     !removal
@@ -654,32 +614,16 @@
   })
 
   /** The range that a Parameter slider takes from what it is connected to. */
-  function rangeFor(from: string, to: string, param: string | undefined) {
-    const isSlider = session.graph.nodes.some((n) => n.id === from && n.type === 'Slider')
-    if (!isSlider || !param) return undefined
-    return rangeOfParam(param, session.live[to]?.params[param])
-  }
+  const rangeFor = (from: string, to: string, param: string | undefined) =>
+    rangeBetween(session.graph, from, param, param ? session.live[to]?.params[param] : undefined)
 
   /** The values of nodes in 3D that can't be changed, by node. */
   const locked = $derived(lockedValues(session, editor))
 
   /** The nodes that no cable can be drawn from or to, with why: say, a node made in a loop. */
-  const unwired = $derived(
-    editor
-      ? Object.fromEntries(
-          session.graph.nodes.flatMap(({ id }) => {
-            const why = wiringReason(editor.document, session.graph, id)
-            return why ? [[id, why]] : []
-          }),
-        )
-      : {},
-  )
+  const unwired = $derived(unwiredOf(session.graph, editor?.document))
   /** What the computer keyboard plays: the instruments of the selected keyboards of the graph. */
-  const keyboards = $derived(
-    workspace.selected.filter((id) =>
-      session.graph.nodes.some((n) => n.id === id && n.event?.kind === 'keyboard'),
-    ),
-  )
+  const keyboards = $derived(keyboardsOf(session.graph, workspace.selected))
   const player = createNotePlayer(session, noteLog, () => view3d)
   const { routed, playNote, releaseNote, glow } = player
   const scheduled = scheduleNotes(session, noteLog, player)
@@ -688,13 +632,7 @@
   })
 
   /** The MIDI nodes: each plays the instruments it is connected to, selected or not. */
-  const inputs = $derived(
-    session.graph.nodes.flatMap(({ id, event }) =>
-      event?.kind === 'midi'
-        ? [{ id, channel: event.channel, device: event.device, names: routed(id) }]
-        : [],
-    ),
-  )
+  const inputs = $derived(midiInputsOf(session.graph, routed))
 
   /** The notes held on keyboards of the 3D view. */
   const voices = createVoices(
@@ -822,17 +760,13 @@
 
   /** Loads the example or local file before or after this one: one ring, going round at the ends. */
   function step(by: 1 | -1) {
-    const ring = [
-      ...Object.keys(examples).map((example) => ({ example })),
-      ...slotList.map(({ n }) => ({ n })),
-    ]
-    if (!ring.length) return
-    const at = ring.findIndex((r) =>
-      'n' in r ? r.n === slot : slot === undefined && r.example === name,
+    const next = nextInRing(
+      Object.keys(examples),
+      slotList.map(({ n }) => n),
+      { slot, name },
+      by,
     )
-    // from nowhere, from the first or the last
-    const from = at < 0 && by < 0 ? 0 : at
-    const next = ring[(from + by + ring.length) % ring.length]!
+    if (!next) return
     if ('n' in next) openSlot(next.n)
     else pick(next.example)
   }

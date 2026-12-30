@@ -6,3 +6,14 @@
  */
 export const nearFor = (nearest: number) =>
   Number.isFinite(nearest) ? Math.max(0.1, nearest / 4) : 0.1
+
+/** How far the nearest of the centers is from a point. */
+export function nearestOf(
+  centers: Iterable<{ x: number; y: number; z: number }>,
+  from: { x: number; y: number; z: number },
+) {
+  let nearest = Infinity
+  for (const center of centers)
+    nearest = Math.min(nearest, Math.hypot(center.x - from.x, center.y - from.y, center.z - from.z))
+  return nearest
+}

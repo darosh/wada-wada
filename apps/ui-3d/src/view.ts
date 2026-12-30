@@ -2,7 +2,7 @@
 import type { NodeCell, NodeLive, Primitive } from '@wada-wada/graph'
 import { Plane, Vector3, type Pointer3DEvent } from '@pixi/3d'
 import { OrbitCamera } from '@pixi/3d/extras'
-import { Point, Ticker, UPDATE_PRIORITY } from 'pixi.js'
+import { Point } from 'pixi.js'
 import { CAMERA, FLOORS, MOTION, POINTER, TILT } from './config.ts'
 import { Glide } from './ease.ts'
 import { dollyFor, lensFor, nextTilt } from './camera-math.ts'
@@ -10,7 +10,7 @@ import { createFilm, type Film } from './film.ts'
 import { cameraInput } from './camera-input.ts'
 import type { Pose } from './shots.ts'
 import { createPanel } from './panel.ts'
-import { nearFor } from './depth.ts'
+import { nearestOf, nearFor } from './depth.ts'
 import { cursorCss, type CursorName } from './cursor.ts'
 import { cursorFor } from './target-cursor.ts'
 import { keepCamera, putBack, type KeptCamera } from './kept-camera.ts'
@@ -19,7 +19,9 @@ import { inletOf, isOutput, litGroupsOf, sayPorts, signature } from './view-math
 import { startApp } from './view-app.ts'
 import type { Frame } from './frame-watch.ts'
 import { createFrameGraph } from './frame-graph.ts'
-import { Flight } from './flight.ts'
+import { createRecordFrame } from './record-frame.ts'
+import { createFlightRun } from './flight-run.ts'
+import { cellQueries } from './cell-queries.ts'
 import { Gimbal } from './gimbal.ts'
 import { watchFrames } from './frame-watch.ts'
 import { gateRender, waking } from './render-gate.ts'
@@ -35,7 +37,6 @@ import { createDrag } from './drag.ts'
 import { Floor } from './floor.ts'
 import { groupsOf } from './group.ts'
 import { cellKey, fromWorld, type Hex } from './hex.ts'
-import { cellsOf, nearestShift, widthOf } from './footprint.ts'
 import { fits } from './connect.ts'
 import { boundsOf } from './frame-bounds.ts'
 import { createHud } from './hud.ts'
@@ -259,7 +260,7 @@ export async function createView(
     }
 
   /** Follows the hand at the camera (pan, wheel). */
-  const gimbal = new Gimbal(() => (shape ? CAMERA.gimbal : 0))
+  const gimbal = new Gimbal(() => (record.shape ? CAMERA.gimbal : 0))
 
   /** Puts the camera at a pose: where it looks, the floor, the tilt, the turn and the distance. */
   function putAt(pose: Pose) {
@@ -570,7 +571,7 @@ export async function createView(
 
   /** The tilt goes where it is asked: with a gimbal while recording, else in the time of `MOTION.tilt`. */
   const steerTilt = (degrees: number) =>
-    shape ? tilt.follow(degrees, CAMERA.gimbal) : tilt.to(degrees, MOTION.tilt)
+    record.shape ? tilt.follow(degrees, CAMERA.gimbal) : tilt.to(degrees, MOTION.tilt)
 
   const panel = createPanel(element, {
     tilt: (degrees) => {
@@ -709,16 +710,7 @@ export async function createView(
     labels.tags()
   }
 
-  /** A flight that is asked for: the path through the poses, and how long it has gone. */
-  let flight: { path: Flight; age: number } | undefined
-  /** Goes on with the flight, `ms` of the scene on. The autopilot is held off, so that it does not take over in the middle. */
-  const fly = (ms: number) => {
-    if (!flight) return
-    film?.adopt()
-    flight.age += ms
-    putAt(flight.path.at(flight.age))
-    if (flight.age >= flight.path.ms) flight = undefined
-  }
+  const flights = createFlightRun(poseNow, putAt, () => film?.adopt())
   hud.fps(Math.round(app.ticker.FPS))
   /** Since the frame rate was last written. */
   let since = 0
@@ -732,10 +724,10 @@ export async function createView(
     graph.layout(app.screen.height)
     tilt.tick(ticker.deltaMS)
     floorZ.tick(ticker.deltaMS)
-    fly(ticker.deltaMS)
+    flights.tick(ticker.deltaMS)
     film?.tick(ticker.deltaMS)
     // the autopilot or a flight has the camera: what the hand asked for is no more
-    if (film?.filming() || flight) gimbal.drop()
+    if (film?.filming() || flights.active) gimbal.drop()
     else if (orbit && gimbal.moving) {
       const at = { x: orbit.target.x, y: orbit.target.y, reach: reach.value }
       gimbal.tick(ticker.deltaMS, at)
@@ -756,11 +748,7 @@ export async function createView(
     aimCamera()
     drag.tick(ticker.deltaMS)
     seen().orient(view.camera.quaternion)
-    let nearest = Infinity
-    for (const center of seen().centers.values()) {
-      const { x, y, z } = view.camera.position
-      nearest = Math.min(nearest, Math.hypot(center.x - x, center.y - y, center.z - z))
-    }
+    const nearest = nearestOf(seen().centers.values(), view.camera.position)
     view.camera.near = nearFor(nearest)
     seen().tick(ticker.deltaMS, state?.playing ?? false)
     const offered = offers()
@@ -778,7 +766,7 @@ export async function createView(
     camera: view.camera,
     glides: [tilt, floorZ, yaw],
     busy: () => (state?.playing ?? false) || film?.busy() || gimbal.moving,
-    recorded: () => !!shape,
+    recorded: () => !!record.shape,
   })
 
   const project = ([x, y, z]: Vec3) => {
@@ -969,79 +957,20 @@ export async function createView(
   addEventListener('pointerup', letGo)
   setCursor('idle')
 
-  /** The time between the frames of a recorded picture, in ms. */
-  const frameMs = () => 1000 / (shape?.fps ?? 30)
-  // the time of a recorded picture goes by its frames: each is one frame of the video later than the
-  // one before, as the screen was late or early. This runs before all that moves by `deltaMS`.
-  app.ticker.add(
-    (ticker) => {
-      if (!shape) return
-      // as many frames of the video as there were between this one and the one before: the time of the
-      // scene is the time that goes by, in whole frames, and the sound is of that time
-      ticker.deltaMS = Math.max(1, Math.round(ticker.elapsedMS / frameMs())) * frameMs()
-      ticker.deltaTime = ticker.deltaMS * Ticker.targetFPMS
-    },
-    undefined,
-    UPDATE_PRIORITY.INTERACTION,
-  )
-  // The frames of a recorded picture are drawn on a schedule of their own: one is due every
-  // 33.3 ms from the one before, and the first refresh of the screen that is at it, or just short of
-  // it, draws it. The limit of the ticker (`maxFPS`) cannot do it: it counts from a frame that was
-  // drawn late, and so draws one early after, and the frames come 17 ms and 50 ms apart, in turns.
-  let due = 0
-  const update = app.ticker.update.bind(app.ticker)
-  app.ticker.update = (time = performance.now()) => {
-    if (shape) {
-      if (time + 4 < due) return
-      // on its schedule: the next is a frame after this one is due; the first, or one that fell behind, starts it again
-      due = due && time - due < frameMs() ? due + frameMs() : time + frameMs()
-    } else due = 0
-    update(time)
-  }
+  const record = createRecordFrame(app, element, panel)
   const graph = createFrameGraph(
     frames,
     () =>
       `${state?.playing ? 'playing' : 'stopped'}  nodes ${scene.cells.size}  selected ${state?.selected.length ?? 0}${film?.busy() ? '  film' : ''}`,
-    frameMs,
+    record.frameMs,
     poseNow,
   )
   app.stage.addChild(graph.root)
-  const baseResolution = app.renderer.resolution
-  let shape: { width: number; height: number; fps?: number } | undefined
-  /** Fits the box of the shape in the window, as large as it goes: it touches the window on one side at least. */
-  const fitShape = () => {
-    const { style } = element
-    if (!shape) {
-      style.inset = style.left = style.top = style.width = style.height = ''
-      app.renderer.resize(element.clientWidth, element.clientHeight, baseResolution)
-      return
-    }
-    const fit = Math.min(innerWidth / shape.width, innerHeight / shape.height)
-    // the width in whole pixels, and the height to the pixels of the shape, so the file is of its size
-    const width = Math.floor(shape.width * fit)
-    const height = (shape.height * width) / shape.width
-    Object.assign(style, {
-      inset: 'auto',
-      left: `${Math.floor((innerWidth - width) / 2)}px`,
-      top: `${Math.floor((innerHeight - height) / 2)}px`,
-      width: `${width}px`,
-      height: `${height}px`,
-    })
-    // the pixels of the size, on the box: the logical size stays the CSS size, as the pointer expects
-    app.renderer.resize(width, height, shape.width / width)
-  }
+  const queries = cellQueries(scene, () => pointed, written, currentFloor)
   const api: View = {
     diagnose: (on) => graph.show(on),
     afterDraw: frames,
-    setShape(next) {
-      if (!next && !shape) return
-      if (!shape) addEventListener('resize', fitShape)
-      shape = next
-      panel.pin(!!next)
-      // a picture that is recorded is drawn at its rate: the gate of the drawing sees to it
-      if (!next) removeEventListener('resize', fitShape)
-      fitShape()
-    },
+    setShape: record.set,
     update(next) {
       state = next
       sync()
@@ -1066,28 +995,10 @@ export async function createView(
     resetView: () => frame(),
     pose: poseNow,
     putAt(pose) {
-      flight = undefined
+      flights.cancel()
       putAt(pose)
     },
-    flyTo(pose, ms) {
-      const from = poseNow()
-      if (!from) return
-      const rest = { x: 0, y: 0, z: 0, reach: 0, tilt: 0, yaw: 0 }
-      if (!flight) {
-        flight = { path: new Flight(from, rest, rest, [{ pose, ms }]), age: 0 }
-        return
-      }
-      // one more pose on the way: the path goes on from where the camera is, as it moves, through the
-      // poses that are left, and then to this one
-      const { path, age } = flight
-      const { speed, push } = path.rates(age)
-      let end = 0
-      const left = path.stops.flatMap((stop) => {
-        end += stop.ms
-        return end > age ? [{ pose: stop.pose, ms: Math.min(stop.ms, end - age) }] : []
-      })
-      flight = { path: new Flight(path.at(age), speed, push, [...left, { pose, ms }]), age: 0 }
-    },
+    flyTo: flights.flyTo,
     autopiloting: () => film?.filming() ?? false,
     stepTilt(by) {
       film?.adopt()
@@ -1096,26 +1007,7 @@ export async function createView(
     shiftFloor(by) {
       const ids = (state?.selected ?? []).filter((id) => scene.cells.has(id))
       if (!ids.length) return
-      const floors = new Map(ids.map((id) => [id, scene.floorOf(id) + by]))
-      // seen from above nodes do not overlap, whatever the floor; the nodes that move leave their cells
-      const taken = new Set(scene.covered().map(cellKey))
-      for (const id of ids)
-        for (const h of cellsOf(scene.cells.get(id)!, scene.widthOf(id))) taken.delete(cellKey(h))
-      const shift = nearestShift(
-        ids.map((id) => ({
-          anchor: scene.cells.get(id)!,
-          width: scene.widthOf(id),
-          taken,
-        })),
-        { q: 0, r: 0 },
-        new Set(),
-      )
-      const cells = new Map(
-        ids.map((id) => {
-          const { q, r } = scene.cells.get(id)!
-          return [id, { q: q + shift.q, r: r + shift.r }] as const
-        }),
-      )
+      const { cells, floors } = queries.lifted(ids, by)
       scene.settleAll(cells, floors)
       for (const [id, cell] of cells) {
         dropped.set(id, cell)
@@ -1153,48 +1045,20 @@ export async function createView(
       cover()
       outline()
     },
-    freeCells(relative) {
-      const taken = new Set(scene.covered().map(cellKey))
-      const start = pointed ?? { q: 0, r: 0 }
-      const members = Object.values(relative).map(([q, r]) => ({ anchor: { q, r }, width: 1 }))
-      // next to the cell that was clicked
-      const by = nearestShift(members, { q: start.q + 1, r: start.r }, taken)
-      return Object.fromEntries(
-        Object.entries(relative).map(([id, [q, r]]) => [
-          id,
-          written('', { q: q + by.q, r: r + by.r }, currentFloor()),
-        ]),
-      )
-    },
+    ...queries,
     pointAt(clientX, clientY) {
       const { x, y } = place({ clientX, clientY } as PointerEvent)
       const cell = clickedCell(new Point(x, y))
       if (cell) pointed = cell
     },
     floor: currentFloor,
-    fits(cell, who) {
-      const node = 'node' in who ? who.node : undefined
-      const taken = new Set(scene.covered(node).map(cellKey))
-      const width = 'node' in who ? scene.widthOf(who.node) : widthOf(who.type)
-      return cellsOf({ q: cell[0], r: cell[1] }, width).every((h) => !taken.has(cellKey(h)))
-    },
-    freeCell(type, onFloor) {
-      const width = widthOf(type)
-      const taken = new Set(scene.covered().map(cellKey))
-      const free = (at: Hex) => cellsOf(at, width).every((h) => !taken.has(cellKey(h)))
-      // with nothing clicked yet: the first free cell to the right of all
-      const start = pointed ?? { q: 0, r: 0 }
-      for (let q = start.q; ; q++)
-        if (free({ q, r: start.r }))
-          return written('', { q, r: start.r }, onFloor ?? currentFloor())
-    },
     annotations: labels.named,
     locateEntry: (param) => hud.locate(param),
     get builds() {
       return builds
     },
     destroy() {
-      removeEventListener('resize', fitShape)
+      record.destroy()
       removeEventListener('pointerup', letGo)
       removeEventListener('pointerdown', startWire, { capture: true })
       removeEventListener('pointermove', wireMove)
