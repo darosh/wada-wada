@@ -32,6 +32,13 @@ export const isUndoKey = (event: KeyboardEvent) =>
   event.key.toLowerCase() === 'z' &&
   !typed(event)
 
+/** Mod+S anywhere: it would save the page of the browser. */
+export const isSaveKey = (event: KeyboardEvent) =>
+  (event.metaKey || event.ctrlKey) &&
+  !event.shiftKey &&
+  !event.altKey &&
+  event.key.toLowerCase() === 's'
+
 /** Shift+Escape anywhere but in the code: shows the editor if need be, and goes into it. */
 export const isFocusEditorKey = (event: KeyboardEvent) =>
   event.key === 'Escape' &&

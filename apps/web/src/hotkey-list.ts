@@ -47,6 +47,7 @@ export const HOTKEYS: HotkeyGroup[] = [
     title: 'Edit',
     rows: [
       { keys: ['Mod+Z'], what: 'Undo' },
+      { keys: ['Mod+S'], what: 'Write the values of the selected nodes, or all, into the code' },
       { keys: ['Mod+C'], what: 'Copy the selected nodes as code' },
       { keys: ['Mod+V'], what: 'Paste' },
       { keys: ['Delete', 'Backspace'], what: 'Delete the selected node or cable' },

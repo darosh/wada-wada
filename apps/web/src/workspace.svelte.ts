@@ -242,7 +242,13 @@ export class Workspace {
     const stale = this.edited
     if ((stale || !session.ready) && !isMetaEdit(edit)) return false
     this.#added = undefined
-    if (!this.pen && source === 'user' && edit.type === 'setParam' && !isInMeta(edit.node))
+    if (
+      !this.pen &&
+      !this.#saving &&
+      source === 'user' &&
+      edit.type === 'setParam' &&
+      !isInMeta(edit.node)
+    )
       return this.#keepInRuntime(edit)
     const applied = applyEdit(this.code, session.graph, edit)
     if (!applied.ok) {
@@ -263,6 +269,50 @@ export class Workspace {
     if (this.#added) this.selected = [this.#added]
     if (!stale && session.source !== undefined) this.#carry(edit, next, ramped)
     return true
+  }
+
+  /** Values are being written into the text whether or not the pen is on. */
+  #saving = false
+
+  /**
+   * Writes the values that differ from the text into it, also with the pen off: those of the
+   * selected nodes, or of all when none is selected. As one step to undo. Gives how many params of
+   * how many nodes were written, or why nothing could be.
+   */
+  saveParams(): { params: number; nodes: number } | { reason: string } {
+    const { session } = this
+    if (this.edited || !session.ready) return { reason: 'run the code first' }
+    const known = new Set(session.graph.nodes.map((n) => n.id))
+    const chosen = this.selected.filter((id) => known.has(id))
+    const ids = chosen.length ? chosen : [...known]
+    const written = new Set<string>()
+    let params = 0
+    this.#saving = true
+    try {
+      for (const id of ids) {
+        if (isInMeta(id)) continue
+        for (const [param, now] of Object.entries(session.live[id]?.params ?? {})) {
+          // the text and the graph are those after the last write
+          const editing = paramEditing(this.code, session.graph, id, param)
+          if (!editing.live || !(editing.main || editing.addable)) continue
+          const was = editing.main ? editing.main.value : now.default
+          if (Math.abs(was - now.value) <= 1e-6 * Math.max(1, Math.abs(now.value))) continue
+          if (
+            !this.apply(
+              { type: 'setParam', node: id, param, value: now.value },
+              'user',
+              params === 0,
+            )
+          )
+            continue
+          params++
+          written.add(id)
+        }
+      }
+    } finally {
+      this.#saving = false
+    }
+    return { params, nodes: written.size }
   }
 
   /** The pen is off: the value goes to what plays and not into the text. False, with a reason, when it can't. */

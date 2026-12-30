@@ -43,6 +43,7 @@ export type Flag =
   | 'fadeOut'
   | 'antialias'
   | 'editing'
+  | 'pen'
 
 /** What is true now: read when the menu is made, so that it is made again when this changes. */
 export interface MenuState {
@@ -94,6 +95,7 @@ export interface MenuActions {
   mute: () => void
   solo: () => void
   undo: () => void
+  saveParams: () => void
   remove: () => void
   floor: (by: 1 | -1) => void
   resetLayout: () => void
@@ -267,6 +269,9 @@ function editMenu(s: MenuState, a: MenuActions): MenuItem {
         disabled: !s.canUndo,
         run: a.undo,
       },
+      { kind: 'rule' },
+      { kind: 'action', label: 'Save parameters', hint: hotkey('Mod+S'), run: a.saveParams },
+      check(s, a, 'pen', 'Parameter editing'),
       { kind: 'rule' },
       // the clipboard events of the browser do these, and there is nothing to click for them
       { kind: 'info', label: 'Copy', hint: hotkey('Mod+C') },

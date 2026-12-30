@@ -85,7 +85,14 @@
   import HotkeysPanel from './HotkeysPanel.svelte'
   import SecurityLayer from './SecurityLayer.svelte'
   import WamLayer from './WamLayer.svelte'
-  import { isRunKey, keyAction, isUndoKey, isApplyKey, isFocusEditorKey } from './keys.ts'
+  import {
+    isRunKey,
+    keyAction,
+    isUndoKey,
+    isSaveKey,
+    isApplyKey,
+    isFocusEditorKey,
+  } from './keys.ts'
   import { installAgent } from './agent/index.ts'
   import { isInMeta } from './apply.ts'
   import { variableParams } from './live-params.ts'
@@ -177,6 +184,8 @@
 
   /** What is told in the corner: for 2 seconds at least, and until the user does something. */
   let notice = $state('')
+  /** A message that was said just before `notice`, in the same moment. */
+  let earlier = $state('')
   let noticeTimer: ReturnType<typeof setTimeout> | undefined
   let noticeAge: 'new' | 'armed' | 'old' = 'new'
   let noticeTouched = false
@@ -188,6 +197,8 @@
 
   function say(text: string) {
     clearTimeout(noticeTimer)
+    // said in the same moment: both are shown, the older above
+    earlier = noticeAge === 'new' ? notice : ''
     notice = text
     noticeAge = 'new'
     noticeTouched = false
@@ -195,13 +206,13 @@
     setTimeout(() => noticeAge === 'new' && (noticeAge = 'armed'))
     noticeTimer = setTimeout(() => {
       noticeAge = 'old'
-      if (noticeTouched) notice = ''
+      if (noticeTouched) notice = earlier = ''
     }, 2000)
   }
   /** Any key or press of the pointer. */
   function touch() {
     if (!notice || noticeAge === 'new') return
-    if (noticeAge === 'old') notice = ''
+    if (noticeAge === 'old') notice = earlier = ''
     else noticeTouched = true
   }
   /** The code is over the 3D view, which shows through it. */
@@ -821,6 +832,16 @@
     recordVideo: () => toggleRecording('video'),
   }
 
+  /** Writes the values that differ from the code into it, and says how many. */
+  function saveParams() {
+    const done = workspace.saveParams()
+    if ('reason' in done) return say(`Parameters not saved: ${done.reason}`)
+    if (!done.params) return say('No parameters to save: the code has their values')
+    const s = (n: number) => (n === 1 ? '' : 's')
+    const text = `Saved ${done.params} parameter${s(done.params)} of ${done.nodes} node${s(done.nodes)}`
+    say(text)
+  }
+
   function toggleRun() {
     // a silent run of an agent is not the user's to stop: running plays over it
     if (session.playing && !session.silent) session.stop()
@@ -836,6 +857,11 @@
     if (isUndoKey(event)) {
       event.preventDefault()
       undo()
+      return
+    }
+    if (isSaveKey(event)) {
+      event.preventDefault()
+      if (!event.repeat) saveParams()
       return
     }
     if (isApplyKey(event)) {
@@ -969,6 +995,7 @@
     diagnose: () => (diagnose = !diagnose),
     fadeOut: () => (fadeOut = !fadeOut),
     antialias: () => (antialias = !antialias),
+    pen: () => (workspace.pen = !workspace.pen),
     editing: () => {
       editing = !editing
       if (editing) void tick().then(() => editorView?.focus())
@@ -989,6 +1016,7 @@
     mute,
     solo,
     undo,
+    saveParams,
     remove: () => removal && apply(removal),
     floor: (by) => view3d?.shiftFloor(by),
     resetLayout: () => void apply({ type: 'place', cells: {} }),
@@ -1037,6 +1065,7 @@
           fadeOut,
           antialias,
           editing,
+          pen: workspace.pen,
         },
         fullscreen,
         folded: workspace.folded,
@@ -1424,6 +1453,7 @@
       <kbd>{hotkey('Esc')}</kbd>
     </span>{/if}
   {#each scenarios?.notes() ?? [] as n}<span class="note" data-note="scenario">{n}</span>{/each}
+  {#if earlier}<span class="note" data-note="earlier">{earlier}</span>{/if}
   {#if notice}<span class="note" data-note="notice">{notice}</span>{/if}
   {#if workspace.refused}<span class="note" data-note="refused">Not done: {workspace.refused}</span>
   {:else if block.error}<span class="note">{block.error}</span>
