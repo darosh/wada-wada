@@ -61,6 +61,12 @@ export class TechText {
       target: tag,
       frame: new Rectangle(0, 0, width, TECH.pixels),
       antialias: true,
+      resolution: 2,
+      textureSourceOptions: {
+        autoGenerateMipmaps: true,
+        scaleMode: 'linear',
+        mipmapFilter: 'linear',
+      },
     })
     tag.destroy({ children: true })
     this.#textures.set(key, texture)

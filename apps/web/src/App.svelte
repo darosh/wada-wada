@@ -235,6 +235,10 @@
   let agentSilent = $state(kept.silentAgent ?? true)
   /** The graph of the frames is drawn in a video recording. */
   let diagnose = $state(kept.diagnose ?? false)
+  /** A recorded sound ends with a long fade out. */
+  let fadeOut = $state(kept.fadeOut ?? true)
+  /** The 3D view smooths its edges while a video is armed or on. It is set when the view starts, so the view starts again. */
+  let antialias = $state(kept.antialias ?? false)
   /** How much of the notes of a dropped MIDI file must stay. */
   let midiFidelity = $state(kept.midiFidelity ?? 0.95)
   /** The shape of the picture of a video recording. */
@@ -294,6 +298,8 @@
       exclusiveSolo,
       silentAgent: agentSilent,
       diagnose,
+      fadeOut,
+      antialias,
       pen: workspace.pen,
       midiFidelity,
       shape,
@@ -315,6 +321,7 @@
       record: (action) => session.record(action),
       fps: () => videoFps,
       name: () => shownName,
+      fadeOut: () => fadeOut,
     },
     playing: () => session.playing && !session.silent,
     shape: () => shape,
@@ -1015,6 +1022,8 @@
     exclusiveSolo: () => (exclusiveSolo = !exclusiveSolo),
     agentSilent: () => (agentSilent = !agentSilent),
     diagnose: () => (diagnose = !diagnose),
+    fadeOut: () => (fadeOut = !fadeOut),
+    antialias: () => (antialias = !antialias),
     editing: () => {
       editing = !editing
       if (editing) void tick().then(() => editorView?.focus())
@@ -1080,6 +1089,8 @@
           exclusiveSolo,
           agentSilent,
           diagnose,
+          fadeOut,
+          antialias,
           editing,
         },
         fullscreen,
@@ -1138,105 +1149,112 @@
   onkeydowncapture={hud.wake}
 />
 
-<View3d
-  bind:this={view3d}
-  show={{
-    graph: shown,
-    selected: workspace.selected,
-    playing: session.playing,
-    errors: session.errors.length,
-    document: generation,
-    loading: session.loading,
-    cells: viewCells,
-    locked,
-    balls,
-    wireframe,
-    grid,
-    technical,
-    theme,
-    title:
-      slot !== undefined ? `Local #${slot}: ${shownName}` : name ? `Example: ${name}` : shownName,
-    hud: showFps && !recording.framed && (hud.awake || menuOpen),
-    autopilot,
-    flowFx,
-    autopilotSelects,
-    // the line to the scopes means nothing in a picture that has none of them
-    scopes:
-      autopilot && autopilotSelects && session.playing && !recording.framed
-        ? scopePlace.rect
-        : undefined,
-    faded: !hud.awake && !menuOpen,
-    inset: editing && !recording.framed ? panel : 0,
-    names,
-    types,
-    labels,
-    classLabels: classNames,
-    connectable: !!editor,
-    unwired,
-    muted: marks3d.muted,
-    bypassed: marks3d.bypassed,
-    silenced: marks3d.silenced,
-    soloed: marks3d.soloed,
-    closed: marks3d.closed,
-  }}
-  live={session.live}
-  onconnect={(from, to, param, ports) =>
-    apply({
-      type: 'connect',
-      from,
-      to,
-      param,
-      range: rangeFor(from, to, param),
-      // from the port for notes of a plugin to that of another: `a.connectMidi(b)` of the code
-      ...(ports?.from === 'out:note' && ports.to === 'in:note' ? { notes: true } : {}),
-    })}
-  onselect={select}
-  onmove={(cells) => apply({ type: 'place', cells })}
-  onpreview={(node, param, value) =>
-    node.startsWith('transport:') ? tempo(node, value) : editor?.preview(node, param, value)}
-  onbuilding={(on) => (laying = on)}
-  onedit={(node, param, value) => {
-    // the tempo of a transport is set while the code runs, and the code is not changed
-    if (node.startsWith('transport:')) return tempo(node, value)
-    chosen.push(sliderEdit(session.graph, { type: 'setParam', node, param, value }))
-    write()
-  }}
-  onprop={(node, prop, value) =>
-    node.startsWith('monitor:')
-      ? apply({ type: 'setProp', node, prop: 'mode', value })
-      : prop === 'thru' || node.startsWith('clip:')
-        ? apply({ type: 'setProp', node, prop, value })
-        : /^midi(out)?:/.test(node)
-          ? void devices.chooseMidi(node)
-          : prop === 'device' && devices.isInput(node)
-            ? void devices.chooseInput(node)
-            : prop === 'device'
-              ? void devices.chooseOutput(node)
-              : editor?.edit({ type: 'setProp', node, prop, value })}
-  onplay={(node, note) => {
-    noteLog.on(node, note)
-    voices.down(`${node} ${note}`, playedBy(node), note)
-  }}
-  onrelease={(node, note) => {
-    noteLog.off(node, note)
-    voices.up(`${node} ${note}`)
-  }}
-  onopen={(node) => session.openGuiOf(node)}
-  onclip={(node) => {
-    const clip = session.live[node]?.clip
-    if (clip)
-      session.clip(clip.id, clip.state === 'playing' || clip.state === 'queued' ? 'stop' : 'start')
-  }}
-  ontransport={(node) => {
-    const found = session.live[node]?.transport
-    if (found) session.transport(found.id, found.playing ? 'stop' : 'play')
-  }}
-  onfail={(error) => {
-    unavailable = error.message
-    // the code is all there is to show
-    editing = true
-  }}
-/>
+<!-- the edges are smoothed in a video only: the view starts again with the choice, where it was -->
+{#key antialias && recording.framed}
+  <View3d
+    bind:this={view3d}
+    antialias={antialias && recording.framed}
+    show={{
+      graph: shown,
+      selected: workspace.selected,
+      playing: session.playing,
+      errors: session.errors.length,
+      document: generation,
+      loading: session.loading,
+      cells: viewCells,
+      locked,
+      balls,
+      wireframe,
+      grid,
+      technical,
+      theme,
+      title:
+        slot !== undefined ? `Local #${slot}: ${shownName}` : name ? `Example: ${name}` : shownName,
+      hud: showFps && !recording.framed && (hud.awake || menuOpen),
+      autopilot,
+      flowFx,
+      autopilotSelects,
+      // the line to the scopes means nothing in a picture that has none of them
+      scopes:
+        autopilot && autopilotSelects && session.playing && !recording.framed
+          ? scopePlace.rect
+          : undefined,
+      faded: !hud.awake && !menuOpen,
+      inset: editing && !recording.framed ? panel : 0,
+      names,
+      types,
+      labels,
+      classLabels: classNames,
+      connectable: !!editor,
+      unwired,
+      muted: marks3d.muted,
+      bypassed: marks3d.bypassed,
+      silenced: marks3d.silenced,
+      soloed: marks3d.soloed,
+      closed: marks3d.closed,
+    }}
+    live={session.live}
+    onconnect={(from, to, param, ports) =>
+      apply({
+        type: 'connect',
+        from,
+        to,
+        param,
+        range: rangeFor(from, to, param),
+        // from the port for notes of a plugin to that of another: `a.connectMidi(b)` of the code
+        ...(ports?.from === 'out:note' && ports.to === 'in:note' ? { notes: true } : {}),
+      })}
+    onselect={select}
+    onmove={(cells) => apply({ type: 'place', cells })}
+    onpreview={(node, param, value) =>
+      node.startsWith('transport:') ? tempo(node, value) : editor?.preview(node, param, value)}
+    onbuilding={(on) => (laying = on)}
+    onedit={(node, param, value) => {
+      // the tempo of a transport is set while the code runs, and the code is not changed
+      if (node.startsWith('transport:')) return tempo(node, value)
+      chosen.push(sliderEdit(session.graph, { type: 'setParam', node, param, value }))
+      write()
+    }}
+    onprop={(node, prop, value) =>
+      node.startsWith('monitor:')
+        ? apply({ type: 'setProp', node, prop: 'mode', value })
+        : prop === 'thru' || node.startsWith('clip:')
+          ? apply({ type: 'setProp', node, prop, value })
+          : /^midi(out)?:/.test(node)
+            ? void devices.chooseMidi(node)
+            : prop === 'device' && devices.isInput(node)
+              ? void devices.chooseInput(node)
+              : prop === 'device'
+                ? void devices.chooseOutput(node)
+                : editor?.edit({ type: 'setProp', node, prop, value })}
+    onplay={(node, note) => {
+      noteLog.on(node, note)
+      voices.down(`${node} ${note}`, playedBy(node), note)
+    }}
+    onrelease={(node, note) => {
+      noteLog.off(node, note)
+      voices.up(`${node} ${note}`)
+    }}
+    onopen={(node) => session.openGuiOf(node)}
+    onclip={(node) => {
+      const clip = session.live[node]?.clip
+      if (clip)
+        session.clip(
+          clip.id,
+          clip.state === 'playing' || clip.state === 'queued' ? 'stop' : 'start',
+        )
+    }}
+    ontransport={(node) => {
+      const found = session.live[node]?.transport
+      if (found) session.transport(found.id, found.playing ? 'stop' : 'play')
+    }}
+    onfail={(error) => {
+      unavailable = error.message
+      // the code is all there is to show
+      editing = true
+    }}
+  />
+{/key}
 
 <div class="over" class:hidden={!editing} inert={!editing}>
   <main>

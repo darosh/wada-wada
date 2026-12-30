@@ -34,6 +34,10 @@ export interface Preferences {
   silentAgent: boolean
   /** The graph of the frames is drawn in a video recording. */
   diagnose: boolean
+  /** A recorded sound ends with a long fade out. */
+  fadeOut: boolean
+  /** The 3D view smooths its edges. */
+  antialias: boolean
   /** How much of the notes of a dropped MIDI file must stay, 0.5 to 1. */
   midiFidelity: number
   /** The shape of the picture of a video recording. */
@@ -71,6 +75,8 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
       'exclusiveSolo',
       'silentAgent',
       'diagnose',
+      'fadeOut',
+      'antialias',
       'pen',
     ] as const) {
       const value = (found as Record<string, unknown>)[key]

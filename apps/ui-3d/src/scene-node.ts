@@ -234,7 +234,7 @@ export function createNode(
       texture: kit.text.label(labelOf(type), palette.name),
       height: 2 * NODE.radius,
       position: { x: 0, y: slider ? NUMBER * NODE.radius : 0, z: NODE.depth / 2 + NODE.above },
-      alphaMode: 'mask',
+      alphaMode: 'blend',
       billboardMode: 'none',
     })
     face.addChild(label)

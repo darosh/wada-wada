@@ -30,6 +30,8 @@ const all: Preferences = {
   exclusiveSolo: false,
   silentAgent: true,
   diagnose: true,
+  fadeOut: false,
+  antialias: true,
   pen: false,
   midiFidelity: 0.8,
   shape: '9:16',

@@ -210,7 +210,7 @@ export class Scene implements ViewScene {
         width: TIP_BOX.width,
         height: TIP_BOX.height,
         position: { x: 0, y: 0, z: NODE.above },
-        alphaMode: 'mask',
+        alphaMode: 'blend',
         billboardMode: 'none',
       })
       node.face.addChild(sprite)

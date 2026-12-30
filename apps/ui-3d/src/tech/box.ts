@@ -84,7 +84,7 @@ export class TechBox {
       new Sprite3D({
         texture: Texture.EMPTY,
         position: { x: 0, y: (half[1] / TECH.row - y) * TECH.row, z: 2 * NODE.above },
-        alphaMode: 'mask',
+        alphaMode: 'blend',
         billboardMode: 'none',
       })
     this.#header = line(headerY)

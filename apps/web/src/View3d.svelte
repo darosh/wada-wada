@@ -1,11 +1,20 @@
+<script lang="ts" module>
+  import type { View } from '@wada-wada/ui-3d'
+
+  /** Where the camera was when the view before this one was taken down: the view that starts puts it back. */
+  let carried: ReturnType<View['pose']>
+</script>
+
 <script lang="ts">
   // The 3D view of the graph, filling its place.
   import type { NodeCell, NodeLive, Primitive } from '@wada-wada/graph'
-  import { createView, type View, type ViewState } from '@wada-wada/ui-3d'
-  import { onMount } from 'svelte'
+  import { createView, type ViewState } from '@wada-wada/ui-3d'
+  import { onMount, untrack } from 'svelte'
 
   interface Props {
     show: ViewState
+    /** The view smooths its edges; it is read when the view starts. */
+    antialias: boolean
     /** What the nodes are doing now, by id. */
     live: Record<string, NodeLive>
     onselect: (id: string | undefined, add: boolean) => void
@@ -39,6 +48,7 @@
   }
   let {
     show,
+    antialias,
     live,
     onselect,
     onmove,
@@ -74,20 +84,38 @@
       ontransport: (node) => ontransport(node),
       onopen: (node) => onopen(node),
       onconnect: (from, to, param, ports) => onconnect(from, to, param, ports),
+      antialias: untrack(() => antialias),
     }).then(
       (result) => {
         // it may arrive after this was taken down
         if (gone) result.destroy()
         // tests find nodes on screen with it
-        else view = made = Object.assign(element, { view: result }).view
+        else {
+          view = made = Object.assign(element, { view: result }).view
+          putBack(result)
+        }
       },
       (error) => !gone && onfail(error as Error),
     )
     return () => {
       gone = true
+      carried = made?.pose()
       made?.destroy()
     }
   })
+
+  /** The camera is framed with the first state that the view gets: puts it where it was then. */
+  function putBack(result: View) {
+    const pose = carried
+    carried = undefined
+    if (!pose) return
+    let tries = 0
+    const attempt = () => {
+      if (result.pose()) result.putAt(pose)
+      else if (++tries < 120) requestAnimationFrame(attempt)
+    }
+    requestAnimationFrame(attempt)
+  }
 
   /** The notes that are sent to a keyboard or a pad now, shown as a dot on its keys. */
   export function heard(node: string, notes: readonly number[]) {

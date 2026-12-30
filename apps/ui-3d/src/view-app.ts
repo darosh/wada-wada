@@ -4,11 +4,11 @@ import { DirectionalLight, View3D } from '@pixi/3d'
 import { Application, RendererType } from 'pixi.js'
 import type { Theme } from './theme.ts'
 
-export async function startApp(element: HTMLElement, first: Theme) {
+export async function startApp(element: HTMLElement, first: Theme, antialias = true) {
   const app = new Application()
   await app.init({
     resizeTo: element,
-    antialias: true,
+    antialias,
     autoDensity: true,
     resolution: Math.min(devicePixelRatio, 2),
     background: first.background,

@@ -129,6 +129,8 @@ export async function createView(
   element: HTMLElement,
   options: {
     onselect: (id: string | undefined, add: boolean) => void
+    /** The edges are smoothed; it cannot change later. Default on. */
+    antialias?: boolean
     /** The user dropped a node: the cell of every node. */
     onmove?: (cells: Record<string, NodeCell>) => void
     /** The boxes are being laid out, which takes a moment: shows it, and stops showing it. */
@@ -160,7 +162,7 @@ export async function createView(
 ): Promise<View> {
   let themed: ThemeName = 'neon'
   const first = themeOf(themed)
-  const { app, view } = await startApp(element, first)
+  const { app, view } = await startApp(element, first, options.antialias)
   const scene = new Scene(app.renderer, first)
   const tech = new TechScene(app.renderer, first)
   /**

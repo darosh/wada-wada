@@ -46,6 +46,8 @@ export interface CaptureSource {
   fps: () => FrameRate
   /** What the file is called, before its time: the name of the patch. */
   name: () => string
+  /** The sound ends with a long fade out. */
+  fadeOut: () => boolean
 }
 
 /** What there is to record is not there yet: the take is armed and waits for a run. */
@@ -59,18 +61,25 @@ export class NothingPlays extends Error {
 const POLL = 40
 /** The fade at each end of a take, in s, so that it does not start or end with a click. */
 export const FADE = 0.025
+/** The longer fade at the end of a take, in s, when the option is on. */
+export const FADE_OUT = 0.75
 
-/** Fades the start and the end of a take, in place: blocks of left and right alternating. */
-export function fadeBlocks(blocks: readonly Float32Array[], rate: number) {
+/**
+ * Fades the start and the end of a take, in place: blocks of left and right alternating.
+ * The end fades for `out` seconds, the start always for `FADE`.
+ */
+export function fadeBlocks(blocks: readonly Float32Array[], rate: number, out = FADE) {
   let frames = 0
   for (const block of blocks) frames += block.length / 2
   // never more than half of it each, or a short take would be silent
-  const length = Math.min(Math.round(FADE * rate), Math.floor(frames / 2))
-  if (!length) return
+  const half = Math.floor(frames / 2)
+  const head = Math.min(Math.round(FADE * rate), half)
+  const tail = Math.min(Math.round(out * rate), half)
+  if (!head && !tail) return
   let at = 0
   for (const block of blocks) {
     for (let i = 0; i < block.length / 2; i++, at++) {
-      const gain = Math.min(1, at / length, (frames - 1 - at) / length)
+      const gain = Math.min(1, head ? at / head : 1, tail ? (frames - 1 - at) / tail : 1)
       if (gain < 1) {
         block[2 * i] = block[2 * i]! * gain
         block[2 * i + 1] = block[2 * i + 1]! * gain
@@ -184,7 +193,7 @@ export async function startTake(
       const last = await source.record('stop')
       if (last) kept.push(...last.chunks)
       if (!kept.length) return undefined
-      fadeBlocks(kept, rate)
+      fadeBlocks(kept, rate, source.fadeOut() ? FADE_OUT : FADE)
       if (!file) return save(encodeFlac(kept, rate), 'flac', source.name())
       still?.()
       await Promise.all(adding)

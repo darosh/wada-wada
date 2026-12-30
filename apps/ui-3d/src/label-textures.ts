@@ -49,6 +49,12 @@ export class LabelTextures {
       target: tag,
       frame: new Rectangle(0, 0, LABEL.texture, LABEL.texture),
       antialias: true,
+      resolution: 2,
+      textureSourceOptions: {
+        autoGenerateMipmaps: true,
+        scaleMode: 'linear',
+        mipmapFilter: 'linear',
+      },
     })
     tag.destroy({ children: true })
     this.#textures.set(key, texture)
@@ -77,6 +83,12 @@ export class LabelTextures {
       target: tag,
       frame: new Rectangle(0, 0, SLIDER.texture, SLIDER.texture),
       antialias: true,
+      resolution: 2,
+      textureSourceOptions: {
+        autoGenerateMipmaps: true,
+        scaleMode: 'linear',
+        mipmapFilter: 'linear',
+      },
     })
     tag.destroy({ children: true })
     this.#textures.set(key, texture)
@@ -110,6 +122,12 @@ export class LabelTextures {
       target: tag,
       frame: new Rectangle(0, 0, TIP_PIXELS.width, TIP_PIXELS.height),
       antialias: true,
+      resolution: 2,
+      textureSourceOptions: {
+        autoGenerateMipmaps: true,
+        scaleMode: 'linear',
+        mipmapFilter: 'linear',
+      },
     })
     tag.destroy({ children: true })
     this.#textures.set(key, texture)

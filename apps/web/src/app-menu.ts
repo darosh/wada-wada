@@ -40,6 +40,8 @@ export type Flag =
   | 'exclusiveSolo'
   | 'agentSilent'
   | 'diagnose'
+  | 'fadeOut'
+  | 'antialias'
   | 'editing'
 
 /** What is true now: read when the menu is made, so that it is made again when this changes. */
@@ -394,6 +396,8 @@ function settingsMenu(s: MenuState, a: MenuActions): MenuItem {
             run: () => a.setVideoFps(rate),
           })),
           { kind: 'rule' as const },
+          check(s, a, 'fadeOut', 'Fade out'),
+          check(s, a, 'antialias', 'Anti-aliasing'),
           check(s, a, 'diagnose', 'Frame statistics'),
         ],
       },
