@@ -1,0 +1,55 @@
+<script lang="ts">
+  import { SHAPES, type Shape } from './capture.ts'
+  import type { Recording } from './recording.svelte.ts'
+
+  /** The sign of a recording in the top left, by the editor button: not on the canvas, so not in the file. */
+  let { recording, shape, left }: { recording: Recording; shape: Shape; left: number } = $props()
+</script>
+
+{#if recording.phase !== 'idle' || recording.note}
+  <div class="recording" data-recording={recording.phase} style:left="{left}px">
+    {#if recording.phase === 'armed'}
+      <span class="dot hollow"></span>REC armed, {recording.mode === 'video'
+        ? SHAPES[shape].width + '×' + SHAPES[shape].height
+        : 'sound'}
+    {:else if recording.phase === 'on'}
+      <span class="dot"></span>REC {Math.floor(recording.seconds / 60)}:{String(
+        recording.seconds % 60,
+      ).padStart(2, '0')}
+    {:else if recording.phase === 'saving'}
+      saving…
+    {:else}
+      {recording.note}
+    {/if}
+  </div>
+{/if}
+
+<style>
+  .recording {
+    position: fixed;
+    top: 12px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1;
+    letter-spacing: inherit;
+    color: var(--text);
+    /* it is over the picture, which can be of any colour */
+    text-shadow: 0 0 3px var(--page-bg);
+    pointer-events: none;
+  }
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--rec);
+  }
+  .dot.hollow {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--rec);
+  }
+</style>

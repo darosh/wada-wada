@@ -27,6 +27,8 @@
   --row-hover: #ffffff1c;
   /* the line of the menu that is the current one */
   --row-active: #999;
+  /* the sign of a recording: the dot and its ring, the one colour that is not gray */
+  --rec: #c10007;
 
   /* The honeycomb menu: what it uses is named by where, and starts out as the colours above. */
   /* the shape behind the cells of a menu */

@@ -31,8 +31,9 @@
     type NodeType,
   } from '@wada-wada/graph'
   import { scopeId, type ScopeTarget } from '@wada-wada/sandbox'
-  import { SHAPES, type FrameRate, type Mode, type Shape } from './capture.ts'
+  import type { FrameRate, Mode, Shape } from './capture.ts'
   import { Recording } from './recording.svelte.ts'
+  import RecordingSign from './RecordingSign.svelte'
   import { NameFlash } from './name-flash.svelte.ts'
   import { recall, remember } from './preferences.ts'
   import {
@@ -1488,28 +1489,7 @@
 <SecurityLayer {session} />
 <WamLayer {session} onsave={(node, state) => workspace.apply({ type: 'setState', node, state })} />
 
-{#if recording.phase !== 'idle' || recording.note}
-  <!-- in the top left, by the editor button: not on the canvas, so not in the file -->
-  <div
-    class="recording"
-    data-recording={recording.phase}
-    style:left="{(editing ? panel : 0) + 56}px"
-  >
-    {#if recording.phase === 'armed'}
-      <span class="dot hollow"></span>REC armed, {recording.mode === 'video'
-        ? SHAPES[shape].width + '×' + SHAPES[shape].height
-        : 'sound'}
-    {:else if recording.phase === 'on'}
-      <span class="dot"></span>REC {Math.floor(recording.seconds / 60)}:{String(
-        recording.seconds % 60,
-      ).padStart(2, '0')}
-    {:else if recording.phase === 'saving'}
-      saving…
-    {:else}
-      {recording.note}
-    {/if}
-  </div>
-{/if}
+<RecordingSign {recording} {shape} left={(editing ? panel : 0) + 56} />
 
 {#if showHotkeys}
   <HotkeysPanel onclose={() => (showHotkeys = false)} />
@@ -1548,31 +1528,6 @@
 {/if}
 
 <style>
-  .recording {
-    position: fixed;
-    top: 12px;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    height: 24px;
-    font:
-      12px/1 system-ui,
-      sans-serif;
-    color: #fff;
-    text-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
-    pointer-events: none;
-  }
-  .recording .dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: #f33;
-  }
-  .recording .dot.hollow {
-    background: none;
-    box-shadow: inset 0 0 0 1.5px #f33;
-  }
   .drop-hint {
     position: absolute;
     top: 0;

@@ -1981,6 +1981,18 @@ export function frame(
   }
 
   /** What a node shows as a picture besides its values. */
+  /** What an input from a device is, as it reports itself. */
+  const inputOf = (audioNode: MediaStreamAudioSourceNode) => {
+    const track = audioNode.mediaStream.getAudioTracks()[0]
+    const settings = track?.getSettings()
+    return {
+      sampleRate: audioNode.context.sampleRate,
+      baseLatency: (audioNode.context as AudioContext).baseLatency,
+      inputLatency: (settings as { latency?: number } | undefined)?.latency ?? 0,
+      channels: settings?.channelCount ?? 0,
+      device: track?.label ?? '',
+    }
+  }
   const addPicture = (audioNode: AudioNode, result: NodeLive) => {
     if (audioNode instanceof OscillatorNode && audioNode.type === 'custom') {
       const cycle = played.get(audioNode)
@@ -1988,17 +2000,7 @@ export function frame(
     }
     if (audioNode instanceof AudioBufferSourceNode && audioNode.buffer)
       result.peaks = peaksOf(audioNode.buffer)
-    if (audioNode instanceof MediaStreamAudioSourceNode) {
-      const track = audioNode.mediaStream.getAudioTracks()[0]
-      const settings = track?.getSettings()
-      result.input = {
-        sampleRate: audioNode.context.sampleRate,
-        baseLatency: (audioNode.context as AudioContext).baseLatency,
-        inputLatency: (settings as { latency?: number } | undefined)?.latency ?? 0,
-        channels: settings?.channelCount ?? 0,
-        device: track?.label ?? '',
-      }
-    }
+    if (audioNode instanceof MediaStreamAudioSourceNode) result.input = inputOf(audioNode)
     addMedia(audioNode, result)
     if (audioNode instanceof ConvolverNode)
       result.channels = {

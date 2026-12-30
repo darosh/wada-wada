@@ -63,6 +63,7 @@ export function createFrameGraph(
   bars.position.set(6, 68)
   root.addChild(plate, bars, text)
   const width = FRAMES * STEP + 12
+  // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- pixi's fill, not an array's
   plate.rect(0, 0, width, PLATE).fill({ color: 0x000000, alpha: 0.65 })
 
   const history: { gap: number; work: number; speed: number; change: number }[] = []
