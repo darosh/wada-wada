@@ -27,6 +27,7 @@ export type Mode = 'audio' | 'video'
 export const SHAPES = {
   '16:9': { width: 1920, height: 1080 },
   '3:2': { width: 1620, height: 1080 },
+  '1:1': { width: 1080, height: 1080 },
   '9:16': { width: 1080, height: 1920 },
 } as const
 export type Shape = keyof typeof SHAPES
