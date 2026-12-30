@@ -40,6 +40,11 @@ describe('the clipboard', () => {
       () => expect(one('[data-action="add-node"]').hasAttribute('disabled')).toBe(false),
       20_000,
     )
+    // the menu is there while the run settles, but a paste is only taken when it has
+    await vi.waitFor(
+      () => expect(one('[data-action="refresh"]').getAttribute('data-sync')).toBe('idle'),
+      20_000,
+    )
   })
 
   test('code from elsewhere is pasted as nodes, in free cells, and a copy gives it back', async () => {

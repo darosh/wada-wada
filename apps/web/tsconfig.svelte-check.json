@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  // TypeScript 7 only checks Svelte files through a content mapper, which `vp check` does not run
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]
+}

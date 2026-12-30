@@ -67,9 +67,11 @@
             </span>
             <div class="bar" aria-hidden="true"><i style:width="{percent(stage)}%"></i></div>
           {/if}
-          {#if isNow && stage === 'optimize' && state.clip}<span class="dim clip">
+          {#if isNow && stage === 'optimize' && state.clip}
+            <span class="dim clip">
               {state.clip}
-            </span>{/if}
+            </span>
+          {/if}
         </li>
       {/each}
     </ol>
@@ -80,12 +82,20 @@
     {#if state.result}
       {@const { result } = state}
       <p class="dim">
-        {result.meter}, {Math.round(result.bpm * 10) / 10} bpm: {result.clips.length}
-        clip{result.clips.length === 1 ? '' : 's'}
+        {result.meter}, {Math.round(result.bpm * 10) / 10} bpm: {result.clips.length} clip{result
+          .clips.length === 1
+          ? ''
+          : 's'}
       </p>
       <table data-clips>
         <thead>
-          <tr><th>clip</th><th>notes</th><th>bars</th><th>characters</th><th>kept</th></tr>
+          <tr>
+            <th>clip</th>
+            <th>notes</th>
+            <th>bars</th>
+            <th>characters</th>
+            <th>kept</th>
+          </tr>
         </thead>
         <tbody>
           {#each result.clips as clip (clip.name + clip.channel)}
@@ -103,8 +113,8 @@
       <p class="dim">Not imported: {result.dropped.join(', ')}.</p>
       {#if written !== undefined}
         <p data-written>
-          Added {written} clip{written === 1 ? '' : 's'} to the code. They start with the next cycle;
-          stop them in the 3D view, and turn voiceGain down if it is too loud.
+          Added {written} clip{written === 1 ? '' : 's'} to the code. They start with the next
+          cycle; stop them in the 3D view, and turn voiceGain down if it is too loud.
         </p>
       {/if}
       {#if refused}<p class="problem" data-problem>Not added: {refused}</p>{/if}

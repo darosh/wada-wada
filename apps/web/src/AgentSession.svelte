@@ -69,7 +69,11 @@
 <Panel id="agent-session" title="Agent session" {onclose} data-agent-session>
   {#snippet actions()}
     <span class="since">
-      {#if session}since {time(session.started)}, {session.entries.length} calls{:else}no calls yet{/if}
+      {#if session}
+        since {time(session.started)}, {session.entries.length} calls
+      {:else}
+        no calls yet
+      {/if}
     </span>
     <button class="go" onclick={clearLog} disabled={!session}>Clear</button>
   {/snippet}
@@ -87,9 +91,9 @@
           <span class="mark">{result?.ok === false ? '✗' : result ? '✓' : '·'}</span>
           <b>{step.action}</b>
           <span class="asked">{told(step)}</span>
-          {#if result?.error}<span class="error">
-              {result.error.code}: {result.error.message}
-            </span>{/if}
+          {#if result?.error}
+            <span class="error">{result.error.code}: {result.error.message}</span>
+          {/if}
         </div>
       {/each}
     {:else}

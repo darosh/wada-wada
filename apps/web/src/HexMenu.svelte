@@ -526,10 +526,9 @@
               {#if on || opened}<circle class="hl" r={(level.size - gap) * COS} />{/if}
             {:else}
               <polygon class="base" points={corners(level.size - gap, level.side)} />
-              {#if on || opened}<polygon
-                  class="hl"
-                  points={corners(level.size - gap, level.side)}
-                />{/if}
+              {#if on || opened}
+                <polygon class="hl" points={corners(level.size - gap, level.side)} />
+              {/if}
             {/if}
             <text font-size={level.size * HEX_MENU.look.fontSize}>{labelOf(c.item)}</text>
           </g>

@@ -7,8 +7,6 @@
   import type { MenuItem } from './menu-item.ts'
   import type { Sacrificed } from './hud-fit.ts'
 
-  export type { MenuItem }
-
   // The shapes of the refresh button, from resources/hud-icons.svg: a circle with an arrow, a
   // warning triangle with an arrow, a play with an arrow, and an octagon with a bar.
   /** How long the turn of an icon takes, in ms. */
@@ -434,7 +432,11 @@
 >
   {#if open}
     <!-- a click anywhere else closes it -->
-    <button class="away" aria-label="Close the menu" tabindex="-1" onclick={() => toggle(false)}
+    <button
+      class="away"
+      aria-label="Close the menu"
+      tabindex="-1"
+      onclick={() => toggle(false)}
     ></button>
     {#each cards as card, depth (depth)}
       <div

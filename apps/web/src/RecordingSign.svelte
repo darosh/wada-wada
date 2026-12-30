@@ -9,9 +9,8 @@
 {#if recording.phase !== 'idle' || recording.note}
   <div class="recording" data-recording={recording.phase} style:left="{left}px">
     {#if recording.phase === 'armed'}
-      <span class="dot hollow"></span>REC armed, {recording.mode === 'video'
-        ? SHAPES[shape].width + '×' + SHAPES[shape].height
-        : 'sound'}
+      <span class="dot hollow"></span>REC armed,
+      {recording.mode === 'video' ? SHAPES[shape].width + '×' + SHAPES[shape].height : 'sound'}
     {:else if recording.phase === 'on'}
       <span class="dot"></span>REC {Math.floor(recording.seconds / 60)}:{String(
         recording.seconds % 60,

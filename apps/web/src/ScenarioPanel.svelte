@@ -54,7 +54,8 @@
     bind:value={text}
     readonly={running}
     spellcheck="false"
-    placeholder="Paste a scenario here"></textarea>
+    placeholder="Paste a scenario here"
+  ></textarea>
   <footer>
     <button class="go" data-scenario-record disabled={running} onclick={onrecord}>
       {recording ? 'Stop recording' : 'Record'}

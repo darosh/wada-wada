@@ -35,8 +35,11 @@ test('every type of the view has an icon, with the types that it has no picture 
 
 test('every icon has its plate and outline, and a wide node is a pill', () => {
   const icons = iconsOf()
+  // the oscillator has the backdrop of its wave as a third
   for (const [type, svg] of icons)
-    expect(svg.match(/<rect/g), type).toHaveLength(TEXTS.includes(type) ? 1 : 2)
+    expect(svg.match(/<rect/g), type).toHaveLength(
+      TEXTS.includes(type) ? 1 : type === 'OscillatorNode' ? 3 : 2,
+    )
   expect(icons.get('GainNode')).toContain('viewBox="-1 -1 2 2"')
   for (const type of ['Keyboard', 'Slider']) {
     const [, x, width] = /viewBox="(\S+) -1 (\S+) 2"/.exec(icons.get(type)!)!

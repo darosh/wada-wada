@@ -8,7 +8,7 @@
     "dev:lan": "sh ../../scripts/dev-cert.sh && LAN=1 vp dev",
     "build": "vp build",
     "preview": "vp preview",
-    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "check": "svelte-check --tsconfig ./tsconfig.svelte-check.json",
     "test": "vp test"
   },
   "dependencies": {
@@ -24,6 +24,7 @@
   },
   "devDependencies": {
     "@fontsource/noto-sans": "catalog:",
+    "@sveltejs/ts-content-mapper": "catalog:",
     "@sveltejs/vite-plugin-svelte": "catalog:",
     "@types/node": "catalog:",
     "@types/opentype.js": "catalog:",

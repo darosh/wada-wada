@@ -1177,11 +1177,13 @@
         range: rangeFor(from, to, param),
         // from the port for notes of a plugin to that of another: `a.connectMidi(b)` of the code
         ...(ports?.from === 'out:note' && ports.to === 'in:note' ? { notes: true } : {}),
-      })}
+      })
+    }
     onselect={select}
     onmove={(cells) => apply({ type: 'place', cells })}
     onpreview={(node, param, value) =>
-      node.startsWith('transport:') ? tempo(node, value) : editor?.preview(node, param, value)}
+      node.startsWith('transport:') ? tempo(node, value) : editor?.preview(node, param, value)
+    }
     onbuilding={(on) => (laying = on)}
     onedit={(node, param, value) => {
       // the tempo of a transport is set while the code runs, and the code is not changed
@@ -1200,7 +1202,8 @@
               ? void devices.chooseInput(node)
               : prop === 'device'
                 ? void devices.chooseOutput(node)
-                : editor?.edit({ type: 'setProp', node, prop, value })}
+                : editor?.edit({ type: 'setProp', node, prop, value })
+    }
     onplay={(node, note) => {
       noteLog.on(node, note)
       voices.down(`${node} ${note}`, playedBy(node), note)
@@ -1387,9 +1390,9 @@
   <Scopes
     data={leadData}
     fresh={leadFresh ?? undefined}
-    midi={midiLead === undefined
-      ? undefined
-      : { log: () => noteLog.of(midiLead), now: noteLog.now }}
+    midi={
+      midiLead === undefined ? undefined : { log: () => noteLog.of(midiLead), now: noteLog.now }
+    }
     theme={themeOf(theme)}
     show={pictures}
     inset={editing ? panel : 0}
@@ -1448,22 +1451,30 @@
 <div class="notes">
   {#if unavailable}<span class="note">3D view unavailable: {unavailable}</span>{/if}
   {#if agentBusy > 0}<span class="note" data-agent-busy>An AI agent is working…</span>{/if}
-  {#if session.errors.length && !editing}<span class="note">
+  {#if session.errors.length && !editing}
+    <span class="note">
       {session.errors.length} error{session.errors.length > 1 ? 's' : ''}, open the editor
       <kbd>{hotkey('Esc')}</kbd>
-    </span>{/if}
+    </span>
+  {/if}
   {#each scenarios?.notes() ?? [] as n}<span class="note" data-note="scenario">{n}</span>{/each}
   {#if earlier}<span class="note" data-note="earlier">{earlier}</span>{/if}
   {#if notice}<span class="note" data-note="notice">{notice}</span>{/if}
-  {#if workspace.refused}<span class="note" data-note="refused">Not done: {workspace.refused}</span>
-  {:else if block.error}<span class="note">{block.error}</span>
+  {#if workspace.refused}
+    <span class="note" data-note="refused">Not done: {workspace.refused}</span>
+  {:else if block.error}
+    <span class="note">{block.error}</span>
   {/if}
 </div>
 
 <!-- outside .notes: its transform would make the corner that of the notes -->
-{#if flashed.text}{#key flashed.count}<span class="flash" data-flash>
+{#if flashed.text}
+  {#key flashed.count}
+    <span class="flash" data-flash>
       {flashed.text}
-    </span>{/key}{/if}
+    </span>
+  {/key}
+{/if}
 
 {#if drop.importing}
   <ImportCard

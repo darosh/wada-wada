@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node", "svelte", "vite-plus/client"]
   },
-  "include": ["."]
+  "include": [".", "../src/svelte-modules.d.ts"]
 }

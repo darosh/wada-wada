@@ -146,7 +146,10 @@
       <table>
         <tbody>
           {#each info as [name, value] (name)}
-            <tr><th scope="row">{name}</th><td>{value}</td></tr>
+            <tr>
+              <th scope="row">{name}</th>
+              <td>{value}</td>
+            </tr>
           {/each}
         </tbody>
       </table>

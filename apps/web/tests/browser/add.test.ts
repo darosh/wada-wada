@@ -39,6 +39,11 @@ describe('adding a node', () => {
       () => expect(one('[data-action="add-node"]').hasAttribute('disabled')).toBe(false),
       20_000,
     )
+    // the menu is there while the run settles, but an edit is only taken when it has
+    await vi.waitFor(
+      () => expect(one('[data-action="refresh"]').getAttribute('data-sync')).toBe('idle'),
+      20_000,
+    )
     const before = Object.keys(view().cells())
     await userEvent.click(one('[data-action="add-node"]'))
     // the categories are sub-menus, and the nodes of no category are on the menu itself

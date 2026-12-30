@@ -22,7 +22,9 @@
   <div class="body">
     {#each HOTKEYS as group (group.title)}
       <table>
-        <caption>{group.title}</caption>
+        <caption>
+          {group.title}
+        </caption>
         <tbody>
           {#each group.rows as row (row.what)}
             <tr>
