@@ -15,7 +15,7 @@ import { cursorCss, type CursorName } from './cursor.ts'
 import { cursorFor } from './target-cursor.ts'
 import { keepCamera, putBack, type KeptCamera } from './kept-camera.ts'
 import { techSync } from './tech-sync.ts'
-import { inletOf, isOutput, litGroupsOf, sayPorts, signature } from './view-math.ts'
+import { isOutput, litGroupsOf, sayPorts, signature } from './view-math.ts'
 import { startApp } from './view-app.ts'
 import type { Frame } from './frame-watch.ts'
 import { createFrameGraph } from './frame-graph.ts'
@@ -31,16 +31,15 @@ import {
   offersOf,
   portNear as portNearBy,
   retargeted,
+  wireEndOf,
   type PortWanted,
 } from './near.ts'
 import { createDrag } from './drag.ts'
 import { Floor } from './floor.ts'
 import { groupsOf } from './group.ts'
 import { cellKey, fromWorld, type Hex } from './hex.ts'
-import { fits } from './connect.ts'
 import { boundsOf } from './frame-bounds.ts'
 import { createHud } from './hud.ts'
-import { saysText } from './nodes/tip.ts'
 import { createKnob, discOf } from './knob.ts'
 import type { ViewState } from './hud-text.ts'
 import { createPiano } from './piano.ts'
@@ -178,7 +177,7 @@ export async function createView(
   const hud = createHud(first, {
     press: (param, event) => {
       // the names of inputs only tell
-      if (param.startsWith('port:')) return
+      if (param.startsWith('port:') || record.shape) return
       const id = state?.selected[0]
       if (id !== undefined) knob.pressEntry(id, param, event)
     },
@@ -648,6 +647,8 @@ export async function createView(
     (at) => project(at),
   )
   tech.onpress = (id, event) => {
+    // a picture that is recorded has no hand in it but the camera's
+    if (record.shape) return
     techEdit.press(id, event)
   }
   const piano = createPiano(view, scene, {
@@ -659,6 +660,7 @@ export async function createView(
   // the keys of a playing keyboard are for playing, the picture of a node for its
   // values, and the rest of either for moving it
   scene.onpress = (id, event) => {
+    if (record.shape) return
     if (state?.playing && piano.press(id, event)) return
     piano.forget()
     if (knob.press(id, event)) return
@@ -820,7 +822,8 @@ export async function createView(
   }
   view.on('pointertap', (event: Pointer3DEvent) => {
     // a value was changed: wherever it was let go, that is no click
-    if (event.button !== 0 || knob.dragged || techEdit.dragged || piano.played) return
+    if (record.shape || event.button !== 0 || knob.dragged || techEdit.dragged || piano.played)
+      return
     const tapped = tappedId(event)
     if (tapped === false) return
     const id = tapped
@@ -882,6 +885,7 @@ export async function createView(
     track(event)
     // while a button is down the cursor is that of what started
     if (event.buttons) return
+    if (record.shape) return noHover()
     const target = under(event)
     const out = state?.connectable ? portNear(at!, isOutput) : undefined
     if (technical && state?.connectable) tech.reach(out?.node ?? techNode(target))
@@ -889,15 +893,18 @@ export async function createView(
     light(target)
     pointOver(clickedCell(new Point(at!.x, at!.y)))
   })
-  app.canvas.addEventListener('pointerleave', () => {
+  /** Nothing is under the pointer: for a picture that is recorded, where only the camera answers it. */
+  function noHover() {
     tech.reach(undefined)
     light(undefined)
     pointOver(undefined)
-  })
+    setCursor('idle')
+  }
+  app.canvas.addEventListener('pointerleave', noHover)
   // a press on an output starts a cable: from the window, before the view, the camera or
   // the node under the port can take the press
   const startWire = (event: PointerEvent) => {
-    if (event.target !== app.canvas) return
+    if (event.target !== app.canvas || record.shape) return
     track(event)
     const from = event.button === 0 && state?.connectable ? portNear(at!, isOutput) : undefined
     if (!from) return
@@ -917,24 +924,7 @@ export async function createView(
     wiring = undefined
     if (!from) return
     track(event)
-    const nodeOf = (id: string) => state?.graph.nodes.find((n) => n.id === id)
-    let to = portNear(at!, (id, port) => {
-      const node = nodeOf(id)
-      return (
-        !!node &&
-        port.kind !== 'out' &&
-        !port.tip &&
-        fits(from, node, port.kind, { from: fromPort, to: port.id })
-      )
-    })
-    if (!to) {
-      const id = nodeNear(at!)
-      const node = id === undefined ? undefined : nodeOf(id)
-      // a tip is not written in the code, so it can be about what no code can wire
-      const wirable = saysText(from.type) || !state?.unwired?.[id!]
-      if (node && wirable && fits(from, node, 'in', { from: fromPort }))
-        to = { node: node.id, port: inletOf(fromPort) }
-    }
+    const to = wireEndOf(state, from, fromPort!, at!, { nodeNear, portNear })
     if (to)
       options.onconnect?.(
         from.id,
@@ -949,11 +939,13 @@ export async function createView(
   addEventListener('pointercancel', () => (wiring = undefined))
   app.canvas.addEventListener('pointerdown', (event) => {
     // only the left button does anything: the camera is turned from the panel
-    if (event.button !== 0) return
+    if (event.button !== 0 || record.shape) return
     const target = under(event)
     setCursor(target && !('link' in target) ? cursorOf(target) : 'pan')
   })
-  const letGo = (event: PointerEvent) => setCursor(cursorOf(under(event)))
+  const letGo = (event: PointerEvent) => {
+    if (!record.shape) setCursor(cursorOf(under(event)))
+  }
   addEventListener('pointerup', letGo)
   setCursor('idle')
 
@@ -970,7 +962,17 @@ export async function createView(
   const api: View = {
     diagnose: (on) => graph.show(on),
     afterDraw: frames,
-    setShape: record.set,
+    setShape(shape) {
+      record.set(shape)
+      if (!shape) return
+      // what is held or lit stops as the recording starts
+      drag.cancel()
+      knob.cancel()
+      techEdit.cancel()
+      piano.cancel()
+      wiring = undefined
+      noHover()
+    },
     update(next) {
       state = next
       sync()

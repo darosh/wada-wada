@@ -7,6 +7,8 @@ import type { ViewState } from './hud-text.ts'
 import { discOf } from './knob.ts'
 import type { Vec3 } from './line.ts'
 import { editableOf } from './nodes/index.ts'
+import { saysText } from './nodes/tip.ts'
+import { inletOf } from './view-math.ts'
 import type { Scene } from './scene.ts'
 
 type Place = { x: number; y: number }
@@ -90,4 +92,37 @@ export function offersOf(
   ]).filter((name) => !graph.edges.some((e) => e.to === node.id && e.param === name))
   if (names.length) result.set(node.id, names)
   return result
+}
+
+/**
+ * Where a cable that is let go ends: on an input, or on a node, which takes its sound input.
+ * `from` is the node it started at, by `fromPort`.
+ */
+export function wireEndOf(
+  state: ViewState | undefined,
+  from: ViewState['graph']['nodes'][number],
+  fromPort: string,
+  place: Place,
+  by: {
+    nodeNear: (place: Place) => string | undefined
+    portNear: (place: Place, wanted: PortWanted) => { node: string; port: string } | undefined
+  },
+) {
+  const nodeOf = (id: string) => state?.graph.nodes.find((n) => n.id === id)
+  const port = by.portNear(place, (id, port) => {
+    const node = nodeOf(id)
+    return (
+      !!node &&
+      port.kind !== 'out' &&
+      !port.tip &&
+      fits(from, node, port.kind, { from: fromPort, to: port.id })
+    )
+  })
+  if (port) return port
+  const id = by.nodeNear(place)
+  const node = id === undefined ? undefined : nodeOf(id)
+  // a tip is not written in the code, so it can be about what no code can wire
+  const wirable = saysText(from.type) || !state?.unwired?.[id!]
+  if (node && wirable && fits(from, node, 'in', { from: fromPort }))
+    return { node: node.id, port: inletOf(fromPort) }
 }
