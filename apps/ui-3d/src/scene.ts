@@ -918,6 +918,8 @@ export class Scene implements ViewScene {
    */
   live(nodes: Record<string, NodeLive>, playing: boolean) {
     this.#signals = nodes
+    if (playing && !this.#sounded)
+      this.#sounded = Object.values(nodes).some((node) => (node.signal?.peak ?? 0) > 0)
     this.#read(nodes)
     this.#readSliders()
     for (const id of this.#values.keys()) this.#draw(id)
@@ -945,9 +947,17 @@ export class Scene implements ViewScene {
 
   #running = false
 
+  /**
+   * Whether anything of this run has sounded yet. Until then the links keep their look of a stopped
+   * patch: what is read is of the run before, or is the silence of a context that has not started
+   * to render, and a link would flash and go dark before its signal comes.
+   */
+  #sounded = false
+
   /** Nodes that look different while the code does not run take their idle look, or let go of it. */
   #run(playing: boolean) {
     this.#running = playing
+    this.#sounded = false
     for (const id of this.#nodes.keys()) {
       const idle = this.#kindOf(id)?.idle
       if (!idle) continue
@@ -1004,7 +1014,7 @@ export class Scene implements ViewScene {
     const { from, kind, output } = link.edge
     // only output 0 is metered
     // a meter is before the gates: a closed link has nothing of it
-    const metered = playing && output === 0 && !this.#closed.has(id)
+    const metered = playing && this.#sounded && output === 0 && !this.#closed.has(id)
     const peak = metered ? this.#signals[from]?.signal?.peak : undefined
     link.level = smooth(link.level, level(peak ?? 0, kind), ms)
     const glow = glowOf(this.#flow)
@@ -1033,7 +1043,7 @@ export class Scene implements ViewScene {
       this.changes++
     }
     // under the pointer or selected, the whole of it is seen
-    const idle = playing ? LINK.idle.play : LINK.idle.stop
+    const idle = playing && this.#sounded ? LINK.idle.play : LINK.idle.stop
     const whole = lit > 0 || this.#chosen.has(id)
     const opacity = whole ? 1 : idle + (1 - idle) * Math.min(link.level, 1)
     if (link.opacity !== opacity) {

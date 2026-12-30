@@ -56,7 +56,7 @@ const OUTSIDE = new Set([
 ])
 
 /** A Parameter slider is off without a target, or with one that cannot be changed. */
-function sliderLocks(session: Session, editor: Editor | undefined, id: string) {
+function sliderLocks(session: Session, editor: Pick<Editor, 'document'> | undefined, id: string) {
   const event = session.graph.nodes.find((n) => n.id === id)?.event
   if (event?.kind !== 'slider') return []
   // the range of a Variable slider is in its comment
@@ -73,7 +73,7 @@ let lastLockedValue: Record<string, string[]> = {}
  * The parameters and properties that cannot be changed, by node. The same object again while
  * nothing is different, so that what depends on it is not told at every poll.
  */
-export function lockedValues(session: Session, editor: Editor | undefined) {
+export function lockedValues(session: Session, editor: Pick<Editor, 'document'> | undefined) {
   const now = lockedNow(session, editor)
   const text = JSON.stringify(now)
   if (text === lastLocked) return lastLockedValue
@@ -81,7 +81,7 @@ export function lockedValues(session: Session, editor: Editor | undefined) {
   return (lastLockedValue = now)
 }
 
-function lockedNow(session: Session, editor: Editor | undefined) {
+function lockedNow(session: Session, editor: Pick<Editor, 'document'> | undefined) {
   return Object.fromEntries(
     session.graph.nodes.flatMap(({ id, type }) => {
       if (type === 'Slider') return [[id, sliderLocks(session, editor, id)]]

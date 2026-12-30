@@ -368,6 +368,14 @@ test('a link glows with its source, and goes dark on stop', async () => {
   expect(view.builds).toBe(builds)
   // another theme while it glows
   view.update({ ...idle, graph: drone, playing: true, theme: 'matrix' })
+  // what was read in the run before is not of this one: no flash from it
+  await frames(5)
+  expect(view.glow('osc>gain')).toBeLessThan(0.05)
+  // nor does the silence of a context that has not started yet darken the links
+  view.live({ osc: live(1, 0) })
+  await frames(5)
+  expect(view.glow('osc>gain')).toBeLessThan(0.05)
+  view.live({ osc: live(1, 1) })
   await vi.waitFor(() => expect(view.glow('osc>gain')).toBeGreaterThan(0.8))
   view.destroy()
   expect(warnings).not.toHaveBeenCalled()

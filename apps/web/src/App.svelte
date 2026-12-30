@@ -617,8 +617,19 @@
   const rangeFor = (from: string, to: string, param: string | undefined) =>
     rangeBetween(session.graph, from, param, param ? session.live[to]?.params[param] : undefined)
 
+  /**
+   * What the values and the add button look like: as when editing, also while a run over a graph
+   * that was ready is under way, which takes a few frames in which nothing can be edited.
+   */
+  const looks = $derived<Pick<GraphEditor, 'document'> | undefined>(
+    editor ??
+      (session.settling && !button.edited && session.source !== undefined
+        ? { document: workspace.code }
+        : undefined),
+  )
+
   /** The values of nodes in 3D that can't be changed, by node. */
-  const locked = $derived(lockedValues(session, editor))
+  const locked = $derived(lockedValues(session, looks))
 
   /** The nodes that no cable can be drawn from or to, with why: say, a node made in a loop. */
   const unwired = $derived(unwiredOf(session.graph, editor?.document))
@@ -1051,7 +1062,7 @@
     ),
   )
   /** The lines of the menu of the add button: the node types that can be added. */
-  const additions = $derived(editor ? addMenu(addNode) : undefined)
+  const additions = $derived(looks ? addMenu(addNode) : undefined)
   let fileInput = $state<HTMLInputElement>()
 
   const drop = new DropImport({

@@ -165,6 +165,11 @@ export class Session {
   source = $state.raw<string>()
   /** The graph is of `source`, not of what was there before it. */
   ready = $state(false)
+  /**
+   * A run is under way over a graph that was ready: it is still the one on screen, so it looks as
+   * it did, though nothing can be edited until the run is ready.
+   */
+  settling = $state(false)
   /** How far a warm-up is. The graph is only shown when it is done. */
   loading = $state.raw<Progress>()
   /** Is told of what the user or an agent starts, stops and mixes, to record it. */
@@ -486,6 +491,7 @@ export class Session {
     this.loading = undefined
     this.#sandbox?.dispose()
     this.#sandbox = undefined
+    this.settling = false
     this.guiNode = this.guiSize = this.guiWhy = this.guiParts = undefined
     this.guiNone = false
     this.playing = false
@@ -838,13 +844,18 @@ export class Session {
     this.#why = ''
     // the graph on screen is of this very text: it stays until the run has its own
     keep ||= this.ready && this.source === source
+    const settling = keep && this.ready
     this.#halt()
     // of the graph on screen, so that a run is muted from its first sound
     const mix = this.#mix(source)
     this.#over = this.#skeletonOf(source)
     this.#reset(source, keep, this.#merged(emptyGraph()))
+    this.settling = settling
     // hosts outside the policy are asked about before anything runs
-    if (!(await this.#permit(source, ask))) return
+    if (!(await this.#permit(source, ask))) {
+      this.settling = false
+      return
+    }
     const again = () => void this.run(source, true, silent, this.#asks)
     let sandbox: Sandbox | undefined
     try {
@@ -871,6 +882,7 @@ export class Session {
       this.#learn(source)
       this.#sendMix()
       this.ready = true
+      this.settling = false
       this.errors = this.#errorsOf(first)
       while (this.#sandbox === sandbox) {
         const live = await sandbox.live([...this.wanted(), ...this.watched])
