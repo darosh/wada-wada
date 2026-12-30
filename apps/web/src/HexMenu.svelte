@@ -157,6 +157,12 @@
   let open = $state.raw<HexItem[]>([])
   let origin = $state<{ x: number; y: number }>()
   let shift = $state({ x: 0, y: 0 })
+  // the overlay lets the pointer through, so the view under it would set the cursor: the page forces the default
+  $effect(() => {
+    if (!origin) return
+    document.documentElement.classList.add('hexmenu-open')
+    return () => document.documentElement.classList.remove('hexmenu-open')
+  })
   let progress = { left: 0, right: 0, top: 0, bottom: 0 }
   /** The cell under the pointer. */
   let hover = $state<{ level: number; index: number }>()
@@ -538,6 +544,10 @@
 {/if}
 
 <style>
+  :global(html.hexmenu-open),
+  :global(html.hexmenu-open *) {
+    cursor: default !important;
+  }
   .hex {
     position: fixed;
     inset: 0;

@@ -176,7 +176,7 @@ export const HEX_MENU = {
     /** The pointer goes this far toward an edge, at the most, to have all that is beyond it, in pixels. */
     travel: 512,
     /** What is kept of room beyond the cells of the first level, for the submenus, in pixels. */
-    margin: 24,
+    margin: 2,
   },
   /** How the cells look: the colours are those of the other menus, `--menu-bg` and the rest of app.css. */
   look: { dimmed: 0.33, fontSize: 0.3 },
