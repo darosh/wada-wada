@@ -40,6 +40,13 @@
     onstop,
     onclose,
   }: Props = $props()
+
+  let area = $state<HTMLTextAreaElement>()
+  // a recording adds its lines at the end: the text glides to the last of them
+  $effect(() => {
+    void text
+    if (recording) area?.scrollTo({ top: area.scrollHeight, behavior: 'smooth' })
+  })
 </script>
 
 <Panel
@@ -51,8 +58,9 @@
   style="--error: {error}"
 >
   <textarea
+    bind:this={area}
     bind:value={text}
-    readonly={running}
+    readonly={running || recording}
     spellcheck="false"
     placeholder="Paste a scenario here"
   ></textarea>

@@ -96,6 +96,12 @@ export interface View {
   shiftFloor(by: number): void
   /** The camera goes to the next tilt of the panel, towards along the floor (1) or from above (-1). */
   stepTilt(by: 1 | -1): void
+  /** The camera turns a step about what it looks at, to the right (1) or the left (-1), as the arrows do. */
+  turn(by: 1 | -1): void
+  /** The camera comes closer (1) or goes further (-1) by a step. */
+  dolly(by: 1 | -1): void
+  /** The camera goes a step along the screen (right 1, left -1) and along the floor (away 1, toward -1). */
+  pan(right: -1 | 0 | 1, up: -1 | 0 | 1): void
   /** Shows a key of a keyboard as held, or none of it: for notes that come from elsewhere. */
   hit(node: string, notes?: number | readonly number[]): void
   /** The notes that are sent to a keyboard or a pad now, shown as a dot on its keys. */
@@ -310,7 +316,7 @@ export async function createView(
   }
   frame(false)
 
-  cameraInput({
+  const camera = cameraInput({
     view,
     canvas: app.canvas,
     scene,
@@ -324,6 +330,7 @@ export async function createView(
     gimbal,
     currentFloor,
     steer: () => film?.adopt(),
+    recorded: () => !!record.shape,
     wake: () => wake(),
   })
   const untouched = () =>
@@ -1006,6 +1013,9 @@ export async function createView(
       film?.adopt()
       steerTilt(nextTilt(tilt.target, by))
     },
+    turn: (by) => camera.turn(by),
+    dolly: (by) => camera.dolly(by),
+    pan: (right, up) => camera.pan(right, up),
     shiftFloor(by) {
       const ids = (state?.selected ?? []).filter((id) => scene.cells.has(id))
       if (!ids.length) return
@@ -1081,7 +1091,7 @@ export async function createView(
   }
   return waking(
     api,
-    'update glow resetView shiftFloor stepTilt hit heard note preview pointAt setShape',
+    'update glow resetView shiftFloor stepTilt turn dolly pan hit heard note preview pointAt setShape',
     wake,
   )
 }

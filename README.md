@@ -124,15 +124,20 @@ The same list as Help > Hotkeys (<kbd>?</kbd>). Keys of the page work when no fi
 | <kbd>S</kbd>                                | Solo the selected nodes                                                        |
 | <kbd>R</kbd>                                | Scenario panel                                                                 |
 
-**Mouse**
+**Mouse & Camera**
 
-| Key                                     | Does                           |
-| --------------------------------------- | ------------------------------ |
-| <kbd>Right click</kbd> / <kbd>Alt</kbd> | Menu of the hexagon, held down |
-| <kbd>Scroll</kbd>                       | Zoom                           |
-| <kbd>Shift + Scroll</kbd>               | A floor up or down             |
-| <kbd>Shift + Click</kbd>                | Add to the selection           |
-| <kbd>Mod + Shift + Click</kbd>          | Select the group               |
+| Key                                             | Does                                           |
+| ----------------------------------------------- | ---------------------------------------------- |
+| <kbd>Right click</kbd> / <kbd>Alt</kbd>         | Menu of the hexagon, held down                 |
+| <kbd>Scroll</kbd>                               | Zoom                                           |
+| <kbd>Shift + Scroll</kbd>                       | A floor up or down                             |
+| <kbd>Shift + Drag</kbd>                         | Turn and tilt the camera                       |
+| <kbd>Shift + Up</kbd> / <kbd>Shift + Down</kbd> | Tilt the camera                                |
+| <kbd>Mod + Arrows</kbd>                         | Move the camera along the screen and the floor |
+| <kbd>Left</kbd> / <kbd>Right</kbd>              | Turn the camera about what it looks at         |
+| <kbd>Up</kbd> / <kbd>Down</kbd>                 | Camera closer or further                       |
+| <kbd>Shift + Click</kbd>                        | Add to the selection                           |
+| <kbd>Mod + Shift + Click</kbd>                  | Select the group                               |
 
 **File**
 
@@ -154,17 +159,16 @@ The same list as Help > Hotkeys (<kbd>?</kbd>). Keys of the page work when no fi
 
 **View**
 
-| Key                                             | Does                                                 |
-| ----------------------------------------------- | ---------------------------------------------------- |
-| <kbd>F</kbd>                                    | Fullscreen                                           |
-| <kbd>T</kbd>                                    | Next theme                                           |
-| <kbd>C</kbd>                                    | Collapse the composite nodes                         |
-| <kbd>L</kbd>                                    | Labels ([@label](./FILE_FORMAT.md#composite-labels)) |
-| <kbd>G</kbd>                                    | Grid                                                 |
-| <kbd>D</kbd>                                    | Debug, the technical boxes                           |
-| <kbd>W</kbd>                                    | Wireframe                                            |
-| <kbd>O</kbd>                                    | Balls                                                |
-| <kbd>Shift + Up</kbd> / <kbd>Shift + Down</kbd> | Tilt the camera                                      |
+| Key          | Does                                                 |
+| ------------ | ---------------------------------------------------- |
+| <kbd>F</kbd> | Fullscreen                                           |
+| <kbd>T</kbd> | Next theme                                           |
+| <kbd>C</kbd> | Collapse the composite nodes                         |
+| <kbd>L</kbd> | Labels ([@label](./FILE_FORMAT.md#composite-labels)) |
+| <kbd>G</kbd> | Grid                                                 |
+| <kbd>D</kbd> | Debug, the technical boxes                           |
+| <kbd>W</kbd> | Wireframe                                            |
+| <kbd>O</kbd> | Balls                                                |
 
 **Playing**
 
@@ -178,10 +182,11 @@ With a keyboard node selected, the letters play notes instead. The letter keys o
 
 **Scenario recording**
 
-| Key          | Does               |
-| ------------ | ------------------ |
-| <kbd>V</kbd> | Write the camera   |
-| <kbd>P</kbd> | Write a screenshot |
+| Key                  | Does                                 |
+| -------------------- | ------------------------------------ |
+| <kbd>E</kbd>         | Write the camera                     |
+| <kbd>Shift + E</kbd> | Write the camera, as a flight of 3 s |
+| <kbd>P</kbd>         | Write a screenshot                   |
 
 **Help**
 

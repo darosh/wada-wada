@@ -74,6 +74,15 @@
   let problem = $state('')
   let recorded = $state(false)
   untrack(() => recorder).changed = (on) => (recorded = on)
+  /** The text is that of the recording while it goes on: at most once for a frame. */
+  let frame = 0
+  untrack(() => recorder).grown = () => {
+    if (!recorded || frame) return
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      if (recorded) text = recorder.view()
+    })
+  }
 
   /** The button of the panel: a recording that ends is put in its text. */
   function record() {

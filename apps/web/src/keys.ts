@@ -63,7 +63,7 @@ const letters = {
   n: 'scenario',
   d: 'technical',
   a: 'autopilot',
-  v: 'camera',
+  e: 'camera',
   x: 'flowFx',
   p: 'screenshot',
 } as const
@@ -78,6 +78,15 @@ export type KeyAction =
   | 'floorDown'
   | 'tiltUp'
   | 'tiltDown'
+  | 'turnLeft'
+  | 'turnRight'
+  | 'dollyIn'
+  | 'dollyOut'
+  | 'panLeft'
+  | 'panRight'
+  | 'panAway'
+  | 'panToward'
+  | 'cameraOver'
   | 'recordAudio'
   | 'recordVideo'
   | 'hotkeys'
@@ -86,14 +95,15 @@ export type KeyAction =
 /**
  * Space and Shift+Enter run and stop. Escape shows or hides the editor over the 3D view. Delete removes the selected node or cable. `o` the balls, `w` the wireframe and `g` the
  * grid, `l` the labels of classes, `t` the theme, `[` and `]` load the example or local file before and after, `b` bypasses, `m` mutes and `s` solos, and `f` goes full screen, `c` collapses the nodes that are made of others, and `n` shows or hides the panel of
- * scenarios, to run or record one, while recording `v` writes the camera and `p` a shot, `x` shows or hides the flow of signals along the links, and `d` swaps the discs for the technical boxes, and `a` starts and ends the autopilot, which films the patch by itself, and `r` starts and ends a recording of the sound, with Shift of the 3D view and the sound. With a keyboard of the graph selected the letters are notes.
+ * scenarios, to run or record one, while recording `e` writes the camera (with Shift as a flight of 3 s) and `p` a shot, `x` shows or hides the flow of signals along the links, and `d` swaps the discs for the technical boxes, and `a` starts and ends the autopilot, which films the patch by itself, and `r` starts and ends a recording of the sound, with Shift of the 3D view and the sound. With a keyboard of the graph selected the letters are notes.
  */
 export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyAction | undefined {
-  if (event.repeat || event.metaKey || typed(event)) return
+  if (typed(event)) return
+  if (event.key.startsWith('Arrow')) return arrowKey(event)
+  if (event.repeat || event.metaKey) return
   const step = bracketAction(event, keyboardSelected)
   if (step) return step
   if (event.ctrlKey || event.altKey) return
-  if (event.shiftKey && event.key.startsWith('Arrow')) return tiltAction(event)
   if (isRunKey(event)) return 'run'
   if (event.key === 'Escape' && !event.shiftKey) return 'escape'
   if (event.key === 'Delete' || event.key === 'Backspace') return 'remove'
@@ -102,6 +112,8 @@ export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyA
   if (keyboardSelected) return
   // the one letter that Shift changes: the sound alone, or the picture with it
   if (isLetter(event, 'r')) return event.shiftKey ? 'recordVideo' : 'recordAudio'
+  // the camera with a time to fly there
+  if (isLetter(event, 'e') && event.shiftKey) return 'cameraOver'
   if (event.shiftKey) return
   return letterAction(event)
 }
@@ -118,6 +130,44 @@ function symbolAction(event: KeyboardEvent): KeyAction | undefined {
 /** Shift and the arrows tilt the camera, as the panel at the side does. */
 const tiltAction = (event: KeyboardEvent): KeyAction | undefined =>
   event.key === 'ArrowUp' ? 'tiltUp' : event.key === 'ArrowDown' ? 'tiltDown' : undefined
+
+/** What the arrows do to the camera: with Mod they pan, and go on when held. */
+function arrowKey(event: KeyboardEvent): KeyAction | undefined {
+  if (event.altKey) return
+  if (event.metaKey || event.ctrlKey) return event.shiftKey ? undefined : panAction(event)
+  if (event.repeat) return
+  return event.shiftKey ? tiltAction(event) : arrowAction(event)
+}
+
+/** A slider keeps its arrows. */
+const ownsArrows = ({ target }: Event) =>
+  target instanceof Element && !!target.closest('input, [role=slider]')
+
+/** Mod and the arrows pan the camera: along the screen, and away or toward along the floor. */
+const panAction = (event: KeyboardEvent): KeyAction | undefined =>
+  ownsArrows(event)
+    ? undefined
+    : (
+        {
+          ArrowLeft: 'panLeft',
+          ArrowRight: 'panRight',
+          ArrowUp: 'panAway',
+          ArrowDown: 'panToward',
+        } as const
+      )[event.key as 'ArrowLeft']
+
+/** The arrows turn the camera about what it looks at (left, right) and bring it closer or further (up, down). */
+const arrowAction = (event: KeyboardEvent): KeyAction | undefined =>
+  ownsArrows(event)
+    ? undefined
+    : (
+        {
+          ArrowLeft: 'turnLeft',
+          ArrowRight: 'turnRight',
+          ArrowUp: 'dollyIn',
+          ArrowDown: 'dollyOut',
+        } as const
+      )[event.key as 'ArrowLeft']
 
 /**
  * Some layouts need Alt or AltGr for a bracket. A stray one must not load another file while a

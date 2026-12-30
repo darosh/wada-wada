@@ -48,10 +48,11 @@ async function playing(code = CODE) {
 const lines = (text: string) => text.split('\n')
 const starting = (text: string, start: string) => lines(text).filter((l) => l.startsWith(start))
 
-async function replay(text: string) {
+/** Runs a recording in a document that has the source it started from. */
+async function replay(text: string, start = CODE) {
   const parsed = parse(text)
   if (!parsed.ok) throw new Error(parsed.errors.map((e) => `${e.line} ${e.message}`).join('\n'))
-  const { w } = make()
+  const { w } = make(start)
   w.silentAgent = true
   return run(parsed.scenario, scenarioTarget(w))
 }
@@ -107,7 +108,7 @@ test('typed text is recorded when it is run', async () => {
   await fromClick(() => void session.run(w.code, false, true))
   await ready(session)
   const text = recorder.stop()
-  expect(starting(text, 'setSource')).toHaveLength(1)
+  expect(starting(text, 'setSource')).toHaveLength(0)
   expect(starting(text, 'setLines')).toEqual(['setLines 2 2'])
   expect(text.indexOf('frequency: 330')).toBeLessThan(text.indexOf('\nrun'))
   expect(text).not.toContain('expect restart')
@@ -123,7 +124,7 @@ test('undo of a recorded edit is undo, and undo of a move is nothing', () => {
   const text = recorder.stop()
   expect(starting(text, 'undo')).toEqual(['undo'])
   expect(starting(text, 'move')).toEqual([])
-  expect(starting(text, 'setSource')).toHaveLength(1)
+  expect(starting(text, 'setSource')).toHaveLength(0)
   expect(starting(text, 'setLines')).toEqual(['setLines 2 2'])
 })
 
@@ -253,7 +254,7 @@ test('a new file after an edit keeps what was done before it', async () => {
   w.code = fresh
   recorder.loaded(fresh)
   const text = recorder.stop()
-  expect(starting(text, 'setSource')).toHaveLength(1)
+  expect(starting(text, 'setSource')).toHaveLength(0)
   expect(lines(text).slice(-3)).toEqual(['stop', 'newFile', ''])
 }, 60_000)
 
@@ -262,20 +263,22 @@ test('a change of the text of a tip, typed in the metadata block, is in the reco
   expect(w.addNode('Tip')).toBeTruthy()
   await ready(session)
   expect(w.code).toContain('"text":"!"')
+  const start = w.code
   recorder.record()
   w.code = w.code.replace('"text":"!"', '"text":"Mind the gap"')
   w.applyTyped()
   await ready(session)
   const text = recorder.stop()
   expect(starting(text, 'setTip')).toEqual(['setTip tip:tip "Mind the gap"'])
-  expect(starting(text, 'setSource')).toHaveLength(1)
-  expect(await replay(text)).toEqual({ ok: true })
+  expect(starting(text, 'setSource')).toHaveLength(0)
+  expect(await replay(text, start)).toEqual({ ok: true })
 }, 60_000)
 
 test('the text of a tip typed in the editor is taken at once, and is one step', async () => {
   const { session, w, recorder } = await playing()
   expect(w.addNode('Tip')).toBeTruthy()
   await ready(session)
+  const start = w.code
   recorder.record()
   for (const word of ['O', 'OS', 'OSC'])
     w.typed(w.code.replace(/"text":"[^"]*"/, `"text":"${word}"`))
@@ -283,8 +286,8 @@ test('the text of a tip typed in the editor is taken at once, and is one step', 
   expect(w.edited).toBe(false)
   const text = recorder.stop()
   expect(starting(text, 'setTip')).toEqual(['setTip tip:tip OSC'])
-  expect(starting(text, 'setSource')).toHaveLength(1)
-  expect(await replay(text)).toEqual({ ok: true })
+  expect(starting(text, 'setSource')).toHaveLength(0)
+  expect(await replay(text, start)).toEqual({ ok: true })
 }, 60_000)
 
 test('setTip puts the text of a tip in the layout block', async () => {
@@ -309,7 +312,7 @@ test('typed code is recorded as the lines that changed', async () => {
   w.applyTyped()
   await ready(session)
   const text = recorder.stop()
-  expect(starting(text, 'setSource')).toHaveLength(1)
+  expect(starting(text, 'setSource')).toHaveLength(0)
   expect(starting(text, 'setLines')).toEqual(['setLines 2 2', 'setLines 5 4'])
   expect(text).toContain('const osc = new OscillatorNode(ctx, { frequency: 330 });')
   expect(await replay(text)).toEqual({ ok: true })
@@ -338,4 +341,34 @@ test('the lines that changed are told as setLines, or the whole text when they c
   // the end of the text without a line break
   expect(sourceStep('a;\nb;', 'a;\nc;')).toEqual(setLines(2, 2, 'c;\n'))
   expect(sourceStep(was, was).action).toBe('setSource')
+})
+
+test('a recording tells when its text grows, so the panel can show it', () => {
+  const { recorder } = make()
+  const told = vi.fn()
+  recorder.grown = told
+  recorder.record()
+  const before = told.mock.calls.length
+  recorder.page({ do: 'theme', name: 'neon' })
+  expect(told.mock.calls.length).toBeGreaterThan(before)
+  expect(recorder.view()).toContain('theme neon')
+})
+
+test('an example that is loaded is `load example`, not its text', () => {
+  const { w, recorder } = make()
+  recorder.record()
+  w.code = `${CODE}// another\n`
+  recorder.loaded(CODE, 'formant')
+  const text = recorder.stop()
+  expect(starting(text, 'load example')).toEqual(['load example formant'])
+  expect(starting(text, 'setSource')).toHaveLength(0)
+  expect(starting(text, 'newFile')).toHaveLength(0)
+})
+
+test('text that was typed and never applied is in the recording when it ends', () => {
+  const { w, recorder } = make()
+  recorder.record()
+  w.code = w.code.replace('220', '330')
+  const text = recorder.stop()
+  expect(starting(text, 'setLines')).toEqual(['setLines 2 2'])
 })

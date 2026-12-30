@@ -303,8 +303,9 @@ export const CAMERA = {
    * The zoom of the wheel is that of `OrbitCamera` at its defaults, which is applied at once, with no
    * damping or inertia: each event takes `base` to the power of its delta times `perUnit`. A pinch
    * (a wheel with Ctrl) comes in tiny deltas, so it counts `pinch` times, a line `line` pixels, a page `page`.
+   * One event changes the distance by `limit` times at the most, so that a quick pinch does not cross all of it.
    */
-  zoom: { base: 0.95, perUnit: 0.01, pinch: 10, line: 16, page: 100 },
+  zoom: { base: 0.95, perUnit: 0.01, pinch: 10, line: 16, page: 100, limit: 2 },
   /** A wheel with Shift changes the floor for each of this much. */
   notch: 100,
 }
@@ -317,6 +318,18 @@ export const MOTION: Record<'tilt' | 'floor' | 'billboard', { ms: number; ease: 
   floor: { ms: 520, ease: 'outQuart' },
   /** A selected node turns to the camera, and back to its floor. */
   billboard: { ms: 340, ease: 'inOutCubic' },
+}
+
+/** Turning the camera about what it looks at, and coming closer, with the arrows and with Shift and the drag. */
+export const ORBIT = {
+  /** Degrees of yaw for a press of an arrow. */
+  step: 15,
+  /** How much closer an arrow brings the camera, as a share of the distance (further is the other way). */
+  dolly: 1.25,
+  /** How far Mod and an arrow pans the camera, as a share of the height that it sees. */
+  pan: 0.2,
+  /** Degrees of yaw and of tilt for a pixel of a drag with Shift. */
+  perPixel: 0.3,
 }
 
 /** Levels of the honeycomb, one above the other. */

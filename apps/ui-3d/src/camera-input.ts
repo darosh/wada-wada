@@ -1,7 +1,7 @@
 // What the pointer and the wheel do to the camera: pan, zoom under the pointer, and the floor.
 import type { Pointer3DEvent, View3D } from '@pixi/3d'
 import type { Glide } from './ease.ts'
-import { CAMERA, MOTION, TILT } from './config.ts'
+import { CAMERA, MOTION, ORBIT, TILT } from './config.ts'
 import type { Aim, Gimbal } from './gimbal.ts'
 import { grabShift, zoomAt, type Ndc, type Rig } from './camera-math.ts'
 import { slopeOf } from './view-math.ts'
@@ -27,6 +27,8 @@ export interface CameraHost {
   gimbal: Gimbal
   /** The user steers the camera. */
   steer: () => void
+  /** The camera is being recorded: the hand is followed with a gimbal. */
+  recorded: () => boolean
   wake: () => void
 }
 
@@ -98,7 +100,9 @@ export function cameraInput(host: CameraHost) {
     if (!target) return
     const box = canvas.getBoundingClientRect()
     const at = ndcOf({ x: event.clientX - box.left, y: event.clientY - box.top })
-    const factor = zoom.base ** (delta * zoom.perUnit * (event.ctrlKey ? zoom.pinch : 1))
+    const raw = zoom.base ** (delta * zoom.perUnit * (event.ctrlKey ? zoom.pinch : 1))
+    // a fast pinch must not cross the whole range in one event
+    const factor = Math.min(zoom.limit, Math.max(1 / zoom.limit, raw))
     const k = host.dolly()
     const next = zoomAt(rigNow(target), at, factor, view.width / view.height, {
       min: CAMERA.minDistance * k,
@@ -110,14 +114,70 @@ export function cameraInput(host: CameraHost) {
     host.wake()
   })
 
-  let panning: { pointer: number; x: number; y: number } | undefined
+  /**
+   * Turns the camera about what it looks at, by degrees of yaw and of tilt: at once, as the hand
+   * moves, or by `ms` to glide there, as the keys do. The tilt stays between the top and the limit.
+   */
+  function orbitBy(yawBy: number, tiltBy: number, ms = 0) {
+    host.steer()
+    const wanted = Math.min(TILT.limit, Math.max(0, tilt.target + tiltBy))
+    const turned = yaw.target + yawBy
+    if (host.recorded()) {
+      yaw.follow(turned, CAMERA.gimbal)
+      if (tiltBy) tilt.follow(wanted, CAMERA.gimbal)
+    } else if (ms > 0) {
+      yaw.to(turned, { ms, ease: MOTION.tilt.ease })
+      if (tiltBy) tilt.to(wanted, { ms, ease: MOTION.tilt.ease })
+    } else {
+      yaw.jump(turned)
+      if (tiltBy) tilt.jump(wanted)
+    }
+    host.wake()
+  }
+
+  /** The camera comes closer (by below 1) or goes further, by a share of the distance, with a glide. */
+  function dollyBy(by: number) {
+    host.steer()
+    const target = aimed()
+    if (!target) return
+    host.gimbal.nudge(MOTION.tilt.ms)
+    target.reach = Math.min(reach.max, Math.max(CAMERA.minDistance, target.reach * by))
+    host.wake()
+  }
+
+  /** The camera goes along the screen (right) and away along the floor (up), by shares of the height that it sees. */
+  function panKey(right: number, up: number) {
+    host.steer()
+    const target = aimed()
+    if (!target) return
+    host.gimbal.nudge(MOTION.tilt.ms)
+    const step = 2 * target.reach * slopeOf(CAMERA.fov) * ORBIT.pan
+    const turned = (yaw.value * Math.PI) / 180
+    const [sin, cos] = [Math.sin(turned), Math.cos(turned)]
+    target.x += (right * cos - up * sin) * step
+    target.y += (right * sin + up * cos) * step
+    host.wake()
+  }
+
+  let panning: { pointer: number; x: number; y: number; orbit: boolean } | undefined
   view.on('pointerdown', (event) => {
     if (event.button === 0)
-      panning = { pointer: event.pointerId, x: event.global.x, y: event.global.y }
+      panning = {
+        pointer: event.pointerId,
+        x: event.global.x,
+        y: event.global.y,
+        // Shift and drag turns the camera, as the arrows do
+        orbit: event.shiftKey,
+      }
   })
   view.on('globalpointermove', (event) => {
     if (!panning || event.pointerId !== panning.pointer) return
-    panBy(panning, event.global)
+    if (panning.orbit) {
+      orbitBy(
+        -(event.global.x - panning.x) * ORBIT.perPixel,
+        -(event.global.y - panning.y) * ORBIT.perPixel,
+      )
+    } else panBy(panning, event.global)
     panning.x = event.global.x
     panning.y = event.global.y
   })
@@ -127,4 +187,13 @@ export function cameraInput(host: CameraHost) {
   view.on('pointerup', unpan)
   view.on('pointerupoutside', unpan)
   view.on('pointercancel', unpan)
+
+  return {
+    /** The arrows: a step of the yaw to the right (1) or the left (-1). */
+    turn: (by: 1 | -1) => orbitBy(by * ORBIT.step, 0, MOTION.tilt.ms),
+    /** The arrows: closer (1) or further (-1). */
+    dolly: (by: 1 | -1) => dollyBy(ORBIT.dolly ** -by),
+    /** Mod and the arrows: a step to the right (1) or left (-1), and away (1) or toward (-1). */
+    pan: (right: -1 | 0 | 1, up: -1 | 0 | 1) => panKey(right, up),
+  }
 }

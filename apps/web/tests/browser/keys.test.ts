@@ -80,7 +80,33 @@ test('k does nothing, and Shift with the arrows tilts the camera, also when a ke
   expect(press('k', 'KeyK')).toBeUndefined()
   expect(arrow('ArrowUp', true)).toBe('tiltUp')
   expect(arrow('ArrowDown', true, true)).toBe('tiltDown')
-  expect(arrow('ArrowUp', false)).toBeUndefined()
+  expect(arrow('ArrowLeft', true)).toBeUndefined()
+})
+
+test('the arrows turn the camera and bring it closer, but not in a slider', () => {
+  expect(arrow('ArrowLeft', false)).toBe('turnLeft')
+  expect(arrow('ArrowRight', false, true)).toBe('turnRight')
+  expect(arrow('ArrowUp', false)).toBe('dollyIn')
+  expect(arrow('ArrowDown', false)).toBe('dollyOut')
+  const slider = document.createElement('input')
+  slider.type = 'range'
+  document.body.append(slider)
+  const event = new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })
+  slider.dispatchEvent(event)
+  expect(keyAction(event, false)).toBeUndefined()
+  slider.remove()
+})
+
+const pan = (key: string, init: KeyboardEventInit) =>
+  keyAction(new KeyboardEvent('keydown', { key, ...init }), false)
+
+test('Mod and the arrows pan the camera, also when held, and Shift is not a pan', () => {
+  expect(pan('ArrowLeft', { metaKey: true })).toBe('panLeft')
+  expect(pan('ArrowRight', { ctrlKey: true, repeat: true })).toBe('panRight')
+  expect(pan('ArrowUp', { metaKey: true })).toBe('panAway')
+  expect(pan('ArrowDown', { metaKey: true })).toBe('panToward')
+  expect(pan('ArrowUp', { metaKey: true, shiftKey: true })).toBeUndefined()
+  expect(pan('ArrowUp', { metaKey: true, altKey: true })).toBeUndefined()
 })
 
 test('h turns the cells, unless it is a note', () => {
@@ -96,7 +122,7 @@ test('t takes the next theme, unless it is a note', () => {
 test('Escape is for the editor, and Delete for the selection, also when a keyboard is selected', () => {
   expect(press('Escape', 'Escape')).toBe('escape')
   expect(keyAction(new KeyboardEvent('keydown', { key: 'Escape' }), true)).toBe('escape')
-  expect(press('e', 'KeyE')).toBeUndefined()
+  expect(press('k', 'KeyK')).toBeUndefined()
   expect(press('Delete', 'Delete')).toBe('remove')
   expect(keyAction(new KeyboardEvent('keydown', { key: 'Delete' }), true)).toBe('remove')
 })
@@ -117,12 +143,13 @@ test('n shows the scenario panel, unless it is a note', () => {
   expect(keyAction(new KeyboardEvent('keydown', { key: 'n' }), true)).toBeUndefined()
 })
 
-test('v saves the camera and p takes a shot of a recording, unless they are notes or have Shift', () => {
-  expect(press('v', 'KeyV')).toBe('camera')
+test('e saves the camera, Shift+E as a flight, and p takes a shot of a recording, unless they are notes or have Shift', () => {
+  expect(press('e', 'KeyE')).toBe('camera')
+  expect(press('E', 'KeyE', true)).toBe('cameraOver')
   expect(press('p', 'KeyP')).toBe('screenshot')
   expect(press('x', 'KeyX')).toBe('flowFx')
-  expect(press('V', 'KeyV', true)).toBeUndefined()
-  expect(keyAction(new KeyboardEvent('keydown', { key: 'v' }), true)).toBeUndefined()
+  expect(press('v', 'KeyV')).toBeUndefined()
+  expect(keyAction(new KeyboardEvent('keydown', { key: 'e' }), true)).toBeUndefined()
   expect(keyAction(new KeyboardEvent('keydown', { key: 'p' }), true)).toBeUndefined()
   expect(keyAction(new KeyboardEvent('keydown', { key: 'x' }), true)).toBeUndefined()
 })

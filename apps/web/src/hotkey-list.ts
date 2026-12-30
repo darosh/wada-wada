@@ -30,11 +30,16 @@ export const HOTKEYS: HotkeyGroup[] = [
     ],
   },
   {
-    title: 'Mouse',
+    title: 'Mouse & Camera',
     rows: [
       { keys: ['Right click', 'Alt'], what: 'Menu of the hexagon, held down' },
       { keys: ['Shift+Scroll'], what: 'A floor up or down' },
       { keys: ['Scroll'], what: 'Zoom' },
+      { keys: ['Shift+Drag'], what: 'Turn and tilt the camera' },
+      { keys: ['Shift+Up', 'Shift+Down'], what: 'Tilt the camera' },
+      { keys: ['Mod+Arrows'], what: 'Move the camera along the screen and the floor' },
+      { keys: ['Left', 'Right'], what: 'Turn the camera about what it looks at' },
+      { keys: ['Up', 'Down'], what: 'Camera closer or further' },
       { keys: ['Shift+Click'], what: 'Add to the selection' },
       { keys: ['Mod+Shift+Click'], what: 'Select the group' },
     ],
@@ -70,7 +75,6 @@ export const HOTKEYS: HotkeyGroup[] = [
       { keys: ['D'], what: 'Debug, the technical boxes' },
       { keys: ['W'], what: 'Wireframe' },
       { keys: ['O'], what: 'Balls' },
-      { keys: ['Shift+Up', 'Shift+Down'], what: 'Tilt the camera' },
     ],
   },
   {
@@ -84,7 +88,8 @@ export const HOTKEYS: HotkeyGroup[] = [
   {
     title: 'Scenario recording',
     rows: [
-      { keys: ['V'], what: 'Write the camera' },
+      { keys: ['E'], what: 'Write the camera' },
+      { keys: ['Shift+E'], what: 'Write the camera, as a flight of 3 s' },
       { keys: ['P'], what: 'Write a screenshot' },
     ],
   },

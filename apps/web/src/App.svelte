@@ -682,7 +682,7 @@
     leave()
     name = example
     address(example)
-    load(examples[example]!, filenames[example]!)
+    load(examples[example]!, filenames[example]!, example)
   }
 
   /** The code in a slot of its own, with a number that is new. */
@@ -801,6 +801,7 @@
     autopilot: () => (autopilot = !autopilot),
     flowFx: () => (flowFx = !flowFx),
     camera: () => recorder.camera(view3d?.pose()),
+    cameraOver: () => recorder.camera(view3d?.pose(), 3000),
     screenshot: () => recorder.page({ do: 'screenshot' }),
     recordAudio: () => toggleRecording('audio'),
     recordVideo: () => toggleRecording('video'),
@@ -854,18 +855,37 @@
     perform(action, event)
   }
 
+  /** The keys that move the selection or the camera in the 3D view. */
+  const cameraKeys = {
+    floorUp: () => view3d?.shiftFloor(1),
+    floorDown: () => view3d?.shiftFloor(-1),
+    tiltUp: () => view3d?.stepTilt(1),
+    tiltDown: () => view3d?.stepTilt(-1),
+    turnLeft: () => view3d?.turn(-1),
+    turnRight: () => view3d?.turn(1),
+    dollyIn: () => view3d?.dolly(1),
+    dollyOut: () => view3d?.dolly(-1),
+    panLeft: (event: KeyboardEvent) => pan(event, -1, 0),
+    panRight: (event: KeyboardEvent) => pan(event, 1, 0),
+    panAway: (event: KeyboardEvent) => pan(event, 0, 1),
+    panToward: (event: KeyboardEvent) => pan(event, 0, -1),
+  }
+
   /** What a key asks for, when it asks for something. */
   function perform(action: ReturnType<typeof keyAction>, event: KeyboardEvent) {
     if (action === 'run') toggleRun()
     else if (action && action in switches) switches[action as keyof typeof switches]()
-    else if (action === 'floorUp') view3d?.shiftFloor(1)
-    else if (action === 'floorDown') view3d?.shiftFloor(-1)
-    else if (action === 'tiltUp') view3d?.stepTilt(1)
-    else if (action === 'tiltDown') view3d?.stepTilt(-1)
+    else if (action && action in cameraKeys) cameraKeys[action as keyof typeof cameraKeys](event)
     else if (action === 'previous') step(-1)
     else if (action === 'next') step(1)
     else if (action === 'escape') toggleEditor(event)
     else if (action === 'remove' && removable && removal) apply(removal)
+  }
+
+  /** A step of the camera along the screen or the floor; with Cmd the browser would go back or forward. */
+  function pan(event: KeyboardEvent, right: -1 | 0 | 1, up: -1 | 0 | 1) {
+    event.preventDefault()
+    view3d?.pan(right, up)
   }
 
   /** Chrome clicks a focused button when Space is let go. */
@@ -880,12 +900,12 @@
   })
 
   cursorless(() => autopilot && session.playing && !hud.awake && !menuOpen)
-  function load(next: string, file: string) {
+  function load(next: string, file: string, example?: string) {
     session.stop()
     session.forgetMix()
     pristine = next
     workspace.code = next
-    recorder.loaded(next)
+    recorder.loaded(next, example)
     workspace.history = []
     filename = file
     flash()

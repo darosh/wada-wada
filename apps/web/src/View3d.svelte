@@ -138,6 +138,21 @@
     view?.stepTilt(by)
   }
 
+  /** The camera turns a step about what it looks at. */
+  export function turn(by: 1 | -1) {
+    view?.turn(by)
+  }
+
+  /** The camera comes closer or goes further by a step. */
+  export function dolly(by: 1 | -1) {
+    view?.dolly(by)
+  }
+
+  /** The camera goes a step along the screen and the floor. */
+  export function pan(right: -1 | 0 | 1, up: -1 | 0 | 1) {
+    view?.pan(right, up)
+  }
+
   export function shiftFloor(by: number) {
     view?.shiftFloor(by)
   }

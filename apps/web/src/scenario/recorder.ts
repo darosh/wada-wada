@@ -96,6 +96,8 @@ export class Recorder {
   #recording = false
   /** Is told when a recording starts and ends, whoever asked for it. */
   changed?: (recording: boolean) => void
+  /** Is told when the text of the recording that goes on is not what it was. */
+  grown?: () => void
   #lines: string[] = []
   #pending: Pending | undefined
   /** The code as the lines so far make it, without the layout blocks. */
@@ -128,7 +130,7 @@ export class Recorder {
     this.#w = w
   }
 
-  /** Starts a new recording, from what is there now. */
+  /** Starts a new recording, from what is there now: the source is not written, only what is done to it. */
   record() {
     const { session, code } = this.#w
     this.#recording = true
@@ -141,7 +143,6 @@ export class Recorder {
     this.#used.clear()
     this.#last = plain(code)
     this.#lastCode = code
-    this.#push({ action: 'setSource', code })
     if (session.playing) {
       this.#baseline = session.restarts
       this.#push({ action: 'run' })
@@ -156,6 +157,8 @@ export class Recorder {
 
   /** Ends the recording, and gives its text. */
   stop() {
+    // text that was typed and not applied is what the document is now
+    if (this.#recording) this.#catchUp(this.#w.code)
     this.#flush()
     this.#recording = false
     this.changed?.(false)
@@ -202,19 +205,21 @@ export class Recorder {
   }
 
   /**
-   * Another document was opened. What was there when the recording started is left out, if nothing
-   * was done with it.
+   * Another document was opened: an example by its name (`load example`), else a new file with its
+   * text. What was there when the recording started is left out, if nothing was done with it.
    */
-  loaded(code: string) {
+  loaded(code: string, example?: string) {
     if (!this.#recording) return
     if (this.#untouched) {
       this.#untouched = false
       this.#lines = this.#editor ? ['open editor'] : []
       this.#pending = undefined
     }
-    this.#push({ action: 'newFile' })
-    // `newFile` makes this text by itself
-    if (plain(code) !== plain(fresh)) this.#push({ action: 'setSource', code })
+    if (example === undefined) {
+      this.#push({ action: 'newFile' })
+      // `newFile` makes this text by itself
+      if (plain(code) !== plain(fresh)) this.#push({ action: 'setSource', code })
+    } else this.#line(formatPage({ do: 'loadExample', name: example }))
     this.#last = plain(code)
     this.#lastCode = code
     this.#before = []
@@ -271,8 +276,8 @@ export class Recorder {
     return action
   }
 
-  /** The camera as it is now, for the line `camera`; nothing if there is no camera. */
-  camera(pose: Pose | undefined) {
+  /** The camera as it is now, for the line `camera` (with `over`, a flight of that many ms); nothing if there is no camera. */
+  camera(pose: Pose | undefined, over?: number) {
     if (!pose) return
     const [x, y, z, reach, tilt, yaw] = [
       pose.x,
@@ -285,6 +290,7 @@ export class Recorder {
     this.page({
       do: 'camera',
       pose: { x: x!, y: y!, z: z!, reach: reach!, tilt: tilt!, yaw: yaw! },
+      ...(over !== undefined && { over }),
     })
   }
 
@@ -376,12 +382,14 @@ export class Recorder {
   #push(step: Step, { as, counted = false }: { as?: string; counted?: boolean } = {}) {
     this.#flush()
     this.#pending = { step, as, counted }
+    this.grown?.()
   }
 
   /** A line that is no step: what is pending goes before it. */
   #line(line: string) {
     this.#flush()
     this.#lines.push(line)
+    this.grown?.()
   }
 
   #flush() {
