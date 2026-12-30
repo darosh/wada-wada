@@ -126,18 +126,20 @@ The same list as Help > Hotkeys (<kbd>?</kbd>). Keys of the page work when no fi
 
 **Mouse & Camera**
 
-| Key                                             | Does                                           |
-| ----------------------------------------------- | ---------------------------------------------- |
-| <kbd>Right click</kbd> / <kbd>Alt</kbd>         | Menu of the hexagon, held down                 |
-| <kbd>Scroll</kbd>                               | Zoom                                           |
-| <kbd>Shift + Scroll</kbd>                       | A floor up or down                             |
-| <kbd>Shift + Drag</kbd>                         | Turn and tilt the camera                       |
-| <kbd>Shift + Up</kbd> / <kbd>Shift + Down</kbd> | Tilt the camera                                |
-| <kbd>Mod + Arrows</kbd>                         | Move the camera along the screen and the floor |
-| <kbd>Left</kbd> / <kbd>Right</kbd>              | Turn the camera about what it looks at         |
-| <kbd>Up</kbd> / <kbd>Down</kbd>                 | Camera closer or further                       |
-| <kbd>Shift + Click</kbd>                        | Add to the selection                           |
-| <kbd>Mod + Shift + Click</kbd>                  | Select the group                               |
+| Key                                                    | Does                                                      |
+| ------------------------------------------------------ | --------------------------------------------------------- |
+| <kbd>Right click</kbd> / <kbd>Alt</kbd>                | Menu of the hexagon, held down                            |
+| <kbd>Arrows</kbd>, <kbd>Enter</kbd> / <kbd>Space</kbd> | In that menu: go to the cell in that direction, choose it |
+| <kbd>Tab</kbd> / <kbd>Shift + Tab</kbd>                | Select the next or previous node, bring it into sight     |
+| <kbd>Scroll</kbd>                                      | Zoom                                                      |
+| <kbd>Shift + Scroll</kbd>                              | A floor up or down                                        |
+| <kbd>Shift + Drag</kbd>                                | Turn and tilt the camera                                  |
+| <kbd>Shift + Up</kbd> / <kbd>Shift + Down</kbd>        | Tilt the camera                                           |
+| <kbd>Mod + Arrows</kbd>                                | Move the camera along the screen and the floor            |
+| <kbd>Left</kbd> / <kbd>Right</kbd>                     | Turn the camera about what it looks at                    |
+| <kbd>Up</kbd> / <kbd>Down</kbd>                        | Camera closer or further                                  |
+| <kbd>Shift + Click</kbd>                               | Add to the selection                                      |
+| <kbd>Mod + Shift + Click</kbd>                         | Select the group                                          |
 
 **File**
 

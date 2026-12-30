@@ -100,6 +100,8 @@ export interface View {
   turn(by: 1 | -1): void
   /** The camera comes closer (1) or goes further (-1) by a step. */
   dolly(by: 1 | -1): void
+  /** Brings a node into sight: the camera goes to its floor, and pans to it if it is not well in the picture. The distance and the angles stay. */
+  reveal(id: string): void
   /** The camera goes a step along the screen (right 1, left -1) and along the floor (away 1, toward -1). */
   pan(right: -1 | 0 | 1, up: -1 | 0 | 1): void
   /** Shows a key of a keyboard as held, or none of it: for notes that come from elsewhere. */
@@ -1016,6 +1018,26 @@ export async function createView(
     turn: (by) => camera.turn(by),
     dolly: (by) => camera.dolly(by),
     pan: (right, up) => camera.pan(right, up),
+    reveal(id) {
+      const center = seen().centers.get(id)
+      if (!center) return
+      film?.adopt()
+      const z = scene.zOf(seen().floorOf(id))
+      const moved = Math.abs(z - floorZ.target) > 1e-6
+      if (moved) {
+        if (record.shape) floorZ.follow(z, CAMERA.gimbal)
+        else floorZ.to(z, MOTION.floor)
+      }
+      const at = project([center.x, center.y, center.z])
+      const room = 0.12 * Math.min(view.width, view.height)
+      const inside =
+        !!at &&
+        at.x >= room &&
+        at.x <= view.width - room &&
+        at.y >= room &&
+        at.y <= view.height - room
+      if (moved || !inside) camera.lookAt(center.x, center.y)
+    },
     shiftFloor(by) {
       const ids = (state?.selected ?? []).filter((id) => scene.cells.has(id))
       if (!ids.length) return

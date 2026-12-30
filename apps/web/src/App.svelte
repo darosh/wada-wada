@@ -93,6 +93,7 @@
     isApplyKey,
     isFocusEditorKey,
   } from './keys.ts'
+  import { stepNode, tabStep } from './node-tab.ts'
   import { installAgent } from './agent/index.ts'
   import { previewSlider } from './live-params.ts'
   import {
@@ -639,10 +640,10 @@
   const playedBy = routed
 
   /** A click in either view. `add` is with Shift. */
-  function select(id: string | undefined, add = false) {
+  function select(id: string | undefined, add = false, quiet = false) {
     if (!add) recorder.page({ do: 'select', node: id })
-    // the text of a tip is only in the code: it is shown there
-    if (id?.startsWith('tip:') && !add && !editing) {
+    // the text of a tip is only in the code: it is shown there, unless it is only passed by
+    if (id?.startsWith('tip:') && !add && !editing && !quiet) {
       editing = true
       void tick().then(() => editorView?.focus())
     }
@@ -821,7 +822,36 @@
     else void session.run(workspace.code)
   }
 
+  /** Which way the last Tab went: a focus that Tab brings to the 3D view starts at the first node or the last. */
+  let tabWay: 1 | -1 = 1
+  const inView = (target: EventTarget | null) =>
+    target instanceof Element && !!target.closest('[data-view="3d"]')
+
+  /** Tab in the 3D view goes to the next node and brings it into sight; past the ends it leaves the view. */
+  function tabNode(event: KeyboardEvent): boolean {
+    const by = tabStep(event)
+    if (by === undefined || !view3d || !inView(event.target)) return false
+    const next = stepNode(view3d.nodes(), workspace.selected[0], by)
+    if (next === undefined) return false
+    event.preventDefault()
+    goTo(next)
+    return true
+  }
+  function goTo(id: string) {
+    select(id, false, true)
+    view3d?.reveal(id)
+  }
+  /** Tab brought the focus to the 3D view: its first node is selected, or its last coming back. */
+  function onfocusin(event: FocusEvent) {
+    const target = event.target
+    if (!(target instanceof Element) || !target.matches('[data-view="3d"]:focus-visible')) return
+    const ids = view3d?.nodes() ?? []
+    const id = tabWay > 0 ? ids[0] : ids.at(-1)
+    if (id !== undefined) goTo(id)
+  }
+
   function onkeydown(event: KeyboardEvent) {
+    tabWay = tabStep(event) ?? tabWay
     // Shift holds the notes of the keyboards and pads of the 3D view
     voices.sustain(holds(event))
     // also when held, or the focused button would take the repeats
@@ -849,6 +879,7 @@
       void tick().then(() => editorView?.focus())
       return
     }
+    if (tabNode(event)) return
     const action = keyAction(event, keyboards.length > 0)
     // meant for the editor that is on its way: none of them is to change anything
     if (editing && !editorView?.ready() && action !== 'escape') return
@@ -1106,6 +1137,7 @@
   {oncopy}
   {onpaste}
   {onkeydown}
+  {onfocusin}
   {onkeyup}
   onpointerdowncapture={touch}
   onblur={() => voices.sustain(false)}

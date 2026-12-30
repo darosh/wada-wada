@@ -33,6 +33,14 @@ export const HOTKEYS: HotkeyGroup[] = [
     title: 'Mouse & Camera',
     rows: [
       { keys: ['Right click', 'Alt'], what: 'Menu of the hexagon, held down' },
+      {
+        keys: ['Arrows', 'Enter', 'Space'],
+        what: 'In that menu: go to the cell in that direction, choose it',
+      },
+      {
+        keys: ['Tab', 'Shift+Tab'],
+        what: 'Select the next or previous node and bring it into sight',
+      },
       { keys: ['Shift+Scroll'], what: 'A floor up or down' },
       { keys: ['Scroll'], what: 'Zoom' },
       { keys: ['Shift+Drag'], what: 'Turn and tilt the camera' },

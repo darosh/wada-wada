@@ -143,6 +143,16 @@
     view?.turn(by)
   }
 
+  /** The ids of the nodes, in the order of the code. */
+  export function nodes() {
+    return Object.keys(view?.cells() ?? {})
+  }
+
+  /** Brings a node into sight. */
+  export function reveal(id: string) {
+    view?.reveal(id)
+  }
+
   /** The camera comes closer or goes further by a step. */
   export function dolly(by: 1 | -1) {
     view?.dolly(by)
@@ -241,12 +251,15 @@
   $effect(() => view?.live(live))
 </script>
 
-<div bind:this={element} data-view="3d"></div>
+<!-- one stop of the tab chain: the nodes are passed with Tab, and the selection is what shows it -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div bind:this={element} data-view="3d" tabindex="0" role="application" aria-label="3D view"></div>
 
 <style>
   div {
     position: absolute;
     inset: 0;
     overflow: hidden;
+    outline: none;
   }
 </style>

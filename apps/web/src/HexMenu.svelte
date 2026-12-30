@@ -342,6 +342,43 @@
     if (changed) slide(event.clientX, event.clientY)
   }
 
+  /** The ways that the arrows go, on the screen. */
+  const WAYS: Record<string, [number, number]> = {
+    ArrowRight: [1, 0],
+    ArrowLeft: [-1, 0],
+    ArrowUp: [0, -1],
+    ArrowDown: [0, 1],
+  }
+
+  /**
+   * The arrows go to the cell that is nearest in their way from the one that is lit, of all the menus
+   * that are open: a way that has two the same (right, from the middle) goes to the upper. A folder
+   * opens as it does under the pointer.
+   */
+  function step([dx, dy]: [number, number]) {
+    const from = hover ? levels[hover.level]?.cells[hover.index] : undefined
+    if (!origin || !from) return
+    let best: { c: Placed; score: number } | undefined
+    for (const level of levels)
+      for (const c of level.cells) {
+        const d = Math.hypot(c.x - from.x, c.y - from.y)
+        if (d < 1) continue
+        // within 60 degrees of the way; those that lie more across it cost more
+        const cos = ((c.x - from.x) * dx + (c.y - from.y) * dy) / d
+        if (cos < 0.45) continue
+        const score = d * (1 + 2 * (1 - cos))
+        const tie = best && Math.abs(score - best.score) < 1e-6 * best.score
+        if (!best || score < best.score - 1e-6 * best.score || (tie && c.y < best.c.y))
+          best = { c, score }
+      }
+    if (!best) return
+    const { c } = best
+    const changed = pick(c.x, c.y)
+    slide(origin.x + c.x, origin.y + c.y)
+    // the submenu may reach beyond the edge: the menu moves to show it
+    if (changed) slide(origin.x + c.x, origin.y + c.y)
+  }
+
   function openAt(by: number | 'alt', x: number, y: number) {
     opener = by
     origin = { x, y }
@@ -388,7 +425,16 @@
   }
   function keydown(event: KeyboardEvent) {
     if (origin) {
+      const way = WAYS[event.key]
+      const choose = event.key === 'Enter' || event.key === ' '
+      // the keys of the menu are not for what is under it, nor for the browser
+      if (way || choose || event.key === 'Escape' || event.key === 'Tab') {
+        event.preventDefault()
+        event.stopPropagation()
+      }
       if (event.key === 'Escape') close(false)
+      else if (choose) close(true)
+      else if (way) step(way)
       return
     }
     // a field keeps its keys: Alt is how some layouts type a bracket

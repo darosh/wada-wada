@@ -159,6 +159,17 @@ export function cameraInput(host: CameraHost) {
     host.wake()
   }
 
+  /** The camera looks at a point of the floor, with a glide: the distance and the angles stay. */
+  function lookAt(x: number, y: number) {
+    host.steer()
+    const target = aimed()
+    if (!target) return
+    host.gimbal.nudge(MOTION.tilt.ms)
+    target.x = x
+    target.y = y
+    host.wake()
+  }
+
   let panning: { pointer: number; x: number; y: number; orbit: boolean } | undefined
   view.on('pointerdown', (event) => {
     if (event.button === 0)
@@ -195,5 +206,6 @@ export function cameraInput(host: CameraHost) {
     dolly: (by: 1 | -1) => dollyBy(ORBIT.dolly ** -by),
     /** Mod and the arrows: a step to the right (1) or left (-1), and away (1) or toward (-1). */
     pan: (right: -1 | 0 | 1, up: -1 | 0 | 1) => panKey(right, up),
+    lookAt,
   }
 }
