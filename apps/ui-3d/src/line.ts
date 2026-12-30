@@ -19,6 +19,23 @@ export function curveBetween(a: Vec3, outA: Vec3, b: Vec3, outB: Vec3, samples: 
   })
 }
 
+/**
+ * A path with its height set along it, from `from` at its start to `to` at its end, as a half
+ * wave of a cosine over the way along the plan: level at both ports, and its bend spread over
+ * the whole path, not kept to its ends.
+ */
+export function heightAlong(points: Vec3[], from: number, to: number): Vec3[] {
+  let total = 0
+  const along = points.map((p, i) => {
+    if (i) total += Math.hypot(p[0] - points[i - 1]![0], p[1] - points[i - 1]![1])
+    return total
+  })
+  return points.map(([x, y], i): Vec3 => {
+    const t = total ? along[i]! / total : 0
+    return [x, y, from + ((to - from) * (1 - Math.cos(Math.PI * t))) / 2]
+  })
+}
+
 /** The curve of two ports that point these ways in the plane, in radians. */
 export const linkCurve = (a: Vec3, aAngle: number, b: Vec3, bAngle: number, samples: number) =>
   curveBetween(

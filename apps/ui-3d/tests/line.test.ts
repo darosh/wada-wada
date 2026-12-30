@@ -1,6 +1,14 @@
 import { expect, test } from 'vite-plus/test'
 import { LINK, RING } from '../src/config.ts'
-import { dashed, linkPieces, pieceStarts, ribbonOf, ringDashes, type Vec3 } from '../src/line.ts'
+import {
+  dashed,
+  heightAlong,
+  linkPieces,
+  pieceStarts,
+  ribbonOf,
+  ringDashes,
+  type Vec3,
+} from '../src/line.ts'
 
 const straight: Vec3[] = [
   [0, 0, 0],
@@ -121,4 +129,26 @@ test('the pieces of a dashed link map as one line, and the ribbon has its distan
     expect([uvs[vertex * 2 + 1], uvs[vertex * 2 + 3]]).toEqual([1, 0])
     vertex += piece.length * 2
   }
+})
+
+test('the height of a path rises between its ends, level at both and never past them', () => {
+  const line = Array.from({ length: 41 }, (_, i): Vec3 => [i / 20, 0, 0])
+  const zs = heightAlong(line, 0, 3).map((p) => p[2])
+  expect(zs[0]).toBe(0)
+  expect(zs.at(-1)).toBeCloseTo(3)
+  for (let i = 1; i < zs.length; i++) expect(zs[i]!).toBeGreaterThanOrEqual(zs[i - 1]!)
+  const middle = zs[21]! - zs[20]!
+  expect(zs[1]! - zs[0]!).toBeLessThan(middle / 10)
+  expect(zs.at(-1)! - zs.at(-2)!).toBeLessThan(middle / 10)
+  // the plan is not touched
+  expect(heightAlong(line, 0, 3).map(([x, y]) => [x, y])).toEqual(line.map(([x, y]) => [x, y]))
+})
+
+test('a path between ports at one height stays at it', () => {
+  const bent: Vec3[] = [
+    [0, 0, 0],
+    [1, 0, 0],
+    [1, 1, 0],
+  ]
+  expect(heightAlong(bent, 3, 3).map((p) => p[2])).toEqual([3, 3, 3])
 })

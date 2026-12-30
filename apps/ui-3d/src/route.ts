@@ -2,7 +2,7 @@
 // in the way, and otherwise round the circles that touch the sides of the cells.
 import { createHeap } from './heap.ts'
 import { BALL, GRID, ROUTE } from './config.ts'
-import { linkCurve, type Vec3 } from './line.ts'
+import { heightAlong, linkCurve, type Vec3 } from './line.ts'
 
 const ROUND = (GRID.cell * Math.sqrt(3)) / 2
 
@@ -356,7 +356,9 @@ export function pathBetween(a: End, b: End, centers: Point[]): { points: Vec3[];
   const direct = linkCurve(a.at, a.angle, b.at, b.angle, 32)
   if (isFacing(a, b) && isClear(direct, a, b, centers)) return { points: direct, routed: false }
   const way = nearest(a, b, centers)
-  return way ? { points: way, routed: true } : { points: direct, routed: false }
+  return way
+    ? { points: heightAlong(way, a.at[2], b.at[2]), routed: true }
+    : { points: direct, routed: false }
 }
 
 /** Moves the two ends of a path, and less of it the further from them. */

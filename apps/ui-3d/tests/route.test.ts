@@ -105,6 +105,23 @@ test.each([
   for (const hex of [from, to]) expect(closest(outside, toWorld(hex))).toBeGreaterThan(BALL.radius)
 })
 
+test('a link around the balls between floors rises with the way, not at its ends only', () => {
+  const from = { q: 0, r: 0 }
+  const to = { q: 2, r: 0 }
+  const a = end(0, 0, to)
+  const b = end(2, 0, from, 0.56)
+  a.at[2] = 0
+  b.at[2] = 3
+  const { points: path, routed } = pathBetween(a, b, [from, to, { q: 1, r: 0 }].map(toWorld))
+  expect(routed).toBe(true)
+  expect(path[0]![2]).toBe(0)
+  expect(path.at(-1)![2]).toBe(3)
+  // no jump: the largest step in height is a small part of the climb
+  const steps = path.slice(1).map((p, i) => p[2] - path[i]![2])
+  expect(Math.max(...steps)).toBeLessThan(0.3)
+  expect(Math.min(...steps)).toBeGreaterThanOrEqual(0)
+})
+
 test('shifting an end moves that end and leaves the far one', () => {
   const path: Vec3[] = Array.from({ length: 21 }, (_, i) => [i / 5, 0, 0])
   const moved = shifted(path, [0, 1, 0], [0, 0, 1])
