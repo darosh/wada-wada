@@ -38,7 +38,7 @@
 
 <svg {width} {height} viewBox="0 0 {width} {height}" aria-hidden="true">
   {#each shapes as points, i (i)}
-    {@const on = lit(cells, i, time, done)}
+    {const on = $derived(lit(cells, i, time, done))}
     <polygon
       {points}
       fill={on ? accent : 'none'}

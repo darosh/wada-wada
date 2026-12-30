@@ -432,9 +432,9 @@
   disc?: { x: number; y: number; r: number },
 )}
   <!-- a margin wider than the cell, and `extra` more: hexagons, circles, and what joins the circles -->
-  {@const round = Math.min(HEX_MENU.background.round, margin)}
-  {@const hexRadius = cellSize + (margin - round) / COS}
-  {@const reach = cellSize * COS + margin + extra}
+  {const round = $derived(Math.min(HEX_MENU.background.round, margin))}
+  {const hexRadius = $derived(cellSize + (margin - round) / COS)}
+  {const reach = $derived(cellSize * COS + margin + extra)}
   <g stroke-width={2 * round + 2 * extra} stroke-linejoin="round">
     {#if disc}
       <!-- radial: one circle for all -->
@@ -453,8 +453,8 @@
         <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke-width={2 * reach} stroke-linecap="round" />
       {:else}
         <!-- a circle and a hexagon: a band that touches the circle on its sides and ends at the corners of the hexagon -->
-        {@const [c, h] = a.round ? [a, b] : [b, a]}
-        {@const rim = cellSize * COS + margin - round}
+        {const [c, h] = $derived(a.round ? [a, b] : [b, a])}
+        {const rim = $derived(cellSize * COS + margin - round)}
         <polygon
           points={asPoints(
             hull([
@@ -483,7 +483,7 @@
   disc?: { x: number; y: number; r: number },
 )}
   <!-- the cells together: the fill and the outline are both cut out by it -->
-  {@const line = HEX_MENU.background.line}
+  {const line = $derived(HEX_MENU.background.line)}
   <mask id="{id}-fill" maskUnits="userSpaceOnUse" x="-4000" y="-4000" width="8000" height="8000">
     <g fill="white" stroke="white">{@render shapes(cells, cellSize, margin, side, 0, disc)}</g>
   </mask>
@@ -502,7 +502,7 @@
       style:--dim={HEX_MENU.look.dimmed}
     >
       {#each levels as level, n (n)}
-        {@const deeper = n < levels.length - 1}
+        {const deeper = $derived(n < levels.length - 1)}
         {@render backdrop(
           `hexmenu-${n}`,
           level.cells.map(backed),
@@ -512,13 +512,10 @@
           level.disc,
         )}
         {#each ordered(n) as { c, i } (i)}
-          {@const on = isHover(n, i) && !c.item.disabled}
-          {@const opened = deeper && open[n] === c.item}
+          {const on = $derived(isHover(n, i) && !c.item.disabled)}
+          {const opened = $derived(deeper && open[n] === c.item)}
           <g
-            class="cell"
-            class:on
-            class:disabled={c.item.disabled}
-            class:dim={deeper && !opened}
+            class={['cell', { on, disabled: c.item.disabled, dim: deeper && !opened }]}
             transform="translate({c.x} {c.y})"
           >
             {#if isCircle(c.item)}
@@ -535,7 +532,7 @@
         {/each}
       {/each}
       {#if icon}
-        {@const d = 2 * (size - gap) * COS}
+        {const d = $derived(2 * (size - gap) * COS)}
         <image href={icon} x={-d / 2} y={-d / 2} width={d} height={d} />
       {/if}
     </g>

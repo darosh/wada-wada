@@ -55,10 +55,10 @@
     <ol>
       <li class="done" data-stage="dropped"><span class="mark">✓</span> Dropped</li>
       {#each STAGES as stage (stage)}
-        {@const isDone = finished(stage)}
-        {@const isNow = state.current === stage}
-        {@const remaining = left(stage)}
-        <li class:done={isDone} class:now={isNow} data-stage={stage} data-done={isDone}>
+        {const isDone = $derived(finished(stage))}
+        {const isNow = $derived(state.current === stage)}
+        {const remaining = $derived(left(stage))}
+        <li class={{ done: isDone, now: isNow }} data-stage={stage} data-done={isDone}>
           <span class="mark">{isDone ? '✓' : isNow ? '…' : '·'}</span>
           {LABELS[stage]}
           {#if isNow && state.stages[stage]!.total > 1}
@@ -80,7 +80,7 @@
     {#if state.cancelled}<p class="problem" data-cancelled>Cancelled. Nothing was changed.</p>{/if}
 
     {#if state.result}
-      {@const { result } = state}
+      {const result = $derived(state.result!)}
       <p class="dim">
         {result.meter}, {Math.round(result.bpm * 10) / 10} bpm: {result.clips.length} clip{result
           .clips.length === 1

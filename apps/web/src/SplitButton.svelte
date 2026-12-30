@@ -28,7 +28,7 @@
       role={exclusive ? 'radio' : undefined}
       aria-checked={exclusive ? item.on : undefined}
       aria-pressed={exclusive ? undefined : item.on}
-      class:on={item.on}
+      class={{ on: item.on }}
       data-part={item.id}
       onclick={() => onchange(item.id, exclusive ? true : !item.on)}
     >

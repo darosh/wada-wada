@@ -385,11 +385,10 @@
   style:--line={colors.grid}
   style:--accent={colors.categories.misc.ring}
 >
-  <div class="host" class:hidden={!settled} bind:this={host}></div>
+  <div class={['host', { hidden: !settled }]} bind:this={host}></div>
   {#if !settled}
     <div
-      class="wait"
-      class:shown
+      class={['wait', { shown }]}
       data-note="editor"
       role="status"
       aria-label={failed ? undefined : 'Loading editor'}

@@ -75,7 +75,7 @@
   {#each ['', ...midiDevices!.names] as device (device)}
     <button
       role="menuitem"
-      class:on={device === midiDevices!.chosen}
+      class={{ on: device === midiDevices!.chosen }}
       onclick={() => onmidi(midiDevices!.node, device)}
     >
       {device || 'All devices'}
@@ -97,7 +97,7 @@
   {#each ['', ...inputDevices!.names] as device (device)}
     <button
       role="menuitem"
-      class:on={device === inputDevices!.chosen}
+      class={{ on: device === inputDevices!.chosen }}
       onclick={() => oninput(inputDevices!.node, device)}
     >
       {device || 'Default device'}
@@ -119,7 +119,7 @@
   {#each outputs!.devices as device (device.id)}
     <button
       role="menuitem"
-      class:on={device.label === (output ?? '') || (!output && device.id === 'default')}
+      class={{ on: device.label === (output ?? '') || (!output && device.id === 'default') }}
       onclick={() => onoutput(outputs!.node, device.id === 'default' ? '' : device.label)}
     >
       {device.label}

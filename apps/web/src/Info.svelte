@@ -50,7 +50,7 @@
 </script>
 
 <aside
-  class:faded
+  class={{ faded }}
   bind:offsetHeight={height}
   data-info
   style:--text={theme.text}

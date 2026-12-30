@@ -1233,7 +1233,7 @@
   />
 {/key}
 
-<div class="over" class:hidden={!editing} inert={!editing}>
+<div class={['over', { hidden: !editing }]} inert={!editing}>
   <main>
     <div
       class="code"
@@ -1513,7 +1513,7 @@
 {/if}
 
 {#if session.loading || laying}
-  {@const { found, expected } = session.loading ?? { found: 0 }}
+  {const { found, expected } = $derived(session.loading ?? { found: 0 })}
   <div
     class="loading"
     data-note={session.loading ? 'loading' : 'building'}

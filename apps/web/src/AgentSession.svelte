@@ -79,7 +79,7 @@
   {/snippet}
   <div class="list" bind:this={list}>
     {#each session?.entries ?? [] as entry (entry.at + entry.tool)}
-      <div class="call" class:failed={!entry.ok}>
+      <div class={['call', { failed: !entry.ok }]}>
         <span class="time">{time(entry.at)}</span>
         <b>{entry.tool}</b>
         <span class="asked">{asked(entry)}</span>
@@ -87,7 +87,7 @@
         {#if entry.error}<span class="error">{entry.error}</span>{/if}
       </div>
       {#each stepsOf(entry) as { step, result }, i (i)}
-        <div class="step" class:failed={result?.ok === false}>
+        <div class={['step', { failed: result?.ok === false }]}>
           <span class="mark">{result?.ok === false ? '✗' : result ? '✓' : '·'}</span>
           <b>{step.action}</b>
           <span class="asked">{told(step)}</span>

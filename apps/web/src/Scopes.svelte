@@ -395,10 +395,9 @@
 <svelte:window bind:innerWidth={screen} bind:innerHeight={tall} />
 
 <div
-  class="strip"
+  class={['strip', { faded }]}
   data-scopes
   bind:this={strip}
-  class:faded
   style:left="{place.left}px"
   style:right="{place.right}px"
   style:--back={theme.background}
@@ -420,7 +419,7 @@
           bind:this={canvases[part]}
           width={WIDTH[part] === 48 ? 96 : 320}
           height="96"
-          class:open={open === part}
+          class={{ open: open === part }}
           role="button"
           tabindex="0"
           aria-pressed={open === part}

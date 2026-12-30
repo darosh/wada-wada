@@ -25,7 +25,7 @@
 </script>
 
 <aside
-  class:faded
+  class={{ faded }}
   style:--text={theme.text}
   style:--back={theme.background}
   style:--line={theme.grid}

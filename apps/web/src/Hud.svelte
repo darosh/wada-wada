@@ -5,6 +5,7 @@
   import { hotkey } from './hotkeys.ts'
   import { pinTooltip } from './tooltip.ts'
   import type { MenuItem } from './menu-item.ts'
+  import type { Attachment } from 'svelte/attachments'
   import type { Sacrificed } from './hud-fit.ts'
 
   // The shapes of the refresh button, from resources/hud-icons.svg: a circle with an arrow, a
@@ -293,31 +294,27 @@
   })
 
   /** Puts a submenu beside the line that opened it, and on the screen. */
-  function place(node: HTMLElement, path?: string) {
-    const put = () => {
-      const anchor = [...document.querySelectorAll<HTMLElement>('[data-menu-path]')].find(
-        (e) => e.dataset.menuPath === path,
-      )
-      const card = anchor?.closest<HTMLElement>('.menu')
-      if (!anchor || !card) return
-      const row = anchor.getBoundingClientRect()
-      node.style.right = `${innerWidth - card.getBoundingClientRect().left + 4}px`
-      // its first line is level with the one that opened it
-      node.style.top = `${Math.max(8, Math.min(row.top - 9, innerHeight - node.offsetHeight - 8))}px`
+  const place =
+    (path?: string): Attachment<HTMLElement> =>
+    (node) => {
+      const put = () => {
+        const anchor = [...document.querySelectorAll<HTMLElement>('[data-menu-path]')].find(
+          (e) => e.dataset.menuPath === path,
+        )
+        const card = anchor?.closest<HTMLElement>('.menu')
+        if (!anchor || !card) return
+        const row = anchor.getBoundingClientRect()
+        node.style.right = `${innerWidth - card.getBoundingClientRect().left + 4}px`
+        // its first line is level with the one that opened it
+        node.style.top = `${Math.max(8, Math.min(row.top - 9, innerHeight - node.offsetHeight - 8))}px`
+      }
+      put()
+      // the card is reused for the next submenu, and its lines come after this runs: place it again when its size is known
+      void tick().then(put)
+      const size = new ResizeObserver(put)
+      size.observe(node)
+      return () => size.disconnect()
     }
-    put()
-    // the card is reused for the next submenu, and its lines come after this runs: place it again when its size is known
-    const size = new ResizeObserver(put)
-    size.observe(node)
-    return {
-      update(next?: string) {
-        path = next
-        put()
-        void tick().then(put)
-      },
-      destroy: () => size.disconnect(),
-    }
-  }
 </script>
 
 <svelte:window onkeydowncapture={pressed} />
@@ -325,7 +322,7 @@
 <!-- the lines of a card; a menu among them opens another card, beside it -->
 {#snippet rows(items: MenuItem[], depth: number, parent: string)}
   {#each items as item, i (i)}
-    {@const focused = focus?.depth === depth && focus.index === i}
+    {const focused = $derived(focus?.depth === depth && focus.index === i)}
     {#if item.kind === 'rule'}
       <hr />
     {:else if item.kind === 'heading'}
@@ -337,13 +334,11 @@
         <span class="hint">{item.hint}</span>
       </div>
     {:else if item.kind === 'menu'}
-      {@const path = parent + item.label}
-      {@const opened = trail[depth]?.path === path}
+      {const path = $derived(parent + item.label)}
+      {const opened = $derived(trail[depth]?.path === path)}
       <button
         role="menuitem"
-        class="row"
-        class:focused
-        class:opened
+        class={['row', { focused, opened }]}
         aria-haspopup="menu"
         aria-expanded={opened}
         data-menu-item={item.label}
@@ -362,9 +357,7 @@
       <button
         role="menuitemradio"
         aria-checked={item.active}
-        class="row"
-        class:active={item.active}
-        class:focused
+        class={['row', { active: item.active, focused }]}
         data-menu-item={item.label}
         data-example={item.id}
         onpointerenter={() => select(depth, i)}
@@ -383,8 +376,7 @@
       <button
         role={item.kind === 'check' ? 'menuitemcheckbox' : 'menuitem'}
         aria-checked={item.kind === 'check' ? item.checked : undefined}
-        class="row"
-        class:focused
+        class={['row', { focused }]}
         disabled={item.disabled}
         data-menu-item={item.label}
         onpointerenter={() => select(depth, i)}
@@ -422,9 +414,7 @@
 
 <!-- the letters of the frame rate at rest, the brightest of the theme when lit -->
 <div
-  class="hud"
-  class:faded={faded && !open}
-  class:open
+  class={['hud', { faded: faded && !open, open }]}
   style:--button-fg="color-mix(in srgb, {theme.text} 40%, transparent)"
   style:--button-fg-hover={theme.selected}
   style:--button-bg="transparent"
@@ -440,12 +430,11 @@
     ></button>
     {#each cards as card, depth (depth)}
       <div
-        class="menu"
-        class:sub={depth > 0}
+        class={['menu', { sub: depth > 0 }]}
         role="menu"
         data-menu={depth === 0 ? '' : undefined}
         data-submenu={depth > 0 ? card.parent : undefined}
-        use:place={depth > 0 ? card.parent.slice(0, -1) : undefined}
+        {@attach place(depth > 0 ? card.parent.slice(0, -1) : undefined)}
         onscroll={() => (trail = trail.slice(0, depth))}
       >
         {@render rows(card.items, depth, card.parent)}
@@ -454,8 +443,7 @@
   {/if}
   <!-- in the top left corner of the view, with no margin -->
   <button
-    class="round corner"
-    class:clicked
+    class={['round corner', { clicked }]}
     data-action="editor"
     title="Editor (Esc)"
     data-tip-side="right"
@@ -473,8 +461,7 @@
     </svg>
   </button>
   <button
-    class="round corner pen"
-    class:off={!pen}
+    class={['round corner pen', { off: !pen }]}
     data-action="pen"
     data-tip-side="right"
     style:left="{left}px"
@@ -486,12 +473,16 @@
     <svg viewBox="0 0 24 24"><path d={pen ? PEN : PEN_OFF} /></svg>
   </button>
   <button
-    class="round corner refresh"
-    class:spin={sync === 'busy'}
-    class:shake={shaking}
-    class:inactive={sync === 'idle' && !changed}
-    class:changed={sync === 'idle' && changed}
-    class:broken={sync === 'broken'}
+    class={[
+      'round corner refresh',
+      {
+        spin: sync === 'busy',
+        shake: shaking,
+        inactive: sync === 'idle' && !changed,
+        changed: sync === 'idle' && changed,
+        broken: sync === 'broken',
+      },
+    ]}
     bind:this={refreshButton}
     data-action="refresh"
     data-tip-side="right"
@@ -545,8 +536,7 @@
   <div class="buttons">
     <!-- from the right: the menu, play and stop, add, mute, solo, bypass, remove -->
     <button
-      class="round"
-      class:on={which === 'main'}
+      class={['round', { on: which === 'main' }]}
       data-action="menu"
       title="Menu"
       aria-expanded={which === 'main'}
@@ -555,8 +545,7 @@
       <svg viewBox="0 0 24 24"><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z" /></svg>
     </button>
     <button
-      class="round"
-      class:restarting={playShown}
+      class={['round', { restarting: playShown }]}
       data-action={playing ? 'stop' : 'run'}
       title={`${playing ? 'Stop' : 'Run'} (${hotkey('Space', 'Shift+Enter')})`}
       onclick={playing ? onstop : onrun}
@@ -569,8 +558,7 @@
     </button>
     {#if fits.has('add')}
       <button
-        class="round"
-        class:on={which === 'add'}
+        class={['round', { on: which === 'add' }]}
         data-action="add-node"
         title="Add node"
         aria-expanded={which === 'add'}
