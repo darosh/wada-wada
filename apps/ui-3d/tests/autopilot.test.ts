@@ -54,7 +54,7 @@ const away = (a: Pose, b: Pose) =>
   Math.hypot(a.x - b.x, a.y - b.y, a.reach - b.reach, a.tilt - b.tilt)
 
 describe('Autopilot', () => {
-  it('flies a far shot no faster than a near one: its speed is held to a part of the reach a second', () => {
+  it('flies a far shot no faster than a near one: its speed is held to the pace of the config', () => {
     const far = Array.from({ length: 4 }, (_, i) => place(i ? `n${i}` : 'osc', i * 400, 0))
     const pilot = make({ spots: () => far })
     pilot.start(start)
@@ -66,10 +66,10 @@ describe('Autopilot', () => {
         return ((moved / 16) * 1000) / Math.max(before.reach, 1)
       }),
     )
-    expect(fastest).toBeLessThan(AUTOPILOT.lead * 1.2)
+    expect(fastest).toBeLessThan(AUTOPILOT.move.pace.where * 1.2)
   })
 
-  it('turns no faster than a part of `turn` degrees a second', () => {
+  it('turns no faster than the pace of the config', () => {
     const pilot = make()
     pilot.start(start)
     const poses = run(pilot, 30_000)
@@ -79,7 +79,7 @@ describe('Autopilot', () => {
         return (Math.hypot(p.tilt - b.tilt, ((p.yaw - b.yaw + 540) % 360) - 180) / 16) * 1000
       }),
     )
-    expect(fastest).toBeLessThan(AUTOPILOT.turn)
+    expect(fastest).toBeLessThan(AUTOPILOT.move.pace.turn)
   })
 
   it('does nothing until it is started', () => {
@@ -173,8 +173,8 @@ describe('Autopilot', () => {
       last = pose
     }
     expect(speeds.length).toBeGreaterThan(5)
-    // units a millisecond: at rest it is nothing, and 0.002 is two units a second
-    expect(Math.min(...speeds)).toBeGreaterThan(0.0005)
+    // units a millisecond: at rest it is nothing, and 0.0001 is a tenth of a unit a second
+    expect(Math.min(...speeds)).toBeGreaterThan(0.0001)
   })
 
   it('starts each move gently: what the camera speeds up by does not jump', () => {

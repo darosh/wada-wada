@@ -85,12 +85,22 @@ describe('zoomAt', () => {
   })
 })
 
+const lens = (tilt: number) => lensFor(tilt, { flat: 1, full: 24, until: 60, curve: 'inOutCubic' })
+
 describe('lensFor', () => {
   it('is the flat lens from above, the full one at the end of the range, and between in a line', () => {
     expect(lensFor(0, { flat: 1, full: 24, until: 60 })).toBe(1)
     expect(lensFor(30, { flat: 1, full: 24, until: 60 })).toBeCloseTo(12.5, 9)
     expect(lensFor(60, { flat: 1, full: 24, until: 60 })).toBe(24)
     expect(lensFor(85, { flat: 1, full: 24, until: 60 })).toBe(24)
+  })
+  it('goes along a curve that is level at its ends: no corner at the full lens', () => {
+    expect(lens(0)).toBe(1)
+    expect(lens(60)).toBe(24)
+    expect(lens(30)).toBeCloseTo(12.5, 9)
+    // the slope at the ends, a degree in: far less than that of a line (0.38 a degree)
+    expect(lens(1) - lens(0)).toBeLessThan(0.01)
+    expect(lens(60) - lens(59)).toBeLessThan(0.01)
   })
   it('keeps what the camera looks at the same size: distance goes with the lens', () => {
     // what is in sight at the target: distance times slope

@@ -2,6 +2,7 @@
 import type { Pointer3DEvent, View3D } from '@pixi/3d'
 import type { Glide } from './ease.ts'
 import { CAMERA, MOTION, TILT } from './config.ts'
+import type { Aim, Gimbal } from './gimbal.ts'
 import { grabShift, zoomAt, type Ndc, type Rig } from './camera-math.ts'
 import { slopeOf } from './view-math.ts'
 import type { Scene } from './scene.ts'
@@ -22,6 +23,8 @@ export interface CameraHost {
   dolly: () => number
   lens: () => number
   currentFloor: () => number
+  /** The gimbal that follows the hand, and the camera as it is. */
+  gimbal: Gimbal
   /** The user steers the camera. */
   steer: () => void
   wake: () => void
@@ -31,11 +34,16 @@ export function cameraInput(host: CameraHost) {
   const { view, canvas, scene, floorZ, tilt, yaw, reach } = host
 
   /** The camera as `camera-math.ts` has it. */
-  const rigNow = (at: { x: number; y: number }): Rig => ({
+  /** What the hand moves: the goal of the gimbal, which is the camera itself when there is none. */
+  const aimed = (): Aim | undefined => {
+    const at = host.target()
+    return at && host.gimbal.aim({ x: at.x, y: at.y, reach: reach.value })
+  }
+  const rigNow = (at: Aim): Rig => ({
     x: at.x,
     y: at.y,
     z: floorZ.value,
-    reach: reach.value * host.dolly(),
+    reach: at.reach * host.dolly(),
     tilt: Math.min(tilt.value, TILT.limit),
     yaw: yaw.value,
     fov: host.lens(),
@@ -50,9 +58,9 @@ export function cameraInput(host: CameraHost) {
    * pointer stays under it. Floors are not changed by this, the panel and the arrows do that.
    */
   function panBy(from: { x: number; y: number }, to: { x: number; y: number }) {
-    const target = host.target()
-    if (!target) return
     host.steer()
+    const target = aimed()
+    if (!target) return
     const shift = grabShift(rigNow(target), ndcOf(from), ndcOf(to), view.width / view.height)
     if (shift) {
       target.x += shift.x
@@ -61,7 +69,7 @@ export function cameraInput(host: CameraHost) {
     }
     // a point above the horizon: only along the screen
     const turned = (yaw.value * Math.PI) / 180
-    const perPixel = (2 * reach.value * slopeOf(CAMERA.fov)) / view.height
+    const perPixel = (2 * target.reach * slopeOf(CAMERA.fov)) / view.height
     target.x -= (to.x - from.x) * perPixel * Math.cos(turned)
     target.y -= (to.x - from.x) * perPixel * Math.sin(turned)
   }
@@ -70,8 +78,6 @@ export function cameraInput(host: CameraHost) {
   let wheeled = 0
   canvas.addEventListener('wheel', (event) => {
     host.steer()
-    const target = host.target()
-    if (!target) return
     const zoom = CAMERA.zoom
     const unit = event.deltaMode === 1 ? zoom.line : event.deltaMode === 2 ? zoom.page : 1
     // with Shift some systems turn a wheel into a sideways one
@@ -88,6 +94,8 @@ export function cameraInput(host: CameraHost) {
       host.wake()
       return
     }
+    const target = aimed()
+    if (!target) return
     const box = canvas.getBoundingClientRect()
     const at = ndcOf({ x: event.clientX - box.left, y: event.clientY - box.top })
     const factor = zoom.base ** (delta * zoom.perUnit * (event.ctrlKey ? zoom.pinch : 1))
@@ -98,7 +106,7 @@ export function cameraInput(host: CameraHost) {
     })
     target.x = next.x
     target.y = next.y
-    reach.value = next.reach / k
+    target.reach = next.reach / k
     host.wake()
   })
 

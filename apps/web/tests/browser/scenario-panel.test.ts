@@ -85,6 +85,13 @@ describe('the scenario panel', () => {
     expect((await run()).playing).toBe(true)
   }, 60_000)
 
+  test('a scenario that does nothing of the source goes on in the open document', async () => {
+    const [slotsBefore, documentBefore] = [slots(), (await wada().snapshot()).document]
+    await play('run\nwait 20\nstop')
+    expect(slots()).toEqual(slotsBefore)
+    expect((await wada().snapshot()).document).toBe(documentBefore)
+  }, 60_000)
+
   test('Stop ends a long wait', async () => {
     await open()
     await userEvent.fill(text(), 'wait 600000')
@@ -165,14 +172,14 @@ describe('the scenario panel', () => {
     )
   }, 60_000)
 
-  test('r shows the panel, and Record fills it with what was done', async () => {
+  test('n shows the panel, and Record fills it with what was done', async () => {
     document.querySelector<HTMLElement>('[data-scenario] [aria-label="Close"]')?.click()
     await vi.waitFor(() => expect(document.querySelector('[data-scenario]')).toBeNull())
     ;(document.activeElement as HTMLElement | null)?.blur()
     await reveal('File')
     await userEvent.click(one('[data-menu-item="New file"]'))
     ;(document.activeElement as HTMLElement | null)?.blur()
-    await userEvent.keyboard('r')
+    await userEvent.keyboard('n')
     await vi.waitFor(() => one('[data-scenario]'))
     expect(record().textContent?.trim()).toBe('Record')
     await userEvent.click(record())
@@ -182,7 +189,7 @@ describe('the scenario panel', () => {
     await vi.waitFor(() => expect(progress()).toContain('Recording'))
     await wada().act({ steps: [{ action: 'add', nodeType: 'GainNode' }] })
     ;(document.activeElement as HTMLElement | null)?.blur()
-    await userEvent.keyboard('r')
+    await userEvent.keyboard('n')
     await vi.waitFor(() => one('[data-scenario]'))
     await userEvent.click(record())
     expect(text().value).toContain('add GainNode as $')
@@ -222,16 +229,16 @@ describe('the scenario panel', () => {
     setSpeed(2)
   })
 
-  test('r hides the panel that it shows', async () => {
+  test('n hides the panel that it shows', async () => {
     await open()
     ;(document.activeElement as HTMLElement | null)?.blur()
-    await userEvent.keyboard('r')
+    await userEvent.keyboard('n')
     await vi.waitFor(() => expect(document.querySelector('[data-scenario]')).toBeNull())
-    await userEvent.keyboard('r')
+    await userEvent.keyboard('n')
     await vi.waitFor(() => one('[data-scenario]'))
     // the slider keeps the focus after a drag, and takes no letters
     await userEvent.click(slider())
-    await userEvent.keyboard('r')
+    await userEvent.keyboard('n')
     await vi.waitFor(() => expect(document.querySelector('[data-scenario]')).toBeNull())
     await open()
     setSpeed(2)

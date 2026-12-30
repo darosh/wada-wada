@@ -31,6 +31,8 @@
     type NodeType,
   } from '@wada-wada/graph'
   import { scopeId, type ScopeTarget } from '@wada-wada/sandbox'
+  import { SHAPES, type FrameRate, type Mode, type Shape } from './capture.ts'
+  import { Recording } from './recording.svelte.ts'
   import { NameFlash } from './name-flash.svelte.ts'
   import { recall, remember } from './preferences.ts'
   import {
@@ -48,7 +50,7 @@
   } from './slots.ts'
   import { themeNames, themeOf, type ThemeName } from '@wada-wada/ui-3d'
   import { createVoices, holds } from './voices.ts'
-  import { onMount, tick, untrack } from 'svelte'
+  import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { AUTO_RUN, REPOSITORY } from './config.ts'
   import Editor from './Editor.svelte'
   import type { Editor as GraphEditor } from './edits.ts'
@@ -230,8 +232,14 @@
   let autopilotSelects = $state(kept.autopilotSelects ?? true)
   let exclusiveSolo = $state(kept.exclusiveSolo ?? true)
   let agentSilent = $state(kept.silentAgent ?? true)
+  /** The graph of the frames is drawn in a video recording. */
+  let diagnose = $state(kept.diagnose ?? false)
   /** How much of the notes of a dropped MIDI file must stay. */
   let midiFidelity = $state(kept.midiFidelity ?? 0.95)
+  /** The shape of the picture of a video recording. */
+  let shape = $state<Shape>(kept.shape ?? '16:9')
+  /** The frames a second of a video recording. */
+  let videoFps = $state<FrameRate>(kept.videoFps ?? 30)
   let agentBusy = $state(0)
   /** The list of what the agent did in its latest session. */
   let showAgent = $state(false)
@@ -284,8 +292,11 @@
       autopilotSelects,
       exclusiveSolo,
       silentAgent: agentSilent,
+      diagnose,
       pen: workspace.pen,
       midiFidelity,
+      shape,
+      videoFps,
     }),
   )
   /** Why there is no 3D view. */
@@ -296,8 +307,29 @@
   /** How high the facts of the selected node are, in the top right corner. */
   let infoHeight = $state(0)
   let panel = $state(Math.min(1024, Math.round(innerWidth / 3)))
+  const recording = new Recording({
+    source: {
+      canvas: () => view3d?.canvas(),
+      afterDraw: (call) => view3d?.afterDraw(call) ?? (() => {}),
+      record: (action) => session.record(action),
+      fps: () => videoFps,
+      name: () => shownName,
+    },
+    playing: () => session.playing && !session.silent,
+    shape: () => shape,
+    fps: () => videoFps,
+    setShape: (box) => view3d?.setShape(box),
+  })
+  onDestroy(() => recording.destroy())
+  // a shape that is chosen while a take is armed is the one that it gets
+  $effect(() => {
+    void [shape, videoFps]
+    recording.refit()
+  })
+  // a take that is looked at for how it was drawn has the graph of its frames in the picture
+  $effect(() => view3d?.diagnose(recording.framed && diagnose))
   /** The left of the screen: the code, the frame rate. The hud gives up buttons to leave it room. */
-  const leftEdge = $derived((editing ? panel : 0) + (showFps ? 60 : 0))
+  const leftEdge = $derived((editing ? panel : 0) + (showFps && !recording.framed ? 60 : 0))
   const hud = new HudWake()
   idleMark(() => !hud.awake && !menuOpen)
   let menuOpen = $state(false)
@@ -331,7 +363,8 @@
   )
   /** Some picture of the signal is on. */
   const scoped = $derived(
-    showWave || showHistory || showSpectrum || showStereo || showLoudness || showMidi,
+    !recording.framed &&
+      (showWave || showHistory || showSpectrum || showStereo || showLoudness || showMidi),
   )
   session.wanted = () =>
     scoped
@@ -804,6 +837,12 @@
     if (editing) void tick().then(() => editorView?.focus())
   }
 
+  /** A key of a recording. A scenario that is recorded gets the line of what it does now. */
+  function toggleRecording(mode: Mode) {
+    recorder.page({ do: 'record', mode: recording.phase === 'idle' ? mode : 'stop' })
+    recording.toggle(mode)
+  }
+
   const cycleTheme = () =>
     (theme = themeNames[(themeNames.indexOf(theme) + 1) % themeNames.length]!)
   /** What the letters that only turn something on or off, or round, do. */
@@ -825,6 +864,8 @@
     flowFx: () => (flowFx = !flowFx),
     camera: () => recorder.camera(view3d?.pose()),
     screenshot: () => recorder.page({ do: 'screenshot' }),
+    recordAudio: () => toggleRecording('audio'),
+    recordVideo: () => toggleRecording('video'),
   }
 
   function toggleRun() {
@@ -972,6 +1013,7 @@
     showAgent: () => (showAgent = !showAgent),
     exclusiveSolo: () => (exclusiveSolo = !exclusiveSolo),
     agentSilent: () => (agentSilent = !agentSilent),
+    diagnose: () => (diagnose = !diagnose),
     editing: () => {
       editing = !editing
       if (editing) void tick().then(() => editorView?.focus())
@@ -1002,6 +1044,10 @@
     toggle: (flag: Flag) => flips[flag](),
     setTheme: (id) => (theme = id),
     setFidelity: (value) => (midiFidelity = value),
+    setShape: (next) => (shape = next),
+    setVideoFps: (next) => (videoFps = next),
+    recordAudio: () => toggleRecording('audio'),
+    recordVideo: () => toggleRecording('video'),
     hotkeys: () => (showHotkeys = !showHotkeys),
     securityPolicy: () => (session.policyOpen = true),
     github: () => window.open(REPOSITORY, '_blank', 'noopener'),
@@ -1032,6 +1078,7 @@
           showAgent,
           exclusiveSolo,
           agentSilent,
+          diagnose,
           editing,
         },
         fullscreen,
@@ -1039,6 +1086,8 @@
         theme,
         themeNames,
         midiFidelity,
+        shape,
+        videoFps,
         examples: Object.keys(examples),
         example: name,
         slots: slotList,
@@ -1106,13 +1155,17 @@
     theme,
     title:
       slot !== undefined ? `Local #${slot}: ${shownName}` : name ? `Example: ${name}` : shownName,
-    hud: showFps && (hud.awake || menuOpen),
+    hud: showFps && !recording.framed && (hud.awake || menuOpen),
     autopilot,
     flowFx,
     autopilotSelects,
-    scopes: autopilot && autopilotSelects && session.playing ? scopePlace.rect : undefined,
+    // the line to the scopes means nothing in a picture that has none of them
+    scopes:
+      autopilot && autopilotSelects && session.playing && !recording.framed
+        ? scopePlace.rect
+        : undefined,
     faded: !hud.awake && !menuOpen,
-    inset: editing ? panel : 0,
+    inset: editing && !recording.framed ? panel : 0,
     names,
     types,
     labels,
@@ -1308,6 +1361,7 @@
       debug: (show) => (technical = show),
       flow: (show) => (flowFx = show),
       fps: (show) => (showFps = show),
+      record: (mode) => recording.command(mode),
       ids: () => [...session.graph.nodes, ...shown.edges].map((n) => n.id),
       view: () => view3d,
       hush: hud.hush,
@@ -1434,6 +1488,29 @@
 <SecurityLayer {session} />
 <WamLayer {session} onsave={(node, state) => workspace.apply({ type: 'setState', node, state })} />
 
+{#if recording.phase !== 'idle' || recording.note}
+  <!-- in the top left, by the editor button: not on the canvas, so not in the file -->
+  <div
+    class="recording"
+    data-recording={recording.phase}
+    style:left="{(editing ? panel : 0) + 56}px"
+  >
+    {#if recording.phase === 'armed'}
+      <span class="dot hollow"></span>REC armed, {recording.mode === 'video'
+        ? SHAPES[shape].width + '×' + SHAPES[shape].height
+        : 'sound'}
+    {:else if recording.phase === 'on'}
+      <span class="dot"></span>REC {Math.floor(recording.seconds / 60)}:{String(
+        recording.seconds % 60,
+      ).padStart(2, '0')}
+    {:else if recording.phase === 'saving'}
+      saving…
+    {:else}
+      {recording.note}
+    {/if}
+  </div>
+{/if}
+
 {#if showHotkeys}
   <HotkeysPanel onclose={() => (showHotkeys = false)} />
 {/if}
@@ -1471,6 +1548,31 @@
 {/if}
 
 <style>
+  .recording {
+    position: fixed;
+    top: 12px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    font:
+      12px/1 system-ui,
+      sans-serif;
+    color: #fff;
+    text-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
+    pointer-events: none;
+  }
+  .recording .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #f33;
+  }
+  .recording .dot.hollow {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px #f33;
+  }
   .drop-hint {
     position: absolute;
     top: 0;

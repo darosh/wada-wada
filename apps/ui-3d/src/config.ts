@@ -244,12 +244,19 @@ export const AUTOPILOT = {
    */
   follow: 1.6,
   /**
-   * What the camera goes to is never farther off than this many reaches, so that a far shot
-   * is flown at the speed of a near one, and takes longer, and not the same time.
+   * A move to a shot (`move.ts`) takes as long as its distance needs, and at least `shortest` ms, and
+   * for a shot that is held, as long as that takes (so the camera is never still between shots). The
+   * next shot begins when the move is `switch` of the way, with the speed and push that the camera has.
    */
-  lead: 0.2,
-  /** The same for tilt and yaw, in degrees: the turns are most of what moves on the screen. */
-  turn: 6,
+  move: {
+    shortest: 1500,
+    switch: 0.75,
+    /**
+     * The fastest moment of a move: the position, in reaches a second; the zoom, in the logarithm of
+     * the size a second (0.05 is 5 % of the size); the tilt and the turn, in degrees a second.
+     */
+    pace: { where: 0.042 * 1.5, zoom: 0.05 * 1.25, turn: 2.3 * 1.25 },
+  },
   /**
    * The camera never comes so close that fewer cells than this fit the height of the screen,
    * on the occupied floor that is nearest to it.
@@ -272,10 +279,20 @@ export const AUTOPILOT = {
 }
 
 export const CAMERA = {
+  /** While recording, the hand at the camera (pan, wheel, tilt) is followed by a gimbal: about this many ms for the camera to come to where it asked. 0 is no gimbal. */
+  gimbal: 350,
   /** The field of view, in degrees, when tilted. */
   fov: 24,
-  /** From straight above it is this narrow, as good as orthographic, and it widens to `fov` over the first `TILT.steps[1]` degrees of tilt. */
+  /** From straight above it is this narrow, as good as orthographic, and it widens to `fov` over the first `fovUntil` degrees of tilt. */
   topFov: 1,
+  /**
+   * The tilt, in degrees, from which the lens is the full `fov`. Less of it is more perspective for the tilts that the autopilot
+   * flies at (most of its shots are tilted less than 60), but the camera goes back and forth further for the same tilt:
+   * the dolly keeps what is at the target as big, so it is ~24 times further away from above than at `fov`.
+   */
+  fovUntil: 12,
+  /** How the lens goes from `topFov` to `fov` over that: one that is level at the ends has no corner at the full lens, and holds the flat one a little from above, where the dolly goes back fastest. */
+  fovCurve: 'inOutCubic' as EaseName,
   minDistance: 2,
   /** The closest that a graph is framed from, and the world units around it. */
   minFrame: 8,
@@ -311,7 +328,7 @@ export const FLOORS = {
 /** How the camera tilts, in degrees: 0 looks straight down at the floor, 90 along it. */
 export const TILT = {
   /** The tilts that can be chosen, from the lowest. */
-  steps: [0, 60, 70, 75, 80, 85, 90],
+  steps: [0, 30, 60, 70, 75, 80, 85, 90],
   /** A camera that looked exactly along the floor would not know which way is up. */
   limit: 89.5,
 }

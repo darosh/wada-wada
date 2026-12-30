@@ -29,8 +29,11 @@ const all: Preferences = {
   autopilotSelects: true,
   exclusiveSolo: false,
   silentAgent: true,
+  diagnose: true,
   pen: false,
   midiFidelity: 0.8,
+  shape: '9:16',
+  videoFps: 60,
   theme: 'night',
 }
 
@@ -107,4 +110,18 @@ test('a storage that refuses is no error', () => {
   expect(() => rememberScript('a', 'b')).not.toThrow()
   expect(() => rememberOutputs({ a: 'x' })).not.toThrow()
   expect(() => rememberOutputs({})).not.toThrow()
+})
+
+test('a shape that is not one of the three is not taken', () => {
+  localStorage.setItem('wada-wada:view', JSON.stringify({ shape: '4:3' }))
+  expect(recall(['night'])).toEqual({})
+  localStorage.setItem('wada-wada:view', JSON.stringify({ shape: '3:2' }))
+  expect(recall(['night'])).toEqual({ shape: '3:2' })
+})
+
+test('a frame rate of a video is 30 or 60, and nothing else', () => {
+  localStorage.setItem('wada-wada:view', JSON.stringify({ videoFps: 24 }))
+  expect(recall(['night'])).toEqual({})
+  localStorage.setItem('wada-wada:view', JSON.stringify({ videoFps: 60 }))
+  expect(recall(['night'])).toEqual({ videoFps: 60 })
 })

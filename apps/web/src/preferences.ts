@@ -1,4 +1,5 @@
 // What the user chose of the 3D view, kept in the browser for the next visit.
+import { FRAME_RATES, shapeNames, type FrameRate, type Shape } from './capture.ts'
 
 export interface Preferences {
   names: boolean
@@ -31,8 +32,14 @@ export interface Preferences {
   pen: boolean
   /** What an agent runs sends nothing to the output. */
   silentAgent: boolean
+  /** The graph of the frames is drawn in a video recording. */
+  diagnose: boolean
   /** How much of the notes of a dropped MIDI file must stay, 0.5 to 1. */
   midiFidelity: number
+  /** The shape of the picture of a video recording. */
+  shape: Shape
+  /** The frames a second of a video recording. */
+  videoFps: FrameRate
   theme: string
 }
 
@@ -63,6 +70,7 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
       'autopilotSelects',
       'exclusiveSolo',
       'silentAgent',
+      'diagnose',
       'pen',
     ] as const) {
       const value = (found as Record<string, unknown>)[key]
@@ -71,6 +79,12 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
     const { midiFidelity } = found as Record<string, unknown>
     if (typeof midiFidelity === 'number' && midiFidelity >= 0.5 && midiFidelity <= 1)
       kept.midiFidelity = midiFidelity
+    const { shape } = found as Record<string, unknown>
+    if (typeof shape === 'string' && (shapeNames as string[]).includes(shape))
+      kept.shape = shape as Shape
+    const { videoFps } = found as Record<string, unknown>
+    if ((FRAME_RATES as readonly unknown[]).includes(videoFps))
+      kept.videoFps = videoFps as FrameRate
     const { theme } = found as Record<string, unknown>
     if (typeof theme === 'string' && themes.includes(theme)) kept.theme = theme
     return kept

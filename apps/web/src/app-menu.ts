@@ -12,6 +12,7 @@ import {
 import { categoryNames, categoryOf, type CategoryName, type ThemeName } from '@wada-wada/ui-3d'
 import type { MenuItem } from './menu-item.ts'
 import { hotkey } from './hotkeys.ts'
+import { FRAME_RATES, shapeNames, type FrameRate, type Shape } from './capture.ts'
 
 /** What a MIDI file may be told to keep of its notes: the menu goes through these. */
 export const FIDELITIES = [1, 0.95, 0.9, 0.8]
@@ -38,6 +39,7 @@ export type Flag =
   | 'showAgent'
   | 'exclusiveSolo'
   | 'agentSilent'
+  | 'diagnose'
   | 'editing'
 
 /** What is true now: read when the menu is made, so that it is made again when this changes. */
@@ -49,6 +51,10 @@ export interface MenuState {
   theme: ThemeName
   themeNames: readonly ThemeName[]
   midiFidelity: number
+  /** The shape of the picture of a video recording. */
+  shape: Shape
+  /** The frames a second of a video recording. */
+  videoFps: FrameRate
   /** Names of the examples, with their folders: `dev/a`. */
   examples: readonly string[]
   /** The example that is open. */
@@ -78,6 +84,10 @@ export interface MenuActions {
   pick: (example: string) => void
   toggleRun: () => void
   scenario: () => void
+  recordAudio: () => void
+  recordVideo: () => void
+  setShape: (shape: Shape) => void
+  setVideoFps: (fps: FrameRate) => void
   bypass: () => void
   mute: () => void
   solo: () => void
@@ -235,7 +245,10 @@ function runMenu(s: MenuState, a: MenuActions): MenuItem {
       },
       check(s, a, 'exclusiveSolo', 'Exclusive solo'),
       { kind: 'rule' },
-      { kind: 'action', label: 'Scenario', hint: 'R', run: a.scenario },
+      { kind: 'action', label: 'Scenario', hint: 'N', run: a.scenario },
+      { kind: 'rule' },
+      { kind: 'action', label: 'Record sound', hint: 'R', run: a.recordAudio },
+      { kind: 'action', label: 'Record video', hint: hotkey('Shift+R'), run: a.recordVideo },
     ],
   }
 }
@@ -360,6 +373,29 @@ function settingsMenu(s: MenuState, a: MenuActions): MenuItem {
           keep: true,
           run: () => a.setFidelity(value),
         })),
+      },
+      {
+        kind: 'menu',
+        label: 'Recording',
+        items: [
+          ...shapeNames.map((id) => ({
+            kind: 'choice' as const,
+            label: id,
+            active: id === s.shape,
+            keep: true,
+            run: () => a.setShape(id),
+          })),
+          { kind: 'rule' as const },
+          ...FRAME_RATES.map((rate) => ({
+            kind: 'choice' as const,
+            label: `${rate} fps`,
+            active: rate === s.videoFps,
+            keep: true,
+            run: () => a.setVideoFps(rate),
+          })),
+          { kind: 'rule' as const },
+          check(s, a, 'diagnose', 'Frame statistics'),
+        ],
       },
       check(s, a, 'agentSilent', 'Silent agent'),
       { kind: 'action', label: 'Security policy', run: a.securityPolicy },

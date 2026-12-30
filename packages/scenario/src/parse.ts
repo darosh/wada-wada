@@ -253,11 +253,24 @@ function pageCommand(line: number, verb: string, args: Token[]): Command | undef
     return { line, kind: 'page', action: { do: 'theme', name: args[0]!.text } }
   }
   if (verb === 'camera') {
-    if (args.length !== POSE.length) throw new Error(`camera takes ${POSE.join(' ')}`)
+    const flying = args.length === POSE.length + 2 && args[POSE.length]?.text === 'over'
+    if (args.length !== POSE.length && !flying)
+      throw new Error(`camera takes ${POSE.join(' ')}, and then over a number of ms`)
     const pose = Object.fromEntries(
       POSE.map((name, i) => [name, number(args[i], `camera ${name}`)]),
     )
-    return { line, kind: 'page', action: { do: 'camera', pose: pose as unknown as Pose } }
+    const action = { do: 'camera' as const, pose: pose as unknown as Pose }
+    return {
+      line,
+      kind: 'page',
+      action: flying ? { ...action, over: positive(args[POSE.length + 1], 'the time') } : action,
+    }
+  }
+  if (verb === 'record') {
+    const mode = args[0]?.text
+    if (args.length !== 1 || (mode !== 'audio' && mode !== 'video' && mode !== 'stop'))
+      throw new Error('record takes audio, video or stop')
+    return { line, kind: 'page', action: { do: 'record', mode } }
   }
   if (verb === 'screenshot') {
     if (args.length > 1) throw new Error('screenshot takes a name, or none')

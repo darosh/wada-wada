@@ -129,6 +129,8 @@
       running = undefined
       // what a scenario pinned is let go: the HUD goes on as the user's doing
       page.host.hud(undefined)
+      // a take that is on is ended with the run
+      void page.host.record('stop')
     }
   }
 

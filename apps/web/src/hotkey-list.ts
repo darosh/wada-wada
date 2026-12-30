@@ -24,7 +24,9 @@ export const HOTKEYS: HotkeyGroup[] = [
       { keys: ['B'], what: 'Bypass the selected nodes' },
       { keys: ['M'], what: 'Mute the selected nodes' },
       { keys: ['S'], what: 'Solo the selected nodes' },
-      { keys: ['R'], what: 'Scenario panel' },
+      { keys: ['N'], what: 'Scenario panel' },
+      { keys: ['R'], what: 'Record the sound (FLAC), again to save the file' },
+      { keys: ['Shift+R'], what: 'Record the 3D view and the sound (video), again to save' },
     ],
   },
   {

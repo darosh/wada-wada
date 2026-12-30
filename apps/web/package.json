@@ -19,6 +19,7 @@
     "@wada-wada/sandbox": "workspace:*",
     "@wada-wada/scenario": "workspace:*",
     "@wada-wada/ui-3d": "workspace:*",
+    "mediabunny": "catalog:",
     "monaco-editor": "catalog:"
   },
   "devDependencies": {

@@ -29,8 +29,11 @@ export interface Pose {
 /** What a scenario asks of the page that is more than showing the code: only the whole app does it. */
 export type PageAction =
   | { do: 'theme'; name: string }
-  | { do: 'camera'; pose: Pose }
+  /** Puts the camera at a pose; with `over` it flies there in that many ms and the scenario goes on meanwhile. */
+  | { do: 'camera'; pose: Pose; over?: number }
   | { do: 'screenshot'; name?: string }
+  /** Starts a recording of the sound or of the picture with it, or ends the one that is on. */
+  | { do: 'record'; mode: 'audio' | 'video' | 'stop' }
   | { do: 'loadExample'; name: string }
   /** Selects a node (or a cable, or a tip), which shows its signal; none clears the selection. */
   | { do: 'select'; node?: string }

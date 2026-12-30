@@ -53,7 +53,7 @@ const letters = {
   b: 'bypass',
   m: 'mute',
   s: 'solo',
-  r: 'scenario',
+  n: 'scenario',
   d: 'technical',
   a: 'autopilot',
   v: 'camera',
@@ -71,13 +71,15 @@ export type KeyAction =
   | 'floorDown'
   | 'tiltUp'
   | 'tiltDown'
+  | 'recordAudio'
+  | 'recordVideo'
   | 'hotkeys'
   | (typeof letters)[keyof typeof letters]
 
 /**
  * Space and Shift+Enter run and stop. Escape shows or hides the editor over the 3D view. Delete removes the selected node or cable. `o` the balls, `w` the wireframe and `g` the
- * grid, `l` the labels of classes, `t` the theme, `[` and `]` load the example or local file before and after, `b` bypasses, `m` mutes and `s` solos, and `f` goes full screen, `c` collapses the nodes that are made of others, and `r` shows or hides the panel of
- * scenarios, to run or record one, while recording `v` writes the camera and `p` a shot, `x` shows or hides the flow of signals along the links, and `d` swaps the discs for the technical boxes, and `a` starts and ends the autopilot, which films the patch by itself. With a keyboard of the graph selected the letters are notes.
+ * grid, `l` the labels of classes, `t` the theme, `[` and `]` load the example or local file before and after, `b` bypasses, `m` mutes and `s` solos, and `f` goes full screen, `c` collapses the nodes that are made of others, and `n` shows or hides the panel of
+ * scenarios, to run or record one, while recording `v` writes the camera and `p` a shot, `x` shows or hides the flow of signals along the links, and `d` swaps the discs for the technical boxes, and `a` starts and ends the autopilot, which films the patch by itself, and `r` starts and ends a recording of the sound, with Shift of the 3D view and the sound. With a keyboard of the graph selected the letters are notes.
  */
 export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyAction | undefined {
   if (event.repeat || event.metaKey || typed(event)) return
@@ -90,7 +92,10 @@ export function keyAction(event: KeyboardEvent, keyboardSelected: boolean): KeyA
   if (event.key === 'Delete' || event.key === 'Backspace') return 'remove'
   const symbol = symbolAction(event)
   if (symbol) return symbol
-  if (event.shiftKey || keyboardSelected) return
+  if (keyboardSelected) return
+  // the one letter that Shift changes: the sound alone, or the picture with it
+  if (isLetter(event, 'r')) return event.shiftKey ? 'recordVideo' : 'recordAudio'
+  if (event.shiftKey) return
   return letterAction(event)
 }
 
@@ -118,8 +123,9 @@ function bracketAction(event: KeyboardEvent, keyboardSelected: boolean): KeyActi
 
 /** `D` without Shift is Caps Lock, and a layout without Latin letters has d on that key. */
 function letterAction(event: KeyboardEvent): KeyAction | undefined {
-  const is = (letter: string) =>
-    event.key.toLowerCase() === letter ||
-    (event.code === `Key${letter.toUpperCase()}` && !/^[a-z]$/i.test(event.key))
-  return Object.entries(letters).find(([letter]) => is(letter))?.[1]
+  return Object.entries(letters).find(([letter]) => isLetter(event, letter))?.[1]
 }
+
+const isLetter = (event: KeyboardEvent, letter: string) =>
+  event.key.toLowerCase() === letter ||
+  (event.code === `Key${letter.toUpperCase()}` && !/^[a-z]$/i.test(event.key))

@@ -50,7 +50,14 @@ export function createPlayer(page: PlayerPage) {
       file(mine)
       mine = true
     }
-    newFile()
+    // a scenario that does nothing of the source (it runs, films, records) goes on in the document
+    // that is open: there is nothing for it to start from
+    const inPlace = !scenario.commands.some(
+      (c) =>
+        (c.kind === 'step' && c.step.action !== 'run' && c.step.action !== 'stop') ||
+        (c.kind === 'page' && c.action.do === 'loadExample'),
+    )
+    if (!inPlace) newFile()
     // the user is the one who runs it: it is heard
     workspace.silentAgent = false
     const target = workspaceTarget(workspace, {

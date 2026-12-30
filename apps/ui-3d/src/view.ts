@@ -2,7 +2,7 @@
 import type { NodeCell, NodeLive, Primitive } from '@wada-wada/graph'
 import { Plane, Vector3, type Pointer3DEvent } from '@pixi/3d'
 import { OrbitCamera } from '@pixi/3d/extras'
-import { Point } from 'pixi.js'
+import { Point, Ticker, UPDATE_PRIORITY } from 'pixi.js'
 import { CAMERA, FLOORS, MOTION, POINTER, TILT } from './config.ts'
 import { Glide } from './ease.ts'
 import { dollyFor, lensFor, nextTilt } from './camera-math.ts'
@@ -17,6 +17,11 @@ import { keepCamera, putBack, type KeptCamera } from './kept-camera.ts'
 import { techSync } from './tech-sync.ts'
 import { inletOf, isOutput, litGroupsOf, sayPorts, signature } from './view-math.ts'
 import { startApp } from './view-app.ts'
+import type { Frame } from './frame-watch.ts'
+import { createFrameGraph } from './frame-graph.ts'
+import { Flight } from './flight.ts'
+import { Gimbal } from './gimbal.ts'
+import { watchFrames } from './frame-watch.ts'
 import { gateRender, waking } from './render-gate.ts'
 import { createLabels, type Corner } from './view-labels.ts'
 import {
@@ -65,10 +70,26 @@ export interface View {
   locateEntry(param: string): { x: number; y: number } | undefined
   /** Looks at all of the graph again, head on. */
   resetView(): void
+  /**
+   * Gives the view a shape, to record it: the element that holds it takes the aspect ratio of the
+   * size and fits in the window (centred, as large as it goes), and the canvas has the pixels of the
+   * size. None takes it back to the window. Pointer and camera go on as they are: the box is the view.
+   */
+  setShape(shape: { width: number; height: number; fps?: number } | undefined): void
+  /** Calls back after each frame that is drawn, for a picture that is recorded to take exactly those. Gives the way to stop. */
+  afterDraw(call: (frame: Frame) => void): () => void
+  /** The graph of the frames is drawn in the picture: for a recording that is looked at for how it was drawn. */
+  diagnose(on: boolean): void
   /** Where the camera is, or none before the view is framed. */
   pose(): Pose | undefined
   /** Puts the camera at a pose at once, with no glide. Nothing before the view is framed. */
   putAt(pose: Pose): void
+  /**
+   * The camera flies to a pose in `ms` (the time of the scene), from where it is, and the autopilot is
+   * held off. Another flight asked for on the way adds a pose to the path: the camera does not stop at
+   * the poses between (`flight.ts`), and comes to rest at the last. `putAt` ends the flight.
+   */
+  flyTo(pose: Pose, ms: number): void
   /** Whether the autopilot is filming, for tests. */
   autopiloting(): boolean
   /** Moves the selected nodes up or down by floors, to the same cells or else the nearest that fit them all. */
@@ -184,7 +205,12 @@ export async function createView(
 
   /** The field of view that the tilt has now, and how many times further away the camera is than `reach` says for it. */
   const lensNow = () =>
-    lensFor(tilt.value, { flat: CAMERA.topFov, full: CAMERA.fov, until: TILT.steps[1]! })
+    lensFor(tilt.value, {
+      flat: CAMERA.topFov,
+      full: CAMERA.fov,
+      until: CAMERA.fovUntil,
+      curve: CAMERA.fovCurve,
+    })
   const dolly = () => dollyFor(lensNow(), CAMERA.fov)
 
   /** Puts the camera where the tilt and the floor say, looking at the point that the orbit has. */
@@ -230,9 +256,13 @@ export async function createView(
       yaw: yaw.value,
     }
 
+  /** Follows the hand at the camera (pan, wheel). */
+  const gimbal = new Gimbal(() => (shape ? CAMERA.gimbal : 0))
+
   /** Puts the camera at a pose: where it looks, the floor, the tilt, the turn and the distance. */
   function putAt(pose: Pose) {
     if (!orbit) return
+    gimbal.drop()
     orbit.target.x = pose.x
     orbit.target.y = pose.y
     floorZ.jump(pose.z)
@@ -249,6 +279,7 @@ export async function createView(
     unframed = false
     // the framing that follows a run is not the user at the camera: the autopilot need not wait after it
     film?.end(byUser)
+    gimbal.drop()
     const { x, y, distance } = framing()
     // the orbit rewrites the camera from its own state: a new one starts from here
     orbit?.destroy()
@@ -288,6 +319,7 @@ export async function createView(
     reach,
     dolly,
     lens: lensNow,
+    gimbal,
     currentFloor,
     steer: () => film?.adopt(),
     wake: () => wake(),
@@ -534,10 +566,14 @@ export async function createView(
     select: (id) => options.onselect(id, false),
   })
 
+  /** The tilt goes where it is asked: with a gimbal while recording, else in the time of `MOTION.tilt`. */
+  const steerTilt = (degrees: number) =>
+    shape ? tilt.follow(degrees, CAMERA.gimbal) : tilt.to(degrees, MOTION.tilt)
+
   const panel = createPanel(element, {
     tilt: (degrees) => {
       film?.adopt()
-      tilt.to(degrees, MOTION.tilt)
+      steerTilt(degrees)
     },
     floor: (n) => {
       film?.adopt()
@@ -671,6 +707,16 @@ export async function createView(
     labels.tags()
   }
 
+  /** A flight that is asked for: the path through the poses, and how long it has gone. */
+  let flight: { path: Flight; age: number } | undefined
+  /** Goes on with the flight, `ms` of the scene on. The autopilot is held off, so that it does not take over in the middle. */
+  const fly = (ms: number) => {
+    if (!flight) return
+    film?.adopt()
+    flight.age += ms
+    putAt(flight.path.at(flight.age))
+    if (flight.age >= flight.path.ms) flight = undefined
+  }
   hud.fps(Math.round(app.ticker.FPS))
   /** Since the frame rate was last written. */
   let since = 0
@@ -681,9 +727,20 @@ export async function createView(
       hud.fps(Math.round(app.ticker.FPS))
     }
     hud.layout(app.screen.height, state?.inset ?? 0)
+    graph.layout(app.screen.height)
     tilt.tick(ticker.deltaMS)
     floorZ.tick(ticker.deltaMS)
+    fly(ticker.deltaMS)
     film?.tick(ticker.deltaMS)
+    // the autopilot or a flight has the camera: what the hand asked for is no more
+    if (film?.filming() || flight) gimbal.drop()
+    else if (orbit && gimbal.moving) {
+      const at = { x: orbit.target.x, y: orbit.target.y, reach: reach.value }
+      gimbal.tick(ticker.deltaMS, at)
+      orbit.target.x = at.x
+      orbit.target.y = at.y
+      reach.value = at.reach
+    }
     panel.tilt(tilt.value)
     panel.height(arrowZ() / FLOORS.gap)
     const hovered = seen().hoveredNode
@@ -714,10 +771,12 @@ export async function createView(
   })
 
   // the picture is drawn at once while the camera or a glide moves, something plays or is asked
+  const frames = watchFrames(app)
   const wake = gateRender(app, seen, {
     camera: view.camera,
     glides: [tilt, floorZ, yaw],
-    busy: () => (state?.playing ?? false) || film?.busy(),
+    busy: () => (state?.playing ?? false) || film?.busy() || gimbal.moving,
+    recorded: () => !!shape,
   })
 
   const project = ([x, y, z]: Vec3) => {
@@ -908,7 +967,79 @@ export async function createView(
   addEventListener('pointerup', letGo)
   setCursor('idle')
 
+  /** The time between the frames of a recorded picture, in ms. */
+  const frameMs = () => 1000 / (shape?.fps ?? 30)
+  // the time of a recorded picture goes by its frames: each is one frame of the video later than the
+  // one before, as the screen was late or early. This runs before all that moves by `deltaMS`.
+  app.ticker.add(
+    (ticker) => {
+      if (!shape) return
+      // as many frames of the video as there were between this one and the one before: the time of the
+      // scene is the time that goes by, in whole frames, and the sound is of that time
+      ticker.deltaMS = Math.max(1, Math.round(ticker.elapsedMS / frameMs())) * frameMs()
+      ticker.deltaTime = ticker.deltaMS * Ticker.targetFPMS
+    },
+    undefined,
+    UPDATE_PRIORITY.INTERACTION,
+  )
+  // The frames of a recorded picture are drawn on a schedule of their own: one is due every
+  // 33.3 ms from the one before, and the first refresh of the screen that is at it, or just short of
+  // it, draws it. The limit of the ticker (`maxFPS`) cannot do it: it counts from a frame that was
+  // drawn late, and so draws one early after, and the frames come 17 ms and 50 ms apart, in turns.
+  let due = 0
+  const update = app.ticker.update.bind(app.ticker)
+  app.ticker.update = (time = performance.now()) => {
+    if (shape) {
+      if (time + 4 < due) return
+      // on its schedule: the next is a frame after this one is due; the first, or one that fell behind, starts it again
+      due = due && time - due < frameMs() ? due + frameMs() : time + frameMs()
+    } else due = 0
+    update(time)
+  }
+  const graph = createFrameGraph(
+    frames,
+    () =>
+      `${state?.playing ? 'playing' : 'stopped'}  nodes ${scene.cells.size}  selected ${state?.selected.length ?? 0}${film?.busy() ? '  film' : ''}`,
+    frameMs,
+    poseNow,
+  )
+  app.stage.addChild(graph.root)
+  const baseResolution = app.renderer.resolution
+  let shape: { width: number; height: number; fps?: number } | undefined
+  /** Fits the box of the shape in the window, as large as it goes: it touches the window on one side at least. */
+  const fitShape = () => {
+    const { style } = element
+    if (!shape) {
+      style.inset = style.left = style.top = style.width = style.height = ''
+      app.renderer.resize(element.clientWidth, element.clientHeight, baseResolution)
+      return
+    }
+    const fit = Math.min(innerWidth / shape.width, innerHeight / shape.height)
+    // the width in whole pixels, and the height to the pixels of the shape, so the file is of its size
+    const width = Math.floor(shape.width * fit)
+    const height = (shape.height * width) / shape.width
+    Object.assign(style, {
+      inset: 'auto',
+      left: `${Math.floor((innerWidth - width) / 2)}px`,
+      top: `${Math.floor((innerHeight - height) / 2)}px`,
+      width: `${width}px`,
+      height: `${height}px`,
+    })
+    // the pixels of the size, on the box: the logical size stays the CSS size, as the pointer expects
+    app.renderer.resize(width, height, shape.width / width)
+  }
   const api: View = {
+    diagnose: (on) => graph.show(on),
+    afterDraw: frames,
+    setShape(next) {
+      if (!next && !shape) return
+      if (!shape) addEventListener('resize', fitShape)
+      shape = next
+      panel.pin(!!next)
+      // a picture that is recorded is drawn at its rate: the gate of the drawing sees to it
+      if (!next) removeEventListener('resize', fitShape)
+      fitShape()
+    },
     update(next) {
       state = next
       sync()
@@ -932,11 +1063,33 @@ export async function createView(
     },
     resetView: () => frame(),
     pose: poseNow,
-    putAt,
+    putAt(pose) {
+      flight = undefined
+      putAt(pose)
+    },
+    flyTo(pose, ms) {
+      const from = poseNow()
+      if (!from) return
+      const rest = { x: 0, y: 0, z: 0, reach: 0, tilt: 0, yaw: 0 }
+      if (!flight) {
+        flight = { path: new Flight(from, rest, rest, [{ pose, ms }]), age: 0 }
+        return
+      }
+      // one more pose on the way: the path goes on from where the camera is, as it moves, through the
+      // poses that are left, and then to this one
+      const { path, age } = flight
+      const { speed, push } = path.rates(age)
+      let end = 0
+      const left = path.stops.flatMap((stop) => {
+        end += stop.ms
+        return end > age ? [{ pose: stop.pose, ms: Math.min(stop.ms, end - age) }] : []
+      })
+      flight = { path: new Flight(path.at(age), speed, push, [...left, { pose, ms }]), age: 0 }
+    },
     autopiloting: () => film?.filming() ?? false,
     stepTilt(by) {
       film?.adopt()
-      tilt.to(nextTilt(tilt.target, by), MOTION.tilt)
+      steerTilt(nextTilt(tilt.target, by))
     },
     shiftFloor(by) {
       const ids = (state?.selected ?? []).filter((id) => scene.cells.has(id))
@@ -1039,6 +1192,7 @@ export async function createView(
       return builds
     },
     destroy() {
+      removeEventListener('resize', fitShape)
       removeEventListener('pointerup', letGo)
       removeEventListener('pointerdown', startWire, { capture: true })
       removeEventListener('pointermove', wireMove)
@@ -1049,6 +1203,7 @@ export async function createView(
       delete element.dataset.cursor
       orbit?.destroy()
       panel.destroy()
+      graph.destroy()
       view.root.removeChild(floor.root, scene.root, tech.root)
       floor.destroy()
       scene.destroy()
@@ -1058,7 +1213,7 @@ export async function createView(
   }
   return waking(
     api,
-    'update glow resetView shiftFloor stepTilt hit heard note preview pointAt',
+    'update glow resetView shiftFloor stepTilt hit heard note preview pointAt setShape',
     wake,
   )
 }

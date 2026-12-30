@@ -112,9 +112,9 @@ test('Shift+Enter runs and stops, but not in the code or with other modifiers', 
   expect(key({ shiftKey: true, altKey: true })).toBeUndefined()
 })
 
-test('r shows the scenario panel, unless it is a note', () => {
-  expect(press('r', 'KeyR')).toBe('scenario')
-  expect(keyAction(new KeyboardEvent('keydown', { key: 'r' }), true)).toBeUndefined()
+test('n shows the scenario panel, unless it is a note', () => {
+  expect(press('n', 'KeyN')).toBe('scenario')
+  expect(keyAction(new KeyboardEvent('keydown', { key: 'n' }), true)).toBeUndefined()
 })
 
 test('v saves the camera and p takes a shot of a recording, unless they are notes or have Shift', () => {
@@ -132,4 +132,13 @@ test('? shows the hotkeys, with Shift as it is typed, also over a keyboard of th
   expect(keyAction(new KeyboardEvent('keydown', { key: '?', shiftKey: true }), true)).toBe(
     'hotkeys',
   )
+})
+
+test('r records the sound, and Shift+R the picture with it, unless it is a note', () => {
+  expect(press('r', 'KeyR')).toBe('recordAudio')
+  expect(press('R', 'KeyR', true)).toBe('recordVideo')
+  expect(keyAction(new KeyboardEvent('keydown', { key: 'r' }), true)).toBeUndefined()
+  expect(
+    keyAction(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true }), false),
+  ).toBeUndefined()
 })

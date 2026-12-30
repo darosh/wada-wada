@@ -119,9 +119,34 @@
     view?.resetView()
   }
 
+  /** Gives the view the shape of a picture, or none: see `View.setShape`. */
+  export function setShape(shape: Parameters<NonNullable<typeof view>['setShape']>[0]) {
+    view?.setShape(shape)
+  }
+
+  /** Calls back after each frame that is drawn, to record those. */
+  export function afterDraw(call: Parameters<NonNullable<typeof view>['afterDraw']>[0]) {
+    return view?.afterDraw(call) ?? (() => {})
+  }
+
+  /** Draws the graph of the frames in the picture. */
+  export function diagnose(on: boolean) {
+    view?.diagnose(on)
+  }
+
+  /** The canvas that the 3D view draws on, to record. */
+  export function canvas() {
+    return element?.querySelector('canvas') ?? undefined
+  }
+
   /** Where the camera is, or none before the view is framed. */
   export function pose() {
     return view?.pose()
+  }
+
+  /** The camera flies to a pose in `ms`, and the autopilot leaves it be. */
+  export function flyTo(pose: Parameters<NonNullable<typeof view>['flyTo']>[0], ms: number) {
+    view?.flyTo(pose, ms)
   }
 
   /** Puts the camera at a pose, with no glide. */

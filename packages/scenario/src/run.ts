@@ -188,7 +188,8 @@ async function doPage(
   aliases: Map<string, string>,
 ): Promise<string | undefined> {
   if (!target.page) {
-    if (action.do === 'screenshot') return undefined
+    // where nothing takes a shot or a recording, they are none
+    if (action.do === 'screenshot' || action.do === 'record') return undefined
     return `'${action.do}' needs the whole app: this target is only the document`
   }
   const resolved =

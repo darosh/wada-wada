@@ -33,6 +33,18 @@ export interface ScopeRequest {
   loudness?: boolean
 }
 
+export type RecordAction = 'start' | 'drain' | 'stop'
+
+/** What the frame heard since the last call: blocks of 2048 frames, left and right alternate. */
+export interface RecordReply {
+  rate: number
+  chunks: Float32Array[]
+  /** The context was left by a new run, or closed: nothing more will come. */
+  ended: boolean
+  /** Why it did not start. */
+  error?: string
+}
+
 export type Request =
   | {
       type: 'run'
@@ -84,6 +96,8 @@ export type Request =
   /** Moves every context to the output device of this name. Answered with why it cannot. */
   /** Moves the context at this place, or all of them when there is none, and the ones made later. */
   | { type: 'sink'; device: string; index?: number }
+  /** Records what the first context plays, as PCM for the page: it cannot be given a track out of this frame. */
+  | { type: 'record'; action: RecordAction }
   | { type: 'set'; key: string; param: string; value: number }
   /** The GUI of a module is made or ended. Answered with why not, if it could not be made. */
   | { type: 'gui'; key: string; open: boolean; libraries?: LibrarySource[] }

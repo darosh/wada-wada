@@ -4,7 +4,6 @@ import { ActivityReader } from '../src/activity.ts'
 import { seeded } from '../src/autopilot-math.ts'
 import { AUTOPILOT, CAMERA, GRID } from '../src/config.ts'
 import { dollyFor, lensFor } from '../src/camera-math.ts'
-import { TILT } from '../src/config.ts'
 import { floorReach, pickShot, type Pose, type ShotKind, type Spot } from '../src/shots.ts'
 
 const live = (peak: number, value = 0.5, min = 0, max = 1): NodeLive => ({
@@ -181,7 +180,8 @@ describe('how close the camera may come', () => {
     const lens = lensFor(pose.tilt, {
       flat: CAMERA.topFov,
       full: CAMERA.fov,
-      until: TILT.steps[1]!,
+      until: CAMERA.fovUntil,
+      curve: CAMERA.fovCurve,
     })
     const away = pose.reach * dollyFor(lens, CAMERA.fov)
     const above = away * Math.cos((pose.tilt * Math.PI) / 180)

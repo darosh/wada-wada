@@ -11,6 +11,8 @@ export interface Panel {
   floors(shown: readonly number[], hidden: ReadonlySet<number>, occupied: ReadonlySet<number>): void
   /** Where the camera is between the floors, as a number of floors. */
   height(floor: number): void
+  /** The panel is at the edge of the screen, not of the view: for a view that is only a part of it. */
+  pin(on: boolean): void
   /** The rest of the hud is out of sight. */
   fade(faded: boolean): void
   /** The floor of the node that the pointer is over: a dot on its button, when there is more than one. */
@@ -314,6 +316,9 @@ export function createPanel(
       if (floor === over) return
       over = floor
       place()
+    },
+    pin(on) {
+      root.style.position = on ? 'fixed' : 'absolute'
     },
     fade(faded) {
       root.style.opacity = faded ? '0' : '1'

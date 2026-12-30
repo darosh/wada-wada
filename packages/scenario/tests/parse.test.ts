@@ -178,3 +178,29 @@ test('show and hide take the hud, the info or the debug', () => {
   expect(errors('hide scopes')[0]!.message).toContain('hide')
   expect(errors('show hud now')[0]!.message).toContain('show')
 })
+
+test('record takes audio, video or stop', () => {
+  for (const text of ['record sound', 'record', 'record video now'])
+    expect(errors(text)).toEqual([{ line: 1, message: 'record takes audio, video or stop' }])
+})
+
+test('a camera is put at a pose, or flies there in some ms', () => {
+  const pose = { x: 1, y: 2, z: 0, reach: 30, tilt: 40, yaw: -5 }
+  expect(commands('camera 1 2 0 30 40 -5')).toEqual([
+    { line: 1, kind: 'page', action: { do: 'camera', pose } },
+  ])
+  expect(commands('camera 1 2 0 30 40 -5 over 2500')).toEqual([
+    { line: 1, kind: 'page', action: { do: 'camera', pose, over: 2500 } },
+  ])
+})
+
+test('a flight of the camera needs its time, above zero, after over', () => {
+  for (const text of [
+    'camera 1 2 0 30 40 -5 over',
+    'camera 1 2 0 30 40 -5 over 0',
+    'camera 1 2 0 30 40 -5 over soon',
+    'camera 1 2 0 30 40 -5 in 2500',
+    'camera 1 2 0 30 40',
+  ])
+    expect(errors(text), text).toHaveLength(1)
+})

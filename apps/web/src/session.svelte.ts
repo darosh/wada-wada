@@ -724,6 +724,11 @@ export class Session {
     return nodes.length ? nodes.map((n) => this.inputDevices[n.id] ?? '') : undefined
   }
 
+  /** The PCM that the first context plays since the last call: for `capture.ts`. Nothing while nothing runs. */
+  record(action: 'start' | 'drain' | 'stop') {
+    return this.#sandbox?.record(action)
+  }
+
   /** Moves what a destination plays to an output device, for the next run too. Returns why not. */
   async setSink(node: string, device: string) {
     const index = this.#contextOf(node)

@@ -36,7 +36,11 @@ export interface PageHost {
   flow(show: boolean): void
   /** Shows or hides the frame rate meter. */
   fps(show: boolean): void
-  view(): { pose(): Pose | undefined; putAt(pose: Pose): void } | undefined
+  /** Starts a recording of the sound, or of the picture with it, or ends the one that is on. Says why not. */
+  record(mode: 'audio' | 'video' | 'stop'): Promise<string | undefined>
+  view():
+    | { pose(): Pose | undefined; putAt(pose: Pose): void; flyTo(pose: Pose, ms: number): void }
+    | undefined
   /** Takes away what is over the picture, and gives what brings it back. */
   bare(): Promise<() => void>
 }
@@ -75,10 +79,13 @@ export function pageActions(host: PageHost) {
       host.flow(action.show)
     } else if (action.do === 'fps') {
       host.fps(action.show)
+    } else if (action.do === 'record') {
+      return await host.record(action.mode)
     } else if (action.do === 'camera') {
       const view = host.view()
       if (!view?.pose()) return 'there is no camera yet: nothing is shown'
-      view.putAt(action.pose)
+      if (action.over === undefined) view.putAt(action.pose)
+      else view.flyTo(action.pose, action.over)
     } else {
       const capture = window.__wadaCapture
       if (!capture) return

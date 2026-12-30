@@ -1,11 +1,12 @@
 // The autopilot: films the patch by itself. It picks a shot (`shots.ts`) after a shot and moves the
-// camera to each with springs, so that it starts and ends slowly. It only works out a pose; the view
-// puts the camera there.
+// camera to each along a move (`move.ts`) that starts from the speed that the camera has and ends at
+// rest, and a flyover along its path. It only works out a pose; the view puts the camera there.
 import type { NodeLive } from '@wada-wada/graph'
 import { ActivityReader } from './activity.ts'
 import { seeded, splineAt, stepSpring, turnTo, type Spring } from './autopilot-math.ts'
 import { AUTOPILOT, CAMERA, TILT } from './config.ts'
 import { ease } from './ease.ts'
+import { Move, moveMs, type Rates } from './move.ts'
 import { pickShot, type Pose, type Shot, type ShotKind, type Spot } from './shots.ts'
 
 /** A node as the view knows it: where it is, and what it is. What it does comes from the live values. */
@@ -29,10 +30,10 @@ interface Options {
 const KEYS = ['x', 'y', 'z', 'reach', 'tilt', 'yaw'] as const
 /** A shot is left after this long, whether the camera has got there or not, in ms. */
 const LONGEST = 12_000
-/** The camera is nearly at a shot when it is this near to it, as a part of its distance. */
-const NEAR = 0.2
 /** The stiffness of the way back, per second: it settles in about `back`. */
 const settle = () => 10_000 / AUTOPILOT.back
+
+const zero = (): Rates => ({ x: 0, y: 0, z: 0, reach: 0, tilt: 0, yaw: 0 })
 
 const nearestTo = (places: readonly Place[], s: Record<'x' | 'y' | 'z', Spring>) => {
   const d = (q: Place) => Math.hypot(q.x - s.x.value, q.y - s.y.value, q.z - s.z.value)
@@ -59,6 +60,13 @@ export class Autopilot {
   >
   #kept: Pose = { x: 0, y: 0, z: 0, reach: 1, tilt: 0, yaw: 0 }
   #shot?: Shot
+  /** The move to the shot, or to the start of its path. */
+  #move?: Move
+  /** What the camera moves by, and what that changes by, in units a second: where the next move starts from. */
+  #speed = zero()
+  /** The move of the last frame, in units a second: the speed of half a frame before. */
+  #rate = zero()
+  #push = zero()
   #last?: ShotKind
   /** In ms: since the shot began. */
   #age = 0
@@ -99,7 +107,16 @@ export class Autopilot {
       }
       this.#activity.update({}, 0)
     }
+    // the first move takes over what the camera does now: nothing from rest, the way back from its speed
+    for (const k of KEYS) {
+      ;[this.#speed[k], this.#rate[k], this.#push[k]] = [
+        this.#springs[k].speed,
+        this.#springs[k].speed,
+        0,
+      ]
+    }
     this.#shot = undefined
+    this.#move = undefined
     this.#watching = undefined
     this.#first = false
     this.state = 'filming'
@@ -128,11 +145,9 @@ export class Autopilot {
     const shot = this.#shot!
     this.#age += ms
     this.#watch(places, ms)
-    const target = this.#reined(this.#aim(shot))
-    for (const k of KEYS) {
-      const to = k === 'yaw' ? turnTo(this.#springs.yaw.value, target.yaw) : target[k]
-      this.#follow(k, to, AUTOPILOT.omega[k === 'x' || k === 'y' || k === 'z' ? 'move' : k], ms)
-    }
+    const before = this.#raw()
+    const aim = this.#aimAt(shot)
+    this.#settle(before, aim, ms)
     return this.#pose()
   }
 
@@ -178,9 +193,9 @@ export class Autopilot {
     if (shot.focus && !places.some((p) => p.id === shot.focus)) return true
     if (shot.members?.some((id) => !places.some((p) => p.id === id))) return true
     if (this.#age >= LONGEST) return true
-    // the next shot starts when this one has lasted its hold and the camera is nearly there: it is
-    // still slowing down, and the next move takes over from its speed
-    return this.#age >= shot.hold && this.#near(this.#pose(), shot.to)
+    // the next shot starts when this one has lasted its hold and its move is nearly done: the camera
+    // is still slowing down, and the next move takes over from its speed
+    return this.#age >= this.#span(shot)
   }
 
   #next(places: readonly Place[]) {
@@ -196,40 +211,61 @@ export class Autopilot {
       this.#where = shot.path.map(({ x, y, z }) => ({ x, y, z }))
       this.#how = how
     }
+    // from where the camera is, and as it moves now, to the shot, or to where its path begins
+    const from = this.#raw()
+    const to = shot.path ? this.#along(shot, 0) : shot.to
+    // a shot that is held is flown for all of its hold: slowing down, never still before the next
+    const ms = moveMs(from, to, shot.path ? 0 : shot.hold / AUTOPILOT.move.switch)
+    this.#move = new Move(from, to, this.#speed, this.#push, ms)
   }
 
-  /** What the springs go to: the shot, or the point of its path that is on by now. */
-  #aim({ to, path, hold }: Shot): Pose {
-    if (!path) return to
-    const u = ease('inOutCubic', this.#age / hold)
+  /** How long the shot goes on, in ms: a flyover goes its path after the move to it, the rest holds. */
+  #span(shot: Shot) {
+    const move = this.#move!.ms
+    return shot.path ? move + shot.hold : Math.max(shot.hold, move * AUTOPILOT.move.switch)
+  }
+
+  /** The pose of a flyover, `u` of the way along its path (0 to 1, eased: it starts and ends at rest). */
+  #along(shot: Shot, age: number): Pose {
+    const u = ease('inOutCubic', age / shot.hold)
     const at = splineAt(this.#where, u)
     const how = splineAt(this.#how, u)
     return { x: at.x, y: at.y, z: at.z, reach: how.x, tilt: how.y, yaw: how.z }
   }
 
-  /**
-   * The aim, held at most `AUTOPILOT.lead` reaches and `AUTOPILOT.turn` degrees from where the camera is. The springs go
-   * faster the farther the aim, so that a far shot would be flown at a speed that is too much.
-   */
-  #reined(aim: Pose): Pose {
+  /** Where the shot has the camera now: along the move, and when it has come to a path, along that. */
+  #aimAt(shot: Shot): Pose {
+    const move = this.#move!
+    return shot.path && this.#age >= move.ms
+      ? this.#along(shot, this.#age - move.ms)
+      : move.at(this.#age)
+  }
+
+  /** The pose as it is, with no limits of the tilt. */
+  #raw(): Pose {
     const s = this.#springs
-    const limit = AUTOPILOT.lead * Math.max(CAMERA.minDistance, s.reach.value)
-    const [dx, dy, dz] = [aim.x - s.x.value, aim.y - s.y.value, aim.z - s.z.value]
-    const far = Math.hypot(dx, dy, dz)
-    const f = far > limit ? limit / far : 1
-    const dr = aim.reach - s.reach.value
-    const turn = (key: 'tilt' | 'yaw', to: number) => {
-      const d = (key === 'yaw' ? turnTo(s.yaw.value, to) : to) - s[key].value
-      return s[key].value + Math.max(-AUTOPILOT.turn, Math.min(AUTOPILOT.turn, d))
-    }
     return {
-      ...aim,
-      x: s.x.value + dx * f,
-      y: s.y.value + dy * f,
-      z: s.z.value + dz * f,
-      reach: s.reach.value + Math.max(-limit, Math.min(limit, dr)),
-      tilt: turn('tilt', aim.tilt),
-      yaw: turn('yaw', aim.yaw),
+      x: s.x.value,
+      y: s.y.value,
+      z: s.z.value,
+      reach: s.reach.value,
+      tilt: s.tilt.value,
+      yaw: s.yaw.value,
+    }
+  }
+
+  /** The camera goes to `aim`: its speed, and what the speed changes by, are what the next move starts from. */
+  #settle(before: Pose, aim: Pose, ms: number) {
+    const t = ms / 1000
+    for (const k of KEYS) {
+      // what the frame moved by is the speed half a frame ago: the speed now is that, and the push on
+      const rate = (aim[k] - before[k]) / t
+      this.#push[k] = (rate - this.#rate[k]) / t
+      this.#rate[k] = rate
+      const speed = rate + (this.#push[k] * t) / 2
+      this.#speed[k] = speed
+      this.#springs[k] = { value: aim[k], speed }
+      this.#carrots[k] = { value: aim[k], speed }
     }
   }
 
@@ -249,14 +285,6 @@ export class Autopilot {
       tilt: Math.min(TILT.limit - 1, Math.max(0, s.tilt.value)),
       yaw: s.yaw.value,
     }
-  }
-
-  #near(pose: Pose, to: Pose) {
-    const size = Math.max(to.reach, 1) * NEAR
-    return (
-      Math.hypot(pose.x - to.x, pose.y - to.y, pose.z - to.z) < size &&
-      Math.abs(pose.reach - to.reach) < size
-    )
   }
 
   #back(ms: number): Pose {

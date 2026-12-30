@@ -18,7 +18,7 @@ export default defineConfig({
           browser: { ...chrome, viewport: { width: 800, height: 600 } },
           // as long as the other browser projects: a test of motion may wait for a slow frame
           testTimeout: 30_000,
-          setupFiles: ['../../vitest.setup.ts'],
+          setupFiles: ['../../vitest.setup.ts', './tests/browser/setup.ts'],
         },
       },
     ],

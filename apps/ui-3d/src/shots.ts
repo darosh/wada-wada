@@ -1,7 +1,7 @@
 // The shots of the autopilot: where the camera goes next, chosen by chance from what the nodes do.
 import { pickWeighted } from './autopilot-math.ts'
 import { dollyFor, lensFor } from './camera-math.ts'
-import { AUTOPILOT, CAMERA, GRID, TILT } from './config.ts'
+import { AUTOPILOT, CAMERA, GRID } from './config.ts'
 
 export type ShotKind = 'detail' | 'generator' | 'cluster' | 'flyover' | 'overview'
 
@@ -64,7 +64,12 @@ const wanted = (s: Spot, value: number) => value * (s.constant ? AUTOPILOT.const
  */
 export function floorReach(z: number, tilt: number, floors: readonly number[]) {
   const flat = (AUTOPILOT.minCells * GRID.cell * Math.sqrt(3)) / (2 * slope)
-  const lens = lensFor(tilt, { flat: CAMERA.topFov, full: CAMERA.fov, until: TILT.steps[1]! })
+  const lens = lensFor(tilt, {
+    flat: CAMERA.topFov,
+    full: CAMERA.fov,
+    until: CAMERA.fovUntil,
+    curve: CAMERA.fovCurve,
+  })
   // how far the camera is above `z` for one unit of reach
   const rise = Math.max(0.1, dollyFor(lens, CAMERA.fov) * Math.cos((tilt * Math.PI) / 180))
   const above = Math.max(0, ...floors.map((f) => f - z))

@@ -2,6 +2,7 @@
 // maths on the camera of `aimCamera` in view.ts: it looks at a target from `reach` away,
 // tilted from straight above (0) towards along the floor (90), turned about the vertical.
 import { TILT } from './config.ts'
+import { ease, type EaseName } from './ease.ts'
 
 /** The camera: the point it looks at, its distance, tilt, yaw and field of view (degrees). */
 export interface Rig {
@@ -82,11 +83,20 @@ export function zoomAt(
   }
 }
 
-/** The field of view for a tilt: the flat one from above, the full one from `until` degrees on, between in a line. */
+/**
+ * The field of view for a tilt: the flat one from above, the full one from `until` degrees on, and
+ * between along `curve` (a line by default). A curve that is level at its ends has no corner where it
+ * meets the full lens, and does not leave the flat one all at once.
+ */
 export const lensFor = (
   tilt: number,
-  { flat, full, until }: { flat: number; full: number; until: number },
-) => flat + (full - flat) * Math.min(1, Math.max(0, tilt / until))
+  {
+    flat,
+    full,
+    until,
+    curve = 'linear',
+  }: { flat: number; full: number; until: number; curve?: EaseName },
+) => flat + (full - flat) * ease(curve, tilt / until)
 
 const slopeOf = (fov: number) => Math.tan((fov * Math.PI) / 360)
 

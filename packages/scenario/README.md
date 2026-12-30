@@ -68,9 +68,10 @@ A `run` is started from a click, as a browser wants; it is silent.
 
 - `open editor`, `close editor`: show or hide the code over the view, as Escape does. Only for the whole app (`apps/web/tests/browser/scenarios-app.test.ts`); the bare-workspace harness skips a scenario that has them.
 - `theme <name>`: sets the theme of the app (the names of `t`). Only for the whole app.
-- `camera <x> <y> <z> <reach> <tilt> <yaw>`: puts the 3D camera at a pose, with no glide. Only for the whole app. The recorder writes it for the hotkey `v`.
+- `camera <x> <y> <z> <reach> <tilt> <yaw> [over <ms>]`: puts the 3D camera at a pose, with no glide; with `over` it flies there in that many ms and the scenario goes on meanwhile: follow it with a `wait` to stay for it. Several `camera … over` one after the other make one smooth path through the poses, each in its time (the camera does not stop at the poses between, and comes to rest at the last); a plain `camera` ends the path and cuts. Only for the whole app. The recorder writes it for the hotkey `v`.
 - `screenshot [name]`: lets the HUD fade, hides the notes and the name of the file, and takes the picture of the window through `window.__wadaCapture.shot(name)`, which a driver provides (`vp run banner`). The code is shown or hidden as the scenario has it: put `open editor` or `close editor` before. With no driver it does nothing. The recorder writes it for the hotkey `x`.
 - `select <node>`, `select none`: selects a node, a cable (`a>b`) or a tip, which shows its signal in the pictures along the bottom (the scopes), or clears the selection. It is the same as a click, and a node that the scenario added can be named by its alias. The recorder writes it for a click on a node. Only for the whole app.
+- `record audio`, `record video`, `record stop`: starts a recording of the sound (a FLAC file), or of the 3D view with the sound (video, in the shape of the menu), or ends the one that is on and saves it. With one that is armed (nothing played yet) it starts when the code runs. A take that is on when the run ends is ended. With no driver of the whole app it does nothing. The recorder writes them for the hotkeys `r` and Shift+`r`. Only for the whole app.
 - `show hud`, `hide hud`: pins the HUD (the buttons and the frame rate) shown or hidden, whatever the user does or does not: the 4 seconds of idleness do not hide it, and a `screenshot` keeps it as it is. When the run ends the HUD goes back to coming and going with the user. Without a pin a shot hides it. Only for the whole app.
 - `show info`, `hide info`: shows or hides the facts of the selected node (the top right corner), which are hidden unless asked for. It is the setting of the menu (Info, in the View menu), so it stays as set after the run. The recorder writes it when it is changed. Only for the whole app.
 - `show flow`, `hide flow`: switches Flow FX, the signals that run along the links, as the menu (Run > Flow FX) and the key `x` do. The recorder does not write it yet. Only for the whole app.
@@ -135,7 +136,7 @@ and it turns a moment after the edit, so put `wait 1000` before `expect pending 
 The shots are kept for you to look at: `apps/web/scripts/banner-work/frames/01_synth-flat.png` and on, named by the shot's number and its name in the scenario (full size; `small/` has
 the scaled ones). The folder is made anew by each run and is not in git.
 
-To make the scenario by hand in the app: Record in the panel (`r`), do the edits, turn the camera and press `v` for
+To make the scenario by hand in the app: Record in the panel (`n` opens it), do the edits, turn the camera and press `v` for
 its line, press `x` for a shot. A theme change is written by itself.
 
 ## Writing one from a patch

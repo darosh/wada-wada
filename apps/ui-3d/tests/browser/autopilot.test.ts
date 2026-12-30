@@ -49,7 +49,8 @@ test('with the autopilot asked for it films while it plays, and not before', asy
   expect(view.autopiloting()).toBe(false)
   expect(moved()).toBeLessThan(1)
   show({ playing: true })
-  await wait(1500)
+  // a move starts gently: it has gone a little in the first second or two
+  await wait(6000)
   expect(view.autopiloting()).toBe(true)
   expect(moved()).toBeGreaterThan(5)
   view.destroy()
@@ -65,7 +66,7 @@ test('it does not film when it is not asked for', async () => {
 
 test('when the play stops the camera comes back to where it was', async () => {
   const { view, moved, show } = await filmed()
-  await wait(2500)
+  await wait(6000)
   expect(moved()).toBeGreaterThan(5)
   show({ playing: false })
   await frames(3)
@@ -88,7 +89,7 @@ test('asking for it no more ends it the same way', async () => {
 
 test('a click is no steering: the camera goes home, and the autopilot goes on after a few seconds', async () => {
   const { view, canvas, moved } = await filmed()
-  await wait(2500)
+  await wait(6000)
   expect(moved()).toBeGreaterThan(5)
   // time to come home before it goes on
   AUTOPILOT.resume = AUTOPILOT.back * 2 + 800
@@ -104,7 +105,7 @@ test('a click is no steering: the camera goes home, and the autopilot goes on af
 
 test('a drag of the camera takes it over where it is, and the autopilot goes on after a few seconds', async () => {
   const { view, canvas, moved } = await filmed()
-  await wait(2500)
+  await wait(6000)
   AUTOPILOT.resume = AUTOPILOT.back * 2
   pointer(canvas, 'pointerdown', { x: 30, y: 560 })
   for (let i = 1; i <= 4; i++) pointer(canvas, 'pointermove', { x: 30 + i * 20, y: 560 })
@@ -140,7 +141,7 @@ test('a wheel takes it over too, and the autopilot waits while the user goes on'
 
 test('another view puts the camera back where the autopilot found it, in both views', async () => {
   const { view, moved, show } = await filmed()
-  await wait(3000)
+  await wait(6000)
   expect(moved()).toBeGreaterThan(5)
   show({ technical: true, autopilot: false })
   await frames(3)
@@ -153,7 +154,7 @@ test('another view puts the camera back where the autopilot found it, in both vi
 
 test('a new document ends it, with the camera back too', async () => {
   const { view, moved, show } = await filmed()
-  await wait(3000)
+  await wait(6000)
   show({ document: 1, autopilot: false })
   await frames(3)
   expect(view.autopiloting()).toBe(false)
@@ -174,7 +175,7 @@ test('without the autopilot an editor over the view changes nothing of the camer
 
 test('an editor that opens over the view moves what the autopilot shows into the part that is left, smoothly', async () => {
   const { view, show } = await filmed()
-  await wait(2500)
+  await wait(6000)
   const at = () => view.locate('n3')?.x ?? Infinity
   // how far the picture goes between two frames of the autopilot alone
   let before = at()

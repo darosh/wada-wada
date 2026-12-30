@@ -30,6 +30,7 @@ import type {
   FrameStatus,
   GuiHandlerLike,
   GuiWindowLike,
+  RecordReply,
   Request,
   ScopeRequest,
 } from './protocol.ts'
@@ -2481,8 +2482,93 @@ export function frame(
       clip: (request) => toggle(request.id, request.action),
       transport: (request) => driveTransport(request.id, request.action, request.value),
       sink: (request) => moveSink(request.device, request.index),
+      record: (request) => recording(request.action),
       resume: () => resume(),
     }
+  /**
+   * Recording, a spike: the first context that plays, heard where its destination is heard (the tap
+   * after `monitor`), taken by a worklet that posts blocks of PCM. The page replays them into a
+   * stream, as a track cannot be sent out of a frame.
+   */
+  const recordSource = `registerProcessor('wada-record', class extends AudioWorkletProcessor {
+    constructor() {
+      super()
+      this.buffer = new Float32Array(4096)
+      this.count = 0
+      this.on = true
+      this.port.onmessage = () => { this.on = false }
+    }
+    process(inputs) {
+      const [left, right] = inputs[0]
+      for (let i = 0; i < 128; i++) {
+        this.buffer[this.count++] = left ? left[i] : 0
+        this.buffer[this.count++] = right ? right[i] : left ? left[i] : 0
+      }
+      if (this.count === this.buffer.length) {
+        this.port.postMessage(this.buffer, [this.buffer.buffer])
+        this.buffer = new Float32Array(4096)
+        this.count = 0
+      }
+      return this.on
+    }
+  })`
+  const recordModules = new WeakMap<BaseAudioContext, Promise<void>>()
+  const taken: {
+    entry?: (typeof contexts)[number]
+    node?: AudioWorkletNode
+    zero?: ConstantSourceNode
+    chunks: Float32Array[]
+  } = { chunks: [] }
+  const endRecording = () => {
+    const { entry, node, zero } = taken
+    if (node) {
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a port has none
+      node.port.postMessage('end')
+      try {
+        if (entry) nativeDisconnect.call(entry.tap, node)
+        zero?.stop()
+        nativeDisconnect.call(zero!)
+      } catch {
+        // the context is gone
+      }
+    }
+    taken.entry = taken.node = taken.zero = undefined
+  }
+  const recording = async (action: 'start' | 'drain' | 'stop'): Promise<RecordReply> => {
+    if (action === 'start') {
+      endRecording()
+      taken.chunks = []
+      const entry = contexts.find((c) => !c.retired)
+      if (!entry) return { rate: 0, chunks: [], ended: true, error: 'nothing plays' }
+      const { context, tap } = entry
+      let loaded = recordModules.get(context)
+      if (!loaded) {
+        loaded = addModule.call(context.audioWorklet, blobUrl(recordSource))
+        recordModules.set(context, loaded)
+      }
+      await loaded
+      const node = new NativeWorkletNode(context, 'wada-record', {
+        numberOfOutputs: 0,
+        channelCount: 2,
+        channelCountMode: 'explicit',
+      })
+      node.port.addEventListener('message', ({ data }) => taken.chunks.push(data))
+      node.port.start()
+      nativeConnect.call(tap, node)
+      // the worklet goes on while nothing reaches it
+      const zero = createConstantSource.call(context)
+      zero.offset.value = 0
+      nativeConnect.call(zero, node)
+      nativeStart.call(zero)
+      Object.assign(taken, { entry, node, zero })
+      return { rate: context.sampleRate, chunks: [], ended: false }
+    }
+    const rate = taken.entry?.context.sampleRate ?? 0
+    const ended = !taken.entry || !!taken.entry.retired || taken.entry.context.state === 'closed'
+    const chunks = taken.chunks.splice(0)
+    if (action === 'stop' || ended) endRecording()
+    return { rate, chunks, ended }
+  }
   const handle = async (request: Request) => {
     const known = handlers[request.type] as ((request: Request) => unknown) | undefined
     return known ? known(request) : run(request as Extract<Request, { type: 'run' }>)
@@ -2494,10 +2580,13 @@ export function frame(
     port.addEventListener('message', async ({ data }) => {
       const value = await handle(data.request)
       // sample buffers are moved, not copied
-      const buffers = Object.values((value as Partial<FrameLive>)?.scopes ?? {}).flatMap((s) => [
-        s.wave.buffer,
-        s.spectrum.buffer,
-      ])
+      const buffers = [
+        ...Object.values((value as Partial<FrameLive>)?.scopes ?? {}).flatMap((s) => [
+          s.wave.buffer,
+          s.spectrum.buffer,
+        ]),
+        ...((value as Partial<RecordReply>)?.chunks?.map((c) => c.buffer) ?? []),
+      ]
       port.postMessage({ id: data.id, value }, buffers)
     })
     port.start()

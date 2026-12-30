@@ -19,6 +19,8 @@ interface Watch {
   glides: readonly { value: number }[]
   /** Whether something goes on that changes the picture all the time, as playing does. */
   busy: () => boolean
+  /** Whether a recorded picture is drawn: it is, at the rate that its frames are due. */
+  recorded?: () => boolean
 }
 
 type Vec3 = { x: number; y: number; z: number }
@@ -32,7 +34,7 @@ export function gateRender(
   app: Application,
   /** What changes by itself, as a ring that turns, which is drawn less often; and what is drawn again. */
   scene: () => { busy(): boolean; changes: number },
-  { camera, glides, busy }: Watch,
+  { camera, glides, busy, recorded }: Watch,
 ) {
   const looks = watching(() => {
     const { position: p, quaternion: q, zoom, fov, near } = camera
@@ -50,6 +52,13 @@ export function gateRender(
   app.ticker.add(
     () => {
       const now = performance.now()
+      if (recorded?.()) {
+        // a recorded picture is drawn every time that it is due, still or not: its frames are all there are of it
+        app.ticker.maxFPS = 0
+        drawn = now
+        app.render()
+        return
+      }
       const moved = scene().changes
       if (looks() || moved !== seen || busy()) wake()
       seen = moved

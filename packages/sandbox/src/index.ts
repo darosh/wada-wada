@@ -45,10 +45,21 @@ import type {
   FrameStatus,
   GuiPart,
   MidiMessage,
+  RecordAction,
+  RecordReply,
   Request,
 } from './protocol.ts'
 
-export type { ClipLive, ClipNote, TransportLive, GuiPart, MidiMessage, Note }
+export type {
+  ClipLive,
+  ClipNote,
+  TransportLive,
+  GuiPart,
+  MidiMessage,
+  Note,
+  RecordAction,
+  RecordReply,
+}
 
 export interface Snapshot extends FrameStatus {
   graph: Graph
@@ -146,6 +157,8 @@ export interface Sandbox {
    * moves, and the others keep their devices.
    */
   setSink(device: string, index?: number): Promise<string | undefined>
+  /** What the first context plays, as blocks of PCM: `start`, then `drain` often, then `stop`. A spike, see `capture.ts` of the app. */
+  record(action: RecordAction): Promise<RecordReply>
   /**
    * Mutes and solos, in place of what was before, with groups of node keys as
    * `mixGroups` makes them.
@@ -1017,6 +1030,7 @@ export function createSandbox(
       mixed = next
       await ask<void>({ type: 'mix', mix: next })
     },
+    record: (action) => ask<RecordReply>({ type: 'record', action }),
     setSink: async (device, index) => {
       const why = await ask<string | undefined>({ type: 'sink', device, index })
       if (why) return why

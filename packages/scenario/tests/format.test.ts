@@ -62,8 +62,16 @@ test('formatStep refuses what a file cannot hold', () => {
 const pages: PageAction[] = [
   { do: 'theme', name: 'neon' },
   { do: 'camera', pose: { x: 1.5, y: -2, z: 0, reach: 312.125, tilt: 45, yaw: -10 } },
+  {
+    do: 'camera',
+    pose: { x: 1.5, y: -2, z: 0, reach: 312.125, tilt: 45, yaw: -10 },
+    over: 2500,
+  },
   { do: 'screenshot' },
   { do: 'screenshot', name: 'first shot' },
+  { do: 'record', mode: 'audio' },
+  { do: 'record', mode: 'video' },
+  { do: 'record', mode: 'stop' },
   { do: 'loadExample', name: 'cs-80' },
   { do: 'select', node: 'a>b' },
   { do: 'select', node: 'tip:my tip' },

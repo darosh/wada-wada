@@ -340,6 +340,7 @@ test('a target that is only the document refuses the page, except a screenshot, 
     message: expect.stringContaining('whole app'),
   })
   expect(await go('screenshot a', fake().target)).toEqual({ ok: true })
+  expect(await go('record video\nrecord stop', fake().target)).toEqual({ ok: true })
 })
 
 test('the pause before a step is also before a page command', async () => {
