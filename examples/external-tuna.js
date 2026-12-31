@@ -230,6 +230,30 @@ const playFmBell = (time, frequency, velocity = 1) => bells.fmBell(time, frequen
  */
 const playFmChime = (time, frequency, velocity = 1) => bells.fmChime(time, frequency, velocity)
 
+const all = [
+  playTubular,
+  playChurch,
+  playGlockenspiel,
+  playMusicBox,
+  playGamelan,
+  playHandbell,
+  playFmBell,
+  playFmChime
+]
+
+/**
+ * @instrument
+ * @param {number} time  @time
+ * @param {number} frequency  @hz
+ * @param {number} [velocity]  @velocity  0..1
+ */
+const playALL = (time, frequency, velocity = 1) => {
+  const semitonesFromA4 = 12 * Math.log2(frequency / 440);
+  const note = Math.round(semitonesFromA4) + 9
+
+  all[note % all.length](time, frequency, velocity)
+}
+
 // Every bell once, up the scale
 const now = ctx.currentTime + 0.5
 const scale = [60, 62, 64, 65, 67, 69, 71, 72]
@@ -243,4 +267,13 @@ const players = [
   playFmBell,
   playFmChime,
 ]
+
 players.forEach((play, i) => play(now + i * 0.7, 440 * 2 ** ((scale[i] - 69) / 12)))
+
+/* @wada
+{
+  "keyboards": {
+    "keys": {"instruments":["playALL"]}
+  }
+}
+*/
