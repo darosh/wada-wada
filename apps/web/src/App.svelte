@@ -30,12 +30,13 @@
   import { Recording } from './recording.svelte.ts'
   import RecordingSign from './RecordingSign.svelte'
   import { NameFlash } from './name-flash.svelte.ts'
+  import { Notices } from './notices.svelte.ts'
   import { recall, remember } from './preferences.ts'
+  import { address, startUp, wanted } from './start-up.ts'
   import {
     SLOT_LIMIT,
     isPristine,
     listSlots,
-    moveLegacy,
     nextSlot,
     readSlot,
     removeSlot,
@@ -115,35 +116,7 @@
   // loaded before the app is mounted
   const { examples, filenames } = examplesByName()
 
-  /** The example that the address asks for: `#bach`. */
-  const wanted = () => decodeURIComponent(location.hash.slice(1))
-  /** The example of an address without one. */
-  const home =
-    ('formant' in examples ? 'formant' : undefined) ??
-    Object.keys(examples).find((n) => !/^(play|seq)-/.test(n)) ??
-    Object.keys(examples)[0]
-  const first = (wanted() in examples ? wanted() : undefined) ?? home
-
-  /** What tells a slot that nothing was changed in it. */
-  const words = { example: (n: string) => examples[n], fresh }
-  /** A script of the time before slots is a slot now. */
-  const moved = moveLegacy()
-  /** The slot that the address asks for: `#local-3`. */
-  const wantedSlot = slotOfHash(wanted())
-  const restored = wantedSlot === undefined ? undefined : readSlot(wantedSlot)
-  // slots that nothing was changed in are not worth their numbers, and are not shown
-  for (const n of listSlots()) {
-    const found = n === wantedSlot ? undefined : readSlot(n)
-    if (found && isPristine(found, words)) removeSlot(n)
-  }
-  /** Something to say once the page is there. */
-  const hello =
-    wantedSlot !== undefined && !restored
-      ? `Local #${wantedSlot} is not in this browser`
-      : moved !== undefined
-        ? `Your last edit is kept as Local #${moved}`
-        : ''
-  if (wantedSlot !== undefined && !restored) address()
+  const { home, first, words, wantedSlot, restored, hello } = startUp(examples, fresh)
 
   const session = new Session()
   // A hot update makes a new session, and nothing else would end the sandbox of this one.
@@ -182,39 +155,14 @@
   }
   refreshSlots()
 
-  /** What is told in the corner: for 2 seconds at least, and until the user does something. */
-  let notice = $state('')
-  /** A message that was said just before `notice`, in the same moment. */
-  let earlier = $state('')
-  let noticeTimer: ReturnType<typeof setTimeout> | undefined
-  let noticeAge: 'new' | 'armed' | 'old' = 'new'
-  let noticeTouched = false
+  const notices = new Notices()
+  const say = (text: string) => notices.say(text)
   /** The tempo of a transport of the code, while it runs. The number in the code is where it starts. */
   function tempo(node: string, value: number) {
     const found = session.live[node]?.transport
     if (found) session.transport(found.id, 'tempo', value)
   }
 
-  function say(text: string) {
-    clearTimeout(noticeTimer)
-    // said in the same moment: both are shown, the older above
-    earlier = noticeAge === 'new' ? notice : ''
-    notice = text
-    noticeAge = 'new'
-    noticeTouched = false
-    // the click or key that caused the message is not the user's answer to it
-    setTimeout(() => noticeAge === 'new' && (noticeAge = 'armed'))
-    noticeTimer = setTimeout(() => {
-      noticeAge = 'old'
-      if (noticeTouched) notice = earlier = ''
-    }, 2000)
-  }
-  /** Any key or press of the pointer. */
-  function touch() {
-    if (!notice || noticeAge === 'new') return
-    if (noticeAge === 'old') notice = earlier = ''
-    else noticeTouched = true
-  }
   /** The code is over the 3D view, which shows through it. */
   let editing = $state(false)
   let editorView = $state<Editor>()
@@ -656,13 +604,6 @@
           : [...workspace.selected, id]
   }
 
-  /** Puts the name of the example or slot in the address, or takes it out. */
-  function address(id?: string) {
-    const next = id === undefined ? '' : `#${encodeURIComponent(id)}`
-    if (location.hash !== next)
-      history.replaceState(null, '', `${location.pathname}${location.search}${next}`)
-  }
-
   /** What is added to a message when there are more slots than anyone looks after. */
   const overLimit = () =>
     slotList.length > SLOT_LIMIT
@@ -856,7 +797,7 @@
     voices.sustain(holds(event))
     // also when held, or the focused button would take the repeats
     if (isRunKey(event)) event.preventDefault()
-    touch()
+    notices.touch()
     if (isUndoKey(event)) {
       event.preventDefault()
       undo()
@@ -1139,7 +1080,7 @@
   {onkeydown}
   {onfocusin}
   {onkeyup}
-  onpointerdowncapture={touch}
+  onpointerdowncapture={() => notices.touch()}
   onblur={() => voices.sustain(false)}
   onpointermove={hud.wake}
   onpointerdown={hud.wake}
@@ -1482,8 +1423,8 @@
     </span>
   {/if}
   {#each scenarios?.notes() ?? [] as n}<span class="note" data-note="scenario">{n}</span>{/each}
-  {#if earlier}<span class="note" data-note="earlier">{earlier}</span>{/if}
-  {#if notice}<span class="note" data-note="notice">{notice}</span>{/if}
+  {#if notices.earlier}<span class="note" data-note="earlier">{notices.earlier}</span>{/if}
+  {#if notices.text}<span class="note" data-note="notice">{notices.text}</span>{/if}
   {#if workspace.refused}
     <span class="note" data-note="refused">Not done: {workspace.refused}</span>
   {:else if block.error}

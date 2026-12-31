@@ -2,6 +2,7 @@ import { expect, test } from 'vite-plus/test'
 import { stepNode, tabStep } from '../src/node-tab.ts'
 
 const ids = ['a', 'b', 'c']
+const key = (init: KeyboardEventInit) => tabStep(new KeyboardEvent('keydown', init))
 
 test('Tab goes on through the nodes and leaves past the ends', () => {
   expect(stepNode(ids, 'a', 1)).toBe('b')
@@ -18,7 +19,6 @@ test('without a selected node Tab starts at the first, and Shift+Tab at the last
 })
 
 test('tabStep: Tab alone, with Shift going back', () => {
-  const key = (init: KeyboardEventInit) => tabStep(new KeyboardEvent('keydown', init))
   expect(key({ key: 'Tab' })).toBe(1)
   expect(key({ key: 'Tab', shiftKey: true })).toBe(-1)
   expect(key({ key: 'Tab', altKey: true })).toBeUndefined()
