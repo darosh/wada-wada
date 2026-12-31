@@ -26,7 +26,7 @@ const include = [
   'examples/external-tuna.js',
   'examples/external-undertone.js',
   'examples/formant.js',
-  'examples/keys-piano.js',
+  'examples/keyboard.js',
   'examples/multichannel-drums.js',
   'examples/remote-sample.js',
   'examples/reverb-freeverb.js',

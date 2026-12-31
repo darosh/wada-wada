@@ -64,9 +64,8 @@ filter.connect(ctx.destination);
   await vi.waitFor(() => expect(made.live.filter?.settings.type?.value).toBe('lowpass'), 10_000)
   const restarts = made.restarts
   expect(w.setSource(code.replace('lowpass', 'highpass'))).toEqual({ ok: true })
-  await new Promise((resolve) => setTimeout(resolve, 500))
-  expect(made.restarts).toBe(restarts + 1)
-  expect(made.live.filter?.settings.type?.value).toBe('highpass')
+  await vi.waitFor(() => expect(made.restarts).toBe(restarts + 1), 10_000)
+  await vi.waitFor(() => expect(made.live.filter?.settings.type?.value).toBe('highpass'), 10_000)
 }, 60_000)
 
 test('a type line that undo takes out sets the type back, and it can be set again', async () => {

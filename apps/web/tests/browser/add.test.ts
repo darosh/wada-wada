@@ -135,7 +135,10 @@ describe('adding a node', () => {
     await userEvent.click(one('[data-action="add-node"]'))
     await userEvent.click(one('[data-menu-item="Instruments"]'))
     await userEvent.click(one('[data-menu-item="Keyboard"]'))
-    await vi.waitFor(() => expect(Object.keys(view().cells())).toContain('keyboard:keys'), 20_000)
+    // the example has a keyboard already: the new one is the id that was not there
+    const added = () => Object.keys(view().cells()).find((id) => !before.includes(id))
+    await vi.waitFor(() => expect(added()).toMatch(/^keyboard:/), 20_000)
+    const keyboard = added()!
     expect(Object.keys(view().cells())).toHaveLength(before.length + 1)
     // the cells of all nodes, a keyboard with two of them, are all different
     const taken = Object.entries(view().cells()).flatMap(([id, [q, r]]) =>
@@ -145,9 +148,6 @@ describe('adding a node', () => {
     // it is the selected node: the remove button is there
     await vi.waitFor(() => one('[data-action="remove-selected"]'), 5000)
     await userEvent.click(one('[data-action="remove-selected"]'))
-    await vi.waitFor(
-      () => expect(Object.keys(view().cells())).not.toContain('keyboard:keys'),
-      20_000,
-    )
+    await vi.waitFor(() => expect(Object.keys(view().cells())).not.toContain(keyboard), 20_000)
   }, 60_000)
 })
