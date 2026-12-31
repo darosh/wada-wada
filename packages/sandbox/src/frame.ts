@@ -452,9 +452,11 @@ export function frame(
   }
   const latest = new Map<string, WeakRef<AudioNode>>()
   /**
-   * The newest node of a class of the code, by node key. Its `connect` goes to a node inside
-   * it, so nothing in the graph of the browser holds it, and nor may the code: let go, it would
-   * be collected and its parameters would be gone. One for each key, so it is no leak.
+   * The newest node of each key. A class of the code has its `connect` go to a node inside it, so
+   * nothing in the graph of the browser holds it, and nor may the code: let go, it would be collected
+   * and its parameters would be gone. The same goes for a node that nothing refers to or connects,
+   * as one made in a block and left there: its values are what the page shows of it. One for each
+   * key, so it is no leak, and a run lets them all go.
    */
   const kept = new Map<string, AudioNode>()
   const meters = new Map<string, Tap>() // by node key
@@ -535,15 +537,10 @@ export function frame(
     for (const ref of tap.inputs) detach(tap, ref)
   }
 
-  /** Whether a node is made by a class that the code wrote, as `class Tremolo extends GainNode`. */
-  const isClassOfCode = (audioNode: AudioNode) =>
-    !Function.prototype.toString.call(audioNode.constructor).includes('[native code]')
-
   /** A new instance: voices lose their meter, open scopes follow the newest one. */
   const follow = (key: string, audioNode: AudioNode, created: number) => {
     latest.set(key, new WeakRef(audioNode))
-    if (isClassOfCode(audioNode)) kept.set(key, audioNode)
-    else kept.delete(key)
+    kept.set(key, audioNode)
     const meter = meters.get(key)
     if (meter) {
       close(meter)

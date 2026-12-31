@@ -38,3 +38,27 @@ test('the parameters of a composite stay when nothing else holds its node', asyn
   expect(Object.keys((await sandbox.live()).nodes[id]!.params)).toContain('rate')
   sandbox.dispose()
 })
+
+const orphan = `
+const ctx = new AudioContext()
+// a node that nothing refers to and nothing connects: only the page's own record of it is left
+try {
+  new GainNode(ctx, { gain: 0.3 })
+} catch {}
+let junk
+setInterval(() => {
+  for (let i = 0; i < 50; i++) junk = new Array(100_000).fill(i)
+}, 5)
+`
+
+test('a node of the code that nothing refers to any more still shows its values', async () => {
+  const sandbox = createSandbox(orphan)
+  const { graph, errors } = await sandbox.run()
+  expect(errors).toEqual([])
+  const id = graph.nodes.find((n) => n.type === 'GainNode')!.id
+  const gain = async () => (await sandbox.live()).nodes[id]?.params.gain?.value
+  expect(await gain()).toBeCloseTo(0.3)
+  await collect()
+  expect(await gain()).toBeCloseTo(0.3)
+  sandbox.dispose()
+})
