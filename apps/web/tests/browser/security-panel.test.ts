@@ -24,8 +24,8 @@ const button = (name: string) =>
   [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!
 const text = () => one<HTMLTextAreaElement>('textarea')
 
-function open(onclose = () => {}) {
-  app = mount(SecurityPanel, { target: document.body, props: { onclose } })
+function open(onclose = () => {}, onlistening = () => {}) {
+  app = mount(SecurityPanel, { target: document.body, props: { onclose, onlistening } })
 }
 
 test('the panel shows the defaults when nothing was saved', () => {
@@ -48,6 +48,20 @@ test('Save keeps a valid line and closes', async () => {
   await userEvent.click(button('Save'))
   expect(loadPolicyText()).toContain('https://unpkg.com/')
   expect(onclose).toHaveBeenCalled()
+})
+
+test('Save hands over whether listening is allowed without asking, and Cancel does not', async () => {
+  localStorage.removeItem('wada-wada:listening')
+  const onlistening = vi.fn()
+  open(() => {}, onlistening)
+  const box = one<HTMLInputElement>('[data-security-listening]')
+  expect(box.checked).toBe(false)
+  await userEvent.click(box)
+  await userEvent.click(button('Cancel'))
+  expect(onlistening).not.toHaveBeenCalled()
+  await userEvent.click(box)
+  await userEvent.click(button('Save'))
+  expect(onlistening).toHaveBeenCalledWith(false)
 })
 
 test('Cancel keeps nothing', async () => {

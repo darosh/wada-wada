@@ -156,6 +156,26 @@ export function rememberInputs(inputs: Record<string, string>) {
   }
 }
 
+const LISTENING = 'wada-wada:listening'
+
+/** The user allowed documents that ask for an audio input the origin of the page, for good. */
+export function recallListening() {
+  try {
+    return localStorage.getItem(LISTENING) === 'yes'
+  } catch {
+    return false
+  }
+}
+
+export function rememberListening(on = true) {
+  try {
+    if (on) localStorage.setItem(LISTENING, 'yes')
+    else localStorage.removeItem(LISTENING)
+  } catch {
+    // full or not allowed: it is only for this visit
+  }
+}
+
 const OUTPUT = 'wada-wada:output'
 const OUTPUTS = 'wada-wada:outputs'
 

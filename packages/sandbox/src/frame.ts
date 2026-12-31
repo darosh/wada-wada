@@ -1276,12 +1276,22 @@ export function frame(
   /** The devices of the audio inputs, by call, and how many calls the run has made. */
   let inputNames: string[] = []
   let inputCalls = 0
+  /** The call that each stream came from, to tell which node an input device is for. */
+  const streamCalls = new WeakMap<MediaStream, number>()
   const mediaDevices = navigator.mediaDevices
   const getUserMedia = mediaDevices?.getUserMedia?.bind(mediaDevices)
   if (getUserMedia) {
     // the code asks as it would anywhere: the device it gets is the one that the user chose for that call
     mediaDevices.getUserMedia = async (constraints?: MediaStreamConstraints) => {
-      const name = inputNames[inputCalls++]
+      const call = inputCalls++
+      const stream = await open(constraints, inputNames[call])
+      streamCalls.set(stream, call)
+      return stream
+    }
+    const open = async (
+      constraints: MediaStreamConstraints | undefined,
+      name: string | undefined,
+    ) => {
       if (!name || !constraints?.audio) return getUserMedia(constraints)
       let found = await mediaDevices.enumerateDevices()
       if (found.some((d) => d.kind === 'audioinput' && !d.label)) {
@@ -2009,6 +2019,7 @@ export function frame(
       inputLatency: (settings as { latency?: number } | undefined)?.latency ?? 0,
       channels: settings?.channelCount ?? 0,
       device: track?.label ?? '',
+      call: streamCalls.get(audioNode.mediaStream),
     }
   }
   const addPicture = (audioNode: AudioNode, result: NodeLive) => {

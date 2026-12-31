@@ -319,6 +319,8 @@ export interface InputInfo {
   channels: number
   /** The name of the device that the stream comes from, `''` where the browser does not tell. */
   device: string
+  /** Which call for an input of the code made the stream, from 0: the n-th `getUserMedia` of the run. */
+  call?: number
 }
 
 export interface OutputInfo {

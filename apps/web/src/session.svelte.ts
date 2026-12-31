@@ -35,6 +35,8 @@ import {
   NO_GUI,
 } from '@wada-wada/sandbox'
 
+import { inputsByCall } from './input-calls.ts'
+import { recallListening, rememberListening } from './preferences.ts'
 import { addLine, currentPolicy } from './policy-store.ts'
 
 const INTERVAL = 70 // ms between live updates
@@ -149,9 +151,14 @@ export class Session {
   playing = $state(false)
   /** Hosts outside the security policy that a run is held for, until `answer`. */
   asking = $state.raw<HostRequest[]>()
+  /** A document that asks for an audio input waits to be allowed the origin of the page, until `answerInput`. */
+  askingInput = $state(false)
   /** Settings > Security policy is open. */
   policyOpen = $state(false)
   #answered?: (decision: HostDecision | undefined) => void
+  #inputAnswered?: (allowed: boolean | undefined) => void
+  /** What the user said of the origin of the page for audio inputs, for this session: nothing yet, or yes or no. */
+  #inputAllowed?: boolean = recallListening() || undefined
   /** Allowed for this session, until the page is loaded again: not part of the policy. */
   #allowed: PolicyLine[] = []
   /** Refused by the user, for the rest of this session. */
@@ -241,7 +248,7 @@ export class Session {
     try {
       warming = this.#warming = createSandbox(source, {
         warmup: true,
-        input: asksForInput(source),
+        input: this.#inputFor(source),
         inputs: this.#inputsOfGraph(),
         ...this.#hosts(),
       })
@@ -335,7 +342,43 @@ export class Session {
   async #permit(source: string, ask: boolean) {
     this.#asks = ask
     const unknown = ask ? this.#unknown(source) : []
-    return !unknown.length || (await this.#ask(unknown)) !== undefined
+    if (unknown.length && (await this.#ask(unknown)) === undefined) return false
+    if (ask && asksForInput(source) && this.#inputAllowed === undefined && !this.#sharesOrigin()) {
+      const answer = await this.#askInput()
+      if (answer === undefined) return false
+      this.#inputAllowed = answer
+    }
+    return true
+  }
+
+  /** A device of the output was chosen and allowed already: the sandbox has the origin of the page. */
+  #sharesOrigin() {
+    return Object.values(this.outputDevices).some(Boolean)
+  }
+
+  /** Whether the code gets the audio inputs: it asks for one, and the user allows what it costs. */
+  #inputFor(source: string) {
+    return asksForInput(source) && (this.#inputAllowed ?? this.#sharesOrigin())
+  }
+
+  #askInput() {
+    this.askingInput = true
+    return new Promise<boolean | undefined>((resolve) => (this.#inputAnswered = resolve))
+  }
+
+  /** Settings > Security policy: whether documents that ask for an audio input are let in without asking. Kept. */
+  allowListening(on: boolean) {
+    rememberListening(on)
+    this.#inputAllowed = on ? true : undefined
+  }
+
+  /** The answer to `askingInput`: allowed, the code runs with its inputs, or not, and runs without. `always` keeps it. */
+  answerInput(allowed?: boolean, always = false) {
+    if (allowed && always) rememberListening()
+    const done = this.#inputAnswered
+    this.#inputAnswered = undefined
+    this.askingInput = false
+    done?.(allowed)
   }
 
   /** The errors of a run, and for a run that cannot ask, the line that would let a refused host in. */
@@ -355,6 +398,8 @@ export class Session {
 
   /** What changes while it plays, as the app shows it. */
   #show(live: Awaited<ReturnType<Sandbox['live']>>) {
+    for (const [id, { input }] of Object.entries(live.nodes))
+      if (input?.call !== undefined) this.#inputCalls[id] = input.call
     this.blocked = live.blocked
     this.#showGui(live.gui)
     this.live = withTransports(
@@ -408,6 +453,8 @@ export class Session {
   }
 
   #cancelAsk() {
+    // a question about an input that is open when a new run begins is no answer
+    this.answerInput()
     const done = this.#answered
     this.#answered = undefined
     this.asking = undefined
@@ -740,9 +787,14 @@ export class Session {
    * of the input nodes of the graph that is on screen, which is of the code.
    */
   #inputsOfGraph(): string[] | undefined {
-    const nodes = this.graph.nodes.filter((n) => n.type === 'MediaStreamAudioSourceNode')
-    return nodes.length ? nodes.map((n) => this.inputDevices[n.id] ?? '') : undefined
+    const ids = this.graph.nodes
+      .filter((n) => n.type === 'MediaStreamAudioSourceNode')
+      .map((n) => n.id)
+    return ids.length ? inputsByCall(ids, this.#inputCalls, this.inputDevices) : undefined
   }
+
+  /** The call for an audio input that made the stream of each input node, as the last run told. */
+  #inputCalls: Record<string, number> = {}
 
   /** The PCM that the first context plays since the last call: for `capture.ts`. Nothing while nothing runs. */
   record(action: 'start' | 'drain' | 'stop') {
@@ -771,6 +823,7 @@ export class Session {
     if (!keep) {
       this.graph = graph
       this.live = {}
+      this.#inputCalls = {}
     }
     this.says = {}
     this.errors = []
@@ -801,7 +854,7 @@ export class Session {
         this.#last =
           createSandbox(source, {
             warmup: true,
-            input: asksForInput(source),
+            input: this.#inputFor(source),
             inputs: this.#inputsOfGraph(),
             ...this.#hosts(),
           })
@@ -878,7 +931,7 @@ export class Session {
         this.#last =
           createSandbox(source, {
             sinks: this.#sinksOfGraph(),
-            input: asksForInput(source),
+            input: this.#inputFor(source),
             inputs: this.#inputsOfGraph(),
             silent,
             mix,

@@ -37,3 +37,26 @@ test('loading external-foley asks for its host, and Allow for this session lets 
   await vi.waitFor(() => one('[data-action="stop"]'), 20_000)
   expect(document.querySelector('[data-permission]')).toBeNull()
 }, 40_000)
+
+test('loading an example that listens asks for the origin of the page, and Deny runs it without, and it does not ask again', async () => {
+  void loadExample('input-recording')
+  await vi.waitFor(() => one('[data-permission-input]'), 10_000)
+  expect(one('[data-permission-input]').textContent).toContain(location.host)
+  await userEvent.click(one('[data-permission-input-deny]'))
+  await vi.waitFor(() => expect(document.querySelector('[data-permission-input]')).toBeNull())
+  // the run that follows the load
+  await vi.waitFor(() => one('[data-action="run"]'), 20_000)
+  await userEvent.click(one('[data-action="run"]'))
+  await vi.waitFor(() => one('[data-action="stop"]'), 20_000)
+  expect(document.querySelector('[data-permission-input]')).toBeNull()
+}, 40_000)
+
+test('Always allow is kept for the next visit, so that the page does not ask again', async () => {
+  const { recallListening, rememberListening } = await import('../../src/preferences.ts')
+  localStorage.removeItem('wada-wada:listening')
+  expect(recallListening()).toBe(false)
+  rememberListening()
+  expect(localStorage.getItem('wada-wada:listening')).toBe('yes')
+  expect(recallListening()).toBe(true)
+  localStorage.removeItem('wada-wada:listening')
+})
