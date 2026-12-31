@@ -1,4 +1,6 @@
-// Example of instrument played from the UI.
+/*
+  Example of instrument played from the UI.
+*/
 
 const ctx = new AudioContext()
 

@@ -1,7 +1,7 @@
-// Playing a remote file
+/*
+ Playing a remote file with AudioBufferSourceNode
+*/
 
-// Samples can be fetched from https://cdn.freesound.org/previews/ and nowhere else.
-// The file is decoded into an AudioBuffer, which a BufferSource plays.
 
 const ctx = new AudioContext()
 

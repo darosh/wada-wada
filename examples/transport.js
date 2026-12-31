@@ -1,7 +1,7 @@
 /*
-  A transport, and a pattern that follows it.
+  Transport, and a pattern that follows it.
 
-  A transport is a tempo, a time signature, a loop and a position in beats. What follows it (a pattern, a plugin) plays where
+  Transport is a tempo, a time signature, a loop and a position in beats. What follows it (a pattern, a plugin) plays where
   the transport is, at its tempo, and only while it plays. There can be as many as you want: none is the one.
 
   - `@transport` above the `const` makes it a node: play and stop it there, and set the tempo by dragging the top arc. Those are
@@ -10,6 +10,7 @@
   - The infos on the side say what the events of the transport told, as they happen.
   - Run only starts the engine: the transport is started in the code below. Stop it (and more) with the lines that are commented out.
 */
+
 import { createTransport, play } from 'https://darosh.github.io/wada-wada/runtime.min.js'
 
 const ctx = new AudioContext()
