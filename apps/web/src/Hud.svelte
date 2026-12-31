@@ -534,7 +534,7 @@
     </div>
   {/if}
   <div class="buttons">
-    <!-- from the right: the menu, play and stop, add, mute, solo, bypass, remove -->
+    <!-- from the right: the menu, play and stop, mute, solo, bypass, add, remove -->
     <button
       class={['round', { on: which === 'main' }]}
       data-action="menu"
@@ -556,18 +556,6 @@
         <svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="15" /></svg>
       {/if}
     </button>
-    {#if fits.has('add')}
-      <button
-        class={['round', { on: which === 'add' }]}
-        data-action="add-node"
-        title="Add node"
-        aria-expanded={which === 'add'}
-        disabled={!additions}
-        onclick={() => toggle(which !== 'add', 'add')}
-      >
-        <svg viewBox="0 0 24 24"><path d="M 12,4 V 20 M 3.3,12 H 20.7" /></svg>
-      </button>
-    {/if}
     {#if fits.has('mute')}
       <button
         class="round"
@@ -610,6 +598,18 @@
           'M 12,4.1478443 V 11.38251 M 9.1061392,4.6989224 C 6.1362321,5.8740225 4.1457472,8.7564721 4.1464455,12.001413 4.1472409,16.338032 7.6633883,19.852922 12,19.852156 c 4.336611,7.65e-4 7.852758,-3.514124 7.853554,-7.850743 6.99e-4,-3.2449409 -1.989785,-6.1273905 -4.959692,-7.3024906',
           'm 12,6.622605 v 4.954519 M 10.018196,7 C 7.9843132,7.8047443 6.6211686,9.7787335 6.6216468,12.000968 6.6221915,14.970816 9.0301562,17.37792 12,17.377395 c 2.969843,5.24e-4 5.377807,-2.406579 5.378353,-5.376427 C 17.378831,9.7787335 16.015687,7.8047443 13.981805,7',
         )}
+      </button>
+    {/if}
+    {#if fits.has('add')}
+      <button
+        class={['round', { on: which === 'add' }]}
+        data-action="add-node"
+        title="Add node"
+        aria-expanded={which === 'add'}
+        disabled={!additions}
+        onclick={() => toggle(which !== 'add', 'add')}
+      >
+        <svg viewBox="0 0 24 24"><path d="M 12,4 V 20 M 3.3,12 H 20.7" /></svg>
       </button>
     {/if}
     {#if selected && fits.has('remove')}
