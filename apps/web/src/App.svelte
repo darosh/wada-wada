@@ -1164,7 +1164,8 @@
     }}
     onprop={(node, prop, value) =>
       liveProp(session, recording, node, prop, value) ||
-      (node.startsWith('monitor:')
+      (node.startsWith('monitor:') ||
+      (prop === 'mode' && session.graph.nodes.find((n) => n.id === node)?.shows)
         ? apply({ type: 'setProp', node, prop: 'mode', value })
         : prop === 'thru' || node.startsWith('clip:')
           ? apply({ type: 'setProp', node, prop, value })

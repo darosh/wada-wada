@@ -152,6 +152,8 @@ export interface GraphNode {
   props: Record<string, SourceSite[]>
   /** For an instrument, a sequence or a keyboard, which are made from the document. */
   event?: EventInfo
+  /** For an analyser of the code: how the `@wada` block says it shows what it hears. */
+  shows?: 'wave' | 'spectrum'
 }
 
 export interface GraphEdge {

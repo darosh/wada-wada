@@ -114,9 +114,11 @@ export function midiRefreshes(
   holding: string | undefined,
 ) {
   const out: [string, Values][] = []
-  for (const { id, event } of nodes) {
+  for (const { id, event, shows } of nodes) {
     if (holding === id) continue
-    const next = refreshed(event, valuesOf(id))
+    const was = valuesOf(id)
+    // an analyser of the code shows what its block says
+    const next = shows ? changed(was, 'mode', shows) : refreshed(event, was)
     if (next) out.push([id, next])
   }
   return out

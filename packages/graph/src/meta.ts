@@ -90,6 +90,12 @@ export interface MetaMonitor {
   mode?: 'roll' | 'info'
 }
 
+/** What an analyser of the code shows. The view's own: it is not in the code. */
+export interface MetaAnalyser {
+  /** A `wave` of what it hears, or its `spectrum`. `wave` when it is missing. */
+  mode?: 'wave' | 'spectrum'
+}
+
 /** The node id of a monitor, which a sender keeps in its `instruments` like that of a MIDI output. */
 export const MONITOR_PREFIX = 'monitor:'
 
@@ -205,6 +211,8 @@ export interface Meta {
   midiOut?: Record<string, MetaMidiOut>
   /** By name, the node is `monitor:<name>`. A cable to it is its id in `instruments` of the sender. */
   monitors?: Record<string, MetaMonitor>
+  /** By node id: how an analyser of the code shows what it hears. */
+  analysers?: Record<string, MetaAnalyser>
   /** By the name of the clip in the code, the node is `clip:<name>`. Cables to nodes of the block. */
   clips?: Record<string, MetaClip>
   /** By name, the node is `tip:<name>`. */
@@ -254,6 +262,16 @@ function checkInfos(infos: unknown) {
     )
   )
     throw new Error(`"infos" must give nodes for each id`)
+}
+
+function checkAnalysers(analysers: unknown) {
+  if (
+    !isRecord(analysers) ||
+    !Object.values(analysers).every(
+      (a) => isRecord(a) && (a.mode === undefined || a.mode === 'wave' || a.mode === 'spectrum'),
+    )
+  )
+    throw new Error(`"analysers" must give a wave or spectrum mode for each node`)
 }
 
 function checkSliders(sliders: unknown) {
@@ -365,6 +383,7 @@ function check(meta: unknown): asserts meta is Meta {
   checkTips(tips)
   checkInfos(meta.infos ?? {})
   checkSliders(meta.sliders ?? {})
+  checkAnalysers(meta.analysers ?? {})
 }
 
 /** One `@wada` comment. */

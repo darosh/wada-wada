@@ -915,3 +915,13 @@ test('a transport does not start with itself, twice with the same one, or in a l
   expect(attempt('transport:song', 'transport:other')).toBe('already connected')
   expect(attempt('transport:other', 'transport:song')).toContain('loop')
 })
+
+test('an analyser of the code shows what the block says', () => {
+  const node = { id: 'scope', type: 'AnalyserNode' } as Graph['nodes'][number]
+  const of = (document: string) =>
+    withEvents({ nodes: [node], edges: [] }, document).nodes.find((n) => n.id === 'scope')
+  expect(of('')?.shows).toBe('wave')
+  const block = '/* @wada\n{ "analysers": { "scope": { "mode": "spectrum" } } }\n*/\n'
+  expect(of(block)?.shows).toBe('spectrum')
+  expect(of(block)?.event).toBeUndefined()
+})

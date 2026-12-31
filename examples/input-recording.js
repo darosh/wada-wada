@@ -24,3 +24,11 @@ const streamOut = new MediaStreamAudioDestinationNode(ctx)
 const source = input.connect(scope)
 source.connect(streamOut)
 source.connect(mute).connect(ctx.destination)
+
+/* @wada
+{
+  "analysers": {
+    "scope": {"mode":"spectrum"}
+  }
+}
+*/

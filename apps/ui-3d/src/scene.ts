@@ -941,9 +941,15 @@ export class Scene implements ViewScene {
       const values =
         id === this.#holding || (kind?.idle && !this.#running)
           ? undefined
-          : kind?.read(node, this.#values.get(id))
+          : kind?.read(node, this.#values.get(id) ?? this.#shown(id))
       if (values) this.#values.set(id, values)
     }
+  }
+
+  /** What the block says an analyser shows, for it to start as. */
+  #shown(id: string) {
+    const shows = this.#graph?.nodes.find((n) => n.id === id)?.shows
+    return shows && { mode: shows }
   }
 
   #running = false

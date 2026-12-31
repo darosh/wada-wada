@@ -711,7 +711,15 @@ export function eventsOf(document: string): Pick<Graph, 'nodes' | 'edges'> {
 export function withEvents(graph: Graph, document: string): Graph {
   const events = eventsOf(document)
   const ids = new Set(graph.nodes.filter(isEventNode).map((n) => n.id))
-  const nodes = [...graph.nodes.filter((n) => !ids.has(n.id)), ...events.nodes]
+  const analysers = readMeta(document).meta?.analysers ?? {}
+  const nodes = [
+    ...graph.nodes
+      .filter((n) => !ids.has(n.id))
+      .map((n) =>
+        n.type === 'AnalyserNode' ? { ...n, shows: analysers[n.id]?.mode ?? 'wave' } : n,
+      ),
+    ...events.nodes,
+  ]
   const known = new Set(nodes.map((n) => n.id))
   return {
     nodes,

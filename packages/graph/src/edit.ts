@@ -749,6 +749,14 @@ function setProp(
   graph: Graph,
   { node: id, prop, value }: Extract<Edit, { type: 'setProp' }>,
 ): Change[] {
+  // how an analyser shows what it hears is the view's, and is kept in the block
+  if (prop === 'mode' && nodeOf(graph, id).type === 'AnalyserNode') {
+    if (value !== 'wave' && value !== 'spectrum') refuse('an analyser shows a wave or a spectrum')
+    return arrange(document, ({ analysers }) => {
+      if (value === 'spectrum') analysers[id] = { mode: 'spectrum' }
+      else delete analysers[id]
+    })
+  }
   const editing = propEditing(document, graph, id, prop)
   const { main } = editing
   if (!main && !editing.addable) refuse(editing.reason ?? "can't be set")
@@ -827,20 +835,22 @@ function removeAndForget(document: string, program: Program, graph: Graph, node:
     tipsPointAt(meta, node) ||
     Object.values(meta?.infos ?? {}).some((info) => info.to?.includes(node)) ||
     Object.values(meta?.sliders ?? {}).some((s) => s.to === node) ||
-    meta?.nodes?.[node] ||
-    meta?.cells?.[node] ||
-    meta?.collapsed?.[node] ||
+    [meta?.nodes, meta?.cells, meta?.collapsed, meta?.analysers].some((list) => list?.[node]) ||
     Object.values(meta?.groups ?? {}).some((g) => g.members.includes(node))
   if (!listed) return removed
-  const forget = arrange(document, ({ nodes, cells, groups, collapsed, tips, infos, sliders }) => {
-    forgetTips(tips, node)
-    forgetInfos(infos, node)
-    forgetSliders(sliders, node)
-    delete collapsed[node]
-    delete nodes[node]
-    delete cells[node]
-    without(groups, [node])
-  })
+  const forget = arrange(
+    document,
+    ({ nodes, cells, groups, collapsed, analysers, tips, infos, sliders }) => {
+      forgetTips(tips, node)
+      forgetInfos(infos, node)
+      forgetSliders(sliders, node)
+      delete collapsed[node]
+      delete analysers[node]
+      delete nodes[node]
+      delete cells[node]
+      without(groups, [node])
+    },
+  )
   return [...removed, ...forget]
 }
 

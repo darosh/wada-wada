@@ -130,7 +130,8 @@ function step(param: string, from: Analyser, pixels: number): Analyser {
 
 export const analyser: NodeKind<Analyser> = {
   params: [],
-  props: PROPS,
+  // the mode is not in the code, the app keeps it in the block
+  props: [...PROPS, 'mode'],
   read,
   shapes,
   anchors,

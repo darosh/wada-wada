@@ -440,3 +440,22 @@ comp.detune.value = -2.5;
   expect(lastWrittenValue(source, 'comp', 'drift')).toBeUndefined()
   expect(lastWrittenValue(source, 'other', 'width')).toBeUndefined()
 })
+
+const modeOf = (value: string): Edit => ({ type: 'setProp', node: 'scope', prop: 'mode', value })
+
+test('the mode of an analyser is kept in the @wada block, spectrum only', () => {
+  const code = 'const ctx = new AudioContext()\nconst scope = new AnalyserNode(ctx)\n'
+  const graph = graphOf(code, { scope: 'new AnalyserNode(ctx)' })
+  const spectrum = applyChanges(code, editChanges(code, graph, modeOf('spectrum')))
+  expect(readMeta(spectrum).meta?.analysers).toEqual({ scope: { mode: 'spectrum' } })
+  expect(spectrum.startsWith(code)).toBe(true)
+  const wave = applyChanges(spectrum, editChanges(spectrum, graph, modeOf('wave')))
+  expect(readMeta(wave).meta?.analysers).toBeUndefined()
+  expect(() => editChanges(code, graph, modeOf('x'))).toThrow(/wave or a spectrum/)
+  // the node goes with its entry
+  const gone = applyChanges(
+    spectrum,
+    editChanges(spectrum, graph, { type: 'delete', node: 'scope' }),
+  )
+  expect(readMeta(gone).meta?.analysers).toBeUndefined()
+})

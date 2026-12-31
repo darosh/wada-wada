@@ -48,78 +48,35 @@ export function append(document: string, program: Program, code: string): Change
   return { from: program.end, to: program.end, insert: `\n\n${code}${newline}` }
 }
 
-type Arranged = Required<
-  Pick<
-    Meta,
-    | 'nodes'
-    | 'cells'
-    | 'groups'
-    | 'keyboards'
-    | 'pads'
-    | 'midi'
-    | 'midiOut'
-    | 'monitors'
-    | 'clips'
-    | 'tips'
-    | 'infos'
-    | 'sliders'
-    | 'jigs'
-    | 'collapsed'
-  >
->
+const LISTS = [
+  'nodes',
+  'cells',
+  'groups',
+  'keyboards',
+  'pads',
+  'midi',
+  'midiOut',
+  'monitors',
+  'analysers',
+  'clips',
+  'tips',
+  'infos',
+  'sliders',
+  'jigs',
+  'collapsed',
+] as const
+
+type Arranged = Required<Pick<Meta, (typeof LISTS)[number]>>
 
 /** Changes the metadata block. Entries of nodes that don't exist now are kept. */
 export function arrange(document: string, change: (meta: Arranged) => void) {
   const { meta, error } = readMeta(document)
   if (error) refuse(error)
-  const nodes = { ...meta?.nodes }
-  const cells = { ...meta?.cells }
-  const groups = { ...meta?.groups }
-  const keyboards = { ...meta?.keyboards }
-  const pads = { ...meta?.pads }
-  const midi = { ...meta?.midi }
-  const midiOut = { ...meta?.midiOut }
-  const monitors = { ...meta?.monitors }
-  const clips = { ...meta?.clips }
-  const tips = { ...meta?.tips }
-  const infos = { ...meta?.infos }
-  const sliders = { ...meta?.sliders }
-  const jigs = { ...meta?.jigs }
-  const collapsed = { ...meta?.collapsed }
-  change({
-    nodes,
-    cells,
-    groups,
-    keyboards,
-    pads,
-    midi,
-    midiOut,
-    monitors,
-    clips,
-    tips,
-    infos,
-    sliders,
-    jigs,
-    collapsed,
-  })
-  for (const [name, group] of Object.entries(groups)) if (!group.members.length) delete groups[name]
+  const lists = Object.fromEntries(LISTS.map((key) => [key, { ...meta?.[key] }])) as Arranged
+  change(lists)
+  for (const [name, group] of Object.entries(lists.groups))
+    if (!group.members.length) delete lists.groups[name]
   const next: Meta = { ...meta }
-  const lists = {
-    nodes,
-    cells,
-    groups,
-    keyboards,
-    pads,
-    midi,
-    midiOut,
-    monitors,
-    clips,
-    tips,
-    infos,
-    sliders,
-    jigs,
-    collapsed,
-  }
   // a list that is empty is not written
   for (const [key, list] of Object.entries(lists))
     if (Object.keys(list).length) next[key] = list
