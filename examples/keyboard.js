@@ -7,12 +7,6 @@ const ctx = new AudioContext()
 const bus = new GainNode(ctx, { gain: 0.5 })
 bus.connect(ctx.destination)
 
-// The tone of a piano string: a strong fundamental and quieter overtones
-// Based on piano tone in "Bach: Sinfonia No. 1" from Web Audio Studio: https://app.webaudio.studio/
-const pianoTone = new PeriodicWave(ctx, {
-  imag: [0, 1, 0.5, 0.3, 0.2, 0.12, 0.08, 0.05],
-})
-
 /**
  * A key, struck at `time`. It rings until the voice it returns is released,
  * and the damper then stops the strings. A sequencer that knows the length of
@@ -25,6 +19,12 @@ const pianoTone = new PeriodicWave(ctx, {
  * @returns {{ release(time: number): void }}
  */
 const playPiano = (time, frequency, velocity = 0.7) => {
+  // The tone of a piano string: a strong fundamental and quieter overtones
+  // Based on piano tone in "Bach: Sinfonia No. 1" from Web Audio Studio: https://app.webaudio.studio/
+  const pianoTone = new PeriodicWave(ctx, {
+    imag: [0, 1, 0.5, 0.3, 0.2, 0.12, 0.08, 0.05],
+  })
+
   // The two strings are tuned a hair apart: their slow beating is what
   // makes a piano sound alive rather than electronic
   const string1 = new OscillatorNode(ctx, { frequency, periodicWave: pianoTone })
