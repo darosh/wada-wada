@@ -75,6 +75,8 @@ export class Clock {
   #anchorTime = 0
   /** The next window to make events for. */
   #next = 0
+  /** The windows of the laps of a loop that are gone: a window and this are the place of it on the line that does not wrap. */
+  #lapped = 0
   #clips = new Set<Clip<any>>()
   readonly transport?: Transport
   #cycleBeats?: number
@@ -118,7 +120,13 @@ export class Clock {
     this.#unbind.push(
       transport.on('play', (e) => go(e.beat)),
       // the lap of a loop is not a jump: what was made for it is there, from the start of the loop
-      transport.on('seek', (e) => (e.lap && this.#loop() ? this.#lap() : go(e.beat))),
+      transport.on('seek', (e) => {
+        if (!e.lap) return go(e.beat)
+        const before = this.#next
+        if (this.#loop()) this.#lap()
+        else go(e.beat)
+        this.#lapped += before - this.#next
+      }),
       transport.on('stop', halt),
       transport.on('tick', () => this.tick()),
     )
@@ -205,6 +213,13 @@ export class Clock {
       : window
   }
 
+  /** A window on the line that does not wrap, as it is in the loop. What a clip starts and stops at is on that line. */
+  _fold(window: number) {
+    const loop = this.#loop()
+    const at = window - this.#lapped
+    return loop && at >= loop.start ? loop.start + ((at - loop.start) % loop.length) : at
+  }
+
   /** The transport wrapped: the windows that were made past the end are made, and what comes is from the start. */
   #lap() {
     this.#next = this.#folded(this.#next)
@@ -228,7 +243,8 @@ export class Clock {
       // the time is that of the window as it goes on past the end, the window is the one that it is in the loop
       const time = this.#timeOf(window)
       const folded = this.#folded(window)
-      for (const clip of this.#clips) clip.window(folded, time, this.cps, now)
+      const line = window + this.#lapped
+      for (const clip of this.#clips) clip.window(line, folded, time, this.cps, now)
     }
   }
 
@@ -241,11 +257,10 @@ export class Clock {
   _boundary(quantize: number) {
     const step = Math.round(quantize * GRID)
     // on a transport that is stopped, from where it stands
-    const next = this.#folded(
-      this.transport && !this.running
+    const next =
+      (this.transport && !this.running
         ? this.#windowOf(this.transport.beatAt(this.context.currentTime))
-        : this.#next,
-    )
+        : this.#next) + this.#lapped
     return step > 0 ? Math.ceil(next / step) * step : next
   }
 
@@ -317,12 +332,13 @@ export class Clip<T> {
   }
 
   /** @internal */
-  window(window: number, time: number, cps: number, now: number) {
+  window(window: number, folded: number, time: number, cps: number, now: number) {
     if (this.#state === 'stopped') return
     if (window >= this.#stopWindow) return void (this.#state = 'stopped')
     if (window < this.#startWindow) return
     if (this.#state === 'queued') this.#state = 'playing'
-    const local = window - this.#startWindow
+    // the pattern goes on from the start of the clip, in the loop that it is in: a lap is the start of it again
+    const local = folded - this.clock._fold(this.#startWindow)
     const begin = new Fraction(local, GRID)
     const haps: Hap<T>[] = this.pattern.query({ begin, end: new Fraction(local + 1, GRID) })
     for (const hap of haps) {

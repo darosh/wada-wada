@@ -160,3 +160,36 @@ test('a seek that is asked for is a jump, and a lap is not: the clip goes on fro
   expect(after.length).toBeGreaterThan(0)
   expect(ctx.currentTime).toBeGreaterThan(14)
 })
+
+test('a loop: a clip that is stopped stops, and started again plays every lap in full, whichever bar of the loop it was at', () => {
+  const ctx = { currentTime: 10 }
+  const ticks: (() => void)[] = []
+  const timer = (fn: () => void) => {
+    ticks.push(fn)
+    return () => void ticks.splice(ticks.indexOf(fn), 1)
+  }
+  // two bars of 2 seconds, in a loop: 4 seconds a lap
+  const transport = createTransport(ctx, { bpm: 120, loop: { from: 0, to: 8 }, timer })
+  const log: [string, number][] = []
+  const c = play('kick snare', voices(log, ['kick', 'snare']), { transport })
+  const run = (until: number) => {
+    for (; ctx.currentTime < until - 1e-9; ctx.currentTime += 0.025)
+      for (const t of Array.from(ticks)) t()
+  }
+  transport.play()
+  run(13.5) // in the second bar of the lap
+  c.stop() // the end of that bar is the end of the loop
+  run(15)
+  expect(c.state).toBe('stopped')
+  const before = log.length
+  run(20)
+  expect(log.length).toBe(before)
+  // started in the first bar of a lap (t = 20.5): waits for the second, then plays all laps in full
+  run(20.5)
+  c.start()
+  log.length = 0
+  run(31)
+  const kicks = log.filter(([n]) => n === 'kick').map(([, t]) => Number(t.toFixed(2)))
+  expect(kicks).toEqual([22, 24, 26, 28, 30])
+  expect(log.filter(([n]) => n === 'snare').length).toBe(5)
+})
