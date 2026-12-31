@@ -247,7 +247,7 @@ osc.start()
   await ready()
   const full = ids()
   const wired = await held(made)
-  expect(wired.connections).toBeGreaterThan(bare.connections + 10)
+  expect(wired.connections).toBeGreaterThan(bare.connections + 4)
   // the node goes, its class stays
   expect(w.apply({ type: 'delete', node: id })).toBe(true)
   await ready()

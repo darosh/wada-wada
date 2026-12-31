@@ -13,7 +13,7 @@ reset restart
 connect c level
 expect restart 0
 reset restart
-setParam c spread 20
+setParam c frequency 330
 expect restart 0
-expect param c spread = 20
-expect code contains 20
+expect param c frequency = 330
+expect code contains 330

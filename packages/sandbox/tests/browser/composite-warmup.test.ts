@@ -54,11 +54,11 @@ test('an added composite source is a node of its own, with the params it shows',
   const { graph } = await added.warm()
   const node = graph.nodes.find((n) => n.type === 'CompositeSource')
   expect(node).toBeDefined()
-  // three voices, their drift, and the constants that drive them
+  // two voices, the constant that drives them, and the level
   expect(node?.members?.length).toBeGreaterThan(3)
   const live = await added.live()
   expect(Object.keys(live.nodes[node!.id]?.params ?? {})).toEqual(
-    expect.arrayContaining(['frequency', 'spread', 'drift', 'gain']),
+    expect.arrayContaining(['frequency', 'gain']),
   )
   // the offset of the constant that it extends does nothing, and the class hides it
   expect(Object.keys(live.nodes[node!.id]?.params ?? {})).not.toContain('offset')

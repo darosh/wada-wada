@@ -19,6 +19,7 @@ if (!Number.isInteger(version) || version < 1 || version > 255) {
 const include = [
   'examples/composite-fx.js',
   'examples/composite-lfo.js',
+  'examples/composite-pluck.js',
   'examples/composite-synth.js',
   'examples/cs-80.js',
   'examples/external-foley.js',

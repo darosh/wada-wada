@@ -164,11 +164,11 @@ setParam cs frequency 330
 expect param cs frequency = 330
 undo
 expect restart 0
-expect param cs frequency = 220
-setParam cs spread 20
+expect param cs frequency = 110
+setParam cs gain 0.4
 undo
 expect restart 0
-expect param cs spread = 8
+expect param cs gain = 0.2
 
 # also after a run, in which `connect` hands the composite on with the value already set
 add CompositeFX as fx

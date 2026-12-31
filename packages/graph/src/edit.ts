@@ -512,13 +512,13 @@ const compositeFXClass = (name: string) => `class ${name} extends GainNode {
 
 /**
  * A class that extends `ConstantSourceNode`, so that it is a node with an output and no input:
- * three oscillators, slightly apart in pitch, each of which wanders a little, as the ones of an
- * analogue synth do. Its `connect` is that of the last node inside.
+ * a saw and a square an octave below it, driven by one `frequency`. Its `connect` is that of the
+ * last node inside.
  */
 const compositeSourceClass = (name: string) => `class ${name} extends ConstantSourceNode {
   #output
 
-  constructor(context, { frequency = 220, spread = 8, drift = 6, gain = 0.2 } = {}) {
+  constructor(context, { frequency = 110, gain = 0.2 } = {}) {
     super(context);
 
     // reports the range and default of a param, which stays a real, connectable one
@@ -528,42 +528,26 @@ const compositeSourceClass = (name: string) => `class ${name} extends ConstantSo
       return param;
     };
 
-    // one param that drives many: a constant source feeds the same value to each oscillator
-    // (their own frequency is 0, so the two add up); the spread and drift work the same way
+    // one param that drives two: a constant source feeds the same pitch to both oscillators
+    // (their own frequency is 0, so the two add up)
     const pitch = new ConstantSourceNode(context, { offset: frequency });
-    const apart = new ConstantSourceNode(context, { offset: spread });
-    const wander = new ConstantSourceNode(context, { offset: drift });
     const output = new GainNode(context, { gain });
     pitch.start();
-    apart.start();
-    wander.start();
 
-    // three voices: below, on, and above the pitch
-    [-1, 0, 1].forEach((side, i) => {
-      const osc = new OscillatorNode(context, { type: 'sawtooth', frequency: 0 });
-      pitch.connect(osc.frequency);
-
-      // detune is in cents: the spread, times -1, 0 or 1
-      const offset = new GainNode(context, { gain: side });
-      apart.connect(offset).connect(osc.detune);
-
-      // the drift: a slow sine, each at its own rate so that they never line up again,
-      // scaled by the drift param
-      const lfo = new OscillatorNode(context, { frequency: 0.13 + i * 0.07 });
-      const depth = new GainNode(context, { gain: 0 });
-      wander.connect(depth.gain);
-      lfo.connect(depth).connect(osc.detune);
-
-      osc.connect(output);
-      osc.start();
-      lfo.start();
-    });
+    // a saw on the pitch, and a square an octave below it
+    const saw = new OscillatorNode(context, { type: 'sawtooth', frequency: 0 });
+    const sub = new OscillatorNode(context, { type: 'square', frequency: 0 });
+    const half = new GainNode(context, { gain: 0.5 });
+    pitch.connect(saw.frequency);
+    pitch.connect(half).connect(sub.frequency);
+    saw.connect(output);
+    sub.connect(output);
+    saw.start();
+    sub.start();
     this.#output = output;
 
     // what shows as its parameters: properties that are AudioParams
-    this.frequency = range(pitch.offset, 20, 2000, 220);
-    this.spread = range(apart.offset, 0, 50, 8);
-    this.drift = range(wander.offset, 0, 50, 6);
+    this.frequency = range(pitch.offset, 20, 2000, 110);
     // the level of the whole node, in place of the offset of the constant
     Object.defineProperty(this, 'gain', { value: output.gain, enumerable: true });
     // the offset of the constant does nothing here: a property of its own that is not listed hides it
