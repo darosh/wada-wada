@@ -12,6 +12,9 @@
     c4  rectified sine                    a bouncing pulse
     e4  sine * slower sine                a swell that pinches and returns
     g4  two sines summed, then quantized  a stepped pattern that drifts
+
+  Press C for collapsed view.
+  Press L for custom labels (@label).
 */
 
 /** Reports the range and default a param is meant to be used with. The param stays a real, connectable AudioParam. */

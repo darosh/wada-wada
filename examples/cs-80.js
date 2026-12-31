@@ -2,6 +2,7 @@
   Slow ambient pad progression scheduled with setInterval.
   CompositeSource (pad) and CompositeFX (reverb) example.
   Inline/UI @tip and @info example.
+
   Press C for collapsing the composite nodes.
 */
 

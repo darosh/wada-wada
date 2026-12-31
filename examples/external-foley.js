@@ -1,3 +1,7 @@
+/*
+  External library and @info node example.
+*/
+
 import {play, set, cues} from 'https://cdn.jsdelivr.net/npm/@foleyjs/core'
 
 set({ volume: 2, theme: "default" });

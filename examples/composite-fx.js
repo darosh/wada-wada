@@ -3,6 +3,7 @@
   It extends GainNode, so it is a real AudioNode: whatever connects *to* it
   reaches its own input, with no prototype patching. Only the output is
   redirected, to a final gain that is also the mix level of the whole node.
+
   Press C for collapsed view.
 */
 

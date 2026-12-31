@@ -1,14 +1,13 @@
-// Tuna usage example: eight bells through Tuna's chorus, delay, reverb and compressor
+/*
+  Tuna.js usage example.
+  Right bells through Tuna's chorus, delay, reverb and compressor
+*/
 
-// Tuna (https://github.com/Theodeus/tuna, MIT) is a library of effects for Web Audio. It is an
-// ES module, and gives it a context: `new Tuna(context)`.
 import Tuna from 'https://cdn.jsdelivr.net/npm/tunajs@1.1.3/dist/tuna.js'
 
 const ctx = new AudioContext()
 const tuna = new Tuna(ctx)
 
-// Tuna's effects are not AudioNodes, but have an `input` and connect to any node, so the
-// chain is built the usual way. The bells go to `bus`, and the compressor to the speakers.
 const bus = new GainNode(ctx, { gain: 0.5 })
 
 const chorus = new tuna.Chorus({
@@ -28,11 +27,6 @@ const delay = new tuna.Delay({
   bypass: 0,
 })
 
-/*
-  Tuna's convolver loads its impulse response from a URL, and the sandbox only lets code fetch
-  from blob: URLs (and samples from freesound). So the impulse is made here: two seconds of
-  decaying noise, per channel, written as a WAV file in a blob.
-*/
 function impulseUrl(seconds, decay) {
   const rate = ctx.sampleRate
   const length = Math.floor(rate * seconds)
@@ -59,6 +53,8 @@ function impulseUrl(seconds, decay) {
 }
 
 const reverb = new tuna.Convolver({
+  // Alternative to:
+  // impulse: 'https://cdn.jsdelivr.net/npm/tunajs@1.1.3/impulses/Sweetspot1M.wav',
   impulse: impulseUrl(2, 6),
   highCut: 14000,
   lowCut: 100,
@@ -69,12 +65,12 @@ const reverb = new tuna.Convolver({
 })
 
 const compressor = new tuna.Compressor({
-  threshold: -24, // dB
-  makeupGain: 2, // dB
-  attack: 5, // ms
-  release: 250, // ms
+  threshold: -24,
+  makeupGain: 2,
+  attack: 5,
+  release: 250,
   ratio: 4,
-  knee: 5, // dB
+  knee: 5,
   automakeup: false,
   bypass: 0,
 })
@@ -234,7 +230,7 @@ const playFmBell = (time, frequency, velocity = 1) => bells.fmBell(time, frequen
  */
 const playFmChime = (time, frequency, velocity = 1) => bells.fmChime(time, frequency, velocity)
 
-// Something to hear right away: every bell once, up the scale
+// Every bell once, up the scale
 const now = ctx.currentTime + 0.5
 const scale = [60, 62, 64, 65, 67, 69, 71, 72]
 const players = [
