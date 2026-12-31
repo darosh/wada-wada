@@ -150,7 +150,7 @@ function half(up: boolean): NodeKind<Midi> {
       const name = up ? y > NAME : y < -NAME
       return name && Math.abs(x) < 0.5 ? 'device' : 'channel'
     },
-    cursor: (zone, off) => (off.has(zone) ? undefined : zone === 'device' ? 'select' : 'upDown'),
+    cursor: (zone, off) => (off.has(zone) ? undefined : zone === 'device' ? 'idle' : 'upDown'),
     drag: (zone, from, { y }, off) =>
       zone !== 'channel' || off.has('channel') ? from : kind.step('channel', from, y),
     click: (zone, from) => (zone === 'device' ? { ...from, device: CHOOSING } : undefined),

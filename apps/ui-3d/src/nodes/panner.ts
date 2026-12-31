@@ -176,7 +176,10 @@ export const panner: NodeKind<Panner> = {
   step,
   anchors,
   zoneAt: ({ x, y }) => (Math.hypot(x, y) <= KNOB.picture ? 'picture' : undefined),
-  cursor: (zone, off) =>
-    off.has('positionX') && off.has('positionZ') ? undefined : zone ? 'both' : undefined,
+  cursor(zone, off) {
+    if (!zone) return
+    const [x, z] = [!off.has('positionX'), !off.has('positionZ')]
+    return x && z ? 'both' : x ? 'across' : z ? 'upDown' : undefined
+  },
   drag,
 }

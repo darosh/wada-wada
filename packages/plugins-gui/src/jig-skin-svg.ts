@@ -353,6 +353,9 @@ const HOST_SHEET = [
   '.skin{position:relative;width:100%;margin:0 auto}',
   '.skin svg{display:block;width:100%;height:auto}',
   '.skin-hit{position:absolute;transform:translate(-50%,-50%);min-width:44px;min-height:44px;touch-action:none;cursor:pointer}',
+  // what is dragged says so: a toggle and a selector are only clicked
+  '.skin-hit.drag-y{cursor:ns-resize}',
+  '.skin-hit.drag-x{cursor:ew-resize}',
   // as the app shows the focus: thin and dashed
   '.skin-hit:focus-within{outline:1px dashed var(--text-dim,#8c8c8c);outline-offset:-1px}',
   '.skin-input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}',
@@ -542,7 +545,9 @@ export function createSvgSkinPanel(
     bound.add(port.symbol)
     if (control.kind === 'rotary') {
       const input = rangeInput(port)
-      attachDrag(hitArea(control, port, input), input, port)
+      const box = hitArea(control, port, input)
+      box.classList.add('drag-y')
+      attachDrag(box, input, port)
       const base = element.getAttribute('transform') ?? ''
       const pivot = artwork.elements.get(control.pivotElement ?? control.element!)
       let centre = { x: 0, y: 0 }
@@ -571,6 +576,8 @@ export function createSvgSkinPanel(
         const b = measure(track)
         if (!b || (!b.width && !b.height)) return
         const horizontal = b.width >= b.height
+        box.classList.toggle('drag-x', horizontal)
+        box.classList.toggle('drag-y', !horizontal)
         travel = { dx: horizontal ? b.width : 0, dy: horizontal ? 0 : -b.height, horizontal }
       })
       attachTrackDrag(box, input, port, track, () => travel.horizontal)

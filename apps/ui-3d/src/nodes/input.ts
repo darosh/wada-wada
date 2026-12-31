@@ -59,7 +59,7 @@ export const input: NodeKind<InputInfo> = {
   anchors: (values) => [...anchors(values)],
   unused: () => READ_ONLY,
   zoneAt: ({ x, y }) => (y > 0.55 && Math.abs(x) < 0.5 ? 'device' : undefined),
-  cursor: (zone, off) => (zone === 'device' && !off.has(zone) ? 'select' : undefined),
+  cursor: (zone, off) => (zone === 'device' && !off.has(zone) ? 'idle' : undefined),
   step: (_, from) => from,
   drag: (_, from) => from,
   click: (zone, from) => (zone === 'device' ? { ...from, device: CHOOSING } : undefined),

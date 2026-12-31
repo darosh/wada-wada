@@ -1,8 +1,16 @@
 // What a press on a target of the 3D view would do, as the cursor says it.
 
 import type { CursorName } from './cursor.ts'
+import type { NodeKind } from './nodes/kind.ts'
 import type { Scene } from './scene.ts'
 import type { Target } from './target.ts'
+
+/** Whether a drag on the name of a value in the legend changes it, up or down. */
+function draggable(kind: NodeKind, param: string, values: object) {
+  const before = JSON.stringify(values)
+  // a choice moves by whole steps of a drag: the pixels of one step are well over
+  return [40, -40, 400, -400].some((by) => JSON.stringify(kind.step(param, values, by)) !== before)
+}
 
 /** What a press there would do, with the left button. */
 export function cursorFor(
@@ -19,8 +27,11 @@ export function cursorFor(
     if (target.legend.startsWith('port:')) return 'idle'
     if (!face || face.kind.info) return 'idle'
     if (face.off.has(target.legend)) return 'disabled'
-    // a choice is turned, as the type of an oscillator is, and a number is dragged
-    return face.kind.cursor(target.legend, face.off) === 'turn' ? 'turn' : 'upDown'
+    // what a drag changes is dragged; what only a click does says what the click does
+    // a choice is turned by a click, as the type of an oscillator is, even where a drag steps it too
+    const says = face.kind.cursor(target.legend, face.off)
+    if (says === 'turn') return 'turn'
+    return draggable(face.kind, target.legend, face.values) ? 'upDown' : 'idle'
   }
   // the button of a clip or a transport has nothing to start while the code does not run
   if (target.zone === 'button' && !playing) return 'disabled'

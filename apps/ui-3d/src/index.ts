@@ -1,5 +1,6 @@
 // PixiJS 3D instrument view of the graph.
 export type { ViewState } from './hud-text.ts'
+export { cursorImage, type CursorName } from './cursor.ts'
 export { createView, type View } from './view.ts'
 export { themeNames, themeOf, type Palette, type Theme, type ThemeName } from './theme.ts'
 export { editable, editableOf } from './nodes/index.ts'

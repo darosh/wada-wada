@@ -40,12 +40,22 @@ export type CursorName = keyof typeof cursors
 
 export const cursorNames = Object.keys(cursors) as CursorName[]
 
+/** One cursor as a picture, in a drawing of its own. */
+const drawn = (name: CursorName, line: string, halo: string, cursor = cursors[name]) => {
+  const stroke = (color: string, width: number) =>
+    `<path d="${cursor.path}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`
+  // drawn twice: wide in the colour behind, so that it is told on what is of its colour
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">${stroke(halo, 4)}${stroke(line, 1.6)}</svg>`
+}
+
 /** The value of the CSS `cursor` property. */
 export function cursorCss(name: CursorName, { text, background, cursor }: Theme) {
-  const { path, at, fallback } = cursors[name]
-  // drawn twice: wide in the colour behind, so that it is told on what is of its colour
-  const line = (color: string, width: number) =>
-    `<path d="${path}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">${line(background, 4)}${line(cursor ?? text, 1.6)}</svg>`
+  const { at, fallback } = cursors[name]
+  const svg = drawn(name, cursor ?? text, background)
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${at[0]} ${at[1]}, ${fallback}`
+}
+
+/** The picture of a cursor for a table that explains them: the same in every theme. */
+export function cursorImage(name: CursorName) {
+  return `data:image/svg+xml,${encodeURIComponent(drawn(name, '#ffffff', '#1c1c1c'))}`
 }

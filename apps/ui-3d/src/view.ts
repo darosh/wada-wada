@@ -11,6 +11,7 @@ import { cameraInput } from './camera-input.ts'
 import type { Pose } from './shots.ts'
 import { createPanel } from './panel.ts'
 import { nearestOf, nearFor } from './depth.ts'
+import { createLetGo } from './cursor-settle.ts'
 import { cursorCss, type CursorName } from './cursor.ts'
 import { cursorFor } from './target-cursor.ts'
 import { keepCamera, putBack, type KeptCamera } from './kept-camera.ts'
@@ -801,8 +802,8 @@ export async function createView(
     return { x: clientX - box.left, y: clientY - box.top }
   }
   /** The legend is over all else. */
-  const under = (event: PointerEvent): Target => {
-    const at = place(event)
+  const under = (event: PointerEvent): Target => underAt(place(event))
+  const underAt = (at: { x: number; y: number }): Target => {
     const param = hud.entryAt(at)
     if (param !== undefined) return { legend: param }
     if (!technical) return targetAt(view, scene, at, project)
@@ -815,6 +816,8 @@ export async function createView(
   }
   app.canvas.addEventListener('pointermove', (event) => {
     track(event)
+    // the pointer moves on: what it is over now is what counts
+    settle.now()
     // while a button is down the cursor is that of what started
     if (event.buttons) return
     if (record.shape) return noHover()
@@ -875,9 +878,14 @@ export async function createView(
     const target = under(event)
     setCursor(target && !('link' in target) ? cursorOf(target) : 'pan')
   })
-  const letGo = (event: PointerEvent) => {
-    if (!record.shape) setCursor(cursorOf(under(event)))
-  }
+  const { settle, letGo } = createLetGo<Target>(250, {
+    recording: () => !!record.shape,
+    track,
+    under,
+    // a press on a node or a name may be an edit: the cursor waits
+    edits: (target) => !!target && !('link' in target) && element.dataset.cursor !== 'pan',
+    show: (target) => setCursor(cursorOf(target ?? (at && !wiring ? underAt(at) : undefined))),
+  })
   addEventListener('pointerup', letGo)
   setCursor('idle')
 
@@ -908,6 +916,7 @@ export async function createView(
     update(next) {
       state = next
       sync()
+      settle.bump()
     },
     live(nodes) {
       film?.live(nodes)

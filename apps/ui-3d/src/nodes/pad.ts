@@ -118,7 +118,7 @@ export const pad: NodeKind<Pad> = {
     },
   ],
   zoneAt: ({ x, y }) => (Math.abs(x) <= HALF && Math.abs(y) <= HALF ? 'pitch' : undefined),
-  cursor: (zone, off) => (off.has(zone) ? undefined : zone === 'thru' ? 'select' : 'upDown'),
+  cursor: (zone, off) => (off.has(zone) ? undefined : zone === 'thru' ? 'turn' : 'upDown'),
   drag: (zone, from, { y }, off) =>
     zone !== 'pitch' || off.has('pitch') ? from : step('pitch', from, y),
   click: (zone, from) => (zone === 'thru' ? { ...from, thru: !(from.thru ?? true) } : undefined),

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Help > Hotkeys: every key and gesture of the app, in the keys of this platform.
   import Panel from './Panel.svelte'
+  import { cursorImage } from '@wada-wada/ui-3d'
   import { HOTKEYS } from './hotkey-list.ts'
   import { keycaps } from './hotkeys.ts'
 
@@ -29,6 +30,9 @@
           {#each group.rows as row (row.what)}
             <tr>
               <td class="keys">
+                {#each row.cursors ?? [] as name (name)}
+                  <img src={cursorImage(name)} alt={name} />
+                {/each}
                 {#each combos(row.keys) as caps, i (i)}
                   {#if i}<span class="or">/</span>{/if}
                   <span class="combo">
@@ -96,6 +100,13 @@
       11px/1.4 ui-monospace,
       monospace;
     text-align: center;
+  }
+  img {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 4px;
+    vertical-align: middle;
   }
   .what {
     color: var(--text);

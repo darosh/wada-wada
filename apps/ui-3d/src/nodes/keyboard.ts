@@ -182,7 +182,7 @@ export const keyboard: NodeKind<Keyboard> = {
     },
   ],
   zoneAt: () => undefined,
-  cursor: (zone, off) => (zone === 'thru' && !off.has(zone) ? 'select' : undefined),
+  cursor: (zone, off) => (zone === 'thru' && !off.has(zone) ? 'turn' : undefined),
   step,
   drag: (_zone, from) => from,
   click: (zone, from) => (zone === 'thru' ? { ...from, thru: !(from.thru ?? true) } : undefined),

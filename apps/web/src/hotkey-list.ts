@@ -2,10 +2,14 @@
 // platform (see hotkeys.ts). The keys themselves are in keys.ts, Instruments.svelte and the 3D
 // view: keep this in step when one of them changes.
 
+import type { CursorName } from '@wada-wada/ui-3d'
+
 export interface HotkeyRow {
   /** The ways to do it: each is a combination, as `Mod+Z`. */
   keys: string[]
   what: string
+  /** The cursors of the 3D view that say it, in place of keys. */
+  cursors?: CursorName[]
 }
 
 export interface HotkeyGroup {
@@ -50,6 +54,14 @@ export const HOTKEYS: HotkeyGroup[] = [
       { keys: ['Up', 'Down'], what: 'Camera closer or further' },
       { keys: ['Shift+Click'], what: 'Add to the selection' },
       { keys: ['Mod+Shift+Click'], what: 'Select the group' },
+      { keys: [], cursors: ['idle'], what: 'Default' },
+      { keys: [], cursors: ['select'], what: 'Drag/select cable' },
+      { keys: [], cursors: ['across', 'upDown', 'both'], what: 'Value drag' },
+      { keys: [], cursors: ['turn'], what: 'Next value' },
+      { keys: [], cursors: ['move'], what: 'Node move' },
+      { keys: [], cursors: ['pan'], what: 'Camera move' },
+      { keys: [], cursors: ['disabled'], what: 'Disabled' },
+      { keys: [], cursors: ['play'], what: 'Play' },
     ],
   },
   {

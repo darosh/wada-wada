@@ -191,12 +191,14 @@ function step(param: string, from: Oscillator, pixels: number): Oscillator {
 function drag(
   zone: string,
   from: Oscillator,
-  { x, y }: { x: number; y: number },
+  { x }: { x: number; y: number },
   off: ReadonlySet<string>,
 ) {
   const param = zone === 'picture' ? 'frequency' : zone
+  // a type is turned by a click, not by a drag
   if (param === 'type' || off.has(param)) return from
-  return step(param, from, zone === 'picture' ? x + y : x)
+  // across, for the picture too: it has the one value, and its cursor tells that
+  return step(param, from, x)
 }
 
 export const oscillator: NodeKind<Oscillator> = {
@@ -236,7 +238,7 @@ export const oscillator: NodeKind<Oscillator> = {
   },
   cursor(zone, off) {
     if (off.has(zone === 'picture' ? 'frequency' : zone)) return
-    return zone === 'picture' ? 'both' : zone === 'type' ? 'turn' : 'across'
+    return zone === 'type' ? 'turn' : 'across'
   },
   step,
   drag,
