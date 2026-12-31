@@ -94,11 +94,14 @@ export async function createJigGui(node: JigNode): Promise<Gui | undefined> {
     param.value = clamp(port.type === 'float' ? value : Math.round(value), port.min, port.max)
     return param.value
   }
-  const panel = await skinPanel(profile, host).catch((error) => {
-    // a skin that fails leaves the controls that are made from the ports, and the editor
-    console.warn(`${profile.label}: the skin is not used: ${error?.message ?? error}`)
-    return undefined
-  })
+  // the panel is made here too: a skin that breaks the rules is found as it is built
+  const panel = await skinPanel(profile, host)
+    .then((make) => make?.(set))
+    .catch((error) => {
+      // a skin that fails leaves the controls that are made from the ports, and the editor
+      console.warn(`${profile.label}: the skin is not used: ${error?.message ?? error}`)
+      return undefined
+    })
   // the panels, and the ports that each draws
   const mounted: SkinPanel[] = []
   const mount = (skin: SkinPanel, into: HTMLElement[]) => {
@@ -110,7 +113,7 @@ export async function createJigGui(node: JigNode): Promise<Gui | undefined> {
     watch.observe(skin.element)
     stops.push(() => watch.disconnect())
   }
-  if (panel) mount(panel(set), parts)
+  if (panel) mount(panel, parts)
   const skinned = new Set(mounted.flatMap((m) => [...m.bound]))
   const shown = new Map<SkinPanel, Record<string, number>>()
   const sync = () => {
