@@ -613,6 +613,14 @@ export class Session {
     this.#sandbox?.transport(id, action, value).catch(() => {})
   }
 
+  /**
+   * Plays or pauses the element of a media node (`state`: `playing` or `paused`), or sets its `position` in seconds,
+   * `playbackRate` or `loop`. The code is not changed.
+   */
+  media(node: string, name: string, value?: Primitive) {
+    this.#sandbox?.media(node, name, value).catch(() => {})
+  }
+
   /** Starts or stops a clip on the next cycle of its clock. */
   clip(id: number, action: 'start' | 'stop') {
     const node = clipsOf(this.graph, this.clips).find(([clip]) => clip.id === id)?.[1]

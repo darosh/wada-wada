@@ -1162,17 +1162,19 @@
       write()
     }}
     onprop={(node, prop, value) =>
-      node.startsWith('monitor:')
-        ? apply({ type: 'setProp', node, prop: 'mode', value })
-        : prop === 'thru' || node.startsWith('clip:')
-          ? apply({ type: 'setProp', node, prop, value })
-          : /^midi(out)?:/.test(node)
-            ? void devices.chooseMidi(node)
-            : prop === 'device' && devices.isInput(node)
-              ? void devices.chooseInput(node)
-              : prop === 'device'
-                ? void devices.chooseOutput(node)
-                : editor?.edit({ type: 'setProp', node, prop, value })
+      session.live[node]?.media
+        ? session.media(node, prop, value)
+        : node.startsWith('monitor:')
+          ? apply({ type: 'setProp', node, prop: 'mode', value })
+          : prop === 'thru' || node.startsWith('clip:')
+            ? apply({ type: 'setProp', node, prop, value })
+            : /^midi(out)?:/.test(node)
+              ? void devices.chooseMidi(node)
+              : prop === 'device' && devices.isInput(node)
+                ? void devices.chooseInput(node)
+                : prop === 'device'
+                  ? void devices.chooseOutput(node)
+                  : editor?.edit({ type: 'setProp', node, prop, value })
     }
     onplay={(node, note) => {
       noteLog.on(node, note)

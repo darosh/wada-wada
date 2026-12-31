@@ -130,6 +130,7 @@ export type Request =
   /** Starts or stops a clip of the runtime, on its clock's next boundary. */
   | { type: 'clip'; id: number; action: 'start' | 'stop' }
   /** `value` is the tempo, for `tempo`. */
+  | { type: 'media'; key: string; name: string; value?: Primitive }
   | { type: 'transport'; id: number; action: 'play' | 'stop' | 'tempo'; value?: number }
   /** Lets go of a voice at the current time. */
   | { type: 'release'; voice: number }

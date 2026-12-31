@@ -1963,6 +1963,21 @@ export function frame(
       name: element.srcObject ? 'stream' : decodeURIComponent(file),
     }
   }
+  /** Sets a value of the element of a media node: `state` plays or pauses it. The code is not changed. */
+  const driveMedia = async (key: string, name: string, value?: Primitive) => {
+    const audioNode = latest.get(key)?.deref()
+    if (!(audioNode instanceof MediaElementAudioSourceNode)) return
+    const element = audioNode.mediaElement
+    if (name === 'state') {
+      if (value === 'playing') {
+        // an element that has ended starts again
+        if (element.ended) element.currentTime = 0
+        await element.play().catch(() => {})
+      } else element.pause()
+    } else if (name === 'position' && typeof value === 'number') element.currentTime = value
+    else if (name === 'playbackRate' && typeof value === 'number') element.playbackRate = value
+    else if (name === 'loop' && typeof value === 'boolean') element.loop = value
+  }
   /** What a stream out is made of. */
   const streamOutOf = (audioNode: MediaStreamAudioDestinationNode): StreamOutInfo => {
     const tracks = audioNode.stream.getAudioTracks()
@@ -2507,6 +2522,7 @@ export function frame(
       release: (request) => release(request.voice),
       midi: (request) => sendMidi(request.key, request.bytes),
       clip: (request) => toggle(request.id, request.action),
+      media: (request) => driveMedia(request.key, request.name, request.value),
       transport: (request) => driveTransport(request.id, request.action, request.value),
       sink: (request) => moveSink(request.device, request.index),
       record: (request) => recording(request.action),

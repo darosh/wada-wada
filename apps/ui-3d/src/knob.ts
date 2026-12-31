@@ -15,7 +15,7 @@ export interface KnobEvents {
   preview(node: string, param: string, value: number): void
   /** The chosen value, once. */
   edit(node: string, param: string, value: number): void
-  /** A property was chosen. */
+  /** A property was chosen. Of a kind's `live` values, one set on what runs: the code stays. */
   prop(node: string, prop: string, value: Primitive): void
   /** A button of the face was clicked, as the one of a clip that starts it. */
   button(node: string): void
@@ -130,8 +130,17 @@ export function createKnob(view: View3D, scene: Scene, on: KnobEvents) {
       : kind.drag(zone, from, by, scene.faceOf(id)?.off ?? new Set())
     for (const param of changed(paramsOf(kind, values), held.values, values))
       on.preview(id, param, (values as any)[param])
+    // what runs follows the pointer, so that a scrub is heard
+    for (const name of changed(kind.live ?? [], held.values, values))
+      on.prop(id, name, (values as any)[name])
     held.values = values
     scene.setValues(id, values)
+  }
+
+  /** Tells what a hold changed of the code (properties) and of what runs (live values). */
+  function settle(kind: NodeKind, id: string, from: object, to: object) {
+    for (const prop of changed(kind.props, from, to)) on.prop(id, prop, (to as any)[prop])
+    for (const name of changed(kind.live ?? [], from, to)) on.prop(id, name, (to as any)[name])
   }
 
   function release(event: Pointer) {
@@ -140,14 +149,20 @@ export function createKnob(view: View3D, scene: Scene, on: KnobEvents) {
     cancel()
     for (const param of changed(paramsOf(kind, values), from, values))
       on.edit(id, param, (values as any)[param])
-    for (const prop of changed(kind.props, from, values)) on.prop(id, prop, (values as any)[prop])
-    // the name of a value is no click, except the device of the output, the mode of a monitor, thru and autoplay
+    settle(kind, id, from, values)
+    // the name of a value is no click, except the device of the output, the mode of a monitor, thru, autoplay, and the loop and state of a media element
     if (
       dragged ||
-      (entry && zone !== 'device' && zone !== 'mode' && zone !== 'thru' && zone !== 'autostart')
+      (entry &&
+        zone !== 'device' &&
+        zone !== 'mode' &&
+        zone !== 'thru' &&
+        zone !== 'autostart' &&
+        zone !== 'loop' &&
+        zone !== 'state')
     )
       return
-    if (zone === 'button') {
+    if (zone === 'button' && !kind.live) {
       // a click on a control is not one on the node: it does not select it, nor take the observed one away
       dragged = true
       on.button(id)
@@ -159,7 +174,7 @@ export function createKnob(view: View3D, scene: Scene, on: KnobEvents) {
     // a click on a control is not one on the node, also when it is off
     dragged = true
     scene.setValues(id, next)
-    for (const prop of changed(kind.props, from, next)) on.prop(id, prop, (next as any)[prop])
+    settle(kind, id, from, next)
   }
 
   function cancel() {

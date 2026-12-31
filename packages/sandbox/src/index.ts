@@ -207,6 +207,11 @@ export interface Sandbox {
    * once for a clip with quantize 0.
    */
   clip(id: number, action: 'start' | 'stop'): Promise<void>
+  /**
+   * Plays or pauses the element of a media element node (`state`: `playing` or `paused`), or sets its `position` in
+   * seconds, `playbackRate` or `loop`. The code is not changed.
+   */
+  media(node: string, name: string, value?: Primitive): Promise<void>
   /** Plays or stops a transport from `live().transports`, or sets its tempo (`value`, in BPM). */
   transport(id: number, action: 'play' | 'stop' | 'tempo', value?: number): Promise<void>
   /** Lets go of the voice of a played note. */
@@ -1056,6 +1061,10 @@ export function createSandbox(
     },
     play: (name, note) => play(name, note),
     clip: (id, action) => ask<void>({ type: 'clip', id, action }),
+    media: async (node, name, value) => {
+      const key = graph.nodes.find((n) => n.id === node)?.key
+      if (key) await ask<void>({ type: 'media', key, name, value })
+    },
     transport: (id, action, value) => ask<void>({ type: 'transport', id, action, value }),
     release,
     sendMidi,

@@ -282,6 +282,26 @@ source.connect(ctx.destination);
   expect(media).toMatchObject({ state: 'paused', loop: true, playbackRate: 1.5, name: '' })
 })
 
+test('the element of a media node is set from the app, and the code is left as it is', async () => {
+  const state = await sound(`
+const ctx = new AudioContext();
+const player = new Audio();
+const source = new MediaElementAudioSourceNode(ctx, { mediaElement: player });
+source.connect(ctx.destination);
+`)
+  const key = keyOf(state, 'MediaElementAudioSourceNode')
+  await ask({ type: 'media', key, name: 'loop', value: true })
+  await ask({ type: 'media', key, name: 'playbackRate', value: 2 })
+  const { media } = (await live()).nodes[key]!
+  expect(media).toMatchObject({ loop: true, playbackRate: 2 })
+  // pausing what is not playing leaves it so
+  await ask({ type: 'media', key, name: 'state', value: 'paused' })
+  expect((await live()).nodes[key]!.media!.state).toBe('paused')
+  // a name that is none of its values is nothing, and a node that is no element is left alone
+  await ask({ type: 'media', key, name: 'nothing', value: 1 })
+  await ask({ type: 'media', key: 'destination:0', name: 'loop', value: true })
+})
+
 test('a silent run has contexts with no output', async () => {
   await sound(TONE, { silent: true })
   const now = await live()
