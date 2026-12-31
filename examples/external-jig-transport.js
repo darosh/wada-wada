@@ -1,5 +1,6 @@
 /*
-  Transport helper and JIG plugin usage example,
+  Transport helper and JIG plugin usage example.
+  Click on JIG node opens GUI.
 
   Two transports. A transport is a tempo, a time signature, a loop, a playing flag and a position in beats: what plugins and
   patterns follow, so they are in time with each other. There can be as many as you want, and none is the one: what follows a

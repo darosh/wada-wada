@@ -1,4 +1,6 @@
-// undertone usage example
+/*
+  Undertone usage example
+*/
 
 import {
   note,

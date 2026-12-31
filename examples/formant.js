@@ -1,15 +1,14 @@
 /*
-  Adapted from https://github.com/AppGeo/web-audio-examples/blob/master/formant.html
   Vowel formants
-  A buzzy sawtooth "voice" through five bandpass filters, jumping to a random vowel every 250 ms.
-*/
+  Adapted from https://github.com/AppGeo/web-audio-examples/blob/master/formant.html
 
-/*
+  A buzzy sawtooth "voice" through five bandpass filters, jumping to a random vowel every 250 ms.
+
   Data sources, as cited there:
-    Formant frequencies: Hillenbrand, Getty, Clark and Wheeler (1994),
+  - Formant frequencies: Hillenbrand, Getty, Clark and Wheeler (1994),
       "Acoustic characteristics of American English Vowels", Journal of the
       Acoustical Society of America; Table V
-    Formant amplitudes: Peterson and Barney (1952), "Control Methods Used in
+  - Formant amplitudes: Peterson and Barney (1952), "Control Methods Used in
       a Study of the Vowels", Journal of the Acoustical Society of America;
       Table II; dB converted to gain with Math.pow(10, dB / 20)
 */
@@ -36,7 +35,7 @@ const vowels = [
 // Filter resonance, the same for every vowel
 const q = [8, 10, 35, 40, 40]
 
-const pitch = 80 // Hz
+const pitch = 82.41 // E2 Hz
 
 // Voice source
 const osc = new OscillatorNode(ctx, { type: 'sawtooth', frequency: pitch })
@@ -89,3 +88,21 @@ master.gain.linearRampToValueAtTime(1.5, ctx.currentTime + 0.02)
 
 osc.start()
 vibrato.start()
+
+/**
+ * @instrument
+ * @param {number} time       @time
+ * @param {number} frequency  @hz
+ * @param {number} duration   @duration
+ */
+const playVoice = (time, frequency, duration) => {
+  osc.frequency.setValueAtTime(frequency, time);
+};
+
+/* @wada
+{
+  "keyboards": {
+    "keys": {"instruments":["playVoice"],"pitch":36,"range":12}
+  }
+}
+*/
