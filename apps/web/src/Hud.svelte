@@ -298,13 +298,32 @@
     (path?: string): Attachment<HTMLElement> =>
     (node) => {
       const put = () => {
+        if (path === undefined) {
+          // the menu of the add button sits above it, its right edge level with the button's
+          const button = document.querySelector<HTMLElement>('[data-action="add-node"]')
+          const hud = node.parentElement
+          const shift =
+            which === 'add' && button && hud
+              ? hud.getBoundingClientRect().right - button.getBoundingClientRect().right
+              : 0
+          node.style.marginRight = `${Math.max(0, shift)}px`
+          return
+        }
         const anchor = [...document.querySelectorAll<HTMLElement>('[data-menu-path]')].find(
           (e) => e.dataset.menuPath === path,
         )
         const card = anchor?.closest<HTMLElement>('.menu')
         if (!anchor || !card) return
         const row = anchor.getBoundingClientRect()
-        node.style.right = `${innerWidth - card.getBoundingClientRect().left + 4}px`
+        const edge = card.getBoundingClientRect()
+        // the submenus of the add menu go to the right of their card, kept on the screen
+        if (which === 'add') {
+          node.style.right = 'auto'
+          node.style.left = `${Math.max(8, Math.min(edge.right + 4, innerWidth - node.offsetWidth - 8))}px`
+        } else {
+          node.style.left = 'auto'
+          node.style.right = `${innerWidth - edge.left + 4}px`
+        }
         // its first line is level with the one that opened it
         node.style.top = `${Math.max(8, Math.min(row.top - 9, innerHeight - node.offsetHeight - 8))}px`
       }
