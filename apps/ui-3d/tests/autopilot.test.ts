@@ -55,6 +55,19 @@ const away = (a: Pose, b: Pose) =>
   Math.hypot(a.x - b.x, a.y - b.y, a.reach - b.reach, a.tilt - b.tilt)
 
 describe('Autopilot', () => {
+  it('does not jump out on the start when the camera is nearer than the least cells allow', () => {
+    // a small graph is framed close: its start is nearer than the clamp, which must not pop it out
+    const near: Pose = { x: 12, y: 0, z: 0, reach: CAMERA.minFrame, tilt: 0, yaw: 0 }
+    const pilot = make({ spots: () => places.slice(0, 3), frame: () => near })
+    pilot.start(near)
+    const poses = run(pilot, 400)
+    for (const pose of poses) expect(pose.reach).toBeLessThan(near.reach * 1.01)
+    // and the way back does not step either
+    pilot.stop()
+    const [before, after] = [poses.at(-1)!, run(pilot, 16)[0]!]
+    expect(Math.abs(after.reach - before.reach) / before.reach).toBeLessThan(0.01)
+  })
+
   it('never has fewer than the least cells on screen, also while a move overshoots', () => {
     const pitch = GRID.cell * Math.sqrt(3)
     for (const seed of [1, 2, 4]) {
@@ -69,7 +82,8 @@ describe('Autopilot', () => {
         })
         const cells =
           (2 * pose.reach * dollyFor(lens, CAMERA.fov) * Math.tan((lens * Math.PI) / 360)) / pitch
-        expect(cells).toBeGreaterThanOrEqual(AUTOPILOT.minCells - 1e-6)
+        // the limit is taken up by a short ramp: a camera may be 2% nearer while it does
+        expect(cells).toBeGreaterThanOrEqual(AUTOPILOT.minCells * 0.97)
       }
     }
   })

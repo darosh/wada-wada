@@ -33,8 +33,8 @@ const LONGEST = 12_000
 /** The stiffness of the way back, per second: it settles in about `back`. */
 const settle = () => 10_000 / AUTOPILOT.back
 
-/** How soft the least reach is held, as a share of the reach: the corner where it takes hold is rounded over this. */
-const SOFT = 0.1
+/** How soft the least reach is held, as a share of the reach: the ramp where it takes hold is this long, and the camera may be this much nearer than the least while it takes hold. */
+const SOFT = 0.04
 
 const zero = (): Rates => ({ x: 0, y: 0, z: 0, reach: 0, tilt: 0, yaw: 0 })
 
@@ -281,8 +281,8 @@ export class Autopilot {
   /**
    * The pose the camera takes. With the `floors` that have nodes, it never comes closer than
    * `AUTOPILOT.minCells` allow: a move that starts with speed overshoots the reach of its shot.
-   * The limit is a smooth maximum of the logarithms: it is never below it, and the camera's
-   * speeding up has no jump where it takes hold.
+   * Above the limit the pose is the spring, so that there is no jump on the start or the way back;
+   * below it the limit is taken up by a ramp of the logarithm, with no corner where it takes hold.
    */
   #pose(floors: readonly number[] = []): Pose {
     const s = this.#springs
@@ -290,8 +290,13 @@ export class Autopilot {
     const z = s.z.value
     let reach = Math.max(CAMERA.minDistance, s.reach.value)
     if (floors.length) {
-      const [a, b] = [Math.log(reach), Math.log(floorReach(z, tilt, floors))]
-      reach = Math.exp((a + b + Math.hypot(a - b, SOFT)) / 2)
+      // a camera that starts nearer than that (a small graph is framed close) is not pushed out
+      const least = Math.min(floorReach(z, tilt, floors), this.#kept.reach)
+      // nothing is added while the reach is above the least: the pose is the spring, as on the way back.
+      // Below it the pose is held up by a ramp that begins gently, so that there is no corner either.
+      const short = Math.log(least) - Math.log(reach)
+      if (short > 0)
+        reach *= Math.exp(short < SOFT ? (short * short) / (2 * SOFT) : short - SOFT / 2)
     }
     return { x: s.x.value, y: s.y.value, z, reach, tilt, yaw: s.yaw.value }
   }
