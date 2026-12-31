@@ -372,6 +372,8 @@ function settingsMenu(s: MenuState, a: MenuActions): MenuItem {
     kind: 'menu',
     label: 'Settings',
     items: [
+      check(s, a, 'antialias', 'Anti-aliasing'),
+      { kind: 'rule' },
       {
         kind: 'menu',
         label: 'MIDI import keeps',
@@ -404,7 +406,6 @@ function settingsMenu(s: MenuState, a: MenuActions): MenuItem {
           })),
           { kind: 'rule' as const },
           check(s, a, 'fadeOut', 'Fade out'),
-          check(s, a, 'antialias', 'Anti-aliasing'),
           check(s, a, 'diagnose', 'Frame statistics'),
         ],
       },

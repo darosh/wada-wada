@@ -207,7 +207,7 @@
   /** A recorded sound ends with a long fade out. */
   let fadeOut = $state(kept.fadeOut ?? true)
   /** The 3D view smooths its edges while a video is armed or on. It is set when the view starts, so the view starts again. */
-  let antialias = $state(kept.antialias ?? false)
+  let antialias = $state(kept.antialias ?? true)
   /** How much of the notes of a dropped MIDI file must stay. */
   let midiFidelity = $state(kept.midiFidelity ?? 0.95)
   /** The shape of the picture of a video recording. */
@@ -1087,11 +1087,11 @@
   onkeydowncapture={hud.wake}
 />
 
-<!-- the edges are smoothed in a video only: the view starts again with the choice, where it was -->
-{#key antialias && recording.framed}
+<!-- the view starts again with the choice of smoothed edges, where it was -->
+{#key antialias}
   <View3d
     bind:this={view3d}
-    antialias={antialias && recording.framed}
+    {antialias}
     show={{
       graph: shown,
       selected: workspace.selected,
