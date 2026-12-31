@@ -83,6 +83,9 @@ export const HEX_MENU = {
         { type: 'OscillatorNode', cell: [0, 0] },
         { type: 'ConstantSourceNode', cell: [1, -1] },
         { type: 'CompositeSource', cell: [2, -2] },
+        { type: 'AudioBufferSourceNode', cell: [2, 0] },
+        { type: 'MediaStreamAudioSourceNode', cell: [1, 0] },
+        { type: 'MediaElementAudioSourceNode', cell: [2, -1] },
       ],
     },
     {
@@ -101,6 +104,10 @@ export const HEX_MENU = {
         { type: 'DelayNode', cell: [0, 1] },
         { type: 'ConvolverNode', cell: [1, 1] },
         { type: 'WaveShaperNode', cell: [2, 1] },
+
+        { type: 'AudioWorkletNode', cell: [4, -1] },
+        { type: 'Jig', cell: [3, 1] },
+        { type: 'Wam', cell: [4, 0] },
       ],
     },
     {
@@ -125,6 +132,7 @@ export const HEX_MENU = {
       items: [
         { type: 'ChannelSplitterNode', cell: [-0, 0] },
         { type: 'ChannelMergerNode', cell: [-1, 1] },
+        { type: 'MediaStreamAudioDestinationNode', cell: [0, 1] },
       ],
     },
     { type: 'Tip', cell: [0, -1] },
@@ -147,6 +155,10 @@ export const HEX_MENU = {
     AudioBufferSourceNode: 'BUF',
     MediaElementAudioSourceNode: 'ELEM',
     MediaStreamAudioSourceNode: 'MIC',
+    MediaStreamAudioDestinationNode: 'SOUT',
+    AudioWorkletNode: 'WORK',
+    Jig: 'JIG',
+    Wam: 'WAM',
     CompositeSource: 'COMPO',
     BiquadFilterNode: 'FITL',
     ConvolverNode: 'CONV',

@@ -98,13 +98,34 @@ const TYPES = {
   IIRFilterNode: ['iir', false, '{ feedforward: [1], feedback: [1] }'],
   ChannelSplitterNode: ['splitter', false],
   ChannelMergerNode: ['merger', false],
+  // plays nothing until it has a buffer: the code has to give it one
+  AudioBufferSourceNode: ['sample', true],
+  MediaStreamAudioDestinationNode: ['streamOut', false],
 } as const
 
-/** What is added for a node made of others: a class that extends a node, and one of it. */
+/**
+ * What is added for a node made of others: a class that extends a node, and one of it. Also the
+ * nodes that need more than a constructor, which are added as a few lines of code: an input of the
+ * microphone, an element, a worklet, and a Jig and a Web Audio Module, which are written as a comment.
+ */
 export const COMPOSITE_FX = 'CompositeFX'
 export const COMPOSITE_SOURCE = 'CompositeSource'
-export type CompositeType = typeof COMPOSITE_FX | typeof COMPOSITE_SOURCE
-export const compositeTypes: readonly CompositeType[] = [COMPOSITE_SOURCE, COMPOSITE_FX]
+export type TemplateType =
+  | 'MediaStreamAudioSourceNode'
+  | 'MediaElementAudioSourceNode'
+  | 'AudioWorkletNode'
+  | 'Jig'
+  | 'Wam'
+export type CompositeType = typeof COMPOSITE_FX | typeof COMPOSITE_SOURCE | TemplateType
+export const compositeTypes: readonly CompositeType[] = [
+  COMPOSITE_SOURCE,
+  COMPOSITE_FX,
+  'MediaStreamAudioSourceNode',
+  'MediaElementAudioSourceNode',
+  'AudioWorkletNode',
+  'Jig',
+  'Wam',
+]
 
 export type NodeType = keyof typeof TYPES
 export const nodeTypes = Object.keys(TYPES) as NodeType[]
@@ -583,12 +604,82 @@ function addComposite(
   return [append(document, program, lines.join('\n'))]
 }
 
+/** The lines of a node that needs more than a constructor, with the name that is free for it. */
+function templateLines(type: TemplateType, name: string, context: string) {
+  switch (type) {
+    case 'MediaStreamAudioSourceNode':
+      return [
+        `const ${name} = new MediaStreamAudioSourceNode(${context}, {`,
+        '  // the raw signal: a voice filter would change what is measured',
+        '  mediaStream: await navigator.mediaDevices.getUserMedia({',
+        '    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },',
+        '  }),',
+        '});',
+      ]
+    case 'MediaElementAudioSourceNode':
+      return [
+        `const ${name} = new MediaElementAudioSourceNode(${context}, {`,
+        // CORS: else the browser mutes what an element takes in
+        "  mediaElement: Object.assign(new Audio(), { crossOrigin: 'anonymous', loop: true, src: 'https://cdn.freesound.org/previews/73/73617_157342-lq.mp3' }),",
+        '});',
+        `${name}.mediaElement.play().catch(() => {});`,
+      ]
+    case 'AudioWorkletNode':
+      // a processor that passes the sound on: the code of it is in the blob
+      return [
+        `await ${context}.audioWorklet.addModule(URL.createObjectURL(new Blob([\``,
+        `registerProcessor('${name}', class extends AudioWorkletProcessor {`,
+        '  process(inputs, outputs) {',
+        '    inputs[0].forEach((channel, c) => outputs[0][c].set(channel));',
+        '    return true;',
+        '  }',
+        '});',
+        "`], { type: 'text/javascript' })));",
+        `const ${name} = new AudioWorkletNode(${context}, '${name}');`,
+      ]
+    case 'Jig':
+      return [
+        '// A Jig is a plugin that is a URL: set it, then remove the slashes.',
+        "// import { loadJig } from 'https://darosh.github.io/wada-wada/plugins.min.js';",
+        `// const ${name} = await loadJig(${context}, 'https://strandz.it/jig-essentials/plugins/jigdelay/');`,
+      ]
+    case 'Wam':
+      return [
+        '// A Web Audio Module: set the URL of its index.js, then remove the slashes.',
+        "// import { initializeWamHost } from 'https://cdn.jsdelivr.net/npm/@webaudiomodules/sdk@0.0.12/dist/index.js';",
+        `// const [groupId] = await initializeWamHost(${context});`,
+        "// const { default: Module } = await import('https://example.com/plugin/index.js');",
+        `// const ${name} = (await Module.createInstance(groupId, ${context})).audioNode;`,
+      ]
+  }
+}
+
+function addTemplate(
+  document: string,
+  program: Program,
+  context: string,
+  type: TemplateType,
+): Change[] {
+  const bases: Record<TemplateType, string> = {
+    MediaStreamAudioSourceNode: 'microphone',
+    MediaElementAudioSourceNode: 'element',
+    AudioWorkletNode: 'worklet',
+    Jig: 'jig',
+    Wam: 'wam',
+  }
+  let name = bases[type]
+  for (let i = 2; program.names.has(name); i++) name = `${bases[type]}${i}`
+  return [append(document, program, templateLines(type, name, context).join('\n'))]
+}
+
 function add(document: string, program: Program, nodeType: NodeType | CompositeType): Change[] {
   const context = audioContext(program)
   if (!context) refuse('there is no `const … = new AudioContext()` at the top level')
   if (nodeType === COMPOSITE_FX || nodeType === COMPOSITE_SOURCE)
     return addComposite(document, program, context!.name, nodeType)
-  const [base, starts, options]: readonly [string, boolean, string?] = TYPES[nodeType]
+  if (!(nodeType in TYPES))
+    return addTemplate(document, program, context!.name, nodeType as TemplateType)
+  const [base, starts, options]: readonly [string, boolean, string?] = TYPES[nodeType as NodeType]
   let name: string = base
   for (let i = 2; program.names.has(name); i++) name = `${base}${i}`
   const given = options ? `, ${options}` : ''

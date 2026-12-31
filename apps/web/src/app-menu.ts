@@ -440,17 +440,32 @@ const GROUP_TITLES: Partial<Record<CategoryName, string>> = {
   effect: 'Effects',
   misc: 'Routing',
   instrument: 'Instruments',
+  // what can be added of it is a stream out
+  destination: 'Routing',
 }
 /** The types that are not in a sub-menu, but on the menu itself. */
 const ROOT_TYPES = new Set<string>(['Tip', 'Info', 'AnalyserNode'])
+/** What is loaded from a URL: a sub-menu of its own, after the categories. */
+const PLUGIN_TYPES = new Set<string>(['Jig', 'Wam'])
 const addable = [...nodeTypes, ...eventTypes, ...compositeTypes]
-const menuGroups = Object.fromEntries(
-  categoryNames.flatMap((category) => {
-    const title = GROUP_TITLES[category]
-    const types = addable.filter((type) => categoryOf(type) === category && !ROOT_TYPES.has(type))
-    return title && types.length ? [[title, types]] : []
-  }),
-) as Record<string, readonly (NodeType | EventType | CompositeType)[]>
+/** The category of the menu: a worklet is made to process sound, so it is an effect, though the view has it as misc. */
+const groupOf = (type: string): CategoryName =>
+  type === 'AudioWorkletNode' ? 'effect' : categoryOf(type)
+const menuGroups: Record<string, (NodeType | EventType | CompositeType)[]> = {}
+for (const category of categoryNames) {
+  const title = GROUP_TITLES[category]
+  if (!title) continue
+  for (const type of addable)
+    if (groupOf(type) === category && !ROOT_TYPES.has(type) && !PLUGIN_TYPES.has(type))
+      (menuGroups[title] ??= []).push(type)
+}
+// the plugins are a menu of their own, right after the effects
+const plugins = addable.filter((type) => PLUGIN_TYPES.has(type))
+const grouped = Object.entries(menuGroups).flatMap(([title, types]) =>
+  title === 'Effects'
+    ? [[title, types] as const, ['Plugins', plugins] as const]
+    : [[title, types] as const],
+)
 const rootTypes = addable.filter((type) => ROOT_TYPES.has(type))
 const labelOf = (type: string) => type.replace(/Node$/, '')
 
@@ -465,7 +480,7 @@ export function addMenu(add: (type: NodeType | EventType | CompositeType) => voi
     run: () => add(type),
   })
   return [
-    ...Object.entries(menuGroups).map(([label, types]): MenuItem => ({
+    ...grouped.map(([label, types]): MenuItem => ({
       kind: 'menu',
       label,
       items: byLabel(types).map(line),
@@ -473,3 +488,13 @@ export function addMenu(add: (type: NodeType | EventType | CompositeType) => voi
     ...(rootTypes.length ? [{ kind: 'rule' as const }, ...byLabel(rootTypes).map(line)] : []),
   ]
 }
+
+/** What is told after a type was added: the node is not done by the lines that add it. */
+const ADD_NOTES: Partial<Record<string, string>> = {
+  AudioBufferSourceNode: 'Code needed: set buffer',
+  MediaElementAudioSourceNode: 'Code needed: set src',
+  AudioWorkletNode: 'Code needed: blob source',
+  Jig: 'Commented out, needs URL',
+  Wam: 'Commented out, needs URL',
+}
+export const addNote = (type: string) => ADD_NOTES[type]

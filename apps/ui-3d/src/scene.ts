@@ -252,7 +252,8 @@ export class Scene implements ViewScene {
     })
     this.root.addChild(node.group)
     this.#nodes.set(id, node)
-    const icon = iconOf(type, this.#kit.theme)
+    // a buffer source has the peaks of its buffer in place of its sign, which is the same, dimmed
+    const icon = iconOf(type, this.#kit.theme, 0, 6, undefined, type === 'AudioBufferSourceNode')
     if (icon) this.#sketch(node, icon)
   }
 

@@ -56,7 +56,7 @@
   import HexMenu from './HexMenu.svelte'
   import { hotkey } from './hotkeys.ts'
   import { refreshState } from './refresh-state.svelte.ts'
-  import { addMenu, appMenu, type Flag, type MenuActions } from './app-menu.ts'
+  import { addMenu, addNote, appMenu, type Flag, type MenuActions } from './app-menu.ts'
   import DeviceMenus from './DeviceMenus.svelte'
   import { Devices } from './devices.svelte.ts'
   import { DropImport } from './drop-import.svelte.ts'
@@ -467,7 +467,12 @@
   })
 
   /** Adds a node, in the cell last clicked or the first free one to its right. */
-  const addNode = (type: NodeType | EventType | CompositeType) => void workspace.addNode(type)
+  const addNode = (type: NodeType | EventType | CompositeType) => {
+    workspace.addNode(type)
+    // what the code of a new node leaves to the user
+    const note = addNote(type)
+    if (note && !workspace.refused) say(note)
+  }
   $effect(() => workspace.place())
   const recorder = (workspace.journal = session.journal = new Recorder(workspace))
   $effect(() =>

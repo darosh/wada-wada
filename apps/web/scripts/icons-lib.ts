@@ -31,6 +31,11 @@ const extra: Record<string, NodeKind> = {
   // the view takes a jig for a module, as it has the methods of one: a sun, until it has a look of its own
   Jig: jig,
   Composite: composite,
+  // the sign that the view shows until a buffer is loaded, in place of the peaks of one
+  AudioBufferSourceNode: {
+    ...kinds.AudioBufferSourceNode!,
+    shapes: (_, { theme }) => iconOf('AudioBufferSourceNode', theme) ?? [],
+  },
   Instrument: { ...worklet, shapes: (_, { theme }) => iconOf('Instrument', theme) ?? [] },
 }
 

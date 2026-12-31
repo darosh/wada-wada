@@ -361,6 +361,37 @@ test('a composite source extends a source, so it has an output and no input', ()
   expect(() => parseProgram(done)).not.toThrow()
 })
 
+test('nodes that need more than a constructor are added as a few lines that parse', () => {
+  const source = `const ctx = new AudioContext();\nconst worklet = 1;\n`
+  const types = [
+    'AudioBufferSourceNode',
+    'MediaStreamAudioDestinationNode',
+    'MediaStreamAudioSourceNode',
+    'MediaElementAudioSourceNode',
+    'AudioWorkletNode',
+    'Jig',
+    'Wam',
+  ] as const
+  for (const nodeType of types) {
+    const done = edit(source, graphOf(source, {}), { type: 'add', nodeType })
+    expect(() => parseProgram(done), nodeType).not.toThrow()
+    expect(done.startsWith(source.trimEnd()), nodeType).toBe(true)
+  }
+  const worklet = edit(source, graphOf(source, {}), { type: 'add', nodeType: 'AudioWorkletNode' })
+  // the name is free: the processor is registered under it
+  expect(worklet).toContain("registerProcessor('worklet2'")
+  expect(worklet).toContain("const worklet2 = new AudioWorkletNode(ctx, 'worklet2');")
+  const stream = edit(source, graphOf(source, {}), {
+    type: 'add',
+    nodeType: 'MediaStreamAudioSourceNode',
+  })
+  expect(stream).toContain('const microphone = new MediaStreamAudioSourceNode(ctx, {')
+  // a Jig and a module are comments: nothing is made until the user takes the slashes away
+  const jig = edit(source, graphOf(source, {}), { type: 'add', nodeType: 'Jig' })
+  expect(jig).toContain('// const jig = await loadJig(ctx,')
+  expect(jig).not.toMatch(/^const jig/m)
+})
+
 test('a value added to a param the graph does not know is changed in place, not added again', () => {
   // a param of a composite is not one of the node, so no earlier write of it is found
   const source = `const ctx = new AudioContext();

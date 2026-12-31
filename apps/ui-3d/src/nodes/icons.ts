@@ -305,9 +305,11 @@ export function iconOf(
   turn = 0,
   channels = 6,
   matrix: Matrix = { input: 1, buffer: 0 },
+  /** The sign as a node shows it that is not yet what it is for, such as a buffer source without a buffer. */
+  waiting = false,
 ): Shape[] | undefined {
   const palette = theme.palette(type)
-  const dim = type === 'Clip' || (type === 'ConvolverNode' && matrixOf(matrix).empty)
+  const dim = waiting || type === 'Clip' || (type === 'ConvolverNode' && matrixOf(matrix).empty)
   return icons[type]?.(turn, channels, matrix).map((mesh, i) => ({
     key: `icon${i}`,
     // a clip is not to be played until the code runs, nor a convolver without a response
