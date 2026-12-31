@@ -34,6 +34,9 @@ interface Held {
   values: object
 }
 
+/** Names in the legend that a click sets: a device, a mode, thru, autoplay, what a media node does. */
+const CLICKED = new Set(['device', 'mode', 'thru', 'autostart', 'loop', 'state', 'record'])
+
 /** The names of those that differ. */
 const changed = (names: readonly string[], from: any, to: any) =>
   names.filter((name) => from[name] !== to[name])
@@ -150,18 +153,8 @@ export function createKnob(view: View3D, scene: Scene, on: KnobEvents) {
     for (const param of changed(paramsOf(kind, values), from, values))
       on.edit(id, param, (values as any)[param])
     settle(kind, id, from, values)
-    // the name of a value is no click, except the device of the output, the mode of a monitor, thru, autoplay, and the loop and state of a media element
-    if (
-      dragged ||
-      (entry &&
-        zone !== 'device' &&
-        zone !== 'mode' &&
-        zone !== 'thru' &&
-        zone !== 'autostart' &&
-        zone !== 'loop' &&
-        zone !== 'state')
-    )
-      return
+    // the name of a value is no click, except those that a click sets
+    if (dragged || (entry && !CLICKED.has(zone))) return
     if (zone === 'button' && !kind.live) {
       // a click on a control is not one on the node: it does not select it, nor take the observed one away
       dragged = true

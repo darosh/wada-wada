@@ -1,5 +1,7 @@
 /*
-  Audio input example using MediaStreamAudioSourceNode
+  Audio input and recording example using MediaStreamAudioSourceNode and MediaStreamAudioDestinationNode
+  Unmute the Gain node to hear the input
+  Click the streamOut node for recording
 */
 
 const ctx = new AudioContext()
@@ -17,5 +19,8 @@ try {
 const input = new MediaStreamAudioSourceNode(ctx, { mediaStream: stream })
 const scope = new AnalyserNode(ctx, { fftSize: 2048 })
 const mute = new GainNode(ctx, { gain: 0 })
+const streamOut = new MediaStreamAudioDestinationNode(ctx)
 
-input.connect(scope).connect(mute).connect(ctx.destination)
+const source = input.connect(scope)
+source.connect(streamOut)
+source.connect(mute).connect(ctx.destination)

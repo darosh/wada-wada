@@ -305,6 +305,8 @@ export interface StreamOutInfo {
   tracks: number
   /** The tracks have not ended. */
   live: boolean
+  /** The stream is being recorded, to a file that stopping gives. */
+  recording?: boolean
 }
 
 /** What the stream of an audio input runs at, as its track tells: a browser leaves out what it does not know. */

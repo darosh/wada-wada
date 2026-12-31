@@ -1986,6 +1986,7 @@ export function frame(
       channels: audioNode.channelCount,
       tracks: tracks.length,
       live: tracks.some((t) => t.readyState === 'live'),
+      recording: streamTakes.has(audioNode),
     }
   }
 
@@ -2522,6 +2523,7 @@ export function frame(
       release: (request) => release(request.voice),
       midi: (request) => sendMidi(request.key, request.bytes),
       clip: (request) => toggle(request.id, request.action),
+      streamRecord: (request) => recordStream(request.key, request.action),
       media: (request) => driveMedia(request.key, request.name, request.value),
       transport: (request) => driveTransport(request.id, request.action, request.value),
       sink: (request) => moveSink(request.device, request.index),
@@ -2556,26 +2558,52 @@ export function frame(
     }
   })`
   const recordModules = new WeakMap<BaseAudioContext, Promise<void>>()
+  /** A worklet that takes in what `from` plays, as blocks of PCM that it posts into `into`. */
+  const openTake = async (context: BaseAudioContext, from: AudioNode, into: Float32Array[]) => {
+    let loaded = recordModules.get(context)
+    if (!loaded) {
+      loaded = addModule.call(context.audioWorklet, blobUrl(recordSource))
+      recordModules.set(context, loaded)
+    }
+    await loaded
+    const node = new NativeWorkletNode(context, 'wada-record', {
+      numberOfOutputs: 0,
+      channelCount: 2,
+      channelCountMode: 'explicit',
+    })
+    node.port.addEventListener('message', ({ data }) => into.push(data))
+    node.port.start()
+    nativeConnect.call(from, node)
+    // the worklet goes on while nothing reaches it
+    const zero = createConstantSource.call(context)
+    zero.offset.value = 0
+    nativeConnect.call(zero, node)
+    nativeStart.call(zero)
+    return { node, zero }
+  }
+  const closeTake = (from: AudioNode | undefined, { node, zero }: Taking) => {
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a port has none
+    node.port.postMessage('end')
+    try {
+      if (from) nativeDisconnect.call(from, node)
+      zero.stop()
+      nativeDisconnect.call(zero)
+    } catch {
+      // the context is gone
+    }
+  }
+  interface Taking {
+    node: AudioWorkletNode
+    zero: ConstantSourceNode
+  }
   const taken: {
     entry?: (typeof contexts)[number]
-    node?: AudioWorkletNode
-    zero?: ConstantSourceNode
+    taking?: Taking
     chunks: Float32Array[]
   } = { chunks: [] }
   const endRecording = () => {
-    const { entry, node, zero } = taken
-    if (node) {
-      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a port has none
-      node.port.postMessage('end')
-      try {
-        if (entry) nativeDisconnect.call(entry.tap, node)
-        zero?.stop()
-        nativeDisconnect.call(zero!)
-      } catch {
-        // the context is gone
-      }
-    }
-    taken.entry = taken.node = taken.zero = undefined
+    if (taken.taking) closeTake(taken.entry?.tap, taken.taking)
+    taken.entry = taken.taking = undefined
   }
   const recording = async (action: 'start' | 'drain' | 'stop'): Promise<RecordReply> => {
     if (action === 'start') {
@@ -2584,26 +2612,8 @@ export function frame(
       const entry = contexts.find((c) => !c.retired)
       if (!entry) return { rate: 0, chunks: [], ended: true, error: 'nothing plays' }
       const { context, tap } = entry
-      let loaded = recordModules.get(context)
-      if (!loaded) {
-        loaded = addModule.call(context.audioWorklet, blobUrl(recordSource))
-        recordModules.set(context, loaded)
-      }
-      await loaded
-      const node = new NativeWorkletNode(context, 'wada-record', {
-        numberOfOutputs: 0,
-        channelCount: 2,
-        channelCountMode: 'explicit',
-      })
-      node.port.addEventListener('message', ({ data }) => taken.chunks.push(data))
-      node.port.start()
-      nativeConnect.call(tap, node)
-      // the worklet goes on while nothing reaches it
-      const zero = createConstantSource.call(context)
-      zero.offset.value = 0
-      nativeConnect.call(zero, node)
-      nativeStart.call(zero)
-      Object.assign(taken, { entry, node, zero })
+      taken.taking = await openTake(context, tap, taken.chunks)
+      taken.entry = entry
       return { rate: context.sampleRate, chunks: [], ended: false }
     }
     const rate = taken.entry?.context.sampleRate ?? 0
@@ -2611,6 +2621,33 @@ export function frame(
     const chunks = taken.chunks.splice(0)
     if (action === 'stop' || ended) endRecording()
     return { rate, chunks, ended }
+  }
+  /** The takes of stream outs: each hears what its stream carries, as the global one hears the output. */
+  const streamTakes = new WeakMap<AudioNode, { taking: Taking; chunks: Float32Array[] }>()
+  /** Starts a take of a stream out, hands over what it heard so far (`drain`), or ends it (`stop`). */
+  const recordStream = async (
+    key: string,
+    action: 'start' | 'drain' | 'stop',
+  ): Promise<RecordReply> => {
+    const audioNode = latest.get(key)?.deref()
+    if (!(audioNode instanceof MediaStreamAudioDestinationNode))
+      return { rate: 0, chunks: [], ended: true, error: 'no stream out is there' }
+    const { context } = audioNode
+    const found = streamTakes.get(audioNode)
+    if (action === 'start') {
+      if (found) return { rate: context.sampleRate, chunks: [], ended: false }
+      const chunks: Float32Array[] = []
+      const taking = await openTake(context, outletOf(audioNode), chunks)
+      streamTakes.set(audioNode, { taking, chunks })
+      return { rate: context.sampleRate, chunks: [], ended: false }
+    }
+    const ended = !found || context.state === 'closed'
+    const chunks = found?.chunks.splice(0) ?? []
+    if (found && (action === 'stop' || ended)) {
+      streamTakes.delete(audioNode)
+      closeTake(outletOf(audioNode), found.taking)
+    }
+    return { rate: context.sampleRate, chunks, ended }
   }
   const handle = async (request: Request) => {
     const known = handlers[request.type] as ((request: Request) => unknown) | undefined

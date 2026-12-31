@@ -207,6 +207,8 @@ export interface Sandbox {
    * once for a clip with quantize 0.
    */
   clip(id: number, action: 'start' | 'stop'): Promise<void>
+  /** The take of a stream out, as `record` is that of the output. */
+  streamRecord(node: string, action: RecordAction): Promise<RecordReply>
   /**
    * Plays or pauses the element of a media element node (`state`: `playing` or `paused`), or sets its `position` in
    * seconds, `playbackRate` or `loop`. The code is not changed.
@@ -1061,6 +1063,12 @@ export function createSandbox(
     },
     play: (name, note) => play(name, note),
     clip: (id, action) => ask<void>({ type: 'clip', id, action }),
+    streamRecord: async (node, action) => {
+      const key = graph.nodes.find((n) => n.id === node)?.key
+      return key
+        ? ask<RecordReply>({ type: 'streamRecord', key, action })
+        : { rate: 0, chunks: [], ended: true, error: 'no node' }
+    },
     media: async (node, name, value) => {
       const key = graph.nodes.find((n) => n.id === node)?.key
       if (key) await ask<void>({ type: 'media', key, name, value })

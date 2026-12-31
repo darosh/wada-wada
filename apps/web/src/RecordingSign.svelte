@@ -2,11 +2,17 @@
   import { SHAPES, type Shape } from './capture.ts'
   import type { Recording } from './recording.svelte.ts'
 
-  /** The sign of a recording in the top left, by the editor button: not on the canvas, so not in the file. */
+  /**
+   * The sign of a recording in the top left, by the editor button: not on the canvas, so not in the file.
+   * The takes of stream outs add their own text, and show on their own when there is no global one.
+   */
   let { recording, shape, left }: { recording: Recording; shape: Shape; left: number } = $props()
+  const clock = (seconds: number) =>
+    `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  const outs = $derived(Object.values(recording.streams.seconds))
 </script>
 
-{#if recording.phase !== 'idle' || recording.note}
+{#if recording.phase !== 'idle' || recording.note || outs.length}
   <div class="recording" data-recording={recording.phase} style:left="{left}px">
     {#if recording.phase === 'armed'}
       <span class="dot hollow"></span>REC armed,
@@ -17,9 +23,17 @@
       ).padStart(2, '0')}
     {:else if recording.phase === 'saving'}
       saving…
-    {:else}
+    {:else if recording.note}
       {recording.note}
     {/if}
+    {#each outs as seconds, i (i)}
+      {#if i || recording.phase === 'on' || recording.phase === 'armed'}
+        <span class="more">+</span>
+      {:else}
+        <span class="dot"></span>REC
+      {/if}
+      stream out {clock(seconds)}
+    {/each}
   </div>
 {/if}
 

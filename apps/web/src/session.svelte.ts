@@ -28,6 +28,7 @@ import {
   type MidiMessage,
   type Note,
   type PolicyLine,
+  type RecordAction,
   type Progress,
   type Sandbox,
   type ScopeTarget,
@@ -611,6 +612,11 @@ export class Session {
   /** Plays or stops a transport of the code, or sets its tempo. The code is not changed. */
   transport(id: number, action: 'play' | 'stop' | 'tempo', value?: number) {
     this.#sandbox?.transport(id, action, value).catch(() => {})
+  }
+
+  /** The take of a stream out, as PCM: starts, hands over what it heard, stops. */
+  streamRecord(node: string, action: RecordAction) {
+    return this.#sandbox?.streamRecord(node, action).catch(() => undefined)
   }
 
   /**

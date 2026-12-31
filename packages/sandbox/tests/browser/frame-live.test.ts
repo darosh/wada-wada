@@ -4,6 +4,7 @@ import loudness from 'virtual:wada-loudness'
 import transport from 'virtual:wada-lib/transport'
 import runtimeSource from 'virtual:wada-lib/runtime'
 import { libraryUrl } from '@wada-wada/runtime/specifiers'
+import type { RecordReply } from '../../src/protocol.ts'
 
 /** What the frame is sent of the libraries that code imports. */
 const runtime = [
@@ -267,6 +268,36 @@ osc.start();
   expect(streamOut).toMatchObject({ channels: 2, tracks: 1, live: true })
   // a helper of the runtime is no node of the graph
   expect(state.report.nodes.map((n) => n.type)).not.toContain('MediaStreamAudioSourceNode')
+})
+
+test('a stream out is recorded as PCM, apart from the output, and stopping ends it', async () => {
+  const state = await sound(`
+const ctx = new AudioContext();
+const osc = new OscillatorNode(ctx, { frequency: 440 });
+const out = new MediaStreamAudioDestinationNode(ctx);
+osc.connect(out);
+osc.start();
+`)
+  const key = keyOf(state, 'MediaStreamAudioDestinationNode')
+  const take = (action: 'start' | 'drain' | 'stop') =>
+    ask<RecordReply>({ type: 'streamRecord', key, action })
+  expect((await take('start')).error).toBeUndefined()
+  expect((await live()).nodes[key]!.streamOut!.recording).toBe(true)
+  const heard: Float32Array[] = []
+  await vi.waitFor(async () => {
+    heard.push(...(await take('drain')).chunks)
+    expect(heard.length).toBeGreaterThan(2)
+  })
+  // the tone is in it
+  expect(Math.max(...heard.flatMap((block) => [...block].map(Math.abs)))).toBeGreaterThan(0.1)
+  const last = await take('stop')
+  expect(last.ended).toBe(false)
+  expect((await live()).nodes[key]!.streamOut!.recording).toBe(false)
+  // nothing is taking now
+  expect((await take('drain')).ended).toBe(true)
+  expect(
+    (await ask<RecordReply>({ type: 'streamRecord', key: 'none:0', action: 'start' })).error,
+  ).toBe('no stream out is there')
 })
 
 test('a media element tells how it plays', async () => {

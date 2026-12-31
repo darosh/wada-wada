@@ -27,7 +27,7 @@
   } from '@wada-wada/graph'
   import { scopeId, type ScopeTarget } from '@wada-wada/sandbox'
   import type { FrameRate, Mode, Shape } from './capture.ts'
-  import { Recording } from './recording.svelte.ts'
+  import { liveProp, Recording } from './recording.svelte.ts'
   import RecordingSign from './RecordingSign.svelte'
   import { NameFlash } from './name-flash.svelte.ts'
   import { Notices } from './notices.svelte.ts'
@@ -285,6 +285,7 @@
       canvas: () => view3d?.canvas(),
       afterDraw: (call) => view3d?.afterDraw(call) ?? (() => {}),
       record: (action) => session.record(action),
+      streamRecord: (node, action) => session.streamRecord(node, action),
       fps: () => videoFps,
       name: () => shownName,
       fadeOut: () => fadeOut,
@@ -1162,19 +1163,18 @@
       write()
     }}
     onprop={(node, prop, value) =>
-      session.live[node]?.media
-        ? session.media(node, prop, value)
-        : node.startsWith('monitor:')
-          ? apply({ type: 'setProp', node, prop: 'mode', value })
-          : prop === 'thru' || node.startsWith('clip:')
-            ? apply({ type: 'setProp', node, prop, value })
-            : /^midi(out)?:/.test(node)
-              ? void devices.chooseMidi(node)
-              : prop === 'device' && devices.isInput(node)
-                ? void devices.chooseInput(node)
-                : prop === 'device'
-                  ? void devices.chooseOutput(node)
-                  : editor?.edit({ type: 'setProp', node, prop, value })
+      liveProp(session, recording, node, prop, value) ||
+      (node.startsWith('monitor:')
+        ? apply({ type: 'setProp', node, prop: 'mode', value })
+        : prop === 'thru' || node.startsWith('clip:')
+          ? apply({ type: 'setProp', node, prop, value })
+          : /^midi(out)?:/.test(node)
+            ? void devices.chooseMidi(node)
+            : prop === 'device' && devices.isInput(node)
+              ? void devices.chooseInput(node)
+              : prop === 'device'
+                ? void devices.chooseOutput(node)
+                : editor?.edit({ type: 'setProp', node, prop, value }))
     }
     onplay={(node, note) => {
       noteLog.on(node, note)

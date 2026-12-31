@@ -9,6 +9,9 @@ import {
   type Shape,
   type Take,
 } from './capture.ts'
+import type { Primitive } from '@wada-wada/graph'
+import type { Session } from './session.svelte.ts'
+import { StreamTakes } from './stream-takes.svelte.ts'
 
 export interface RecordingHost {
   source: CaptureSource
@@ -38,6 +41,8 @@ export class Recording {
   note = $state('')
   /** Seconds that the take is on. */
   seconds = $state(0)
+  /** The takes of stream outs, which the sign says beside this one. */
+  readonly streams: StreamTakes
   #host: RecordingHost
   #take: Take | undefined
   #starting = false
@@ -47,6 +52,7 @@ export class Recording {
 
   constructor(host: RecordingHost) {
     this.#host = host
+    this.streams = new StreamTakes(host.source, (text) => this.#say(text))
   }
 
   /** The picture of the view has a shape: it is armed or on for a video. */
@@ -171,5 +177,24 @@ export class Recording {
     clearInterval(this.#watch)
     clearInterval(this.#clock)
     clearTimeout(this.#said)
+    this.streams.destroy()
   }
+}
+
+/**
+ * A value of what runs, set while the code stays: of a media element, or the take of a stream out.
+ * Whether it was one.
+ */
+export function liveProp(
+  session: Session,
+  recording: Recording,
+  node: string,
+  prop: string,
+  value: Primitive,
+) {
+  const live = session.live[node]
+  if (live?.media) session.media(node, prop, value)
+  else if (live?.streamOut && prop === 'recording') void recording.streams.set(node, value === true)
+  else return false
+  return true
 }

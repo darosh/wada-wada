@@ -42,6 +42,8 @@ export interface CaptureSource {
   /** Calls back after each frame that the view draws; gives the way to stop. */
   afterDraw?: (call: (frame: FrameInfo) => void) => () => void
   record: (action: RecordAction) => Promise<RecordReply> | undefined
+  /** The take of a stream out of the code, as `record` is that of the output. */
+  streamRecord: (node: string, action: RecordAction) => Promise<RecordReply | undefined> | undefined
   /** The frames a second that the picture is drawn at. */
   fps: () => FrameRate
   /** What the file is called, before its time: the name of the patch. */
@@ -96,7 +98,7 @@ export interface Take {
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
 
 /** The name of a file of a take: that of the patch, with the time. */
-function save(blob: Blob, extension: string, patch: string) {
+export function save(blob: Blob, extension: string, patch: string) {
   const base =
     patch
       .replace(/\.\w+$/, '')

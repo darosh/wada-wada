@@ -341,6 +341,25 @@ test('a channel count is written into the constructor, or the call that makes th
   expect(propEditing(source, nodes, 'b', 'numberOfOutputs').live).toBe(false)
 })
 
+test('the channel count of a stream out is written as a line after the node', () => {
+  const source = [
+    'const ctx = new AudioContext();',
+    'const a = new MediaStreamAudioDestinationNode(ctx);',
+    'const b = ctx.createMediaStreamDestination();',
+  ].join('\n')
+  const nodes = graphOf(source, {
+    a: 'new MediaStreamAudioDestinationNode(ctx)',
+    b: 'ctx.createMediaStreamDestination()',
+  })
+  for (const node of nodes.nodes) node.type = 'MediaStreamAudioDestinationNode'
+  const set = (node: string) =>
+    edit(source, nodes, { type: 'setProp', node, prop: 'channelCount', value: 1 })
+  expect(set('a')).toContain(
+    'const a = new MediaStreamAudioDestinationNode(ctx);\na.channelCount = 1;',
+  )
+  expect(set('b')).toContain('const b = ctx.createMediaStreamDestination();\nb.channelCount = 1;')
+})
+
 test('adding a composite writes a class that extends a node, and one of it', () => {
   const source = `const ctx = new AudioContext();
 const compositeFX = 1;
