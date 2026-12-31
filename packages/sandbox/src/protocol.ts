@@ -45,6 +45,19 @@ export interface RecordReply {
   error?: string
 }
 
+/** A take of a recorder of the code, finished: the page saves it. The frame sends it as it comes, with no request. */
+export interface TakeEvent {
+  event: 'take'
+  /** The key of the recorder's node. */
+  key: string
+  name: string
+  rate: number
+  firstFrame: number
+  frames: number
+  /** Left and right alternate. Moved, not copied. */
+  blocks: Float32Array[]
+}
+
 export type Request =
   | {
       type: 'run'
@@ -73,6 +86,8 @@ export type Request =
       inputs?: string[]
       /** Nothing is sent to the output, while everything is measured. */
       silent: boolean
+      /** Recorders of the code make takes. Default yes. */
+      recorders?: boolean
       /** What is muted and soloed from the start, by node key. */
       mix: Mix
       /** CSS custom properties for the page of the frame, which the panels of a module are drawn with. */
@@ -93,6 +108,8 @@ export type Request =
     }
   /** What is muted and soloed now, by node key. */
   | { type: 'mix'; mix: Mix }
+  /** Lets the recorders of the code make takes, or not. */
+  | { type: 'recorders'; on: boolean }
   /** Moves every context to the output device of this name. Answered with why it cannot. */
   /** Moves the context at this place, or all of them when there is none, and the ones made later. */
   | { type: 'sink'; device: string; index?: number }
@@ -132,6 +149,10 @@ export type Request =
   /** `value` is the tempo, for `tempo`. */
   /** The take of a stream out, as PCM like `record`: it starts, hands over what it heard, stops. */
   | { type: 'streamRecord'; key: string; action: RecordAction }
+  /** A take of a recorder of the code: starts one with a name, or ends the ones that are on. Answers why not. */
+  | { type: 'recorderTake'; key: string; action: 'start' | 'stop'; name?: string }
+  /** Ends the takes of every recorder, and answers when they have been sent. */
+  | { type: 'recorderEnd' }
   | { type: 'media'; key: string; name: string; value?: Primitive }
   | { type: 'transport'; id: number; action: 'play' | 'stop' | 'tempo'; value?: number }
   /** Lets go of a voice at the current time. */

@@ -24,6 +24,8 @@ export interface Preferences {
   autopilot: boolean
   /** The signal dots that run along the links. */
   flowFx: boolean
+  /** Recorders of the code make takes. */
+  recorder: boolean
   /** The autopilot selects the nodes that it films. */
   autopilotSelects: boolean
   /** A solo that is switched on takes the place of the others. */
@@ -71,6 +73,7 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
       'fps',
       'autopilot',
       'flowFx',
+      'recorder',
       'autopilotSelects',
       'exclusiveSolo',
       'silentAgent',

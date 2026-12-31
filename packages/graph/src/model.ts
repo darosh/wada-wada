@@ -245,6 +245,8 @@ export interface NodeLive {
   media?: MediaInfo
   /** For a destination of a stream: what the stream is. */
   streamOut?: StreamOutInfo
+  /** For a recorder of the runtime: the takes that are on. */
+  recorder?: RecorderInfo
   /** For a destination: how the engine is doing. */
   engine?: EngineStats
   /**
@@ -308,6 +310,14 @@ export interface StreamOutInfo {
   /** The tracks have not ended. */
   live: boolean
   /** The stream is being recorded, to a file that stopping gives. */
+  recording?: boolean
+}
+
+/** What a recorder of the runtime is doing, as it tells. */
+export interface RecorderInfo {
+  /** The names of the takes that are on. */
+  open: string[]
+  /** The page asks for a take to start or end: the take of the node is on while this is set. */
   recording?: boolean
 }
 

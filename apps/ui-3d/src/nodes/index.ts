@@ -25,6 +25,7 @@ import { monitor } from './monitor.ts'
 import { panner } from './panner.ts'
 import { shaper } from './shaper.ts'
 import { slider } from './slider.ts'
+import { recorder } from './recorder.ts'
 import { streamOut } from './stream-out.ts'
 import { tip } from './tip.ts'
 import { transport } from './transport.ts'
@@ -39,6 +40,7 @@ export const kinds: Record<string, NodeKind> = {
   MediaStreamAudioSourceNode: input,
   MediaElementAudioSourceNode: element,
   MediaStreamAudioDestinationNode: streamOut,
+  Recorder: recorder,
   ChannelMergerNode: merger,
   ChannelSplitterNode: splitter,
   Clip: clip,

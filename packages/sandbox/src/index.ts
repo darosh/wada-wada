@@ -48,6 +48,7 @@ import type {
   RecordAction,
   RecordReply,
   Request,
+  TakeEvent,
 } from './protocol.ts'
 
 export type {
@@ -59,6 +60,7 @@ export type {
   Note,
   RecordAction,
   RecordReply,
+  TakeEvent,
 }
 
 export interface Snapshot extends FrameStatus {
@@ -164,6 +166,8 @@ export interface Sandbox {
    * `mixGroups` makes them.
    */
   setMix(mix: Mix): Promise<void>
+  /** Lets recorders of the code make takes, or not: the ones that are on go on. */
+  setRecorders(on: boolean): Promise<void>
   /**
    * Takes over an edited document without running it again: after changed numbers
    * or metadata block, or strings that `applied` answers for. Numbers inside functions are read by the running code from
@@ -209,6 +213,10 @@ export interface Sandbox {
   clip(id: number, action: 'start' | 'stop'): Promise<void>
   /** The take of a stream out, as `record` is that of the output. */
   streamRecord(node: string, action: RecordAction): Promise<RecordReply>
+  /** Hears the takes that recorders of the code finish. Returns what stops listening. */
+  onTake(listener: (take: TakeEvent) => void): () => void
+  /** Starts a take of a recorder of the code, or ends the ones that are on. Says why not. */
+  recorderTake(node: string, action: 'start' | 'stop', name?: string): Promise<string | undefined>
   /**
    * Plays or pauses the element of a media element node (`state`: `playing` or `paused`), or sets its `position` in
    * seconds, `playbackRate` or `loop`. The code is not changed.
@@ -275,6 +283,8 @@ export interface SandboxOptions {
   silent?: boolean
   /** What is muted and soloed from the first sound on, see `setMix`. */
   mix?: Mix
+  /** Recorders of the code make takes. Default yes; see `setRecorders`. */
+  recorders?: boolean
   /**
    * CSS custom properties (`--text`) that the page of the frame has: the colours of the app, which the panels that are
    * drawn there for a module take, so that the app is the one place that says them.
@@ -424,11 +434,18 @@ interface Frame {
   runs: number
   /** A tap was asked for in it, which a new frame would ask again. */
   tapped: boolean
+  /** Who hears the takes of recorders of the code. */
+  takes: Set<(take: TakeEvent) => void>
+  /** A recorder was made in it: ending it waits for the takes to be sent. */
+  recorded: boolean
   ready: Promise<void>
   remove(): void
   /** Ends what runs in it, and keeps it. */
   park(): void
 }
+
+/** How long leaving a frame waits for the takes of recorders to be sent, in ms. */
+const END_LIMIT = 1500
 
 /** A device or an input needs the origin of the page. */
 const isShared = (
@@ -456,7 +473,17 @@ function createFrame(csp: string, shared: boolean): Frame {
   const waiting: Frame['waiting'] = new Map()
   let answered: () => void
   const ready = new Promise<void>((resolve) => (answered = resolve))
+  const takes: Frame['takes'] = new Set()
   port.addEventListener('message', ({ data }) => {
+    // a take or a recorder is told by the frame as it happens, and answers nothing
+    if (data.event === 'take') {
+      for (const listener of takes) listener(data as TakeEvent)
+      return
+    }
+    if (data.event === 'recorder') {
+      frame.recorded = true
+      return
+    }
     if (data.id === 0) answered()
     waiting.get(data.id)?.resolve(data.value)
     waiting.delete(data.id)
@@ -474,6 +501,8 @@ function createFrame(csp: string, shared: boolean): Frame {
     iframe,
     port,
     waiting,
+    takes,
+    recorded: false,
     nextId: 0,
     runs: 0,
     tapped: false,
@@ -654,11 +683,13 @@ export function createSandbox(
     once = [],
     silent = false,
     mix,
+    recorders = true,
     vars,
     keep,
   }: SandboxOptions = {},
 ): Sandbox {
   let mixed: Mix = mix ?? { muted: [], soloed: [], bypassed: [] }
+  let takesOn = recorders
   let current = prepare(document_)
   let { code } = current
   // runs after the imports, before anything else. No newline: line numbers stay.
@@ -715,9 +746,24 @@ export function createSandbox(
     placed = undefined
     offer(false)
     layout()
-    // one that did not answer is stuck, and one with the origin of the page is not shared
-    if (reason || warmup || shared || !(keep || host.tapped)) host.remove()
-    else host.park()
+    const leave = () => {
+      host.takes.clear()
+      // one that did not answer is stuck, and one with the origin of the page is not shared
+      if (reason || warmup || shared || !(keep || host.tapped)) host.remove()
+      else host.park()
+    }
+    if (reason || !host.recorded) return leave()
+    // takes that are on are ended and sent first: the frame says so when they are
+    const id = ++host.nextId
+    const done = new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, END_LIMIT)
+      host.waiting.set(id, {
+        resolve: () => (clearTimeout(timer), resolve()),
+        reject: () => resolve(),
+      })
+    })
+    port.postMessage({ id, request: { type: 'recorderEnd' } })
+    void done.then(leave)
   }
 
   const expect = <T>(id: number, limit = timeout) =>
@@ -900,6 +946,7 @@ export function createSandbox(
           sinks: silent ? [] : sinks,
           inputs,
           silent,
+          recorders: takesOn,
           mix: mixed,
           vars,
         },
@@ -1033,6 +1080,10 @@ export function createSandbox(
       const key = graph.nodes.find((n) => n.id === node)?.key
       return key ? ask<unknown>({ type: 'state', key }) : undefined
     },
+    setRecorders: async (on) => {
+      takesOn = on
+      await ask<void>({ type: 'recorders', on })
+    },
     setMix: async (next) => {
       mixed = next
       await ask<void>({ type: 'mix', mix: next })
@@ -1063,6 +1114,14 @@ export function createSandbox(
     },
     play: (name, note) => play(name, note),
     clip: (id, action) => ask<void>({ type: 'clip', id, action }),
+    onTake: (listener) => {
+      host.takes.add(listener)
+      return () => host.takes.delete(listener)
+    },
+    recorderTake: async (node, action, name) => {
+      const key = graph.nodes.find((n) => n.id === node)?.key
+      return key ? ask<string | undefined>({ type: 'recorderTake', key, action, name }) : 'no node'
+    },
     streamRecord: async (node, action) => {
       const key = graph.nodes.find((n) => n.id === node)?.key
       return key

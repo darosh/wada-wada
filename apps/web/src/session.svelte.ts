@@ -32,6 +32,7 @@ import {
   type Progress,
   type Sandbox,
   type ScopeTarget,
+  type TakeEvent,
   NO_GUI,
 } from '@wada-wada/sandbox'
 
@@ -219,6 +220,17 @@ export class Session {
    */
   #seen = { source: '', nodes: new Map<string, GraphNode>() }
 
+  /** Recorders of the code make takes. Set by the app: a run has it as it is, and a change goes to the one that plays. */
+  #recorders = true
+  get recorders() {
+    return this.#recorders
+  }
+  set recorders(on: boolean) {
+    this.#recorders = on
+    this.#sandbox?.setRecorders(on).catch(() => {})
+  }
+  /** What a take of a recorder of the code that ends is given to. Set by the app. */
+  onTake?: (take: TakeEvent) => void
   /** What to look at with a scope. Set by the app. */
   wanted: () => ScopeTarget[] = () => []
   #sandbox?: Sandbox
@@ -545,6 +557,13 @@ export class Session {
     this.playing = false
     this.blocked = false
     this.scopes = {}
+    // no take is on in what is gone: they were ended and saved with it
+    this.live = Object.fromEntries(
+      Object.entries(this.live).map(([id, node]) => [
+        id,
+        node.recorder ? { ...node, recorder: { open: [] } } : node,
+      ]),
+    )
   }
 
   /**
@@ -659,6 +678,13 @@ export class Session {
   /** Plays or stops a transport of the code, or sets its tempo. The code is not changed. */
   transport(id: number, action: 'play' | 'stop' | 'tempo', value?: number) {
     this.#sandbox?.transport(id, action, value).catch(() => {})
+  }
+
+  /** A take of a recorder of the code: starts one, or ends the ones that are on. Says why not. */
+  async recorderTake(node: string, action: 'start' | 'stop') {
+    // no text is the answer of a take that went well
+    if (!this.#sandbox) return 'run the code to record'
+    return await this.#sandbox.recorderTake(node, action).catch((error: Error) => error.message)
   }
 
   /** The take of a stream out, as PCM: starts, hands over what it heard, stops. */
@@ -880,7 +906,11 @@ export class Session {
       this.graph = found.graph = graph
       // nothing sounded, so there is no signal to show
       this.live = Object.fromEntries(
-        Object.entries(nodes).map(([id, node]) => [id, { ...node, signal: undefined }]),
+        Object.entries(nodes).map(([id, node]) => [
+          id,
+          // nothing sounded, so no take is on: its start waits for a clock that does not run
+          { ...node, signal: undefined, recorder: node.recorder && { open: [] } },
+        ]),
       )
       this.errors = [...errors]
       this.ready = true
@@ -935,8 +965,10 @@ export class Session {
             inputs: this.#inputsOfGraph(),
             silent,
             mix,
+            recorders: this.#recorders,
             ...this.#hosts(),
           })
+      sandbox.onTake((take) => this.onTake?.(take))
       this.instruments = [...sandbox.instruments]
       this.silent = silent
       this.playing = true

@@ -33,7 +33,9 @@ import type {
   RecordReply,
   Request,
   ScopeRequest,
+  TakeEvent,
 } from './protocol.ts'
+import type { Recorder, Taken } from '@wada-wada/runtime'
 
 export function frame(
   load: (url: string) => Promise<unknown>,
@@ -401,6 +403,12 @@ export function frame(
   const nodes = new Map<string, ReportNode>()
   const edges = new Map<string, ReportEdge>()
   const instances = new WeakMap<AudioNode, Instance>()
+  /** The place in the code that a recorder is being made for, while its worklet node is made. */
+  let making: number | undefined
+  /** The recorders of the runtime, by the worklet node that each made, with what controls its takes. */
+  const recorders = new WeakMap<AudioNode, Recorder>()
+  /** The port to the page, once it is there: the frame says a take to it as it comes. */
+  let toPage: MessagePort | undefined
   /** What `wamParam` made: the node to connect to, one that reads it, and the parameter it is for. */
   const bridges: {
     source: AudioNode
@@ -1053,11 +1061,15 @@ export function frame(
   const madeAt = (audioNode: AudioNode, owner?: { site?: number }) =>
     owner ? owner.site : isWam(audioNode) && waiting.length ? waiting.at(-1) : site()
 
+  /** Who makes a node: a library, but not for a recorder of the runtime, which is where the code called it. */
+  const makerOf = (): { path?: number; owner?: { site?: number; type: string } } =>
+    making === undefined ? (library?.creating() ?? {}) : {}
+
   function register<T extends AudioNode>(audioNode: T): T {
     if (instances.has(audioNode) || !heard(audioNode.context)) return audioNode
     const type = audioNode.constructor.name
-    const { path, owner } = library?.creating() ?? {}
-    const at = madeAt(audioNode, owner)
+    const { path, owner } = makerOf()
+    const at = making ?? madeAt(audioNode, owner)
     const from = owner ? `of ${at ?? owner.type}` : (at ?? '?')
     const base = path ? `${from}:${type}:${path}` : `${from}:${type}`
     const { key, calls, voice } =
@@ -2028,6 +2040,8 @@ export function frame(
       result.peaks = peaksOf(audioNode.buffer)
     if (audioNode instanceof MediaStreamAudioSourceNode) result.input = inputOf(audioNode)
     addMedia(audioNode, result)
+    const control = recorders.get(audioNode)
+    if (control) result.recorder = { open: [...control.open] }
     if (audioNode instanceof ConvolverNode)
       result.channels = {
         input: counters.get(audioNode)?.input ?? 1,
@@ -2394,6 +2408,7 @@ export function frame(
     inputNames = request.inputs ?? []
     inputCalls = 0
     silent = request.silent
+    global.__wadaRecording = request.recorders !== false
     mix = request.mix
     // the colours of the app, for the panels that a module is given
     for (const [name, value] of Object.entries(request.vars ?? {}))
@@ -2513,6 +2528,9 @@ export function frame(
       report: () => state(),
       extend: (request) => extend(request),
       reset: () => reset(),
+      recorderTake: (request) => recorderTake(request),
+      recorders: (request) => void (global.__wadaRecording = request.on),
+      recorderEnd: () => recorderEnd(),
       set: (request) => set(request.key, request.param, request.value),
       gui: (request) => (request.open ? openGui(request.key, request.libraries) : closeGui()),
       guiPart: (request) => setGuiPart(request.part, request.on),
@@ -2657,6 +2675,56 @@ export function frame(
     }
     return { rate: context.sampleRate, chunks, ended }
   }
+  /** The runtime hands its takes to the page, which is the one that can save a file. */
+  global.__wadaSink = async (taken: Taken, node: AudioNode) => {
+    const key = instances.get(node)?.node.key
+    if (!key || !toPage) return
+    const event: TakeEvent = { event: 'take', key, ...taken }
+    toPage.postMessage(
+      event,
+      taken.blocks.map((b) => b.buffer),
+    )
+  }
+  global.__wadaCaller = () => site()
+  global.__wadaMaking = (place?: number) => {
+    making = place
+  }
+  global.__wadaRecorder = (node: AudioNode, control: Recorder) => {
+    recorders.set(node, control)
+    const instance = instances.get(node)
+    if (instance) {
+      instance.node.type = 'Recorder'
+      version++
+    }
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a port has none
+    toPage?.postMessage({ event: 'recorder' })
+  }
+  const recorderOf = (key: string) => {
+    const found = latest.get(key)?.deref()
+    return found && recorders.get(found)
+  }
+  const recorderTake = async (request: Extract<Request, { type: 'recorderTake' }>) => {
+    const control = recorderOf(request.key)
+    if (!control) return 'no recorder is there'
+    if (request.action === 'start' && global.__wadaRecording === false)
+      return 'the recorder is off: Run > Recorder'
+    if (request.action === 'start') {
+      control.start(request.name ?? 'rec')
+      return undefined
+    }
+    if (!control.open.length) return 'no take is on'
+    await control.stopAll()
+    return undefined
+  }
+  /** Every take that is on is ended and sent: before the run is left. */
+  const recorderEnd = async () => {
+    const all = [...latest.values()].flatMap((ref) => {
+      const found = ref.deref()
+      const control = found && recorders.get(found)
+      return control ? [control.stopAll()] : []
+    })
+    await Promise.all(all)
+  }
   const handle = async (request: Request) => {
     const known = handlers[request.type] as ((request: Request) => unknown) | undefined
     return known ? known(request) : run(request as Extract<Request, { type: 'run' }>)
@@ -2665,6 +2733,7 @@ export function frame(
   addEventListener('message', (event) => {
     if (event.source !== parent || event.data !== 'port') return
     const port = event.ports[0]!
+    toPage = port
     port.addEventListener('message', async ({ data }) => {
       const value = await handle(data.request)
       // sample buffers are moved, not copied

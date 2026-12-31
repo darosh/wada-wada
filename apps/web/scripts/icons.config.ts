@@ -46,6 +46,7 @@ export const values: Record<string, object> = {
     name: 'sample.mp3',
   },
   MediaStreamAudioDestinationNode: { sampleRate: 48000, channels: 2, tracks: 1, live: true },
+  Recorder: { open: [], recording: false },
   AudioWorkletNode: { gain: 0.5, rate: 2 },
   Wam: {},
   Jig: { gain: 0.5, rate: 2 },
@@ -94,6 +95,7 @@ export const overrides: Record<string, object> = {}
  */
 export const links: Record<string, string> = {
   Clip: 'packages/runtime/README.md#clip',
+  Recorder: 'packages/runtime/README.md#recordercontext-from-options',
   Transport: 'packages/runtime/README.md#createtransportctx-options-transport',
   Pad: 'README.md#notes-and-midi',
   Keyboard: 'README.md#notes-and-midi',

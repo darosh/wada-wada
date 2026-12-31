@@ -22,6 +22,7 @@ const labels: Record<string, string> = {
   MediaElementAudioSourceNode: 'ELEM',
   MediaStreamAudioSourceNode: 'STIN',
   MediaStreamAudioDestinationNode: 'STOUT',
+  Recorder: 'REC',
   Instrument: 'INST',
   Clip: 'CLIP',
   Transport: 'TRNS',

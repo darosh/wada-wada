@@ -27,7 +27,8 @@
   } from '@wada-wada/graph'
   import { scopeId, type ScopeTarget } from '@wada-wada/sandbox'
   import type { FrameRate, Mode, Shape } from './capture.ts'
-  import { liveProp, Recording } from './recording.svelte.ts'
+  import { liveProp } from './recording.svelte.ts'
+  import { setupRecording } from './recording-setup.svelte.ts'
   import RecordingSign from './RecordingSign.svelte'
   import { NameFlash } from './name-flash.svelte.ts'
   import { Notices } from './notices.svelte.ts'
@@ -47,7 +48,7 @@
   } from './slots.ts'
   import { themeNames, themeOf, type ThemeName } from '@wada-wada/ui-3d'
   import { createVoices, holds } from './voices.ts'
-  import { onDestroy, onMount, tick, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { AUTO_RUN, REPOSITORY } from './config.ts'
   import Editor from './Editor.svelte'
   import type { Editor as GraphEditor } from './edits.ts'
@@ -196,6 +197,8 @@
   let autopilot = $state(kept.autopilot ?? false)
   /** The signal dots run along the links. */
   let flowFx = $state(kept.flowFx ?? false)
+  /** Recorders of the code make takes: off while the sound is set, before it is to be kept. */
+  let recorderOn = $state(kept.recorder ?? true)
   let autopilotSelects = $state(kept.autopilotSelects ?? true)
   let exclusiveSolo = $state(kept.exclusiveSolo ?? true)
   let agentSilent = $state(kept.silentAgent ?? true)
@@ -260,6 +263,7 @@
       fps: showFps,
       autopilot,
       flowFx,
+      recorder: recorderOn,
       autopilotSelects,
       exclusiveSolo,
       silentAgent: agentSilent,
@@ -280,26 +284,13 @@
   /** How high the facts of the selected node are, in the top right corner. */
   let infoHeight = $state(0)
   let panel = $state(Math.min(1024, Math.round(innerWidth / 3)))
-  const recording = new Recording({
-    source: {
-      canvas: () => view3d?.canvas(),
-      afterDraw: (call) => view3d?.afterDraw(call) ?? (() => {}),
-      record: (action) => session.record(action),
-      streamRecord: (node, action) => session.streamRecord(node, action),
-      fps: () => videoFps,
-      name: () => shownName,
-      fadeOut: () => fadeOut,
-    },
-    playing: () => session.playing && !session.silent,
+  const recording = setupRecording(session, {
+    view: () => view3d,
+    name: () => shownName,
+    fadeOut: () => fadeOut,
     shape: () => shape,
     fps: () => videoFps,
-    setShape: (box) => view3d?.setShape(box),
-  })
-  onDestroy(() => recording.destroy())
-  // a shape that is chosen while a take is armed is the one that it gets
-  $effect(() => {
-    void [shape, videoFps]
-    recording.refit()
+    recorders: () => recorderOn,
   })
   // a take that is looked at for how it was drawn has the graph of its frames in the picture
   $effect(() => view3d?.diagnose(recording.framed && diagnose))
@@ -958,6 +949,7 @@
     showFps: () => (showFps = !showFps),
     autopilot: () => (autopilot = !autopilot),
     flowFx: () => (flowFx = !flowFx),
+    recorder: () => (recorderOn = !recorderOn),
     autopilotSelects: () => (autopilotSelects = !autopilotSelects),
     showAgent: () => (showAgent = !showAgent),
     exclusiveSolo: () => (exclusiveSolo = !exclusiveSolo),
@@ -1027,6 +1019,7 @@
           showFps,
           autopilot,
           flowFx,
+          recorder: recorderOn,
           autopilotSelects,
           showAgent,
           exclusiveSolo,
@@ -1466,7 +1459,7 @@
 <SecurityLayer {session} />
 <WamLayer {session} onsave={(node, state) => workspace.apply({ type: 'setState', node, state })} />
 
-<RecordingSign {recording} {shape} left={(editing ? panel : 0) + 56} />
+<RecordingSign {recording} {shape} takes={recording.sign.takes} left={(editing ? panel : 0) + 56} />
 
 {#if showHotkeys}
   <HotkeysPanel onclose={() => (showHotkeys = false)} />

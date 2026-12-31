@@ -169,6 +169,14 @@ export class Clock {
     return this.#next / GRID
   }
 
+  /**
+   * The time of the audio clock at which a cycle begins, as the clock runs now (a change of tempo moves what is later). Infinity on a
+   * transport that does not play. Only means something while `running`.
+   */
+  timeOfCycle(cycle: number) {
+    return this.#timeOf(Math.round(cycle * GRID))
+  }
+
   /** Starts counting cycles, from 0 a moment from now. Does nothing when it runs. */
   start() {
     // on a transport it is the transport that starts

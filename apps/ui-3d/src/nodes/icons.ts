@@ -278,6 +278,8 @@ const icons: Record<string, (turn: number, channels: number, matrix: Matrix) => 
       [0.38 + 0.02, 0],
     ]),
   ],
+  // a circle, which a recorder fills while a take is on
+  Recorder: () => [bend(0, 0.4 - ICON.stroke / 2, 0, 360)],
   AudioWorkletNode: (turn) => gear(turn),
   AudioBufferSourceNode: () =>
     BARS.map((high, i) =>

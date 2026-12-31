@@ -44,7 +44,7 @@ const listed: Record<Exclude<CategoryName, 'misc'>, readonly string[]> = {
     'MidiMonitor',
     'Slider',
   ],
-  destination: ['AudioDestinationNode', 'MediaStreamAudioDestinationNode'],
+  destination: ['AudioDestinationNode', 'MediaStreamAudioDestinationNode', 'Recorder'],
 }
 
 const byType = new Map<string, CategoryName>(

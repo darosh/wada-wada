@@ -11,6 +11,8 @@ import {
 } from './capture.ts'
 import type { Primitive } from '@wada-wada/graph'
 import type { Session } from './session.svelte.ts'
+import { RecorderSign } from './recorder-sign.svelte.ts'
+import { RecorderTakes } from './recorder-takes.ts'
 import { StreamTakes } from './stream-takes.svelte.ts'
 
 export interface RecordingHost {
@@ -43,6 +45,9 @@ export class Recording {
   seconds = $state(0)
   /** The takes of stream outs, which the sign says beside this one. */
   readonly streams: StreamTakes
+  /** The takes of recorders of the code that end are saved here, and the sign says the ones that are on. */
+  readonly recorders: RecorderTakes
+  readonly sign = new RecorderSign()
   #host: RecordingHost
   #take: Take | undefined
   #starting = false
@@ -53,6 +58,7 @@ export class Recording {
   constructor(host: RecordingHost) {
     this.#host = host
     this.streams = new StreamTakes(host.source, (text) => this.#say(text))
+    this.recorders = new RecorderTakes(host.source.name, (text) => this.#say(text))
   }
 
   /** The picture of the view has a shape: it is armed or on for a video. */
@@ -99,6 +105,11 @@ export class Recording {
     this.#take = undefined
     clearInterval(this.#clock)
     this.#finish(await take.stop())
+  }
+
+  /** Says something of a take, for a moment. */
+  say(text: string) {
+    this.#say(text)
   }
 
   #arm(mode: Mode) {
@@ -178,6 +189,7 @@ export class Recording {
     clearInterval(this.#clock)
     clearTimeout(this.#said)
     this.streams.destroy()
+    this.sign.destroy()
   }
 }
 
@@ -195,6 +207,10 @@ export function liveProp(
   const live = session.live[node]
   if (live?.media) session.media(node, prop, value)
   else if (live?.streamOut && prop === 'recording') void recording.streams.set(node, value === true)
+  else if (live?.recorder && prop === 'recording')
+    void session
+      .recorderTake(node, value === true ? 'start' : 'stop')
+      .then((why) => why && recording.say(why))
   else return false
   return true
 }

@@ -26,6 +26,7 @@ const all: Preferences = {
   fps: true,
   autopilot: true,
   flowFx: true,
+  recorder: false,
   autopilotSelects: true,
   exclusiveSolo: false,
   silentAgent: true,

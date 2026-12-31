@@ -1,15 +1,25 @@
 <script lang="ts">
   import { SHAPES, type Shape } from './capture.ts'
+  import type { SignTake } from './recorder-sign.svelte.ts'
   import type { Recording } from './recording.svelte.ts'
 
   /**
    * The sign of a recording in the top left, by the editor button: not on the canvas, so not in the file.
-   * The takes of stream outs add their own text, and show on their own when there is no global one.
+   * The takes of stream outs and of recorders of the code add their own text, and show on their own when there is no global one.
    */
-  let { recording, shape, left }: { recording: Recording; shape: Shape; left: number } = $props()
+  let {
+    recording,
+    shape,
+    left,
+    takes = [],
+  }: { recording: Recording; shape: Shape; left: number; takes?: SignTake[] } = $props()
   const clock = (seconds: number) =>
     `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-  const outs = $derived(Object.values(recording.streams.seconds))
+  /** What takes of stream outs and of recorders of the code say, after the global take. */
+  const outs = $derived([
+    ...Object.values(recording.streams.seconds).map((seconds) => `stream out ${clock(seconds)}`),
+    ...takes.map((take) => `${take.name} ${clock(take.seconds)}`),
+  ])
 </script>
 
 {#if recording.phase !== 'idle' || recording.note || outs.length}
@@ -26,13 +36,13 @@
     {:else if recording.note}
       {recording.note}
     {/if}
-    {#each outs as seconds, i (i)}
+    {#each outs as text, i (i)}
       {#if i || recording.phase === 'on' || recording.phase === 'armed'}
         <span class="more">+</span>
       {:else}
         <span class="dot"></span>REC
       {/if}
-      stream out {clock(seconds)}
+      {text}
     {/each}
   </div>
 {/if}

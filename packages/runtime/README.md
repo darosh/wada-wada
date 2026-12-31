@@ -1,6 +1,6 @@
 # @wada-wada/runtime
 
-The library that user code imports, for patterns, clocks and instruments. It uses [undertone](https://github.com/liminal-hq/undertone) 0.3.0 for mini-notation and pattern math, and does the scheduling itself. It has no DOM dependency: a clock needs only an object with `currentTime`, such as an `AudioContext`. See `doc/concept/patterns.md` and `doc/concept/instruments.md`.
+The library that user code imports, for patterns, clocks and instruments. It uses [undertone](https://github.com/liminal-hq/undertone) 0.3.0 for mini-notation and pattern math, and does the scheduling itself. A clock needs only an object with `currentTime`, such as an `AudioContext`; the recorder needs Web Audio worklets, and the DOM for its default download. See `doc/concept/patterns.md` and `doc/concept/instruments.md`.
 
 In wada-wada, code imports it as `@wada-wada/runtime`, and the sandbox resolves that. What a script loads that is not its own, the plugins, is in [`@wada-wada/plugins`](../plugins/README.md): both names are the one module in the sandbox, so a transport is the same one in both. See the README of `@wada-wada/sandbox` for what a project needs to do for this.
 
@@ -84,6 +84,21 @@ The two halves of `play`, to change the pattern in between with undertone's `.fa
 ### `new Clock(context, options?)`
 
 `cps` (default 0.5), `lookahead` (0.1 s), `interval` (25 ms), `timer`. Properties: `cps` (settable), `cycle`, `running`. Methods: `start()` (clips start it), `stop()` (stops the clips too), `tick()` (what the timer calls).
+
+### `recorder(context, from, options?)`
+
+Records what the node `from` plays, in takes. A take starts and ends on exact frames of the audio clock, so a length of 8 seconds is exactly 8 seconds, and takes can overlap, each with its own name.
+
+```js
+import { recorder } from '@wada-wada/runtime'
+
+const rec = recorder(ctx, mix) // a worklet node of its own, which hears `mix`
+rec.record('bars', { at: ctx.currentTime + 0.2, seconds: 8 }) // saved when it ends
+const take = rec.start('free') // until
+await take.stop() // `Take.done` is the same, `rec.open` names the takes that are on, `rec.stopAll()` ends them
+```
+
+`start(name, { at?, seconds? })`: `at` is a time of the audio clock (default: now), `seconds` the length (default: until `stop()`); a length that is not more than 0 throws a `RangeError`. `start(name, { clock, cycles? })` is of a `Clock` instead: it begins on the next whole cycle, which is where a clip that is started now begins (so the first hit is in), or on `cycle`, and with `cycles` it ends after that many, at the tempo that the clock has then (`clock.timeOfCycle(n)` is the time of a cycle). It needs a clock that runs: start a clip first. `fadeIn` and `fadeOut` (seconds, default 0) bring the start up from silence and the end down to it, eased and never longer than the take; with none the take is as it was heard. In the app a take ends and is saved when the engine stops, and `Run > Recorder` switches the recorders off (no take is made, scripted or clicked) while the sound is being set. A finished take is given to a sink: `options.sink`, else `globalThis.__wadaSink` (wada-wada sets it: the app saves FLAC files of the takes), else it is downloaded as a WAV of 32 bit floats. Do not `await` a take at the top level of a script in wada-wada: the run waits for it. In the app a recorder is a node of its own, whose click starts and ends a take.
 
 ### `Clip`
 

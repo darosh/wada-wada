@@ -246,3 +246,16 @@ test('a word with no instrument, or null for one, is a rest that keeps its time'
     ['hat', false],
   ])
 })
+
+test('timeOfCycle is the time that a cycle begins at, at the tempo of now, and the next whole cycle is where a clip begins', () => {
+  const { clock, advance } = setup(2)
+  // cycles count from 10.05, and last half a second
+  expect(clock.timeOfCycle(0)).toBeCloseTo(10.05, 6)
+  expect(clock.timeOfCycle(3)).toBeCloseTo(11.55, 6)
+  expect(clock.cycle).toBe(0)
+  advance(10.4)
+  // the windows up to the lookahead are made, so the next cycle that is not made yet is a whole one later
+  const next = Math.ceil(clock.cycle - 1e-9)
+  expect(next).toBeGreaterThanOrEqual(1)
+  expect(clock.timeOfCycle(next)).toBeGreaterThan(10.4)
+})
