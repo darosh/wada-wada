@@ -19,6 +19,7 @@ import { techSync } from './tech-sync.ts'
 import { isOutput, litGroupsOf, sayPorts, signature } from './view-math.ts'
 import { startApp } from './view-app.ts'
 import { createFrameGraph } from './frame-graph.ts'
+import { panOnly } from './pan-only.ts'
 import { createRecordFrame } from './record-frame.ts'
 import { createFlightRun } from './flight-run.ts'
 import { cellQueries } from './cell-queries.ts'
@@ -110,7 +111,7 @@ export async function createView(
   const hud = createHud(first, {
     press: (param, event) => {
       // the names of inputs only tell
-      if (param.startsWith('port:') || record.shape) return
+      if (param.startsWith('port:') || panOnly(event)) return
       const id = state?.selected[0]
       if (id !== undefined) knob.pressEntry(id, param, event)
     },
@@ -616,8 +617,7 @@ export async function createView(
     (at) => project(at),
   )
   tech.onpress = (id, event) => {
-    // a picture that is recorded has no hand in it but the camera's
-    if (record.shape) return
+    if (panOnly(event)) return
     techEdit.press(id, event)
   }
   const piano = createPiano(view, scene, {
@@ -629,7 +629,8 @@ export async function createView(
   // the keys of a playing keyboard are for playing, the picture of a node for its
   // values, and the rest of either for moving it
   scene.onpress = (id, event) => {
-    if (record.shape) return
+    // Mod: the press goes on to the camera
+    if (panOnly(event)) return
     if (state?.playing && piano.press(id, event)) return
     piano.forget()
     if (knob.press(id, event)) return
@@ -765,7 +766,7 @@ export async function createView(
   }
   view.on('pointertap', (event: Pointer3DEvent) => {
     // a value was changed: wherever it was let go, that is no click
-    if (record.shape || event.button !== 0 || knob.dragged || techEdit.dragged || piano.played)
+    if (panOnly(event) || event.button !== 0 || knob.dragged || techEdit.dragged || piano.played)
       return
     const tapped = tappedId(event)
     if (tapped === false) return
@@ -821,7 +822,7 @@ export async function createView(
     settle.now()
     // while a button is down the cursor is that of what started
     if (event.buttons) return
-    if (record.shape) return noHover()
+    if (panOnly(event)) return panHover()
     const target = under(event)
     const out = state?.connectable ? portNear(at!, isOutput) : undefined
     if (technical && state?.connectable) tech.reach(out?.node ?? techNode(target))
@@ -829,18 +830,19 @@ export async function createView(
     light(target)
     pointOver(clickedCell(new Point(at!.x, at!.y)))
   })
-  /** Nothing is under the pointer: for a picture that is recorded, where only the camera answers it. */
-  function noHover() {
+  /** Nothing is under the pointer, and it is the camera's. */
+  function noHover(cursor: CursorName = 'idle') {
     tech.reach(undefined)
     light(undefined)
     pointOver(undefined)
-    setCursor('idle')
+    setCursor(cursor)
   }
-  app.canvas.addEventListener('pointerleave', noHover)
+  const panHover = () => noHover('pan')
+  app.canvas.addEventListener('pointerleave', () => noHover())
   // a press on an output starts a cable: from the window, before the view, the camera or
   // the node under the port can take the press
   const startWire = (event: PointerEvent) => {
-    if (event.target !== app.canvas || record.shape) return
+    if (event.target !== app.canvas || panOnly(event)) return
     track(event)
     const from = event.button === 0 && state?.connectable ? portNear(at!, isOutput) : undefined
     if (!from) return
@@ -875,12 +877,11 @@ export async function createView(
   addEventListener('pointercancel', () => (wiring = undefined))
   app.canvas.addEventListener('pointerdown', (event) => {
     // only the left button does anything: the camera is turned from the panel
-    if (event.button !== 0 || record.shape) return
+    if (event.button !== 0) return
     const target = under(event)
-    setCursor(target && !('link' in target) ? cursorOf(target) : 'pan')
+    setCursor(panOnly(event) || !target || 'link' in target ? 'pan' : cursorOf(target))
   })
   const { settle, letGo } = createLetGo<Target>(250, {
-    recording: () => !!record.shape,
     track,
     under,
     // a press on a node or a name may be an edit: the cursor waits
@@ -914,7 +915,6 @@ export async function createView(
       techEdit.cancel()
       piano.cancel()
       wiring = undefined
-      noHover()
     },
     update(next) {
       state = next

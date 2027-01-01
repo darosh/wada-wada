@@ -26,7 +26,6 @@ export function createSettle(delay: number, done: () => void) {
 
 /** What the view gives to the cursor that waits for an edit. */
 interface Letting<T> {
-  recording(): boolean
   track(event: PointerEvent): void
   under(event: PointerEvent): T
   /** Whether a press on this could have changed a value. */
@@ -37,11 +36,10 @@ interface Letting<T> {
 
 /** The pointer is let go: the cursor waits for the edit of a press, or is that of what is under it. */
 export function createLetGo<T>(delay: number, on: Letting<T>) {
-  const settle = createSettle(delay, () => !on.recording() && on.show())
+  const settle = createSettle(delay, () => on.show())
   return {
     settle,
     letGo: (event: PointerEvent) => {
-      if (on.recording()) return
       on.track(event)
       const target = on.under(event)
       if (on.edits(target)) settle.wait()

@@ -51,6 +51,7 @@ export const HOTKEYS: HotkeyGroup[] = [
       { keys: ['Shift+Drag'], what: 'Turn and tilt the camera' },
       { keys: ['Shift+Up', 'Shift+Down'], what: 'Tilt the camera' },
       { keys: ['Mod+Arrows'], what: 'Move the camera along the screen and the floor' },
+      { keys: ['Mod+Drag'], what: 'Move the camera, also over nodes and ports' },
       { keys: ['Left', 'Right'], what: 'Turn the camera about what it looks at' },
       { keys: ['Up', 'Down'], what: 'Camera closer or further' },
       { keys: ['Shift+Click'], what: 'Add to the selection' },
