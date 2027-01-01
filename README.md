@@ -2,9 +2,10 @@
 
 > Experimental web audio tool with impractical user interface and a working title
 
-Live demo: https://darosh.github.io/wada-wada
+- Works with ordinary JS runnable elsewhere
+- For Web Audio and creative-coding developers, people learning Web Audio or exploring AI-agent-driven audio work
 
-**Supported:** Chrome and other Chromium-based browsers, on a desktop. Elsewhere, iPad included, parts do not work yet.
+Live demo: https://darosh.github.io/wada-wada (desktop Chromium based browsers only)
 
 ![wada-wada web app screenshots](./assets/banner.webp)
 
@@ -488,6 +489,7 @@ The tests of `packages/sandbox` and `apps/web` need Chrome. Set `CHROME` if it i
   - [acorn](https://github.com/acornjs/acorn)
   - [loudness-worklet](https://github.com/lcweden/loudness-worklet)
   - [monaco-editor](https://github.com/microsoft/monaco-editor)
+  - [mediabunny](https://github.com/Vanilagy/mediabunny)
 - [Alex Griss](https://bsky.app/profile/alexgriss.tech) inspirational tools and articles
   - [webaudio.studio](https://webaudio.studio/)
   - [webaudio.tools](https://webaudio.tools/)
