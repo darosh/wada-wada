@@ -48,6 +48,14 @@ export class Gimbal {
     this.#glide = ms
   }
 
+  /** A time to settle that a long move asks for, so that its speed is kept down, until the camera is there. */
+  #slow = 0
+
+  /** The move that is under way takes `ms` to settle at the least: a far one is not fast. */
+  slowTo(ms: number) {
+    this.#slow = Math.max(this.#slow, ms)
+  }
+
   /** The goal to put the next move on, which is the camera as it is when it has none. */
   aim(now: Aim): Aim {
     this.#goal ??= { ...now }
@@ -66,6 +74,7 @@ export class Gimbal {
   drop() {
     this.#goal = undefined
     this.#glide = 0
+    this.#slow = 0
     this.#speed = { x: 0, y: 0, reach: 0 }
   }
 
@@ -75,7 +84,8 @@ export class Gimbal {
     if (!goal) return
     const t = Math.min(0.1, ms / 1000)
     // no gimbal: it is there at once
-    const smooth = Math.max(this.#smooth(), this.#glide) / 1000
+    const smooth =
+      Math.max(this.#smooth() > 0 ? Math.max(this.#smooth(), this.#slow) : 0, this.#glide) / 1000
     if (smooth <= 0) return this.#land(goal, at)
     let rest = true
     for (const k of KEYS) {

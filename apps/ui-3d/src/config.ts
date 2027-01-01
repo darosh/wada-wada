@@ -281,6 +281,9 @@ export const AUTOPILOT = {
 export const CAMERA = {
   /** While recording, the hand at the camera (pan, wheel, tilt) is followed by a gimbal: about this many ms for the camera to come to where it asked. 0 is no gimbal. */
   gimbal: 350,
+  /** While recording, a look at a far node (Tab) settles in this many seconds for each reach of distance, so that it is not a fast flight, and at most `lookMax` ms. */
+  lookPace: 1.6,
+  lookMax: 2400,
   /** The flight of a double click back to the first sight, in ms: by hand, and while the camera is recorded. */
   home: { ms: 700, recorded: 1400 },
   /** The field of view, in degrees, when tilted. */

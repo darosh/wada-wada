@@ -167,6 +167,12 @@ export function cameraInput(host: CameraHost) {
     const target = aimed()
     if (!target) return
     host.gimbal.nudge(MOTION.pan.ms)
+    // recorded, a far node is not flown to fast: the settle grows with the distance, in views
+    const at = host.target()
+    if (at && host.recorded()) {
+      const far = Math.hypot(x - at.x, y - at.y) / reach.value
+      host.gimbal.slowTo(Math.min(CAMERA.lookMax, CAMERA.lookPace * far * 1000))
+    }
     target.x = x
     target.y = y
     host.wake()
