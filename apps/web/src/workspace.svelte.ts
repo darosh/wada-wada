@@ -322,9 +322,10 @@ export class Workspace {
   /** The pen is off: the value goes to what plays and not into the text. False, with a reason, when it can't. */
   #keepInRuntime(edit: Extract<Edit, { type: 'setParam' }>): boolean {
     const { session } = this
-    if (!paramEditing(this.code, session.graph, edit.node, edit.param).live) {
-      this.refused =
-        'editing is off, and this value can only be changed by writing it into the code'
+    // the text is not touched, so what the code says about it does not matter: what plays has it or not
+    const plays = edit.param in (session.live[edit.node]?.params ?? {})
+    if (!plays && !paramEditing(this.code, session.graph, edit.node, edit.param).live) {
+      this.refused = 'editing is off, and nothing that plays has this value to change'
       return false
     }
     void session.setParam(edit.node, edit.param, edit.value)

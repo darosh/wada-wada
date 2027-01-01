@@ -582,7 +582,7 @@
   )
 
   /** The values of nodes in 3D that can't be changed, by node. */
-  const locked = $derived(lockedValues(session, looks))
+  const locked = $derived(lockedValues(session, looks, workspace.pen))
 
   /** The nodes that no cable can be drawn from or to, with why: say, a node made in a loop. */
   const unwired = $derived(unwiredOf(session.graph, editor?.document))

@@ -73,15 +73,19 @@ let lastLockedValue: Record<string, string[]> = {}
  * The parameters and properties that cannot be changed, by node. The same object again while
  * nothing is different, so that what depends on it is not told at every poll.
  */
-export function lockedValues(session: Session, editor: Pick<Editor, 'document'> | undefined) {
-  const now = lockedNow(session, editor)
+export function lockedValues(
+  session: Session,
+  editor: Pick<Editor, 'document'> | undefined,
+  pen = true,
+) {
+  const now = lockedNow(session, editor, pen)
   const text = JSON.stringify(now)
   if (text === lastLocked) return lastLockedValue
   lastLocked = text
   return (lastLockedValue = now)
 }
 
-function lockedNow(session: Session, editor: Pick<Editor, 'document'> | undefined) {
+function lockedNow(session: Session, editor: Pick<Editor, 'document'> | undefined, pen: boolean) {
   return Object.fromEntries(
     session.graph.nodes.flatMap(({ id, type }) => {
       if (type === 'Slider') return [[id, sliderLocks(session, editor, id)]]
@@ -93,7 +97,12 @@ function lockedNow(session: Session, editor: Pick<Editor, 'document'> | undefine
       const params = found.named ? Object.keys(session.live[id]?.params ?? {}) : found.params
       const off = [
         ...(editor
-          ? params.filter((param) => fixedParam(editor.document, session.graph, param, id))
+          ? params.filter(
+              // the pen is off: the text is not written, and what plays takes any value it has
+              (param) =>
+                !(!pen && param in (session.live[id]?.params ?? {})) &&
+                fixedParam(editor.document, session.graph, param, id),
+            )
           : params),
         ...(editor
           ? props.filter(

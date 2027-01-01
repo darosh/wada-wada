@@ -299,6 +299,12 @@ run it.
 | Code typed in the editor, applied with Ctrl/Cmd + Enter    |      ✅      |  —   |
 | Layout, groups                                             |      ✅      |  ✅  |
 
+With **Parameter editing off** (the pen in the corner), a value set in the graph is not written into the
+code, so it needs no place there: any parameter that plays can be changed, also one that the code
+computes, shares between nodes or sets in a loop. It is put on what plays and is gone with the next Run
+(**Save parameters** writes those that the code can take). Of a node made several times, the last one
+changes.
+
 A clip whose line changes, as when it is connected or its pattern is typed over, is made anew: it
 starts from its first cycle at the next boundary, and one that you had stopped stays stopped.
 
