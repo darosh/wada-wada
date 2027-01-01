@@ -1,6 +1,6 @@
 // The 3D view: the canvas, the camera and the pointer.
 import type { NodeCell, Primitive } from '@wada-wada/graph'
-import { Plane, Vector3, type Pointer3DEvent } from '@pixi/3d'
+import { Vector3, type Pointer3DEvent } from '@pixi/3d'
 import { OrbitCamera } from '@pixi/3d/extras'
 import { Point } from 'pixi.js'
 import { CAMERA, FLOORS, MOTION, POINTER, TILT } from './config.ts'
@@ -12,8 +12,8 @@ import type { Pose } from './shots.ts'
 import { createPanel } from './panel.ts'
 import { nearestOf, nearFor } from './depth.ts'
 import { createLetGo } from './cursor-settle.ts'
-import { cursorCss, type CursorName } from './cursor.ts'
-import { cursorFor } from './target-cursor.ts'
+import { setCursorOf, type CursorName } from './cursor.ts'
+import { cursorFor, lightFor } from './target-cursor.ts'
 import { keepCamera, putBack, type KeptCamera } from './kept-camera.ts'
 import { techSync } from './tech-sync.ts'
 import { isOutput, litGroupsOf, sayPorts, signature } from './view-math.ts'
@@ -36,8 +36,8 @@ import {
 } from './near.ts'
 import { createDrag } from './drag.ts'
 import { Floor } from './floor.ts'
-import { groupsOf } from './group.ts'
-import { cellKey, fromWorld, type Hex } from './hex.ts'
+import { cellUnder, joinGroup, projector } from './view-click.ts'
+import { cellKey, type Hex } from './hex.ts'
 import { boundsOf } from './frame-bounds.ts'
 import { createHud } from './hud.ts'
 import { createKnob, discOf } from './knob.ts'
@@ -734,10 +734,7 @@ export async function createView(
     recorded: () => !!record.shape,
   })
 
-  const project = ([x, y, z]: Vec3) => {
-    const point = view.worldToScreen(new Vector3(x, y, z), new Point())
-    return point ? { x: point.x, y: point.y } : undefined
-  }
+  const project = projector(view)
 
   let down: { x: number; y: number } | undefined
   view.on('pointerdown', (event) => {
@@ -748,24 +745,7 @@ export async function createView(
   })
   /** The cell last clicked. */
   let pointed: Hex | undefined
-  /** The cell of the floor under a point of the screen. */
-  function clickedCell(at: Point) {
-    const plane = new Plane().setFromNormalAndCoplanarPoint(
-      new Vector3(0, 0, 1),
-      new Vector3(0, 0, arrowZ()),
-    )
-    const flat = view.screenToWorld(at, plane)
-    return flat ? fromWorld(flat.x, flat.y) : undefined
-  }
-  /** Ctrl + Shift: the whole group joins the selection, or all leave if all were in it. */
-  function joinGroup(id: string): boolean {
-    const members = state ? groupsOf(state.graph).find((ids) => ids.includes(id)) : undefined
-    if (!members) return false
-    const chosen = state?.selected ?? []
-    const missing = members.filter((m) => !chosen.includes(m))
-    for (const m of missing.length ? missing : members) options.onselect(m, true)
-    return true
-  }
+  const clickedCell = (at: Point) => cellUnder(view, at, arrowZ())
   /** What a tap is on: a ball or a link, nothing, or `false` if it was the end of a drag. */
   function tappedId(event: Pointer3DEvent): string | undefined | false {
     const id = seen().idOf(event.target3D)
@@ -794,16 +774,16 @@ export async function createView(
     const cell = id === undefined ? clickedCell(event.global) : scene.cells.get(id)
     if (cell) pointed = cell
     if (id !== undefined) openTapped(id, event)
-    if (id !== undefined && event.shiftKey && (event.ctrlKey || event.metaKey) && joinGroup(id))
+    if (
+      id !== undefined &&
+      event.shiftKey &&
+      (event.ctrlKey || event.metaKey) &&
+      joinGroup(state, id, options.onselect)
+    )
       return
     options.onselect(id, id !== undefined && event.shiftKey)
   })
-  function setCursor(name: CursorName) {
-    const css = cursorCss(name, themeOf(themed))
-    if (element.dataset.cursor === name && element.style.cursor === css) return
-    element.dataset.cursor = name
-    element.style.cursor = css
-  }
+  const setCursor = (name: CursorName) => setCursorOf(element, name, themeOf(themed))
 
   /** The cursor over a target: the boxes only select. */
   const cursorOf = (target: Target): CursorName =>
@@ -812,19 +792,10 @@ export async function createView(
       : cursorFor(target, state?.playing, scene, state?.selected[0])
 
   /** Lights up what is under the pointer. What cannot be changed stays dark. */
-  function light(target: Target) {
-    if (technical) return tech.hover(techHover(target))
-    const usable = target && !['idle', 'disabled'].includes(cursorOf(target))
-    hud.hover(usable && 'legend' in target ? target.legend : undefined)
-    if (!target || 'legend' in target) return scene.hover({})
-    if ('link' in target) return scene.hover({ link: target.link })
-    const face = target.zone === undefined ? undefined : scene.faceOf(target.node)
-    const zone =
-      face && face.kind.cursor(target.zone!, face.off) && cursorOf(target) !== 'disabled'
-        ? target.zone
-        : undefined
-    scene.hover({ node: target.node, zone })
-  }
+  const light = (target: Target) =>
+    technical
+      ? tech.hover(techHover(target))
+      : lightFor(target, target ? cursorOf(target) : 'idle', hud, scene)
 
   // the DOM's events: a press on a node does not reach the view's own
   const place = ({ clientX, clientY }: { clientX: number; clientY: number }) => {

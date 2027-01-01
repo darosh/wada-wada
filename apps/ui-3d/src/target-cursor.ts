@@ -39,3 +39,22 @@ export function cursorFor(
   if (!face) return 'move'
   return face.kind.cursor(target.zone!, face.off) ?? 'disabled'
 }
+
+/** Lights up what is under the pointer. What cannot be changed stays dark. */
+export function lightFor(
+  target: Target,
+  cursor: CursorName,
+  hud: { hover(param?: string): void },
+  scene: Pick<Scene, 'hover' | 'faceOf'>,
+) {
+  const usable = target && !['idle', 'disabled'].includes(cursor)
+  hud.hover(usable && 'legend' in target ? target.legend : undefined)
+  if (!target || 'legend' in target) return scene.hover({})
+  if ('link' in target) return scene.hover({ link: target.link })
+  const face = target.zone === undefined ? undefined : scene.faceOf(target.node)
+  const zone =
+    face && face.kind.cursor(target.zone!, face.off) && cursor !== 'disabled'
+      ? target.zone
+      : undefined
+  scene.hover({ node: target.node, zone })
+}

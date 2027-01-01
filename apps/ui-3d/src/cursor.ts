@@ -59,3 +59,11 @@ export function cursorCss(name: CursorName, { text, background, cursor }: Theme)
 export function cursorImage(name: CursorName) {
   return `data:image/svg+xml,${encodeURIComponent(drawn(name, '#ffffff', '#1c1c1c'))}`
 }
+
+/** Puts a cursor on an element, and leaves it alone if it is there. */
+export function setCursorOf(element: HTMLElement, name: CursorName, theme: Theme) {
+  const css = cursorCss(name, theme)
+  if (element.dataset.cursor === name && element.style.cursor === css) return
+  element.dataset.cursor = name
+  element.style.cursor = css
+}
