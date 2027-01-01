@@ -3,13 +3,13 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vite-plus/test
 import loudness from 'virtual:wada-loudness'
 import transport from 'virtual:wada-lib/transport'
 import runtimeSource from 'virtual:wada-lib/runtime'
-import { libraryUrl } from '@wada-wada/runtime/specifiers'
+import { libraryAddresses } from '@wada-wada/runtime/specifiers'
 import type { RecordReply } from '../../src/protocol.ts'
 
 /** What the frame is sent of the libraries that code imports. */
 const runtime = [
   { specifier: '@wada-wada/transport', source: transport },
-  { specifier: '@wada-wada/runtime', aliases: [libraryUrl('runtime')], source: runtimeSource },
+  { specifier: '@wada-wada/runtime', aliases: libraryAddresses('runtime'), source: runtimeSource },
 ]
 import { fixture } from '../fixtures.ts'
 import { fromClick } from './click.ts'

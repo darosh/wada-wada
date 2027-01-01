@@ -43,8 +43,8 @@ A location under the canonical IRI of the plugin is read from where the profile 
 A Jig that needs `trn:HostTransport` (a generator of beats, a delay in beats, a tape stop) is told a tempo with `tempo` of its options, or follows a [transport](./packages/transport/README.md): `loadJig(ctx, url, { transport })`. There can be many transports, and each plugin follows the one that it was given. The plugin is sent the `transport` message of the spec (`playing`, `frame`, `beat`, `beatsPerFrame`, `tempo`, `timeSignature`, `loop`) when anything in it changes, and once before it plays; between the messages it counts the beats itself from the frame, so a message that comes a little late does not move a note.
 
 ```js
-import { createTransport } from 'https://darosh.github.io/wada-wada/runtime.min.js'
-import { loadJig } from 'https://darosh.github.io/wada-wada/plugins.min.js'
+import { createTransport } from 'https://cdn.jsdelivr.net/npm/@wada-wada/runtime/index.min.js'
+import { loadJig } from 'https://cdn.jsdelivr.net/npm/@wada-wada/plugins/index.min.js'
 
 /** @transport */
 const groove = createTransport(ctx, { bpm: 96, signature: [4, 4], loop: { from: 0, to: 16 } })

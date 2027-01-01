@@ -1,5 +1,5 @@
 // Two hands for tests: the right hand plays by itself, the left is launched into its bar. A cycle is 3.2 s.
-import { Clock, play } from 'https://darosh.github.io/wada-wada/runtime.min.js'
+import { Clock, play } from 'https://cdn.jsdelivr.net/npm/@wada-wada/runtime/index.min.js'
 
 const ctx = new AudioContext()
 const clock = new Clock(ctx, { cps: 1 / 3.2 })

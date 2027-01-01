@@ -53,7 +53,7 @@ test('code without the tag, or that does not parse, has none', () => {
 })
 
 test('the code is the same when it imports the runtime by the address that it is served from', () => {
-  const code = `import { play } from 'https://darosh.github.io/wada-wada/runtime.min.js'
+  const code = `import { play } from 'https://cdn.jsdelivr.net/npm/@wada-wada/runtime/index.min.js'
 /** @instrument */
 const blip = (time) => {}
 play('a b', blip)

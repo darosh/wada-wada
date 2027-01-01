@@ -5,7 +5,7 @@
   The recorders are nodes: click one to start a take, and again to end it and save it.
   Run > Offline recording renders this script without waiting for its 8 seconds, and without sound.
 */
-import { Clock, play, recorder } from 'https://darosh.github.io/wada-wada/runtime.min.js'
+import { Clock, play, recorder } from 'https://cdn.jsdelivr.net/npm/@wada-wada/runtime/index.min.js'
 
 const ctx = new AudioContext()
 const clock = new Clock(ctx, { cps: 0.5 }) // a cycle is two seconds

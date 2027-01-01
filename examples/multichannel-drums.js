@@ -14,7 +14,7 @@
   in order. From 9 channels on, each channel goes through as it is.
  */
 
-import { Clock, play } from 'https://darosh.github.io/wada-wada/runtime.min.js'
+import { Clock, play } from 'https://cdn.jsdelivr.net/npm/@wada-wada/runtime/index.min.js'
 
 const ctx = new AudioContext()
 

@@ -3,7 +3,7 @@
 // and where their source is, so that a library may be added or replaced (with a faster build, or one served from elsewhere) without the
 // sandbox changing. Those of this repository are the defaults.
 
-import { libraryUrl } from '@wada-wada/runtime/specifiers'
+import { libraryAddresses } from '@wada-wada/runtime/specifiers'
 
 export interface Library {
   /** The source of the module, as one file: what it imports of the others is by their names. */
@@ -32,12 +32,12 @@ export const DEFAULT_LIBRARIES: Libraries = {
     source: async () => (await import('virtual:wada-lib/transport')).default,
   },
   '@wada-wada/runtime': {
-    aliases: [libraryUrl('runtime')],
+    aliases: libraryAddresses('runtime'),
     source: async () => (await import('virtual:wada-lib/runtime')).default,
     needs: ['@wada-wada/transport'],
   },
   '@wada-wada/plugins': {
-    aliases: [libraryUrl('plugins')],
+    aliases: libraryAddresses('plugins'),
     source: async () => (await import('virtual:wada-lib/plugins')).default,
     needs: ['@wada-wada/transport'],
   },

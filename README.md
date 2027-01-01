@@ -238,7 +238,7 @@ See [FILE_FORMAT.md](./FILE_FORMAT.md).
 
 ### Try a file outside the app
 
-The libraries are plain files at `https://darosh.github.io/wada-wada/runtime.min.js` and `plugins.min.js` (let me know if you want npm package), so a file with those imports (the [examples](./examples/) have them) runs in any page. The browser lets audio start only after a click or a key, so the file must not run on load.
+The libraries are the npm packages [`@wada-wada/runtime`](./packages/runtime/README.md) and [`@wada-wada/plugins`](./packages/plugins/README.md), each one file that jsDelivr serves (`https://cdn.jsdelivr.net/npm/@wada-wada/runtime/index.min.js`, and `plugins`; add `@0.1.0` after the name for a version), so a file with those imports (the [examples](./examples/) have them) runs in any page. The browser lets audio start only after a click or a key, so the file must not run on load.
 
 - **In a CodePen or a similar page**: put the file in `script.js` and start it from a button, which imports it on the click:
 
@@ -255,8 +255,9 @@ The libraries are plain files at `https://darosh.github.io/wada-wada/runtime.min
 
   ```js
   const { createTransport, play } =
-    await import('https://darosh.github.io/wada-wada/runtime.min.js')
-  const { loadJig, preloadJig } = await import('https://darosh.github.io/wada-wada/plugins.min.js')
+    await import('https://cdn.jsdelivr.net/npm/@wada-wada/runtime/index.min.js')
+  const { loadJig, preloadJig } =
+    await import('https://cdn.jsdelivr.net/npm/@wada-wada/plugins/index.min.js')
   ```
 
   The page must be a secure context (https): `about:blank` has no `crypto.subtle`, which a Jig is checked with. A page with a strict policy (a new tab, GitHub and most big sites) refuses the import. The console counts as a user action, so the sound starts; if it does not, `await ctx.resume()`.

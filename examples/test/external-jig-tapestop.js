@@ -18,8 +18,8 @@
   Change `stop_time`, `start_time` and `curve` while it plays to hear what they do.
 */
 
-import { createTransport } from 'https://darosh.github.io/wada-wada/runtime.min.js'
-import { loadJig, preloadJig } from 'https://darosh.github.io/wada-wada/plugins.min.js'
+import { createTransport } from 'https://cdn.jsdelivr.net/npm/@wada-wada/runtime/index.min.js'
+import { loadJig, preloadJig } from 'https://cdn.jsdelivr.net/npm/@wada-wada/plugins/index.min.js'
 
 const ctx = new AudioContext()
 

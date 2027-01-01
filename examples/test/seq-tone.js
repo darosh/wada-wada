@@ -9,7 +9,7 @@
 */
 
 // not an ES module: it has no exports, and sets the global `Tone`
-import { Clock, play } from 'https://darosh.github.io/wada-wada/runtime.min.js'
+import { Clock, play } from 'https://cdn.jsdelivr.net/npm/@wada-wada/runtime/index.min.js'
 import 'https://cdnjs.cloudflare.com/ajax/libs/tone/15.5.79/Tone.min.js'
 
 // Tone makes its own context unless it is given one. A `time` of ours is a

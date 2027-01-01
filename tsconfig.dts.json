@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": false, "declaration": true, "emitDeclarationOnly": true },
+  "files": [],
+  "include": ["packages/transport/src", "packages/runtime/src", "packages/plugins/src"]
+}

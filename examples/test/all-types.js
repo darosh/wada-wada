@@ -16,7 +16,7 @@
   echo and a small room are mixed in, and the air hisses behind them.
 */
 
-import { Clock, play } from 'https://darosh.github.io/wada-wada/runtime.min.js'
+import { Clock, play } from 'https://cdn.jsdelivr.net/npm/@wada-wada/runtime/index.min.js'
 import { WebAudioModule, WamNode, initializeWamHost } from 'https://cdn.jsdelivr.net/npm/@webaudiomodules/sdk@0.0.12/dist/index.js'
 
 const ctx = new AudioContext()

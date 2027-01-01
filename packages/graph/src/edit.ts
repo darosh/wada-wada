@@ -640,7 +640,7 @@ function templateLines(type: TemplateType, name: string, context: string) {
     case 'Jig':
       return [
         '// A Jig is a plugin that is a URL: set it, then remove the slashes.',
-        "// import { loadJig } from 'https://darosh.github.io/wada-wada/plugins.min.js';",
+        "// import { loadJig } from 'https://cdn.jsdelivr.net/npm/@wada-wada/plugins/index.min.js';",
         `// const ${name} = await loadJig(${context}, 'https://strandz.it/jig-essentials/plugins/jigdelay/');`,
       ]
     case 'Wam':

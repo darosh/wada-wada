@@ -12,8 +12,8 @@ import {
   WamNode,
   initializeWamHost,
 } from 'https://cdn.jsdelivr.net/npm/@webaudiomodules/sdk@0.0.12/dist/index.js'
-import { createTransport } from 'https://darosh.github.io/wada-wada/runtime.min.js'
-import { followWam } from 'https://darosh.github.io/wada-wada/plugins.min.js'
+import { createTransport } from 'https://cdn.jsdelivr.net/npm/@wada-wada/runtime/index.min.js'
+import { followWam } from 'https://cdn.jsdelivr.net/npm/@wada-wada/plugins/index.min.js'
 
 const ctx = new AudioContext()
 const [groupId] = await initializeWamHost(ctx)

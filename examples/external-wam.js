@@ -10,7 +10,7 @@ import {
   initializeWamHost,
 } from 'https://cdn.jsdelivr.net/npm/@webaudiomodules/sdk@0.0.12/dist/index.js'
 
-import { wamParam } from 'https://darosh.github.io/wada-wada/plugins.min.js'
+import { wamParam } from 'https://cdn.jsdelivr.net/npm/@wada-wada/plugins/index.min.js'
 
 const ctx = new AudioContext()
 

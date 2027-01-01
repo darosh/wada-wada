@@ -35,6 +35,7 @@ import { readings } from './frame-readings.ts'
 import { taps } from './frame-taps.ts'
 import { offlineDriver, offlineStepper, virtualTimers } from './frame-offline.ts'
 import { libraries } from './libraries.ts'
+import { libraryOf } from '@wada-wada/runtime/specifiers'
 import { DEFAULT_LIBRARIES, librariesFor, type Libraries } from './library-registry.ts'
 import { allows, cspOf, DEFAULT_POLICY, lineFor, parsePolicy, type PolicyLine } from './policy.ts'
 import type {
@@ -434,7 +435,7 @@ export const frameStyleOf = (placed: Place | undefined, face: boolean) => {
   const { x, y, width, height, layer = 12 } = placed
   return `position:fixed;left:${x}px;top:${y}px;width:${width}px;height:${height}px;border:0;margin:0;color-scheme:dark;z-index:${layer}`
 }
-/** A quoted URL of a library. */
+/** A quoted URL of a library, of the web. */
 const LIBRARY_URL =
   /(['"])(https:\/\/(?:cdn\.jsdelivr\.net\/npm|cdnjs\.cloudflare\.com\/ajax\/libs)\/[^'"#\s]+)\1/g
 
@@ -736,7 +737,11 @@ export function createSandbox(
   const { iframe, port, waiting, ready } = host
   // a library that was loaded by an earlier run has to be loaded anew
   const run_ = host.runs++
-  if (run_) code = code.replace(LIBRARY_URL, `$1$2#run=${run_}$1`)
+  // but not ours: the app answers those with its own copy, by their address as it is
+  if (run_)
+    code = code.replace(LIBRARY_URL, (all, quote, url) =>
+      libraryOf(url) ? all : `${quote}${url}#run=${run_}${quote}`,
+    )
 
   let disposed: Error | undefined
   /** The ids of what this sandbox is waiting for. */

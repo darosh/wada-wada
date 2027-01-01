@@ -14,8 +14,8 @@
   Run stays what it was: the engine runs, and what is in the air (the delay, the tape) goes on after the transport stops.
 */
 
-import { createTransport, play } from 'https://darosh.github.io/wada-wada/runtime.min.js'
-import { loadJig, preloadJig } from 'https://darosh.github.io/wada-wada/plugins.min.js'
+import { createTransport, play } from 'https://cdn.jsdelivr.net/npm/@wada-wada/runtime/index.min.js'
+import { loadJig, preloadJig } from 'https://cdn.jsdelivr.net/npm/@wada-wada/plugins/index.min.js'
 
 const ctx = new AudioContext()
 

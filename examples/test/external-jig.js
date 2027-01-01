@@ -9,7 +9,7 @@
   The security policy has to allow https://strandz.it/jig-essentials/ (the app asks when the code is run).
 */
 
-import { loadJig } from 'https://darosh.github.io/wada-wada/plugins.min.js'
+import { loadJig } from 'https://cdn.jsdelivr.net/npm/@wada-wada/plugins/index.min.js'
 
 const ctx = new AudioContext()
 

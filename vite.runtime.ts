@@ -29,7 +29,7 @@ function loudnessSource() {
     },
   )
   if (!found) throw new Error('loudness-worklet is not as expected, see vite.runtime.ts')
-  // it goes on to the deployed site, so its license goes with it. The entry is in `packages/lib/dist`
+  // it goes on to the published files, so its license goes with it. The entry is in `packages/lib/dist`
   const license = readFileSync(path.join(path.dirname(file), '../../../LICENSE'), 'utf8')
   return `/*! loudness-worklet, https://github.com/lcweden/loudness-worklet\n\n${license}*/\n${source}`
 }
@@ -72,37 +72,20 @@ async function buildLibrary(name: string, { minify = false, standalone = false }
   return chunk
 }
 
-/** The libraries that a script imports by their address: the others are those of the app, or are in these. */
-const PUBLIC = ['runtime', 'plugins']
+/** The libraries that a script imports by their address, which are the npm packages `@wada-wada/<name>`: the others are those of the app, or are in these. */
+export const PUBLIC = ['runtime', 'plugins']
 
 /**
- * Puts the libraries that scripts import in a build as files, `<name>.min.js` at its root, for a script to import by their address, from
- * a page of its own (`https://darosh.github.io/wada-wada/runtime.min.js`). Each has all that it needs in it (the runtime has the
- * transport). On GitHub Pages they are sent for any site to import. They are one address, which is changed by the next deploy: for a
- * script to be sure of what it imports they would have to be in a folder of their own for each release.
+ * The file of a library for a page of its own, `index.min.js` of its npm package, with its map: it has all that it needs in it (the
+ * runtime has the transport). jsDelivr serves it for any site to import, see `packages/runtime/src/specifiers.ts`.
  */
-export function libraryFiles(): Plugin {
+export async function packageFiles(name: string) {
+  const { code, map } = await buildLibrary(name, { minify: true, standalone: true })
+  const file = 'index.min.js'
+  // the build names its map after its own file: here it is beside the library, by the name that the library has
   return {
-    name: 'wada-library-files',
-    apply: 'build',
-    async generateBundle() {
-      for (const name of PUBLIC) {
-        const { code, map } = await buildLibrary(name, { minify: true, standalone: true })
-        const file = `${name}.min.js`
-        // the build names its map after its own file: here it is beside the library, by the name that the library has
-        const source = code.replace(
-          '//# sourceMappingURL=library.js.map',
-          `//# sourceMappingURL=${file}.map`,
-        )
-        this.emitFile({ type: 'asset', fileName: file, source })
-        if (map)
-          this.emitFile({
-            type: 'asset',
-            fileName: `${file}.map`,
-            source: JSON.stringify({ ...map, file }),
-          })
-      }
-    },
+    [file]: code.replace('//# sourceMappingURL=library.js.map', `//# sourceMappingURL=${file}.map`),
+    ...(map ? { [`${file}.map`]: JSON.stringify({ ...map, file }) } : {}),
   }
 }
 

@@ -21,7 +21,10 @@
     "cloc:test": "pnpx cloc . --match-f=\"\\.(test|spec).ts$\" --exclude-dir=dist,node_modules --read-lang-def=./scripts/wada.cloc --include-lang=\"TypeScript,JavaScript,Svelte,Wada,Markdown,JSON\"",
     "test:coverage": "vp test --coverage",
     "test:dot": "vp test --reporter=dot",
-    "test:ui": "vp test --ui --standalone --watch --coverage"
+    "test:ui": "vp test --ui --standalone --watch --coverage",
+    "packages:build": "vpx scripts/build-packages.ts",
+    "packages:publish": "vp run packages:build && (cd packages/runtime/dist && vp pm publish --access public) && (cd packages/plugins/dist && vp pm publish --access public)",
+    "packages:dry": "vp run packages:build && (cd packages/runtime/dist && vp pm publish --dry-run --no-git-checks) && (cd packages/plugins/dist && vp pm publish --dry-run --no-git-checks)"
   },
   "devDependencies": {
     "@vitest/browser-playwright": "catalog:",

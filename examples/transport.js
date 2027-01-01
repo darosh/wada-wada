@@ -11,7 +11,7 @@
   - Run only starts the engine: the transport is started in the code below. Stop it (and more) with the lines that are commented out.
 */
 
-import { createTransport, play } from 'https://darosh.github.io/wada-wada/runtime.min.js'
+import { createTransport, play } from 'https://cdn.jsdelivr.net/npm/@wada-wada/runtime/index.min.js'
 
 const ctx = new AudioContext()
 

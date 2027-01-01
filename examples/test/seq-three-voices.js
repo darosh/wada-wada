@@ -1,5 +1,5 @@
 // One pattern, three voices, for tests: a bar is 2.5 s, with 4 kicks, 2 snares and 9 hats in it.
-import { Clock, play } from 'https://darosh.github.io/wada-wada/runtime.min.js'
+import { Clock, play } from 'https://cdn.jsdelivr.net/npm/@wada-wada/runtime/index.min.js'
 
 const ctx = new AudioContext()
 const clock = new Clock(ctx, { cps: 0.4 })

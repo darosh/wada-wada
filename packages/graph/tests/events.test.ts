@@ -797,8 +797,8 @@ test('a transport that the code uses elsewhere is not deleted', () => {
   expect(refused(used, { type: 'delete', node: 'transport:t' })).toContain('also used on line 4')
 })
 
-const SONG = `import { createTransport, play } from "https://darosh.github.io/wada-wada/runtime.min.js";
-import { loadJig } from "https://darosh.github.io/wada-wada/plugins.min.js";
+const SONG = `import { createTransport, play } from "https://cdn.jsdelivr.net/npm/@wada-wada/runtime/index.min.js";
+import { loadJig } from "https://cdn.jsdelivr.net/npm/@wada-wada/plugins/index.min.js";
 const ctx = new AudioContext();
 /** @transport */
 const song = createTransport(ctx, { bpm: 90 });
