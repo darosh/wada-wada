@@ -61,6 +61,7 @@ export function cameraInput(host: CameraHost) {
    */
   function panBy(from: { x: number; y: number }, to: { x: number; y: number }) {
     host.steer()
+    host.gimbal.interrupt()
     const target = aimed()
     if (!target) return
     const shift = grabShift(rigNow(target), ndcOf(from), ndcOf(to), view.width / view.height)
@@ -96,6 +97,7 @@ export function cameraInput(host: CameraHost) {
       host.wake()
       return
     }
+    host.gimbal.interrupt()
     const target = aimed()
     if (!target) return
     const box = canvas.getBoundingClientRect()

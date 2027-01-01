@@ -54,6 +54,14 @@ export class Gimbal {
     return this.#goal
   }
 
+  /**
+   * The hand takes the camera while a glide of the keys is still under way (and there is no gimbal):
+   * the glide stops where the camera is, so that the hand is followed at once, not smoothed.
+   */
+  interrupt() {
+    if (this.#glide > 0 && this.#smooth() <= 0) this.drop()
+  }
+
   /** Lets go of the goal, when something else takes the camera. */
   drop() {
     this.#goal = undefined
