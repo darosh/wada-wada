@@ -2,6 +2,8 @@
 // Offline recording: the timers of a script on the time of a render, and the loop that steps the render. Sent to the iframe as source
 // text and called there: they must not use anything declared outside of them (types are fine).
 
+import type { OfflineAdvanced } from './protocol.ts'
+
 export interface VirtualTimers {
   setTimeout(callback: (...args: unknown[]) => unknown, ms?: number, ...args: unknown[]): number
   setInterval(callback: (...args: unknown[]) => unknown, ms?: number, ...args: unknown[]): number
@@ -154,4 +156,51 @@ export async function offlineDriver(env: OfflineEnv): Promise<'done' | 'limit' |
   }
   await Promise.all(env.takes().saved)
   return 'done'
+}
+
+/**
+ * A render that the page steps: `start` stops it at 0, `advance(seconds)` renders up to that time (stopping at the timers that are
+ * due, and one quantum after a take was asked for, as `offlineDriver` does) and answers where it is, which is at or one quantum
+ * after the request. The end of it is the page's.
+ */
+export function offlineStepper(env: OfflineEnv) {
+  const QUANTUM = 128
+  const { context, timers } = env
+  const rate = context.sampleRate
+  const at = (ms: number) => Math.ceil(((ms / 1000) * rate) / QUANTUM) * QUANTUM
+  let frame = 0
+  let posted = false
+  const look = async () => {
+    timers.run((frame / rate) * 1000)
+    await env.settle()
+    posted = env.takes().posted
+    env.seen()
+  }
+  return {
+    async start() {
+      await env.settle()
+      const first = env.suspend(0)
+      void context.startRendering().catch(() => {})
+      await first
+      frame = 0
+      await look()
+    },
+    async advance(seconds: number): Promise<OfflineAdvanced> {
+      const target = Math.ceil((seconds * rate) / QUANTUM) * QUANTUM
+      while ((frame < target || posted) && env.alive()) {
+        const due = timers.next()
+        let next = posted ? frame + QUANTUM : target
+        if (!posted && due !== undefined) next = Math.min(next, at(due))
+        next = Math.max(next, frame + QUANTUM)
+        if (next >= env.limit) return { seconds: frame / rate, done: true }
+        const reached = env.suspend(next / rate)
+        void env.resume()
+        await reached
+        frame = next
+        await look()
+      }
+      const { end, count } = env.takes()
+      return { seconds: frame / rate, done: (!count || frame >= end) && !timers.once && !posted }
+    },
+  }
 }

@@ -19,7 +19,7 @@ import type {
 } from '@wada-wada/graph'
 import type { readings } from './frame-readings.ts'
 import type { taps } from './frame-taps.ts'
-import type { offlineDriver, virtualTimers } from './frame-offline.ts'
+import type { offlineDriver, OfflineEnv, offlineStepper, virtualTimers } from './frame-offline.ts'
 import type { Host, libraries } from './libraries.ts'
 import type { LibrarySource } from './library-registry.ts'
 import type {
@@ -35,6 +35,7 @@ import type {
   Request,
   ScopeRequest,
   TakeEvent,
+  OfflineAdvanced,
   OfflineEvent,
 } from './protocol.ts'
 import type { Recorder, Taken } from '@wada-wada/runtime'
@@ -47,6 +48,7 @@ export function frame(
   makeTaps: typeof taps,
   makeTimers: typeof virtualTimers,
   drive: typeof offlineDriver,
+  makeStepper: typeof offlineStepper,
 ): void {
   const global = window as any
   // how the frame hides media elements from a warm-up, and shows them again
@@ -2481,6 +2483,7 @@ export function frame(
     global.speechSynthesis?.cancel()
     // a render that goes on is left: its context is not closed (it is not an AudioContext), it is only dropped
     render++
+    stepper = undefined
     global.__wadaOffline = undefined
     for (const { context, offline: rendered } of contexts)
       if (!rendered && context.state !== 'closed') void nativeClose.call(context).catch(() => {})
@@ -2556,7 +2559,7 @@ export function frame(
     rendering = false
     await load(codeUrl).catch(fail)
     loading = false
-    if (offline) startRender()
+    if (offline) await startRender(request.offlineStep === true, request.offlineOutput === true)
     return state()
   }
 
@@ -2587,9 +2590,12 @@ export function frame(
       },
     }
   }
+  /** The render that the page steps (`offlineStep`), after the run. */
+  let stepper: ReturnType<typeof makeStepper> | undefined
   /** After the code has run: steps the render, not waited for by the run, and says how it went. */
-  const startRender = () => {
+  const startRender = async (step: boolean, output: boolean) => {
     const mine = ++render
+    stepper = undefined
     const entry = contexts.find((c) => c.offline && !c.retired)
     if (offlineRefusals.length)
       return say({ phase: 'refused', seconds: 0, reasons: [...offlineRefusals] })
@@ -2602,7 +2608,7 @@ export function frame(
     const context = entry.context as unknown as OfflineAudioContext
     rendering = true
     const alive = () => mine === render
-    void drive({
+    const env: OfflineEnv = {
       context,
       timers: virtual,
       suspend: (seconds) => nativeOfflineSuspend.call(context, seconds),
@@ -2616,7 +2622,15 @@ export function frame(
       limit: Math.round(offlineLimit * context.sampleRate),
       alive,
       report: (progress) => alive() && say({ phase: 'rendering', ...progress }),
-    }).then(
+    }
+    if (step) {
+      // the page steps it: the output tap is made first, so that it hears from the frame 0 on
+      if (output) await recording('start')
+      stepper = makeStepper(env)
+      await stepper.start()
+      return
+    }
+    void drive(env).then(
       (how) => {
         if (!alive() || how === 'gone') return
         const reasons =
@@ -2730,6 +2744,10 @@ export function frame(
       recorderTake: (request) => recorderTake(request),
       recorders: (request) => void (global.__wadaRecording = request.on),
       recorderEnd: () => recorderEnd(),
+      offlineAdvance: (request) =>
+        stepper
+          ? stepper.advance(request.seconds)
+          : ({ seconds: 0, done: true } satisfies OfflineAdvanced),
       set: (request) => set(request.key, request.param, request.value),
       gui: (request) => (request.open ? openGui(request.key, request.libraries) : closeGui()),
       guiPart: (request) => setGuiPart(request.part, request.on),
@@ -2766,7 +2784,13 @@ export function frame(
       this.buffer = new Float32Array(4096)
       this.count = 0
       this.on = true
-      this.port.onmessage = () => { this.on = false }
+      // the end sends what is not a whole block yet, so that the take is as long as it was heard
+      this.port.onmessage = () => {
+        if (this.count) this.port.postMessage(this.buffer.slice(0, this.count))
+        this.port.postMessage(null)
+        this.count = 0
+        this.on = false
+      }
     }
     process(inputs) {
       const [left, right] = inputs[0]
@@ -2796,7 +2820,10 @@ export function frame(
       channelCount: 2,
       channelCountMode: 'explicit',
     })
-    node.port.addEventListener('message', ({ data }) => into.push(data))
+    let over!: () => void
+    const done = new Promise<void>((resolve) => (over = resolve))
+    // `null` comes after the last block: the end of the take
+    node.port.addEventListener('message', ({ data }) => (data === null ? over() : into.push(data)))
     node.port.start()
     nativeConnect.call(from, node)
     // the worklet goes on while nothing reaches it
@@ -2804,7 +2831,7 @@ export function frame(
     zero.offset.value = 0
     nativeConnect.call(zero, node)
     nativeStart.call(zero)
-    return { node, zero }
+    return { node, zero, done }
   }
   const closeTake = (from: AudioNode | undefined, { node, zero }: Taking) => {
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a port has none
@@ -2820,19 +2847,25 @@ export function frame(
   interface Taking {
     node: AudioWorkletNode
     zero: ConstantSourceNode
+    /** The worklet has sent all it heard. */
+    done: Promise<void>
   }
   const taken: {
     entry?: (typeof contexts)[number]
     taking?: Taking
     chunks: Float32Array[]
   } = { chunks: [] }
-  const endRecording = () => {
-    if (taken.taking) closeTake(taken.entry?.tap, taken.taking)
+  const endRecording = async () => {
+    const { taking, entry } = taken
     taken.entry = taken.taking = undefined
+    if (!taking) return
+    closeTake(entry?.tap, taking)
+    // what the worklet has not sent yet is on its way; a context that is gone sends nothing
+    await Promise.race([taking.done, new Promise((resolve) => later(resolve, 300))])
   }
   const recording = async (action: 'start' | 'drain' | 'stop'): Promise<RecordReply> => {
     if (action === 'start') {
-      endRecording()
+      await endRecording()
       taken.chunks = []
       const entry = contexts.find((c) => !c.retired)
       if (!entry) return { rate: 0, chunks: [], ended: true, error: 'nothing plays' }
@@ -2843,8 +2876,8 @@ export function frame(
     }
     const rate = taken.entry?.context.sampleRate ?? 0
     const ended = !taken.entry || !!taken.entry.retired || taken.entry.context.state === 'closed'
+    if (action === 'stop' || ended) await endRecording()
     const chunks = taken.chunks.splice(0)
-    if (action === 'stop' || ended) endRecording()
     return { rate, chunks, ended }
   }
   /** The takes of stream outs: each hears what its stream carries, as the global one hears the output. */

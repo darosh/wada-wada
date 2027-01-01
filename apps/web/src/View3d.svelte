@@ -187,6 +187,21 @@
     view?.diagnose(on)
   }
 
+  /** Begins a render of the picture, frame by frame: see `View.beginRender`. */
+  export async function beginRender(shape: { width: number; height: number }, fps: number) {
+    await view?.beginRender(shape, fps)
+  }
+
+  /** The next frame of a render, and the canvas that it is drawn on. */
+  export function renderFrame() {
+    return view?.renderFrame()
+  }
+
+  /** Ends a render: the view draws by itself again. */
+  export function endRender() {
+    view?.endRender()
+  }
+
   /** The canvas that the 3D view draws on, to record. */
   export function canvas() {
     return element?.querySelector('canvas') ?? undefined

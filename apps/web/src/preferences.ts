@@ -1,6 +1,10 @@
 // What the user chose of the 3D view, kept in the browser for the next visit.
 import { FRAME_RATES, shapeNames, type FrameRate, type Shape } from './capture.ts'
 
+/** The lengths of a render of a video that the menu offers, in seconds. */
+export const RENDER_SECONDS = [15, 30, 60, 120] as const
+export type RenderSeconds = (typeof RENDER_SECONDS)[number]
+
 export interface Preferences {
   names: boolean
   types: boolean
@@ -48,6 +52,8 @@ export interface Preferences {
   shape: Shape
   /** The frames a second of a video recording. */
   videoFps: FrameRate
+  /** How long a render of a video lasts when the scenario has no length of its own, in seconds. */
+  renderSeconds: RenderSeconds
   theme: string
 }
 
@@ -97,6 +103,9 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
     const { videoFps } = found as Record<string, unknown>
     if ((FRAME_RATES as readonly unknown[]).includes(videoFps))
       kept.videoFps = videoFps as FrameRate
+    const { renderSeconds } = found as Record<string, unknown>
+    if ((RENDER_SECONDS as readonly unknown[]).includes(renderSeconds))
+      kept.renderSeconds = renderSeconds as RenderSeconds
     const { theme } = found as Record<string, unknown>
     if (typeof theme === 'string' && themes.includes(theme)) kept.theme = theme
     return kept

@@ -38,7 +38,10 @@ export function createRecordFrame(
   // drawn late, and so draws one early after, and the frames come 17 ms and 50 ms apart, in turns.
   let due = 0
   const update = app.ticker.update.bind(app.ticker)
+  /** A render: the frames are made by hand, and the ticker of the browser makes none. */
+  let stepped: { n: number } | undefined
   app.ticker.update = (time = performance.now()) => {
+    if (stepped) return
     if (shape) {
       if (time + 4 < due) return
       // on its schedule: the next is a frame after this one is due; the first, or one that fell behind, starts it again
@@ -75,6 +78,28 @@ export function createRecordFrame(
       return shape
     },
     frameMs,
+    /**
+     * Frames by hand: `begin` takes the ticker off the browser, `frame` makes the next one (the frame `n` is at `n` frames of the
+     * video), `end` gives the ticker back. Needs a shape, for its rate.
+     */
+    steps: {
+      begin() {
+        stepped = { n: 0 }
+        app.ticker.lastTime = -frameMs()
+      },
+      /** `warm` is a frame that is not counted: it only lets what is built come to rest. */
+      frame(warm = false) {
+        if (!stepped) throw new Error('no render is on')
+        const time = stepped.n * frameMs()
+        app.ticker.lastTime = time - frameMs()
+        update(time)
+        if (!warm) stepped.n++
+      },
+      end() {
+        stepped = undefined
+        due = 0
+      },
+    },
     /** Gives the view the shape of a picture, or none. */
     set: (next: Shape | undefined) => {
       if (!next && !shape) return

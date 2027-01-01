@@ -27,6 +27,9 @@
   } from '@wada-wada/graph'
   import { scopeId, type ScopeTarget } from '@wada-wada/sandbox'
   import type { FrameRate, Mode, Shape } from './capture.ts'
+  import type { RenderSeconds } from './preferences.ts'
+  import { cameraKeys as cameraKeysOf } from './camera-keys.ts'
+  import { VideoRender } from './render/video-render.svelte.ts'
   import { liveProp } from './recording.svelte.ts'
   import { setupRecording } from './recording-setup.svelte.ts'
   import RecordingSign from './RecordingSign.svelte'
@@ -216,6 +219,9 @@
   let shape = $state<Shape>(kept.shape ?? '16:9')
   /** The frames a second of a video recording. */
   let videoFps = $state<FrameRate>(kept.videoFps ?? 30)
+  /** How long a render of a video lasts when the scenario has no length of its own. */
+  let renderSeconds = $state<RenderSeconds>(kept.renderSeconds ?? 30)
+
   let agentBusy = $state(0)
   /** The list of what the agent did in its latest session. */
   let showAgent = $state(false)
@@ -277,6 +283,7 @@
       midiFidelity,
       shape,
       videoFps,
+      renderSeconds,
     }),
   )
   /** Why there is no 3D view. */
@@ -296,6 +303,17 @@
     recorders: () => recorderOn,
     offline: () => offlineOn,
   })
+  const videoRender = new VideoRender({
+    session,
+    view: () => view3d,
+    panel: () => scenarios,
+    code: () => workspace.code,
+    name: () => shownName,
+    choice: () => ({ shape, fps: videoFps, fadeOut, seconds: renderSeconds }),
+    say: (message) => say(message),
+  })
+  /** Stop ends a render that is on (nothing is saved), or else the run. */
+  const stopPlay = () => (videoRender.on ? videoRender.stop() : session.stop())
   // a take that is looked at for how it was drawn has the graph of its frames in the picture
   $effect(() => view3d?.diagnose(recording.framed && diagnose))
   /** The left of the screen: the code, the frame rate. The hud gives up buttons to leave it room. */
@@ -760,8 +778,8 @@
 
   function toggleRun() {
     // a silent run of an agent is not the user's to stop: running plays over it
-    if (session.playing && !session.silent) session.stop()
-    else void session.run(workspace.code)
+    if (session.playing && !session.silent) stopPlay()
+    else if (!videoRender.on) void session.run(workspace.code)
   }
 
   /** Which way the last Tab went: a focus that Tab brings to the 3D view starts at the first node or the last. */
@@ -828,21 +846,7 @@
     perform(action, event)
   }
 
-  /** The keys that move the selection or the camera in the 3D view. */
-  const cameraKeys = {
-    floorUp: () => view3d?.shiftFloor(1),
-    floorDown: () => view3d?.shiftFloor(-1),
-    tiltUp: () => view3d?.stepTilt(1),
-    tiltDown: () => view3d?.stepTilt(-1),
-    turnLeft: () => view3d?.turn(-1),
-    turnRight: () => view3d?.turn(1),
-    dollyIn: () => view3d?.dolly(1),
-    dollyOut: () => view3d?.dolly(-1),
-    panLeft: (event: KeyboardEvent) => pan(event, -1, 0),
-    panRight: (event: KeyboardEvent) => pan(event, 1, 0),
-    panAway: (event: KeyboardEvent) => pan(event, 0, 1),
-    panToward: (event: KeyboardEvent) => pan(event, 0, -1),
-  }
+  const cameraKeys = cameraKeysOf(() => view3d)
 
   /** What a key asks for, when it asks for something. */
   function perform(action: ReturnType<typeof keyAction>, event: KeyboardEvent) {
@@ -853,12 +857,6 @@
     else if (action === 'next') step(1)
     else if (action === 'escape') toggleEditor(event)
     else if (action === 'remove' && removable && removal) apply(removal)
-  }
-
-  /** A step of the camera along the screen or the floor; with Cmd the browser would go back or forward. */
-  function pan(event: KeyboardEvent, right: -1 | 0 | 1, up: -1 | 0 | 1) {
-    event.preventDefault()
-    view3d?.pan(right, up)
   }
 
   /** Chrome clicks a focused button when Space is let go. */
@@ -996,6 +994,8 @@
     setFidelity: (value) => (midiFidelity = value),
     setShape: (next) => (shape = next),
     setVideoFps: (next) => (videoFps = next),
+    setRenderSeconds: (next) => (renderSeconds = next),
+    render: () => void videoRender.start(),
     recordAudio: () => toggleRecording('audio'),
     recordVideo: () => toggleRecording('video'),
     hotkeys: () => (showHotkeys = !showHotkeys),
@@ -1043,6 +1043,7 @@
         midiFidelity,
         shape,
         videoFps,
+        renderSeconds,
         examples: Object.keys(examples),
         example: name,
         slots: slotList,
@@ -1311,6 +1312,8 @@
   debug={technical}
   error={themeOf(theme).error}
   {say}
+  onrender={() => void videoRender.start()}
+  rendering={videoRender.on}
   page={{
     workspace,
     slot: () => slot,
@@ -1400,8 +1403,8 @@
   onbypass={bypass}
   onmute={mute}
   onsolo={solo}
-  onrun={() => session.run(workspace.code)}
-  onstop={() => session.stop()}
+  onrun={() => !videoRender.on && session.run(workspace.code)}
+  onstop={stopPlay}
   onrefresh={button.refresh}
   sync={button.sync}
   syncTip={button.tip}
@@ -1470,6 +1473,7 @@
   {shape}
   takes={recording.sign.takes}
   offline={session.rendering}
+  render={videoRender.progress}
   left={(editing ? panel : 0) + 56}
 />
 

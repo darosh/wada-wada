@@ -13,6 +13,7 @@ import { categoryNames, categoryOf, type CategoryName, type ThemeName } from '@w
 import type { MenuItem } from './menu-item.ts'
 import { hotkey } from './hotkeys.ts'
 import { FRAME_RATES, shapeNames, type FrameRate, type Shape } from './capture.ts'
+import { RENDER_SECONDS, type RenderSeconds } from './preferences.ts'
 
 /** What a MIDI file may be told to keep of its notes: the menu goes through these. */
 export const FIDELITIES = [1, 0.95, 0.9, 0.8]
@@ -60,6 +61,8 @@ export interface MenuState {
   shape: Shape
   /** The frames a second of a video recording. */
   videoFps: FrameRate
+  /** How long a render of a video lasts when the scenario has no length. */
+  renderSeconds: RenderSeconds
   /** Names of the examples, with their folders: `dev/a`. */
   examples: readonly string[]
   /** The example that is open. */
@@ -93,6 +96,9 @@ export interface MenuActions {
   recordVideo: () => void
   setShape: (shape: Shape) => void
   setVideoFps: (fps: FrameRate) => void
+  setRenderSeconds: (seconds: RenderSeconds) => void
+  /** Renders a video of the patch, offline. */
+  render: () => void
   bypass: () => void
   mute: () => void
   solo: () => void
@@ -222,8 +228,6 @@ function runMenu(s: MenuState, a: MenuActions): MenuItem {
         run: a.toggleRun,
       },
       check(s, a, 'flowFx', 'Flow FX', 'X'),
-      check(s, a, 'recorder', 'Recorder'),
-      check(s, a, 'offline', 'Offline recording'),
       check(s, a, 'autopilot', 'Play autopilot', 'A'),
       check(s, a, 'autopilotSelects', 'Autopilot selects nodes'),
       { kind: 'rule' },
@@ -255,6 +259,9 @@ function runMenu(s: MenuState, a: MenuActions): MenuItem {
       { kind: 'rule' },
       { kind: 'action', label: 'Scenario', hint: 'N', run: a.scenario },
       { kind: 'rule' },
+      { kind: 'action', label: 'Render video', run: a.render },
+      check(s, a, 'recorder', 'Script recorders'),
+      check(s, a, 'offline', 'Offline recording'),
       { kind: 'action', label: 'Record sound', hint: 'R', run: a.recordAudio },
       { kind: 'action', label: 'Record video', hint: hotkey('Shift+R'), run: a.recordVideo },
     ],
@@ -405,6 +412,14 @@ function settingsMenu(s: MenuState, a: MenuActions): MenuItem {
             active: rate === s.videoFps,
             keep: true,
             run: () => a.setVideoFps(rate),
+          })),
+          { kind: 'rule' as const },
+          ...RENDER_SECONDS.map((seconds) => ({
+            kind: 'choice' as const,
+            label: `Render ${seconds} s`,
+            active: seconds === s.renderSeconds,
+            keep: true,
+            run: () => a.setRenderSeconds(seconds),
           })),
           { kind: 'rule' as const },
           check(s, a, 'fadeOut', 'Fade out'),

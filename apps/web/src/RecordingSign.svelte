@@ -13,6 +13,7 @@
     left,
     takes = [],
     offline,
+    render,
   }: {
     recording: Recording
     shape: Shape
@@ -20,6 +21,8 @@
     takes?: SignTake[]
     /** A render of the code, offline: the sign counts its seconds, which are not those of the clock. */
     offline?: { seconds: number } | undefined
+    /** A render of a video: how far it is, and how long, in seconds of the video. */
+    render?: { seconds: number; total: number } | undefined
   } = $props()
   const clock = (seconds: number) =>
     `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
@@ -31,7 +34,7 @@
   ])
 </script>
 
-{#if recording.phase !== 'idle' || recording.note || outs.length || offline}
+{#if recording.phase !== 'idle' || recording.note || outs.length || offline || render}
   <div class="recording" data-recording={recording.phase} style:left="{left}px">
     {#if recording.phase === 'armed'}
       <span class="dot hollow"></span>REC armed,
@@ -45,7 +48,10 @@
     {:else if recording.note}
       {recording.note}
     {/if}
-    {#if offline}
+    {#if render}
+      <span class="dot"></span>REC render {clock(Math.floor(render.seconds))} /
+      {clock(Math.ceil(render.total))}
+    {:else if offline}
       {#if recording.phase === 'on' || recording.phase === 'armed'}
         <span class="more">+</span>
       {:else}
@@ -54,7 +60,7 @@
       offline {clock(Math.floor(offline.seconds))}
     {/if}
     {#each outs as text, i (i)}
-      {#if i || offline || recording.phase === 'on' || recording.phase === 'armed'}
+      {#if i || offline || render || recording.phase === 'on' || recording.phase === 'armed'}
         <span class="more">+</span>
       {:else}
         <span class="dot"></span>REC

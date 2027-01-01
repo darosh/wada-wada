@@ -8,6 +8,7 @@ import { layoutGraph, pinned } from './layout.ts'
 import { basis, type Basis } from './basis.ts'
 import { BALL, FLOORS, LINK, MIX, MOTION, NODE, RING, SEGMENTS } from './config.ts'
 import { endsKey, LinkRoutes, ROUTE_BUDGET } from './link-routes.ts'
+import { renderMode } from './render-mode.ts'
 import { eventReads, eventValues, midiRefreshes, retyped } from './scene-values.ts'
 import {
   applyPart,
@@ -613,7 +614,7 @@ export class Scene implements ViewScene {
    * its ends move, or a node that comes into the way or leaves it can change it.
    */
   #arrange(moved?: ReadonlySet<string>) {
-    const until = performance.now() + ROUTE_BUDGET
+    const until = renderMode.unlimited ? Infinity : performance.now() + ROUTE_BUDGET
     const near = this.#place(moved)
     this.#routing.refresh(() => this.#freeCells())
     // the links that end at these nodes have new ends

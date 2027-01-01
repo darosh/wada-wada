@@ -158,6 +158,10 @@ export function createHud(
       }
       for (const one of labels.slice(list.length)) one.visible = false
     },
+    /** The line to the scopes is not in a picture that is recorded: the scopes are not. */
+    untie(hidden: boolean) {
+      tie.visible = !hidden
+    },
     /** Ties a dot on the ring of a node to a place, or no line. */
     tether(line?: { from: Point; to: Point }) {
       const key = JSON.stringify([line, color])

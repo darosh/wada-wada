@@ -45,6 +45,12 @@ export interface RecordReply {
   error?: string
 }
 
+/** Where a stepped render is after an advance. */
+export interface OfflineAdvanced {
+  seconds: number
+  done: boolean
+}
+
 /** How a render goes (`offline`), said by the frame as it happens, with no request. */
 export interface OfflineEvent {
   event: 'offline'
@@ -104,6 +110,10 @@ export type Request =
       offline?: boolean
       /** How long a render may be, in seconds. Default 600. */
       offlineLimit?: number
+      /** The page steps the render with `offlineAdvance`: it does not run by itself. */
+      offlineStep?: boolean
+      /** The frame takes the output of the render (`record`), without a node in the graph. With `offlineStep`. */
+      offlineOutput?: boolean
       /** What is muted and soloed from the start, by node key. */
       mix: Mix
       /** CSS custom properties for the page of the frame, which the panels of a module are drawn with. */
@@ -124,6 +134,8 @@ export type Request =
     }
   /** What is muted and soloed now, by node key. */
   | { type: 'mix'; mix: Mix }
+  /** Renders a stepped offline run up to that time. Answers where it is, and whether there is nothing left to wait for. */
+  | { type: 'offlineAdvance'; seconds: number }
   /** Lets the recorders of the code make takes, or not. */
   | { type: 'recorders'; on: boolean }
   /** Moves every context to the output device of this name. Answered with why it cannot. */

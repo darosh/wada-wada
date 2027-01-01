@@ -115,6 +115,19 @@ No restart does not say that an edit is heard: a value that other code reads, su
 only in the text until the next `run`. `expect pending` tells the two apart. It stays `true` until that run,
 and it turns a moment after the edit, so put `wait 1000` before `expect pending false`.
 
+## Rendering a video
+
+In the app, `Render` before Run in the panel plays the scenario of the panel as the timeline of a video, offline: `run`, then `wait`s, then `stop`, and the video is as long as the waits between them. The waits are on the time of the render, so the same scenario gives the same frames. After `run` only the view changes: `camera … over`, `select`, `theme`, `flow`, `hud`, `info`, `debug` and `fps` are done; another step, `load example`, `record` and `screenshot` are refused with their line before a frame is made. Without a `run` and a wait the video has the default length of `Settings > Recording`.
+
+```
+run
+camera 0 0 0 12 0.5 0
+wait 2000
+camera 3 0 0 8 0.3 1.2 over 6000
+wait 10000
+stop
+```
+
 ## Making a banner
 
 `vp run banner` plays `apps/web/scripts/banner.wada` in the whole app, in the installed Chrome (set

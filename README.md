@@ -87,6 +87,7 @@ Live demo: https://darosh.github.io/wada-wada
 
 - Sound and video of what plays, and scripted takes from `recorder`: exact in frames, saved as FLAC. See [`recorder`](./packages/runtime/README.md#recordercontext-from-options)
 - Offline recording: `Run > Offline recording` renders the same, unchanged script on virtual time, faster than real time and in silence, and saves what its recorders take. `Clock`, `play`, `setTimeout` and `setInterval` run on the time of the render, so two renders are sample for sample the same. See [Offline recording](#offline-recording)
+- Rendering a video: `Render` in the scenario panel (or `Run > Render video`) makes an MP4 of the 3D view offline, frame by frame: every frame is at exactly `n / fps` with its sound, the Flow FX and the camera (the autopilot, or the `camera` lines of a scenario), the same every time. See [Rendering a video](#rendering-a-video)
 
 ### Agents and scenarios
 
@@ -119,7 +120,17 @@ With `Run > Offline recording` on, Play renders the script instead of playing it
 - A take needs a length: `record(name, { seconds })` or `{ clock, cycles }`. A take that a click or `stop()` would end (`start(name)` with no length) is an error in a render. Its takes are saved as FLAC as in a live recording, each exact in frames; a take with no `at` begins one quantum (128 frames) after the time it was asked at, and one that asks for a time already past loses its head.
 - The render ends when every take that was asked for is done and no `setTimeout` is waiting. An `setInterval` alone does not keep it going, so a script that starts its takes from an interval only is cut after its first ones: start them with `setTimeout`, or ask for them at the top level. The limit is 600 s.
 - Refused, with the line and nothing rendered: `requestAnimationFrame`, `getUserMedia`, `requestMIDIAccess`, a media element's `play()`, and a second `AudioContext` (or one with options, or a subclass of it). Notes played by hand are not heard in a render, and a script with no take is "nothing to render".
-- `performance.now`, `Date.now` and `Math.random` are not virtual: a script that uses them gives a different render each time. Video (Shift+R) is not part of it yet.
+- `performance.now`, `Date.now` and `Math.random` are not virtual: a script that uses them gives a different render each time. Its video is [Rendering a video](#rendering-a-video).
+
+## Rendering a video
+
+`Render` in the scenario panel, or `Run > Render video`, renders the patch to an MP4 without playing it: the page owns the clock. For each frame of the video it steps the sound of the patch (offline, as in [Offline recording](#offline-recording)) to the time of that frame, reads what the patch does, draws the 3D view once and gives the picture to the encoder at exactly `n / fps`. So the frames are evenly spaced whatever the machine does meanwhile, the Flow FX move by the time of the render, and two renders of one patch and one scenario give the same frames. The sound comes from the render itself (the output of the patch, not a microphone), and ends with the last frame. The picture is the shape and the frame rate of `Settings > Recording`; the sound ends with the fade of `Fade out`.
+
+- How long: the scenario of the panel (`Run > Scenario`) is the timeline. `run`, then `wait`s, then `stop`: the video lasts as long as the waits between `run` and `stop`. With no scenario (or none with a `run` and a wait) it lasts `Settings > Recording > Render 15, 30, 60 or 120 s`, 30 s at first. `speed` changes nothing: a render has no wall clock.
+- The view only: after `run` the patch does not change. `camera … over`, `select`, `theme`, `flow`, `hud`, `info`, `debug` and `fps` are rendered; an edit of the graph, `load example`, `record` and `screenshot` after `run` are refused before anything is made, with the line. Steps before `run` (adding the nodes, say) are done as in any scenario.
+- The camera is the autopilot when it is on (`Run > Play autopilot`), or the scenario's own `camera` lines, or none.
+- The REC sign says `REC render 0:12 / 0:30`. Stop ends the render and saves nothing. It takes as long as it takes: a render is not real time, and the tab should stay visible.
+- What it cannot do is what Offline recording cannot: a script that needs `requestAnimationFrame`, a microphone or MIDI input is refused with its line. `performance.now`, `Date.now` and `Math.random` are not virtual. Recorders of the script make no takes in a video render.
 
 ## Hotkeys
 

@@ -53,6 +53,7 @@ import type { ViewScene } from './view-scene.ts'
 import { targetAt, type Target } from './target.ts'
 import { themeOf, type ThemeName } from './theme.ts'
 import type { Vec3 } from './line.ts'
+import { buildingOf, createRateCorner, createRenderControl } from './render-control.ts'
 import type { View } from './view-type.ts'
 
 export type { View }
@@ -417,6 +418,7 @@ export async function createView(
     light(undefined)
   }
 
+  const building = buildingOf(options.onbuilding)
   /** What the boxes are told besides the graph. */
   const boxes = techSync(tech, {
     state: () => state,
@@ -424,7 +426,7 @@ export async function createView(
     pins,
     floorPins,
     wake: () => (sync(), wake()),
-    waiting: (on) => options.onbuilding?.(on),
+    waiting: building.waiting,
   })
 
   /** Brings the scene up to date with the last state. */
@@ -646,15 +648,9 @@ export async function createView(
   }
 
   const flights = createFlightRun(poseNow, putAt, () => film?.adopt())
-  hud.fps(Math.round(app.ticker.FPS))
-  /** Since the frame rate was last written. */
-  let since = 0
+  const corner = createRateCorner(app.ticker, hud)
   app.ticker.add((ticker) => {
-    since += ticker.deltaMS
-    if (since >= 500) {
-      since = 0
-      hud.fps(Math.round(app.ticker.FPS))
-    }
+    corner.tick(ticker.deltaMS)
     hud.layout(app.screen.height, state?.inset ?? 0)
     graph.layout(app.screen.height)
     tilt.tick(ticker.deltaMS)
@@ -902,8 +898,10 @@ export async function createView(
   const api: View = {
     diagnose: (on) => graph.show(on),
     afterDraw: frames,
+    ...createRenderControl(app.canvas, record.steps, building, corner, (s) => api.setShape(s)),
     setShape(shape) {
       record.set(shape)
+      hud.untie(!!shape)
       if (!shape) return
       // what is held or lit stops as the recording starts
       drag.cancel()

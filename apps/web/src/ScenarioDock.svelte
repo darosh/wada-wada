@@ -1,6 +1,7 @@
 <script lang="ts">
   // The scenario panel, and what is there while it is closed: the run of a scenario, and the recorder.
-  import { parse, type RunResult } from '@wada-wada/scenario'
+  import { parse, type RunResult, type Scenario } from '@wada-wada/scenario'
+  import type { RenderHooks } from './render/renderer.ts'
   import { packText, unpackText } from './share/share.ts'
   import { onDestroy, tick, untrack } from 'svelte'
   import ScenarioPanel, { SPEEDS } from './ScenarioPanel.svelte'
@@ -23,8 +24,12 @@
     error: string
     /** Puts a message on the page, or takes it away when empty: how a run ended. */
     say: (message: string) => void
+    /** Renders the scenario as a video, and whether a render is on. */
+    onrender: () => void
+    rendering: boolean
   }
-  let { page, recorder, editing, theme, info, debug, error, say }: Props = $props()
+  let { page, recorder, editing, theme, info, debug, error, say, onrender, rendering }: Props =
+    $props()
 
   $effect(() => {
     const action = editing ? 'open editor' : 'close editor'
@@ -101,6 +106,19 @@
   /** The note of the page while a scenario runs or is recorded: one, or none. */
   export function notes() {
     return running ? [line] : recorded ? ['Recording a scenario'] : []
+  }
+
+  /** The scenario of the panel for a render: none when the panel is empty, or why it does not read. */
+  export function scenarioOf(): { scenario?: Scenario; problem?: string } {
+    if (!text.trim()) return {}
+    const parsed = parse(text)
+    if (parsed.ok) return { scenario: parsed.scenario }
+    return { problem: parsed.errors.map((e) => `line ${e.line}: ${e.message}`).join('\n') }
+  }
+
+  /** Acts out a scenario for a render of a video: its `run`, its `stop` and its waits are the render's. */
+  export function playRender(scenario: Scenario, hooks: RenderHooks, signal: AbortSignal) {
+    return play(scenario, { signal }, hooks)
   }
 
   function start() {
@@ -198,6 +216,8 @@
     {problem}
     {error}
     onrun={start}
+    onrender={() => onrender()}
+    {rendering}
     onshare={share}
     onrecord={record}
     onstop={() => running?.abort()}

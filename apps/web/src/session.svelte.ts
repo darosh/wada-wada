@@ -31,6 +31,7 @@ import {
   type RecordAction,
   type Progress,
   type Sandbox,
+  type SandboxOptions,
   type ScopeTarget,
   type OfflineEvent,
   type TakeEvent,
@@ -237,8 +238,25 @@ export class Session {
    * saved as always. Set by the app; a run has it as it is when it begins.
    */
   offline = false
+  /**
+   * The next run is a render of a video, stepped by the page: offline, in silence, with no takes of the code, and with no loop that
+   * asks what the patch does by the clock. The page asks for each frame: `advance` and `poll`.
+   */
+  render = false
+  #pollOnce: (() => Promise<boolean>) | undefined
   /** How far a render is, in seconds of the render, and where the takes that were asked for end. None when nothing renders. */
   rendering = $state<{ seconds: number; end?: number } | undefined>()
+  /** Renders a stepped run (`render`) up to that time, in seconds: where it is, at or one quantum after. */
+  advance(seconds: number) {
+    if (!this.#sandbox) throw new Error('nothing runs')
+    return this.#sandbox.advance(seconds)
+  }
+
+  /** Reads what the patch does, for a render, once: `live` is what it was at the time that the render is at. */
+  async poll() {
+    await this.#pollOnce?.()
+  }
+
   /** A render that ends, with its seconds. Set by the app. */
   onRendered?: (seconds: number) => void
   /** What to look at with a scope. Set by the app. */
@@ -569,6 +587,7 @@ export class Session {
 
   #halt() {
     this.rendering = undefined
+    this.#pollOnce = undefined
     this.#cancelAsk()
     this.#warming?.dispose()
     this.#warming = undefined
@@ -949,6 +968,23 @@ export class Session {
     this.#warming = this.loading = undefined
   }
 
+  /** What a run of the text is made with: the devices, the mix, and whether it is played, rendered offline, or stepped by the page. */
+  #sandboxOptions(source: string, silent: boolean, mix: SandboxOptions['mix']) {
+    const { render } = this
+    return {
+      sinks: this.#sinksOfGraph(),
+      input: this.#inputFor(source),
+      inputs: this.#inputsOfGraph(),
+      silent,
+      mix,
+      recorders: this.#recorders && !render,
+      offline: (this.offline && !silent) || render,
+      offlineStep: render,
+      offlineOutput: render,
+      ...this.#hosts(),
+    }
+  }
+
   /**
    * Call from a click, so that audio is allowed to start. `keep` leaves the old
    * graph on screen until the new one is there, for a run after an edit. `silent` sends
@@ -983,16 +1019,7 @@ export class Session {
       sandbox =
         this.#sandbox =
         this.#last =
-          createSandbox(source, {
-            sinks: this.#sinksOfGraph(),
-            input: this.#inputFor(source),
-            inputs: this.#inputsOfGraph(),
-            silent,
-            mix,
-            recorders: this.#recorders,
-            offline: this.offline && !silent,
-            ...this.#hosts(),
-          })
+          createSandbox(source, this.#sandboxOptions(source, silent, mix))
       sandbox.onTake((take) => this.onTake?.(take))
       sandbox.onOffline((event) => this.#rendered(sandbox!, event))
       this.instruments = [...sandbox.instruments]
@@ -1009,17 +1036,28 @@ export class Session {
       this.ready = true
       this.settling = false
       this.errors = this.#errorsOf(first)
-      while (this.#sandbox === sandbox) {
-        const live = await sandbox.live([...this.wanted(), ...this.watched])
+      /** Looks at what the patch does once. False when the run is over (it was started again). */
+      const box = sandbox
+      const poll = async (): Promise<boolean> => {
+        const live = await box.live([...this.wanted(), ...this.watched])
         if (live.version !== version) {
-          ;({ graph, version } = await sandbox.snapshot())
+          ;({ graph, version } = await box.snapshot())
           this.graph = this.#merged(graph)
           this.#learn(this.source!)
           this.#sendMix()
-          continue // the live values are keyed by the old graph
+          return poll() // the live values are keyed by the old graph
         }
-        if (await this.#restartForHosts(live.refused, again)) return
+        if (await this.#restartForHosts(live.refused, again)) return false
         this.#show(live)
+        return true
+      }
+      // a render asks for each frame itself, by `poll`
+      if (this.render) {
+        this.#pollOnce = poll
+        return
+      }
+      while (this.#sandbox === sandbox) {
+        if (!(await poll())) return
         await new Promise((r) => setTimeout(r, INTERVAL))
       }
     } catch (error) {

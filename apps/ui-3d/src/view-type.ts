@@ -26,6 +26,16 @@ export interface View {
    * size. None takes it back to the window. Pointer and camera go on as they are: the box is the view.
    */
   setShape(shape: { width: number; height: number; fps?: number } | undefined): void
+  /**
+   * Begins a render of the picture: the shape as `setShape` takes it, with `fps`, and the frames are made by hand (`renderFrame`)
+   * and not by the browser. What is built or routed in time slices is done at once, and the time of a frame is the frame's.
+   * Resolves when everything is built and settled.
+   */
+  beginRender(shape: { width: number; height: number }, fps: number): Promise<void>
+  /** Makes the next frame of a render (its time is the number of the frame over the rate), and gives the canvas that it is drawn in. */
+  renderFrame(): HTMLCanvasElement
+  /** Ends the render: the view draws by itself again, in the window. */
+  endRender(): void
   /** Calls back after each frame that is drawn, for a picture that is recorded to take exactly those. Gives the way to stop. */
   afterDraw(call: (frame: Frame) => void): () => void
   /** The graph of the frames is drawn in the picture: for a recording that is looked at for how it was drawn. */

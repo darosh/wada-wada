@@ -5,7 +5,7 @@ import { mixOf, stripMeta } from '@wada-wada/graph'
 import { splitFiles, trace } from '@wada-wada/trace'
 import { frame } from '../../src/frame.ts'
 import { readings } from '../../src/frame-readings.ts'
-import { offlineDriver, virtualTimers } from '../../src/frame-offline.ts'
+import { offlineDriver, offlineStepper, virtualTimers } from '../../src/frame-offline.ts'
 import { taps } from '../../src/frame-taps.ts'
 import { libraries } from '../../src/libraries.ts'
 import type { FrameLive, FrameState, Request } from '../../src/protocol.ts'
@@ -26,6 +26,7 @@ export async function connect(load?: (url: string) => Promise<unknown>) {
     taps,
     virtualTimers,
     offlineDriver,
+    offlineStepper,
   )
   const channel = new MessageChannel()
   port = channel.port1

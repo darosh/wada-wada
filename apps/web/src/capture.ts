@@ -119,7 +119,7 @@ function report(frames: readonly FrameInfo[], name: string, fps: number) {
 }
 
 /** The picture and the sound of a take, written to a file of its own as they come. */
-async function openVideo(canvas: HTMLCanvasElement, rate: number, fps: number) {
+export async function openVideo(canvas: HTMLCanvasElement, rate: number, fps: number) {
   const video = await getFirstEncodableVideoCodec(['avc', 'vp9'], {
     width: canvas.width,
     height: canvas.height,
@@ -139,7 +139,7 @@ async function openVideo(canvas: HTMLCanvasElement, rate: number, fps: number) {
 }
 
 /** A block of the sound, left and right alternating, as a buffer to encode. */
-function bufferOf(block: Float32Array, rate: number) {
+export function bufferOf(block: Float32Array, rate: number) {
   const length = block.length / 2
   const buffer = new AudioBuffer({ numberOfChannels: 2, length, sampleRate: rate })
   const left = buffer.getChannelData(0)

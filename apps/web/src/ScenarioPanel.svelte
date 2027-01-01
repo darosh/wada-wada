@@ -21,6 +21,10 @@
     /** The colour of an error, of the theme. */
     error: string
     onrun: () => void
+    /** Renders the scenario as a video. */
+    onrender: () => void
+    /** A render is on. */
+    rendering: boolean
     onshare: () => void
     onrecord: () => void
     onstop: () => void
@@ -35,6 +39,8 @@
     problem,
     error,
     onrun,
+    onrender,
+    rendering,
     onshare,
     onrecord,
     onstop,
@@ -79,6 +85,9 @@
     {#if running}
       <button class="go" data-scenario-run onclick={onstop}>Stop</button>
     {:else}
+      <button class="go" data-scenario-render disabled={rendering} onclick={onrender}>
+        Render
+      </button>
       <button class="go" data-scenario-run disabled={!text.trim()} onclick={onrun}>Run</button>
     {/if}
   </footer>

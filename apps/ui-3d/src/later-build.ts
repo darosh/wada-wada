@@ -2,6 +2,7 @@
 // slices, so that pictures are drawn between them and what animates on the page goes on: the one
 // who asked is told that it goes on, and a key that is pressed is answered at once.
 
+import { renderMode } from './render-mode.ts'
 import type { Steps } from './tech/steps.ts'
 
 /** How long a slice of work may take before a picture is let through, in ms. */
@@ -35,7 +36,7 @@ export function laterBuild({
     done(finished)
   }
   const slice = (steps: Steps) => {
-    const until = performance.now() + SLICE
+    const until = renderMode.unlimited ? Infinity : performance.now() + SLICE
     try {
       do {
         if (!wanted()) return end(false)

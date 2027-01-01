@@ -21,6 +21,9 @@ async function render(
   return {
     ready,
     go: async () => {
+      // as the driver does: the recorders are there, and what was asked before the render is posted, before it starts
+      await Promise.all(ready)
+      await new Promise((r) => setTimeout(r))
       const first = ctx.suspend(0)
       const done = ctx.startRendering()
       void done.catch(() => {})

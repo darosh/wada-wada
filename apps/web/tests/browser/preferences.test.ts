@@ -38,6 +38,7 @@ const all: Preferences = {
   midiFidelity: 0.8,
   shape: '9:16',
   videoFps: 60,
+  renderSeconds: 60,
   theme: 'night',
 }
 
@@ -128,4 +129,11 @@ test('a frame rate of a video is 30 or 60, and nothing else', () => {
   expect(recall(['night'])).toEqual({})
   localStorage.setItem('wada-wada:view', JSON.stringify({ videoFps: 60 }))
   expect(recall(['night'])).toEqual({ videoFps: 60 })
+})
+
+test('a render length that the menu does not offer is not taken', () => {
+  localStorage.setItem('wada-wada:view', JSON.stringify({ renderSeconds: 45 }))
+  expect(recall(['night'])).toEqual({})
+  localStorage.setItem('wada-wada:view', JSON.stringify({ renderSeconds: 120 }))
+  expect(recall(['night'])).toEqual({ renderSeconds: 120 })
 })

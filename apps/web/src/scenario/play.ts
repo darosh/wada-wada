@@ -8,6 +8,7 @@ import {
 } from '@wada-wada/scenario'
 import { tick } from 'svelte'
 import type { Workspace } from '../workspace.svelte.ts'
+import type { RenderHooks } from '../render/renderer.ts'
 import { workspaceTarget } from './target.ts'
 
 /** How long the player waits before each step, at speed 1. */
@@ -44,7 +45,12 @@ export function createPlayer(page: PlayerPage) {
     scratch = slot === undefined ? undefined : { slot, code: workspace.code }
   }
 
-  return async (scenario: Scenario, options: Pick<RunOptions, 'speed' | 'signal' | 'onLine'>) => {
+  return async (
+    scenario: Scenario,
+    options: Pick<RunOptions, 'speed' | 'signal' | 'onLine'>,
+    /** A render of a video: its `run` and `stop` are the render's, and a `wait` is on its clock. */
+    render?: RenderHooks,
+  ) => {
     let mine = false
     const newFile = () => {
       file(mine)
@@ -60,7 +66,7 @@ export function createPlayer(page: PlayerPage) {
     if (!inPlace) newFile()
     // the user is the one who runs it: it is heard
     workspace.silentAgent = false
-    const target = workspaceTarget(workspace, {
+    const made = workspaceTarget(workspace, {
       hooks: { user: true, newFile },
       async ui(action) {
         page.ui(action)
@@ -72,8 +78,24 @@ export function createPlayer(page: PlayerPage) {
         return why
       },
     })
+    const target = render
+      ? {
+          ...made,
+          act: async (input: Parameters<typeof made.act>[0]) => {
+            const action = (input.steps as { action: string }[])[0]?.action
+            if (action === 'run') await render.run()
+            else if (action === 'stop') render.stop()
+            else return await made.act(input)
+            return { ok: true as const, steps: [{ ok: true }] }
+          },
+        }
+      : made
     try {
-      return await run(scenario, target, { ...options, pause: PAUSE })
+      return await run(
+        scenario,
+        target as typeof made,
+        render ? { ...options, sleep: render.sleep } : { ...options, pause: PAUSE },
+      )
     } finally {
       if (scratch && page.slot() === scratch.slot) scratch.code = workspace.code
     }

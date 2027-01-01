@@ -33,7 +33,7 @@ import {
 import { frame } from './frame.ts'
 import { readings } from './frame-readings.ts'
 import { taps } from './frame-taps.ts'
-import { offlineDriver, virtualTimers } from './frame-offline.ts'
+import { offlineDriver, offlineStepper, virtualTimers } from './frame-offline.ts'
 import { libraries } from './libraries.ts'
 import { DEFAULT_LIBRARIES, librariesFor, type Libraries } from './library-registry.ts'
 import { allows, cspOf, DEFAULT_POLICY, lineFor, parsePolicy, type PolicyLine } from './policy.ts'
@@ -50,6 +50,7 @@ import type {
   RecordReply,
   Request,
   TakeEvent,
+  OfflineAdvanced,
   OfflineEvent,
 } from './protocol.ts'
 
@@ -63,6 +64,7 @@ export type {
   RecordAction,
   RecordReply,
   TakeEvent,
+  OfflineAdvanced,
   OfflineEvent,
 }
 
@@ -218,6 +220,8 @@ export interface Sandbox {
   streamRecord(node: string, action: RecordAction): Promise<RecordReply>
   /** Hears the takes that recorders of the code finish. Returns what stops listening. */
   onTake(listener: (take: TakeEvent) => void): () => void
+  /** Renders a stepped render (`offlineStep`) up to `seconds`: answers where it is, at or one quantum after. */
+  advance(seconds: number): Promise<OfflineAdvanced>
   /** Hears how a render goes (`offline`). Returns what stops listening. */
   onOffline(listener: (event: OfflineEvent) => void): () => void
   /** Starts a take of a recorder of the code, or ends the ones that are on. Says why not. */
@@ -297,6 +301,10 @@ export interface SandboxOptions {
   offline?: boolean
   /** How long a render may be, in seconds. Default 600. */
   offlineLimit?: number
+  /** The page steps the render (`advance`) instead of it running by itself. Takes the place of waiting for `onOffline`. */
+  offlineStep?: boolean
+  /** With `offlineStep`: the output of the render is taken by the frame (`record('drain')`), and is nothing in the graph. */
+  offlineOutput?: boolean
   /**
    * CSS custom properties (`--text`) that the page of the frame has: the colours of the app, which the panels that are
    * drawn there for a module take, so that the app is the one place that says them.
@@ -322,7 +330,7 @@ const text = (fn: unknown) => String(fn).replaceAll('</script', '<\\/script')
 const page = (
   csp: string,
 ) => `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}">
-<script>(${text(frame)})((url) => import(url), ${text(libraries)}, ${text(mixOf)}, ${text(readings)}, ${text(taps)}, ${text(virtualTimers)}, ${text(offlineDriver)})</script>`
+<script>(${text(frame)})((url) => import(url), ${text(libraries)}, ${text(mixOf)}, ${text(readings)}, ${text(taps)}, ${text(virtualTimers)}, ${text(offlineDriver)}, ${text(offlineStepper)})</script>`
 
 /**
  * The code of a document traced, with what is known of it before it runs. `ids` for a text
@@ -706,6 +714,8 @@ export function createSandbox(
     recorders = true,
     offline,
     offlineLimit,
+    offlineStep,
+    offlineOutput,
     vars,
     keep,
   }: SandboxOptions = {},
@@ -973,6 +983,8 @@ export function createSandbox(
           recorders: takesOn,
           offline,
           offlineLimit,
+          offlineStep,
+          offlineOutput,
           mix: mixed,
           vars,
         },
@@ -1144,6 +1156,7 @@ export function createSandbox(
       host.takes.add(listener)
       return () => host.takes.delete(listener)
     },
+    advance: (seconds) => ask<OfflineAdvanced>({ type: 'offlineAdvance', seconds }),
     onOffline: (listener) => {
       host.renders.add(listener)
       return () => host.renders.delete(listener)

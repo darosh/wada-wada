@@ -395,7 +395,7 @@ test('pictures of what plays, with their names', async () => {
   await show('scope')
   expect(view.annotations()).toContain('wave')
   await page.screenshot({ path: '__screenshots__/analyser.png' })
-  // a click on the marks on top changes the mode, which no code has
+  // a click on the marks on top changes the mode: no code has it, so the app is told to keep it in the @wada block
   const { x, y } = view.locate('scope')!
   const left = view.locate('buf')!
   const radius = (x - left.x) * (NODE.radius / Math.sqrt(3))
@@ -408,7 +408,7 @@ test('pictures of what plays, with their names', async () => {
   await frames(3)
   expect(view.annotations()).toContain('spectrum')
   await page.screenshot({ path: '__screenshots__/analyser-spectrum.png' })
-  expect(onprop).not.toHaveBeenCalled()
+  expect(onprop).toHaveBeenCalledExactlyOnceWith('scope', 'mode', 'spectrum')
   view.destroy()
   expect(warnings).not.toHaveBeenCalled()
 })

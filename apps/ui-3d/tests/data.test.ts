@@ -91,8 +91,8 @@ test('an analyser keeps its mode while it is read again', () => {
   expect(analyser.read(analysed, turned)!.mode).toBe('spectrum')
   expect(analyser.shapes(first, look).length).toBeGreaterThan(0)
   expect(analyser.shapes(turned, look).length).toBeGreaterThan(0)
-  // the mode is of the view: it is not written to the code
-  expect(analyser.props).not.toContain('mode')
+  // the mode is not in the code: it is a prop that the app keeps in the @wada block
+  expect(analyser.props).toContain('mode')
 })
 
 test('the properties of an analyser stay what the browser takes', () => {
