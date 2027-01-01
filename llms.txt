@@ -1,0 +1,7 @@
+# wada-wada
+
+A browser tool in which a JavaScript file that builds Web Audio nodes is also a node graph: edits to the graph change the code.
+
+If you are an AI agent that can run JavaScript in this page: it has `window.wada`, with `describe`, `snapshot`, `act`, `query`, `optimize`, `observe` and `check`. `optimize` turns notes into short mini-notation and the `act` step `importMidi` writes a MIDI file as clips; mini-notation is told at https://github.com/darosh/wada-wada/blob/main/packages/runtime/README.md#mini-notation. Call `await window.wada.describe()` first: it gives `formatUrl`, the address of the file format (read it: https://raw.githubusercontent.com/darosh/wada-wada/main/FILE_FORMAT.md), and the tools. Runs you start are silent by default, and `observe` and `check` give numbers (peak, level, clipping, stereo, bands) in place of hearing.
+
+Full description: https://github.com/darosh/wada-wada/blob/main/AGENT_API.md

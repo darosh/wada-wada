@@ -1,0 +1,1 @@
+export{t as conf,n as language}from"./typescript-D_l5MkG4.js";
