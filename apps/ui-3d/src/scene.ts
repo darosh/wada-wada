@@ -70,6 +70,9 @@ const cross = (a: Vec3, b: Vec3): Vec3 => [
 /** How far along an axis a place in the plane is. */
 const along = (x: number, y: number, [a, b]: Vec3) => x * a + y * b
 
+/** Whether a turn of the camera is no turn: it looks straight down at the floors. */
+const straight = ({ x, y, z }: { x: number; y: number; z: number }) => Math.hypot(x, y, z) < 1e-3
+
 export class Scene implements ViewScene {
   readonly root = new Container3D()
   #kit: Kit
@@ -742,7 +745,12 @@ export class Scene implements ViewScene {
    */
   orient({ x, y, z, w }: { x: number; y: number; z: number; w: number }) {
     const last = this.#turn
-    if (Math.hypot(x - last.x, y - last.y, z - last.z, w - last.w) < 2e-3) return
+    // a turn that ends just short of the quarter of a degree would leave the nodes lying, or standing, as the camera was
+    if (
+      Math.hypot(x - last.x, y - last.y, z - last.z, w - last.w) < 2e-3 &&
+      straight(last) === straight({ x, y, z })
+    )
+      return
     this.#turn = { x, y, z, w }
     this.#turnNodes(true)
   }
@@ -792,8 +800,7 @@ export class Scene implements ViewScene {
    */
   upright(id: string) {
     const turned = (this.#facing.get(id)?.value ?? 0) > 1 - 1e-3
-    const { x, y, z } = this.#turn
-    return turned || Math.hypot(x, y, z) < 1e-3
+    return turned || straight(this.#turn)
   }
 
   /** Gives each mesh its shape and look, for the way of drawing and the selection. */
