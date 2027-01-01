@@ -281,6 +281,8 @@ export const AUTOPILOT = {
 export const CAMERA = {
   /** While recording, the hand at the camera (pan, wheel, tilt) is followed by a gimbal: about this many ms for the camera to come to where it asked. 0 is no gimbal. */
   gimbal: 350,
+  /** The flight of a double click back to the first sight, in ms: by hand, and while the camera is recorded. */
+  home: { ms: 700, recorded: 1400 },
   /** The field of view, in degrees, when tilted. */
   fov: 24,
   /** From straight above it is this narrow, as good as orthographic, and it widens to `fov` over the first `fovUntil` degrees of tilt. */

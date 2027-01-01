@@ -47,6 +47,7 @@ export const HOTKEYS: HotkeyGroup[] = [
       },
       { keys: ['Shift+Scroll'], what: 'A floor up or down' },
       { keys: ['Scroll'], what: 'Zoom' },
+      { keys: ['Double click'], what: 'Camera reset' },
       { keys: ['Shift+Drag'], what: 'Turn and tilt the camera' },
       { keys: ['Shift+Up', 'Shift+Down'], what: 'Tilt the camera' },
       { keys: ['Mod+Arrows'], what: 'Move the camera along the screen and the floor' },

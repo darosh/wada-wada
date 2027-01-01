@@ -256,7 +256,11 @@ export async function createView(
     lens: lensNow,
     gimbal,
     currentFloor,
-    steer: () => film?.adopt(),
+    steer: () => {
+      // the hand takes the camera from a flight
+      flights.cancel()
+      film?.adopt()
+    },
     recorded: () => !!record.shape,
     wake: () => wake(),
   })
@@ -506,6 +510,36 @@ export async function createView(
   /** The tilt goes where it is asked: with a gimbal while recording, else in the time of `MOTION.tilt`. */
   const steerTilt = (degrees: number) =>
     record.shape ? tilt.follow(degrees, CAMERA.gimbal) : tilt.to(degrees, MOTION.tilt)
+
+  /**
+   * Back to the first sight: straight from above, not turned, all nodes in view. The camera flies
+   * there and is then the hand's again at once, and slower while it is recorded, as a shot.
+   */
+  function homeCamera() {
+    if (!orbit) return
+    film?.adopt()
+    gimbal.drop()
+    const { x, y, distance } = framing()
+    placed.set(x, y, distance)
+    reach.max = distance * CAMERA.farthest
+    flights.flyTo(
+      {
+        x,
+        y,
+        z: floorZ.target,
+        reach: distance,
+        tilt: 0,
+        // the nearest way round to no turn
+        yaw: Math.round(yaw.target / 360) * 360,
+      },
+      record.shape ? CAMERA.home.recorded : CAMERA.home.ms,
+    )
+    wake()
+  }
+  // a double click on the background, and not on a node, a cable or the legend
+  app.canvas.addEventListener('dblclick', (event) => {
+    if (!underAt(place(event))) homeCamera()
+  })
 
   const panel = createPanel(element, {
     tilt: (degrees) => {
@@ -793,7 +827,7 @@ export async function createView(
   }
 
   // the DOM's events: a press on a node does not reach the view's own
-  const place = ({ clientX, clientY }: PointerEvent) => {
+  const place = ({ clientX, clientY }: { clientX: number; clientY: number }) => {
     const box = app.canvas.getBoundingClientRect()
     return { x: clientX - box.left, y: clientY - box.top }
   }
