@@ -20,6 +20,8 @@ export interface RecordingNow {
   fps: () => FrameRate
   /** Recorders of the code make takes. */
   recorders: () => boolean
+  /** Play renders the code offline. */
+  offline: () => boolean
 }
 
 /** Call while a component starts: it makes effects. */
@@ -46,6 +48,11 @@ export function setupRecording(session: Session, now: RecordingNow) {
   $effect(() => {
     session.recorders = now.recorders()
   })
+  // a run begins as the switch is when it begins; a change does not touch the one that plays
+  $effect(() => {
+    session.offline = now.offline()
+  })
+  session.onRendered = (seconds) => recording.tell(`rendered ${Math.round(seconds)} s offline`)
   $effect(() => recording.sign.update(session.live))
   // a shape that is chosen while a take is armed is the one that it gets
   $effect(() => {

@@ -199,6 +199,8 @@
   let flowFx = $state(kept.flowFx ?? false)
   /** Recorders of the code make takes: off while the sound is set, before it is to be kept. */
   let recorderOn = $state(kept.recorder ?? true)
+  /** Play renders the code offline: faster than real time, silent, with the takes of its recorders. */
+  let offlineOn = $state(kept.offline ?? false)
   let autopilotSelects = $state(kept.autopilotSelects ?? true)
   let exclusiveSolo = $state(kept.exclusiveSolo ?? true)
   let agentSilent = $state(kept.silentAgent ?? true)
@@ -264,6 +266,7 @@
       autopilot,
       flowFx,
       recorder: recorderOn,
+      offline: offlineOn,
       autopilotSelects,
       exclusiveSolo,
       silentAgent: agentSilent,
@@ -291,6 +294,7 @@
     shape: () => shape,
     fps: () => videoFps,
     recorders: () => recorderOn,
+    offline: () => offlineOn,
   })
   // a take that is looked at for how it was drawn has the graph of its frames in the picture
   $effect(() => view3d?.diagnose(recording.framed && diagnose))
@@ -950,6 +954,7 @@
     autopilot: () => (autopilot = !autopilot),
     flowFx: () => (flowFx = !flowFx),
     recorder: () => (recorderOn = !recorderOn),
+    offline: () => (offlineOn = !offlineOn),
     autopilotSelects: () => (autopilotSelects = !autopilotSelects),
     showAgent: () => (showAgent = !showAgent),
     exclusiveSolo: () => (exclusiveSolo = !exclusiveSolo),
@@ -1020,6 +1025,7 @@
           autopilot,
           flowFx,
           recorder: recorderOn,
+          offline: offlineOn,
           autopilotSelects,
           showAgent,
           exclusiveSolo,
@@ -1459,7 +1465,13 @@
 <SecurityLayer {session} />
 <WamLayer {session} onsave={(node, state) => workspace.apply({ type: 'setState', node, state })} />
 
-<RecordingSign {recording} {shape} takes={recording.sign.takes} left={(editing ? panel : 0) + 56} />
+<RecordingSign
+  {recording}
+  {shape}
+  takes={recording.sign.takes}
+  offline={session.rendering}
+  left={(editing ? panel : 0) + 56}
+/>
 
 {#if showHotkeys}
   <HotkeysPanel onclose={() => (showHotkeys = false)} />

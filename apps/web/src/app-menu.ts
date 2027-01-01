@@ -36,6 +36,7 @@ export type Flag =
   | 'autopilot'
   | 'flowFx'
   | 'recorder'
+  | 'offline'
   | 'autopilotSelects'
   | 'showAgent'
   | 'exclusiveSolo'
@@ -222,6 +223,7 @@ function runMenu(s: MenuState, a: MenuActions): MenuItem {
       },
       check(s, a, 'flowFx', 'Flow FX', 'X'),
       check(s, a, 'recorder', 'Recorder'),
+      check(s, a, 'offline', 'Offline recording'),
       check(s, a, 'autopilot', 'Play autopilot', 'A'),
       check(s, a, 'autopilotSelects', 'Autopilot selects nodes'),
       { kind: 'rule' },

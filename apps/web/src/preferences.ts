@@ -26,6 +26,8 @@ export interface Preferences {
   flowFx: boolean
   /** Recorders of the code make takes. */
   recorder: boolean
+  /** Play renders the code offline, on the time of the render: see `Session.offline`. */
+  offline: boolean
   /** The autopilot selects the nodes that it films. */
   autopilotSelects: boolean
   /** A solo that is switched on takes the place of the others. */
@@ -74,6 +76,7 @@ export function recall(themes: readonly string[]): Partial<Preferences> {
       'autopilot',
       'flowFx',
       'recorder',
+      'offline',
       'autopilotSelects',
       'exclusiveSolo',
       'silentAgent',

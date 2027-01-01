@@ -33,6 +33,7 @@ import {
 import { frame } from './frame.ts'
 import { readings } from './frame-readings.ts'
 import { taps } from './frame-taps.ts'
+import { offlineDriver, virtualTimers } from './frame-offline.ts'
 import { libraries } from './libraries.ts'
 import { DEFAULT_LIBRARIES, librariesFor, type Libraries } from './library-registry.ts'
 import { allows, cspOf, DEFAULT_POLICY, lineFor, parsePolicy, type PolicyLine } from './policy.ts'
@@ -49,6 +50,7 @@ import type {
   RecordReply,
   Request,
   TakeEvent,
+  OfflineEvent,
 } from './protocol.ts'
 
 export type {
@@ -61,6 +63,7 @@ export type {
   RecordAction,
   RecordReply,
   TakeEvent,
+  OfflineEvent,
 }
 
 export interface Snapshot extends FrameStatus {
@@ -215,6 +218,8 @@ export interface Sandbox {
   streamRecord(node: string, action: RecordAction): Promise<RecordReply>
   /** Hears the takes that recorders of the code finish. Returns what stops listening. */
   onTake(listener: (take: TakeEvent) => void): () => void
+  /** Hears how a render goes (`offline`). Returns what stops listening. */
+  onOffline(listener: (event: OfflineEvent) => void): () => void
   /** Starts a take of a recorder of the code, or ends the ones that are on. Says why not. */
   recorderTake(node: string, action: 'start' | 'stop', name?: string): Promise<string | undefined>
   /**
@@ -286,6 +291,13 @@ export interface SandboxOptions {
   /** Recorders of the code make takes. Default yes; see `setRecorders`. */
   recorders?: boolean
   /**
+   * The code is rendered, not played: its context is an offline one, its timers run on the time of the render, nothing is heard.
+   * `onOffline` says how it goes. Takes of recorders come as always, `onTake`.
+   */
+  offline?: boolean
+  /** How long a render may be, in seconds. Default 600. */
+  offlineLimit?: number
+  /**
    * CSS custom properties (`--text`) that the page of the frame has: the colours of the app, which the panels that are
    * drawn there for a module take, so that the app is the one place that says them.
    */
@@ -310,7 +322,7 @@ const text = (fn: unknown) => String(fn).replaceAll('</script', '<\\/script')
 const page = (
   csp: string,
 ) => `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}">
-<script>(${text(frame)})((url) => import(url), ${text(libraries)}, ${text(mixOf)}, ${text(readings)}, ${text(taps)})</script>`
+<script>(${text(frame)})((url) => import(url), ${text(libraries)}, ${text(mixOf)}, ${text(readings)}, ${text(taps)}, ${text(virtualTimers)}, ${text(offlineDriver)})</script>`
 
 /**
  * The code of a document traced, with what is known of it before it runs. `ids` for a text
@@ -436,6 +448,8 @@ interface Frame {
   tapped: boolean
   /** Who hears the takes of recorders of the code. */
   takes: Set<(take: TakeEvent) => void>
+  /** Who hears how a render goes. */
+  renders: Set<(event: OfflineEvent) => void>
   /** A recorder was made in it: ending it waits for the takes to be sent. */
   recorded: boolean
   ready: Promise<void>
@@ -474,6 +488,7 @@ function createFrame(csp: string, shared: boolean): Frame {
   let answered: () => void
   const ready = new Promise<void>((resolve) => (answered = resolve))
   const takes: Frame['takes'] = new Set()
+  const renders: Frame['renders'] = new Set()
   port.addEventListener('message', ({ data }) => {
     // a take or a recorder is told by the frame as it happens, and answers nothing
     if (data.event === 'take') {
@@ -482,6 +497,10 @@ function createFrame(csp: string, shared: boolean): Frame {
     }
     if (data.event === 'recorder') {
       frame.recorded = true
+      return
+    }
+    if (data.event === 'offline') {
+      for (const listener of renders) listener(data as OfflineEvent)
       return
     }
     if (data.id === 0) answered()
@@ -502,6 +521,7 @@ function createFrame(csp: string, shared: boolean): Frame {
     port,
     waiting,
     takes,
+    renders,
     recorded: false,
     nextId: 0,
     runs: 0,
@@ -684,6 +704,8 @@ export function createSandbox(
     silent = false,
     mix,
     recorders = true,
+    offline,
+    offlineLimit,
     vars,
     keep,
   }: SandboxOptions = {},
@@ -748,11 +770,13 @@ export function createSandbox(
     layout()
     const leave = () => {
       host.takes.clear()
+      host.renders.clear()
       // one that did not answer is stuck, and one with the origin of the page is not shared
       if (reason || warmup || shared || !(keep || host.tapped)) host.remove()
       else host.park()
     }
-    if (reason || !host.recorded) return leave()
+    // a render that is left is not finished: its takes are never begun or ended, and nothing of them is saved
+    if (reason || !host.recorded || offline) return leave()
     // takes that are on are ended and sent first: the frame says so when they are
     const id = ++host.nextId
     const done = new Promise<void>((resolve) => {
@@ -947,6 +971,8 @@ export function createSandbox(
           inputs,
           silent,
           recorders: takesOn,
+          offline,
+          offlineLimit,
           mix: mixed,
           vars,
         },
@@ -1117,6 +1143,10 @@ export function createSandbox(
     onTake: (listener) => {
       host.takes.add(listener)
       return () => host.takes.delete(listener)
+    },
+    onOffline: (listener) => {
+      host.renders.add(listener)
+      return () => host.renders.delete(listener)
     },
     recorderTake: async (node, action, name) => {
       const key = graph.nodes.find((n) => n.id === node)?.key

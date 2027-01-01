@@ -5,6 +5,7 @@ import { mixOf, stripMeta } from '@wada-wada/graph'
 import { splitFiles, trace } from '@wada-wada/trace'
 import { frame } from '../../src/frame.ts'
 import { readings } from '../../src/frame-readings.ts'
+import { offlineDriver, virtualTimers } from '../../src/frame-offline.ts'
 import { taps } from '../../src/frame-taps.ts'
 import { libraries } from '../../src/libraries.ts'
 import type { FrameLive, FrameState, Request } from '../../src/protocol.ts'
@@ -17,7 +18,15 @@ const waiting = new Map<number, (value: unknown) => void>()
 
 /** The frame listens to the page once, and patches the audio classes of it: do it once per file. */
 export async function connect(load?: (url: string) => Promise<unknown>) {
-  frame(load ?? ((url) => import(/* @vite-ignore */ url)), libraries, mixOf, readings, taps)
+  frame(
+    load ?? ((url) => import(/* @vite-ignore */ url)),
+    libraries,
+    mixOf,
+    readings,
+    taps,
+    virtualTimers,
+    offlineDriver,
+  )
   const channel = new MessageChannel()
   port = channel.port1
   port.addEventListener('message', ({ data }) => waiting.get(data.id)?.(data.value))

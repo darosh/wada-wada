@@ -45,6 +45,18 @@ export interface RecordReply {
   error?: string
 }
 
+/** How a render goes (`offline`), said by the frame as it happens, with no request. */
+export interface OfflineEvent {
+  event: 'offline'
+  /** `refused`: nothing was rendered, or it could not end, and `reasons` say why. */
+  phase: 'rendering' | 'done' | 'refused'
+  /** How far the render is, in seconds of the render. */
+  seconds: number
+  /** Where the takes that were asked for end, in seconds, when there are any. */
+  end?: number
+  reasons?: string[]
+}
+
 /** A take of a recorder of the code, finished: the page saves it. The frame sends it as it comes, with no request. */
 export interface TakeEvent {
   event: 'take'
@@ -88,6 +100,10 @@ export type Request =
       silent: boolean
       /** Recorders of the code make takes. Default yes. */
       recorders?: boolean
+      /** The code is rendered, not played: see `OfflineEvent`. */
+      offline?: boolean
+      /** How long a render may be, in seconds. Default 600. */
+      offlineLimit?: number
       /** What is muted and soloed from the start, by node key. */
       mix: Mix
       /** CSS custom properties for the page of the frame, which the panels of a module are drawn with. */

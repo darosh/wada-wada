@@ -3,6 +3,7 @@
   `recorder` takes what a node plays. Every take is a file of its own (FLAC in the app, WAV in a
   page of its own), takes can overlap, and each starts and ends on an exact frame.
   The recorders are nodes: click one to start a take, and again to end it and save it.
+  Run > Offline recording renders this script without waiting for its 8 seconds, and without sound.
 */
 import { Clock, play, recorder } from 'https://darosh.github.io/wada-wada/runtime.min.js'
 

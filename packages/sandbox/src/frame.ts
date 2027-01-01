@@ -19,6 +19,7 @@ import type {
 } from '@wada-wada/graph'
 import type { readings } from './frame-readings.ts'
 import type { taps } from './frame-taps.ts'
+import type { offlineDriver, virtualTimers } from './frame-offline.ts'
 import type { Host, libraries } from './libraries.ts'
 import type { LibrarySource } from './library-registry.ts'
 import type {
@@ -34,6 +35,7 @@ import type {
   Request,
   ScopeRequest,
   TakeEvent,
+  OfflineEvent,
 } from './protocol.ts'
 import type { Recorder, Taken } from '@wada-wada/runtime'
 
@@ -43,6 +45,8 @@ export function frame(
   routes: typeof mixOf,
   makeReadings: typeof readings,
   makeTaps: typeof taps,
+  makeTimers: typeof virtualTimers,
+  drive: typeof offlineDriver,
 ): void {
   const global = window as any
   // how the frame hides media elements from a warm-up, and shows them again
@@ -55,9 +59,50 @@ export function frame(
   const playing = new Set<HTMLMediaElement>()
   // set by the run, which comes before any user code
   let warmup = false
+  /** The run is a render: offline contexts, and timers on the time of the render. */
+  let offline = false
+  let virtual = makeTimers()
+  /** Ids of virtual timers, apart from those of the browser's. */
+  const VIRTUAL_ID = 1_000_000_000
+  /** What an offline run is refused for, with where: said together when it is over. */
+  const offlineRefusals: string[] = []
+  /** The render of this run that is going on: a new run or a reset ends it. */
+  let render = 0
+  /** The blob of the code of the document, which the line of a call is looked for in. */
+  let codeUrl = ''
+  /** The render has begun: a refusal now ends it. */
+  let rendering = false
+  /** `(line N)` of the call of the document that is running, as its stack says; empty when nothing of the document is in it. */
+  const where = () => {
+    for (const line of (new Error().stack ?? '').split('\n')) {
+      const found = /(blob:\S+?):(\d+):\d+\)?$/.exec(line.trim())
+      if (found && found[1] === codeUrl) return ` (line ${found[2]})`
+    }
+    return ''
+  }
+  /**
+   * What cannot be rendered offline, when the document calls it: said with its line, once. Calls of libraries by themselves are left
+   * alone. Says whether it was refused.
+   */
+  const refuse = (what: string) => {
+    if (!offline || warmup) return false
+    const at = where()
+    if (!at) return false
+    const reason = `${what} is not rendered offline${at}`
+    if (!offlineRefusals.includes(reason)) offlineRefusals.push(reason)
+    // from a timer, in the middle of the render
+    if (rendering) {
+      render++
+      rendering = false
+      say({ phase: 'refused', seconds: 0, reasons: [...offlineRefusals] })
+    }
+    return true
+  }
   // before anything is patched: how a context really is, and how to hold it
   const nativeState = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state')!.get!
   const nativeSuspend = AudioContext.prototype.suspend
+  const nativeOfflineSuspend = OfflineAudioContext.prototype.suspend
+  const nativeOfflineResume = OfflineAudioContext.prototype.resume
   const nativeResume = AudioContext.prototype.resume
   const nativeClose = AudioContext.prototype.close
   // `around` is set for a call that makes a node, `made` counts the nodes made
@@ -429,6 +474,8 @@ export function frame(
     made: number
     /** It has run: the browser let it start. */
     started?: boolean
+    /** An offline context of a render, which looks like an `AudioContext` to the code. */
+    offline?: boolean
     /** The code suspended it, so its silence is wanted. */
     held?: boolean
     /** How far the audio clock was behind real time when it was first seen running. */
@@ -1292,6 +1339,7 @@ export function frame(
   if (getUserMedia) {
     // the code asks as it would anywhere: the device it gets is the one that the user chose for that call
     mediaDevices.getUserMedia = async (constraints?: MediaStreamConstraints) => {
+      if (refuse('getUserMedia')) throw new DOMException('not rendered offline', 'NotAllowedError')
       const call = inputCalls++
       const stream = await open(constraints, inputNames[call])
       streamCalls.set(stream, call)
@@ -1336,8 +1384,46 @@ export function frame(
       sinks = []
     } else sinks[index] = device
   }
+  /** Where the limit of a render is, in seconds. */
+  let offlineLimit = 600
+  /**
+   * The context of a render: an `OfflineAudioContext` that has what code asks of an `AudioContext` (it is running, it has no
+   * latency, `resume`, `suspend` and `close` answer). The driver steps it with the browser's own methods. Another one is refused.
+   */
+  const makeOfflineContext = (args: unknown[], plain: boolean) => {
+    const refused = contexts.some((c) => c.offline)
+    if (refused) refuse('a second AudioContext')
+    else if (args[0] !== undefined || !plain)
+      refuse('an AudioContext with options, or a subclass of it,')
+    const context = new OfflineAudioContext({
+      numberOfChannels: 2,
+      length: refused ? 44100 : Math.round(offlineLimit * 44100),
+      sampleRate: 44100,
+    }) as any
+    context.resume = () => Promise.resolve()
+    context.suspend = () => Promise.resolve()
+    context.close = () => Promise.resolve()
+    for (const [name, value] of Object.entries({
+      state: 'running',
+      baseLatency: 0,
+      outputLatency: 0,
+    }))
+      Object.defineProperty(context, name, { get: () => value })
+    contexts.push({
+      context,
+      tap: createAnalyser.call(context),
+      site: site(),
+      made: performance.now(),
+      stops: [],
+      started: true,
+      offline: true,
+    })
+    version++
+    return context
+  }
   const AudioContextProxy: typeof AudioContext = new Proxy(NativeContext, {
     construct(target, args, newTarget) {
+      if (offline && !warmup) return makeOfflineContext(args, newTarget === AudioContextProxy)
       // not for a subclass, nor with options of its own
       const ready =
         !warmup && !silent && !args[0] && newTarget === AudioContextProxy ? pooled() : undefined
@@ -1757,32 +1843,59 @@ export function frame(
   })
 
   // timers keep the site that was active when they were set up
-  for (const name of ['setTimeout', 'setInterval']) {
+  for (const name of ['setTimeout', 'setInterval'] as const) {
     const original = global[name].bind(window)
     global[name] = (callback: (...a: unknown[]) => unknown, ...rest: unknown[]) => {
       const captured = stack.slice(-1)
-      const id: number = original(
-        (...args: unknown[]) => {
-          if (name === 'setTimeout') timers.delete(id)
-          const previous = stack.splice(0, stack.length, ...captured)
-          inTimer++
-          try {
-            return callback(...args)
-          } finally {
-            inTimer--
-            stack.splice(0, stack.length, ...previous)
-          }
-        },
-        ...rest,
-      )
-      timers.add(id)
+      const wrapped = (...args: unknown[]) => {
+        if (name === 'setTimeout') timers.delete(id)
+        const previous = stack.splice(0, stack.length, ...captured)
+        inTimer++
+        try {
+          return callback(...args)
+        } catch (error) {
+          // in a render the driver is the caller, and a throw would end it
+          if (!offline) throw error
+          fail(error)
+        } finally {
+          inTimer--
+          stack.splice(0, stack.length, ...previous)
+        }
+      }
+      // in a render the time is the render's
+      const id: number = offline
+        ? VIRTUAL_ID + virtual[name](wrapped, ...(rest as [number?, ...unknown[]]))
+        : original(wrapped, ...rest)
+      if (!offline) timers.add(id)
       return id
     }
   }
+  for (const [name, original] of [
+    ['clearTimeout', window.clearTimeout.bind(window)],
+    ['clearInterval', window.clearInterval.bind(window)],
+  ] as const)
+    global[name] = (id?: number) => {
+      if (typeof id === 'number' && id >= VIRTUAL_ID) virtual.clear(id - VIRTUAL_ID)
+      else original(id)
+    }
   HTMLMediaElement.prototype.play = function () {
+    if (refuse('a media element')) return Promise.resolve()
     playing.add(this)
     return nativePlay.call(this)
   }
+  // nothing of the page is drawn in a render, and no one is there to play
+  const nativeFrame = window.requestAnimationFrame.bind(window)
+  window.requestAnimationFrame = (callback: FrameRequestCallback) =>
+    refuse('requestAnimationFrame') ? 0 : nativeFrame(callback)
+  const patchMidi = () => {
+    const nativeMidi = (navigator as any).requestMIDIAccess?.bind(navigator)
+    if (!nativeMidi) return
+    ;(navigator as any).requestMIDIAccess = (options?: unknown) =>
+      refuse('requestMIDIAccess')
+        ? Promise.reject(new DOMException('not rendered offline', 'NotAllowedError'))
+        : nativeMidi(options)
+  }
+  patchMidi()
 
   const fail = (error: any) => errors.push(String(error?.stack ?? error?.message ?? error))
   addEventListener('error', (e) => fail(e.error ?? e.message))
@@ -2366,8 +2479,11 @@ export function frame(
     for (const element of playing) element.pause()
     playing.clear()
     global.speechSynthesis?.cancel()
-    for (const { context } of contexts)
-      if (context.state !== 'closed') void nativeClose.call(context).catch(() => {})
+    // a render that goes on is left: its context is not closed (it is not an AudioContext), it is only dropped
+    render++
+    global.__wadaOffline = undefined
+    for (const { context, offline: rendered } of contexts)
+      if (!rendered && context.state !== 'closed') void nativeClose.call(context).catch(() => {})
     for (const map of [variables, nodes, edges, homes, latest, kept, meters, scopes, ears, pairs])
       map.clear()
     for (const map of [instruments, voices, clips, voiced, firstCalled, files, madeBy]) map.clear()
@@ -2409,6 +2525,11 @@ export function frame(
     inputCalls = 0
     silent = request.silent
     global.__wadaRecording = request.recorders !== false
+    offline = request.offline === true && !request.warmup
+    offlineLimit = request.offlineLimit ?? 600
+    virtual = makeTimers()
+    offlineRefusals.length = 0
+    if (offline) armRender()
     mix = request.mix
     // the colours of the app, for the panels that a module is given
     for (const [name, value] of Object.entries(request.vars ?? {}))
@@ -2431,9 +2552,87 @@ export function frame(
     let { code } = request
     code = await withLibraries(code, request.libraries)
     loading = true
-    await load(blobUrl(code)).catch(fail)
+    codeUrl = blobUrl(code)
+    rendering = false
+    await load(codeUrl).catch(fail)
     loading = false
+    if (offline) startRender()
     return state()
+  }
+
+  /** What the recorders of the render's context have told: when they are ready, and the takes that they were asked for. */
+  const asked = {
+    ready: [] as Promise<unknown>[],
+    end: 0,
+    count: 0,
+    saved: [] as Promise<unknown>[],
+    posted: false,
+  }
+  const say = (event: Omit<OfflineEvent, 'event'>) =>
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a port has none
+    toPage?.postMessage({ event: 'offline', ...event } satisfies OfflineEvent)
+  /** Before the code runs: the recorders it makes report to it. */
+  const armRender = () => {
+    asked.ready = []
+    asked.end = asked.count = 0
+    asked.saved = []
+    asked.posted = false
+    global.__wadaOffline = {
+      ready: (_: BaseAudioContext, ready: Promise<unknown>) => void asked.ready.push(ready),
+      posted: (_: BaseAudioContext, end: number, saved: Promise<unknown>) => {
+        asked.count++
+        asked.end = Math.max(asked.end, end)
+        asked.saved.push(saved)
+        asked.posted = true
+      },
+    }
+  }
+  /** After the code has run: steps the render, not waited for by the run, and says how it went. */
+  const startRender = () => {
+    const mine = ++render
+    const entry = contexts.find((c) => c.offline && !c.retired)
+    if (offlineRefusals.length)
+      return say({ phase: 'refused', seconds: 0, reasons: [...offlineRefusals] })
+    if (!entry)
+      return say({
+        phase: 'refused',
+        seconds: 0,
+        reasons: ['nothing to render: the code made no AudioContext'],
+      })
+    const context = entry.context as unknown as OfflineAudioContext
+    rendering = true
+    const alive = () => mine === render
+    void drive({
+      context,
+      timers: virtual,
+      suspend: (seconds) => nativeOfflineSuspend.call(context, seconds),
+      resume: () => nativeOfflineResume.call(context),
+      settle: async () => {
+        await Promise.allSettled(asked.ready)
+        await new Promise((resolve) => later(resolve, 0))
+      },
+      takes: () => asked,
+      seen: () => void (asked.posted = false),
+      limit: Math.round(offlineLimit * context.sampleRate),
+      alive,
+      report: (progress) => alive() && say({ phase: 'rendering', ...progress }),
+    }).then(
+      (how) => {
+        if (!alive() || how === 'gone') return
+        const reasons =
+          how === 'empty'
+            ? ['nothing to render: no take with a length began']
+            : how === 'limit'
+              ? [`the render reached its limit of ${offlineLimit} s`]
+              : undefined
+        say({ phase: how === 'done' ? 'done' : 'refused', seconds: context.currentTime, reasons })
+      },
+      (error) => {
+        fail(error)
+        if (alive())
+          say({ phase: 'refused', seconds: 0, reasons: [String(error?.message ?? error)] })
+      },
+    )
   }
 
   /**

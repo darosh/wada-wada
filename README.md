@@ -83,6 +83,11 @@ Live demo: https://darosh.github.io/wada-wada
 - Jigs (web plugins that are a URL, with real `AudioParam`s) can be loaded by `loadJig(ctx, url)` of `@wada-wada/plugins`, see [JIG.md](./JIG.md) and the example [`external-jig.js`](./examples/test/external-jig.js) and, with transports, [`external-jig-transport.js`](./examples/external-jig-transport.js)
 - A choice of output device, with as many channels as it has
 
+### Recording and offline rendering
+
+- Sound and video of what plays, and scripted takes from `recorder`: exact in frames, saved as FLAC. See [`recorder`](./packages/runtime/README.md#recordercontext-from-options)
+- Offline recording: `Run > Offline recording` renders the same, unchanged script on virtual time, faster than real time and in silence, and saves what its recorders take. `Clock`, `play`, `setTimeout` and `setInterval` run on the time of the render, so two renders are sample for sample the same. See [Offline recording](#offline-recording)
+
 ### Agents and scenarios
 
 - An AI agent can build and check patches through `window.wada`. See [For agents](#for-agents)
@@ -106,6 +111,15 @@ Live demo: https://darosh.github.io/wada-wada
 <tr><td bgcolor="#0f0f0f"><img src="apps/web/assets/icons/Transport.svg" height="40" align="absmiddle"> <a href="packages/runtime/README.md#createtransportctx-options-transport" title="Transport">Transport</a></td><td bgcolor="#0f0f0f"><img src="apps/web/assets/icons/Wam.svg" height="40" align="absmiddle"> <a href="WAM.md#wada-wada-specific" title="Wam">Wam</a></td><td bgcolor="#0f0f0f"><img src="apps/web/assets/icons/WaveShaperNode.svg" height="40" align="absmiddle"> <a href="https://developer.mozilla.org/en-US/docs/Web/API/WaveShaperNode" title="WaveShaperNode">WaveShaper</a></td></tr>
 </table>
 <!-- </node-icons> -->
+
+## Offline recording
+
+With `Run > Offline recording` on, Play renders the script instead of playing it. It is the same script: where it asks for `new AudioContext()` it gets an `OfflineAudioContext` that answers like one (`resume`, `close`, `state`, `baseLatency`), and its timers (`setTimeout`, `setInterval`, so also `Clock` and `play`) run on the time of the render, stepped in quanta of 128 frames. Nothing is heard and the 3D view does not animate; the REC sign counts the seconds of the render, and Stop ends it with no file.
+
+- A take needs a length: `record(name, { seconds })` or `{ clock, cycles }`. A take that a click or `stop()` would end (`start(name)` with no length) is an error in a render. Its takes are saved as FLAC as in a live recording, each exact in frames; a take with no `at` begins one quantum (128 frames) after the time it was asked at, and one that asks for a time already past loses its head.
+- The render ends when every take that was asked for is done and no `setTimeout` is waiting. An `setInterval` alone does not keep it going, so a script that starts its takes from an interval only is cut after its first ones: start them with `setTimeout`, or ask for them at the top level. The limit is 600 s.
+- Refused, with the line and nothing rendered: `requestAnimationFrame`, `getUserMedia`, `requestMIDIAccess`, a media element's `play()`, and a second `AudioContext` (or one with options, or a subclass of it). Notes played by hand are not heard in a render, and a script with no take is "nothing to render".
+- `performance.now`, `Date.now` and `Math.random` are not virtual: a script that uses them gives a different render each time. Video (Shift+R) is not part of it yet.
 
 ## Hotkeys
 

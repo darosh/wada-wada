@@ -178,6 +178,11 @@ export class Recording {
     this.#say(name ? `${why}saved ${name}` : `${why}nothing was recorded`)
   }
 
+  /** Says something for a moment, as the sign does of what was saved. */
+  tell(text: string) {
+    this.#say(text)
+  }
+
   #say(text: string) {
     clearTimeout(this.#said)
     this.note = text

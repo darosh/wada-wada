@@ -12,17 +12,26 @@
     shape,
     left,
     takes = [],
-  }: { recording: Recording; shape: Shape; left: number; takes?: SignTake[] } = $props()
+    offline,
+  }: {
+    recording: Recording
+    shape: Shape
+    left: number
+    takes?: SignTake[]
+    /** A render of the code, offline: the sign counts its seconds, which are not those of the clock. */
+    offline?: { seconds: number } | undefined
+  } = $props()
   const clock = (seconds: number) =>
     `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
   /** What takes of stream outs and of recorders of the code say, after the global take. */
   const outs = $derived([
     ...Object.values(recording.streams.seconds).map((seconds) => `stream out ${clock(seconds)}`),
-    ...takes.map((take) => `${take.name} ${clock(take.seconds)}`),
+    // the takes of a render are counted in its seconds, not those of the clock: the total says them
+    ...(offline ? [] : takes.map((take) => `${take.name} ${clock(take.seconds)}`)),
   ])
 </script>
 
-{#if recording.phase !== 'idle' || recording.note || outs.length}
+{#if recording.phase !== 'idle' || recording.note || outs.length || offline}
   <div class="recording" data-recording={recording.phase} style:left="{left}px">
     {#if recording.phase === 'armed'}
       <span class="dot hollow"></span>REC armed,
@@ -36,8 +45,16 @@
     {:else if recording.note}
       {recording.note}
     {/if}
+    {#if offline}
+      {#if recording.phase === 'on' || recording.phase === 'armed'}
+        <span class="more">+</span>
+      {:else}
+        <span class="dot"></span>REC
+      {/if}
+      offline {clock(Math.floor(offline.seconds))}
+    {/if}
     {#each outs as text, i (i)}
-      {#if i || recording.phase === 'on' || recording.phase === 'armed'}
+      {#if i || offline || recording.phase === 'on' || recording.phase === 'armed'}
         <span class="more">+</span>
       {:else}
         <span class="dot"></span>REC

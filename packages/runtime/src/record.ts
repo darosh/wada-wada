@@ -101,6 +101,9 @@ const SOURCE = `registerProcessor('wada-take', class extends AudioWorkletProcess
 
 const modules = new WeakMap<BaseAudioContext, Promise<void>>()
 
+/** The frames of a quantum: a message to the worklet of an offline render is delivered at a stop, and a take that asks for none begins one quantum on. */
+const QUANTUM = 128
+
 /** A WAV file of the take: 32 bit float, as it was heard, nothing lost. */
 export function wavOf({ blocks, rate }: Pick<Taken, 'blocks' | 'rate'>): Blob {
   const samples = blocks.reduce((sum, block) => sum + block.length, 0)
@@ -171,6 +174,19 @@ declare global {
   /** Told once when a recorder makes its node, so that the page can show it and control it. */
   // oxlint-disable-next-line no-var
   var __wadaRecorder: ((node: AudioNode, control: Recorder) => void) | undefined
+  /**
+   * Set by an offline render, which steps the context: told when a recorder of that context is made (its promise is of the node being
+   * ready, and the render waits for it) and when a take was asked of its worklet (the render stops again one quantum on, which is
+   * where the message is delivered).
+   */
+  // oxlint-disable-next-line no-var
+  var __wadaOffline:
+    | {
+        ready(context: BaseAudioContext, ready: Promise<unknown>): void
+        /** A take was asked of the worklet, to end on frame `end` and to be saved when `saved` settles. */
+        posted(context: BaseAudioContext, end: number, saved: Promise<unknown>): void
+      }
+    | undefined
 }
 
 export class Take {
@@ -244,6 +260,7 @@ export function recorder(
     globalThis.__wadaRecorder?.(node, made.api!)
     return node
   })()
+  globalThis.__wadaOffline?.ready(context, ready)
   // a context that is closed before the module is there, or a page that refuses it: said once, and no take comes of it
   ready.catch((error) => console.error('the recorder could not start', error))
   const use = (job: (worklet: AudioWorkletNode) => void) => void ready.then(job, () => undefined)
@@ -277,6 +294,11 @@ export function recorder(
     },
     start(name, options = {}) {
       const { at, seconds } = onCycles(options)
+      const offline =
+        typeof OfflineAudioContext !== 'undefined' && context instanceof OfflineAudioContext
+      // nothing would end it: a render has no one to click
+      if (offline && seconds === undefined)
+        throw new RangeError('a take of an offline render needs a length: seconds or cycles')
       const { fadeIn = 0, fadeOut = 0 } = options
       for (const length of [fadeIn, fadeOut])
         if (!(Number.isFinite(length) && length >= 0))
@@ -303,14 +325,28 @@ export function recorder(
       open.set(id, { blocks: [], finish, name })
       // a port has no target origin
       /* oxlint-disable unicorn/require-post-message-target-origin */
-      use((worklet) =>
+      // a render is stepped, so a take begins on a frame that is told, never "when the worklet gets it"
+      const from = offline
+        ? at === undefined
+          ? Math.round(context.currentTime * context.sampleRate) + QUANTUM
+          : Math.round(at * context.sampleRate)
+        : at === undefined
+          ? null
+          : Math.round(at * context.sampleRate)
+      use((worklet) => {
         worklet.port.postMessage({
           start: true,
           id,
-          from: at === undefined ? null : Math.round(at * context.sampleRate),
+          from,
           frames: seconds === undefined ? null : Math.round(seconds * context.sampleRate),
-        }),
-      )
+        })
+        if (seconds !== undefined)
+          globalThis.__wadaOffline?.posted(
+            context,
+            (from ?? 0) + Math.round(seconds * context.sampleRate),
+            saved,
+          )
+      })
       const saved = done.then(async (taken) => {
         fade(taken.blocks, taken.rate, taken.frames, { in: fadeIn, out: fadeOut })
         try {

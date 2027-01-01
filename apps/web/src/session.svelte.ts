@@ -32,6 +32,7 @@ import {
   type Progress,
   type Sandbox,
   type ScopeTarget,
+  type OfflineEvent,
   type TakeEvent,
   NO_GUI,
 } from '@wada-wada/sandbox'
@@ -231,6 +232,15 @@ export class Session {
   }
   /** What a take of a recorder of the code that ends is given to. Set by the app. */
   onTake?: (take: TakeEvent) => void
+  /**
+   * The next run renders the code offline (`Run > Offline recording`): faster than real time, in silence, the takes of its recorders
+   * saved as always. Set by the app; a run has it as it is when it begins.
+   */
+  offline = false
+  /** How far a render is, in seconds of the render, and where the takes that were asked for end. None when nothing renders. */
+  rendering = $state<{ seconds: number; end?: number } | undefined>()
+  /** A render that ends, with its seconds. Set by the app. */
+  onRendered?: (seconds: number) => void
   /** What to look at with a scope. Set by the app. */
   wanted: () => ScopeTarget[] = () => []
   #sandbox?: Sandbox
@@ -544,7 +554,21 @@ export class Session {
   }
 
   /** Ends what plays and what warms up, as before another run. */
+  /** How a render goes: it is shown while it runs, and ends the run when it is over or cannot be made. */
+  #rendered(sandbox: Sandbox, { phase, seconds, end, reasons }: OfflineEvent) {
+    if (this.#sandbox !== sandbox) return
+    if (phase === 'rendering') {
+      this.rendering = { seconds, end }
+      return
+    }
+    if (phase === 'refused')
+      this.errors = [...this.errors, ...(reasons ?? []).map((r) => `offline: ${r}`)]
+    this.#halt()
+    if (phase === 'done') this.onRendered?.(seconds)
+  }
+
   #halt() {
+    this.rendering = undefined
     this.#cancelAsk()
     this.#warming?.dispose()
     this.#warming = undefined
@@ -966,9 +990,11 @@ export class Session {
             silent,
             mix,
             recorders: this.#recorders,
+            offline: this.offline && !silent,
             ...this.#hosts(),
           })
       sandbox.onTake((take) => this.onTake?.(take))
+      sandbox.onOffline((event) => this.#rendered(sandbox!, event))
       this.instruments = [...sandbox.instruments]
       this.silent = silent
       this.playing = true
