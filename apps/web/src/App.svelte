@@ -784,6 +784,8 @@
 
   /** Which way the last Tab went: a focus that Tab brings to the 3D view starts at the first node or the last. */
   let tabWay: 1 | -1 = 1
+  /** A Tab is down, and the focus it moves has not come yet: a focus without it (the window coming back) is no Tab. */
+  let tabbing = false
   const inView = (target: EventTarget | null) =>
     target instanceof Element && !!target.closest('[data-view="3d"]')
 
@@ -804,7 +806,10 @@
   /** Tab brought the focus to the 3D view: its first node is selected, or its last coming back. */
   function onfocusin(event: FocusEvent) {
     const target = event.target
-    if (!(target instanceof Element) || !target.matches('[data-view="3d"]:focus-visible')) return
+    const byTab = tabbing
+    tabbing = false
+    if (!byTab || !(target instanceof Element) || !target.matches('[data-view="3d"]:focus-visible'))
+      return
     const ids = view3d?.nodes() ?? []
     const id = tabWay > 0 ? ids[0] : ids.at(-1)
     if (id !== undefined) goTo(id)
@@ -812,6 +817,7 @@
 
   function onkeydown(event: KeyboardEvent) {
     tabWay = tabStep(event) ?? tabWay
+    tabbing = tabStep(event) !== undefined
     // Shift holds the notes of the keyboards and pads of the 3D view
     voices.sustain(holds(event))
     // also when held, or the focused button would take the repeats
@@ -861,6 +867,7 @@
 
   /** Chrome clicks a focused button when Space is let go. */
   function onkeyup(event: KeyboardEvent) {
+    tabbing = false
     voices.sustain(holds(event))
     if (isRunKey(event)) event.preventDefault()
   }
