@@ -16,8 +16,11 @@
     "overview": "vpx apps/web/scripts/overview.ts",
     "icons": "vpx apps/web/scripts/icons.ts",
     "banner": "vpx apps/web/scripts/banner.ts --size 1600x1000 --scale 1 --frame 800 --compression 25 --format webp --scenario apps/web/scripts/banner.wada --out ./assets/banner",
-    "cloc": "pnpx cloc . --match-f=\"\\.(test|spec).ts$\" --exclude-dir=dist,node_modules --read-lang-def=./scripts/wada.cloc --include-lang=\"TypeScript,JavaScript,Svelte,Wada,Markdown,JSON\" && pnpx cloc . --not-match-f=\"\\.(test|spec).ts$\" --exclude-dir=dist,node_modules --read-lang-def=./scripts/wada.cloc --include-lang=\"TypeScript,JavaScript,Svelte,Wada,Markdown,JSON\"",
+    "cloc": "pnpx cloc . --not-match-f=\"\\.(test|spec).ts$\" --exclude-dir=dist,node_modules --read-lang-def=./scripts/wada.cloc --include-lang=\"TypeScript,JavaScript,Svelte,Wada,Markdown,JSON\"",
+    "cloc:apps": "pnpx cloc ./apps --not-match-f=\"\\.(test|spec).ts$\" --exclude-dir=dist,node_modules --read-lang-def=./scripts/wada.cloc --include-lang=\"TypeScript,JavaScript,Svelte,Wada,Markdown,JSON\"",
+    "cloc:test": "pnpx cloc . --match-f=\"\\.(test|spec).ts$\" --exclude-dir=dist,node_modules --read-lang-def=./scripts/wada.cloc --include-lang=\"TypeScript,JavaScript,Svelte,Wada,Markdown,JSON\"",
     "test:coverage": "vp test --coverage",
+    "test:dot": "vp test --reporter=dot",
     "test:ui": "vp test --ui --standalone --watch --coverage"
   },
   "devDependencies": {
