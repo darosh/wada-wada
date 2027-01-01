@@ -59,6 +59,9 @@ export default defineConfig({
     coverage: {
       provider: 'v8', // or 'istanbul'
     },
+    maxWorkers: '50%',
+    // console output of passing tests is noise; a failing test still shows its own
+    silent: 'passed-only',
   },
   run: {
     cache: true,
