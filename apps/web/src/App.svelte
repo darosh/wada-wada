@@ -199,7 +199,7 @@
   /** The camera films the patch by itself while it plays. */
   let autopilot = $state(kept.autopilot ?? false)
   /** The signal dots run along the links. */
-  let flowFx = $state(kept.flowFx ?? false)
+  let flowFx = $state(kept.flowFx ?? true)
   /** Recorders of the code make takes: off while the sound is set, before it is to be kept. */
   let recorderOn = $state(kept.recorder ?? true)
   /** Play renders the code offline: faster than real time, silent, with the takes of its recorders. */
