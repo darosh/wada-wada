@@ -63,7 +63,7 @@ export class Workspace {
   /** Where the nodes were when they were folded, for those that no block places. */
   before = $state.raw<Record<string, NodeCell>>({})
   /** The text before each change, the last one last. */
-  history = $state.raw<{ code: string; source: ChangeSource }[]>([])
+  history = $state.raw<{ code: string; source: ChangeSource; added?: string }[]>([])
   view?: WorkspaceView
   /** Is told of the changes of the text, to record them. */
   journal?: Recorder
@@ -127,9 +127,9 @@ export class Workspace {
   }
 
   /** The text before a change, unless it is the placing that goes with another change. */
-  #remember(source: ChangeSource, record = !this.#pinning) {
+  #remember(source: ChangeSource, record = !this.#pinning, added?: string) {
     if (!record) return
-    this.history = [...this.history, { code: this.code, source }].slice(-HISTORY)
+    this.history = [...this.history, { code: this.code, source, added }].slice(-HISTORY)
   }
 
   /** The params that the last change of the whole text put in place on what plays. */
@@ -254,7 +254,7 @@ export class Workspace {
     if (edit.type === 'delete') this.#forget(edit.node)
     // an edit that left the text as it was, such as a parameter of a module, is no step to undo
     const changed = next !== this.code
-    if (changed) this.#remember(source, record)
+    if (changed) this.#remember(source, record, this.#added)
     const before = this.code
     this.code = next
     if (changed) this.#tell(edit, before, record)
@@ -421,8 +421,10 @@ export class Workspace {
     this.code = last.code
     this.#after = last.code
     this.selected = []
-    // what was deleted may be back, even before the graph ever was without it
-    this.deleted = new Set()
+    // what was deleted may be back, even before the graph ever was without it. What the undone step
+    // added stays until the run is without it: its cell is gone from the text, and shown meanwhile
+    // it would flash on a cell of the layout
+    this.deleted = new Set(last.added ? [last.added] : [])
     this.#follow(last.code)
     return true
   }

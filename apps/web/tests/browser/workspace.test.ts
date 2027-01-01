@@ -19,7 +19,18 @@ test('an edit changes the code, selects what it made and is kept to be undone', 
   expect(w.code).toContain('new GainNode(ctx)')
   expect(w.selected).toEqual(['gain'])
   expect(w.history).toHaveLength(1)
-  expect(w.history[0]).toEqual({ code: base, source: 'user' })
+  expect(w.history[0]).toEqual({ code: base, source: 'user', added: 'gain' })
+})
+
+test('undoing an add hides the node until the run is without it, so it is not shown on another cell', () => {
+  const w = make()
+  w.apply({ type: 'add', nodeType: 'GainNode' })
+  expect(w.undo()).toBe(true)
+  expect([...w.deleted]).toEqual(['gain'])
+  w.apply({ type: 'add', nodeType: 'GainNode' })
+  w.apply({ type: 'delete', node: 'gain' })
+  expect(w.undo()).toBe(true)
+  expect([...w.deleted]).toEqual(['gain'])
 })
 
 test('an edit that is refused says why and leaves the code', () => {
