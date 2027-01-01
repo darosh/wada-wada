@@ -94,6 +94,10 @@ type Fields = Extract<Edit, { type: 'setParam' }>
 
 export class Recorder {
   #recording = false
+  /** A recording is going on. */
+  get recording() {
+    return this.#recording
+  }
   /** Is told when a recording starts and ends, whoever asked for it. */
   changed?: (recording: boolean) => void
   /** Is told when the text of the recording that goes on is not what it was. */

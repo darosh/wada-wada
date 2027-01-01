@@ -2,6 +2,7 @@
 
 import { pasteSnippet, snippetOf, type Edit, type NodeCell } from '@wada-wada/graph'
 import { typed } from './keys.ts'
+import { plural } from './plural.ts'
 import type { Session } from './session.svelte.ts'
 import type { Workspace } from './workspace.svelte.ts'
 
@@ -16,9 +17,18 @@ interface ClipboardContext {
   /** The code was typed in since it last ran, so the graph is not its graph. */
   edited: () => boolean
   apply: (edit: Edit) => boolean
+  /** Tells in the corner. */
+  say: (text: string) => void
 }
 
-export function createClipboard({ session, workspace, view, edited, apply }: ClipboardContext) {
+export function createClipboard({
+  session,
+  workspace,
+  view,
+  edited,
+  apply,
+  say,
+}: ClipboardContext) {
   return {
     /** Takes the selected nodes to the clipboard as code. */
     oncopy(event: ClipboardEvent) {
@@ -35,6 +45,7 @@ export function createClipboard({ session, workspace, view, edited, apply }: Cli
       }
       event.clipboardData?.setData('text/plain', text)
       event.preventDefault()
+      say(`Copied ${plural(workspace.selected.length - skipped.length, 'node')}`)
       workspace.refused = skipped.length
         ? `${skipped.map((s) => s.id).join(', ')} not copied: ${skipped[0]!.why}`
         : ''

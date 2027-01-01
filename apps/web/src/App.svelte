@@ -508,6 +508,7 @@
     view: () => view3d,
     edited: () => button.edited,
     apply,
+    say,
   })
 
   /** A property is first tried on what plays: the browser knows what it takes. */
@@ -745,27 +746,46 @@
   const cycleTheme = () =>
     (theme = themeNames[(themeNames.indexOf(theme) + 1) % themeNames.length]!)
   /** What the letters that only turn something on or off, or round, do. */
+  /** A key that changes something the user may not see change: says it, in a word. */
+  const told = (label: string, on: boolean, change: () => void) => {
+    change()
+    say(`${label}: ${on ? 'on' : 'off'}`)
+  }
+  /** M, B and S have buttons: the key says what it did only when they are not in sight. */
+  const mixKey = (name: 'mute' | 'bypass' | 'solo', label: string, act: () => void) => () => {
+    const was = { mute: muteState, bypass: bypassState, solo: soloState }[name]
+    act()
+    if (!was || (hud.awake && hudFits.has(name))) return
+    const on = name === 'solo' && !workspace.selected.length ? false : was !== 'on'
+    say(`${label}: ${on ? 'on' : 'off'}`)
+  }
   const switches = {
     balls: () => (balls = !balls),
     wireframe: () => (wireframe = !wireframe),
     technical: () => (technical = !technical),
     grid: () => (grid = !grid),
-    labels: () => (labels = !labels),
+    labels: () => told('Labels', !labels, () => (labels = !labels)),
     theme: cycleTheme,
     hotkeys: () => (showHotkeys = !showHotkeys),
     fullscreen: toggleFullscreen,
-    collapse: () => workspace.toggleFold(),
-    bypass,
-    mute,
-    solo,
+    collapse: () => told('Collapse', !workspace.folded, () => workspace.toggleFold()),
+    bypass: mixKey('bypass', 'Bypass', bypass),
+    mute: mixKey('mute', 'Mute', mute),
+    solo: mixKey('solo', 'Solo', solo),
     scenario: () => scenarios?.toggle(),
-    autopilot: () => (autopilot = !autopilot),
-    flowFx: () => (flowFx = !flowFx),
-    camera: () => recorder.camera(view3d?.pose()),
-    cameraOver: () => recorder.camera(view3d?.pose(), 3000),
-    screenshot: () => recorder.page({ do: 'screenshot' }),
+    autopilot: () => told('Autopilot', !autopilot, () => (autopilot = !autopilot)),
+    flowFx: () => told('Flow FX', !flowFx, () => (flowFx = !flowFx)),
+    camera: () => writeDown('Camera position', () => recorder.camera(view3d?.pose())),
+    cameraOver: () => writeDown('Camera waypoint', () => recorder.camera(view3d?.pose(), 3000)),
+    screenshot: () => writeDown('Screenshot', () => recorder.page({ do: 'screenshot' })),
     recordAudio: () => toggleRecording('audio'),
     recordVideo: () => toggleRecording('video'),
+  }
+
+  /** A line for the scenario that is recorded: says so, or nothing when none is. */
+  function writeDown(what: string, write: () => void) {
+    write()
+    if (recorder.recording) say(what)
   }
 
   /** Writes the values that differ from the code into it, and says how many. */
