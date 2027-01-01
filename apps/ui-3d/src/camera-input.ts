@@ -128,8 +128,8 @@ export function cameraInput(host: CameraHost) {
       yaw.follow(turned, CAMERA.gimbal)
       if (tiltBy) tilt.follow(wanted, CAMERA.gimbal)
     } else if (ms > 0) {
-      yaw.to(turned, { ms, ease: MOTION.tilt.ease })
-      if (tiltBy) tilt.to(wanted, { ms, ease: MOTION.tilt.ease })
+      yaw.to(turned, { ms, ease: MOTION.turn.ease })
+      if (tiltBy) tilt.to(wanted, { ms, ease: MOTION.turn.ease })
     } else {
       yaw.jump(turned)
       if (tiltBy) tilt.jump(wanted)
@@ -142,7 +142,7 @@ export function cameraInput(host: CameraHost) {
     host.steer()
     const target = aimed()
     if (!target) return
-    host.gimbal.nudge(MOTION.tilt.ms)
+    host.gimbal.nudge(MOTION.zoom.ms)
     target.reach = Math.min(reach.max, Math.max(CAMERA.minDistance, target.reach * by))
     host.wake()
   }
@@ -152,7 +152,7 @@ export function cameraInput(host: CameraHost) {
     host.steer()
     const target = aimed()
     if (!target) return
-    host.gimbal.nudge(MOTION.tilt.ms)
+    host.gimbal.nudge(MOTION.pan.ms)
     const step = 2 * target.reach * slopeOf(CAMERA.fov) * ORBIT.pan
     const turned = (yaw.value * Math.PI) / 180
     const [sin, cos] = [Math.sin(turned), Math.cos(turned)]
@@ -166,7 +166,7 @@ export function cameraInput(host: CameraHost) {
     host.steer()
     const target = aimed()
     if (!target) return
-    host.gimbal.nudge(MOTION.tilt.ms)
+    host.gimbal.nudge(MOTION.pan.ms)
     target.x = x
     target.y = y
     host.wake()
@@ -203,7 +203,7 @@ export function cameraInput(host: CameraHost) {
 
   return {
     /** The arrows: a step of the yaw to the right (1) or the left (-1). */
-    turn: (by: 1 | -1) => orbitBy(by * ORBIT.step, 0, MOTION.tilt.ms),
+    turn: (by: 1 | -1) => orbitBy(by * ORBIT.step, 0, MOTION.turn.ms),
     /** The arrows: closer (1) or further (-1). */
     dolly: (by: 1 | -1) => dollyBy(ORBIT.dolly ** -by),
     /** Mod and the arrows: a step to the right (1) or left (-1), and away (1) or toward (-1). */

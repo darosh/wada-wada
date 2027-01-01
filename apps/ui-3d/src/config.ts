@@ -313,13 +313,22 @@ export const CAMERA = {
 }
 
 /** How long each movement of the camera and of the nodes takes, in ms, and its easing curve (`ease.ts`). */
-export const MOTION: Record<'tilt' | 'floor' | 'billboard', { ms: number; ease: EaseName }> = {
+export const MOTION: Record<
+  'tilt' | 'turn' | 'pan' | 'zoom' | 'floor' | 'billboard',
+  { ms: number; ease: EaseName }
+> = {
   /** The camera turns to another tilt. */
-  tilt: { ms: 480, ease: 'outQuart' },
+  tilt: { ms: 440, ease: 'smootherStep' },
+  /** The arrows turn the camera about what it looks at. */
+  turn: { ms: 280, ease: 'smoothStep' },
+  /** Mod and the arrows pan the camera, and a look at a point moves it. */
+  pan: { ms: 140, ease: 'cameraGlide' },
+  /** The arrows bring the camera closer or further. */
+  zoom: { ms: 140, ease: 'cameraGlide' },
   /** The camera goes to another floor. */
-  floor: { ms: 520, ease: 'outQuart' },
+  floor: { ms: 480, ease: 'smootherStep' },
   /** A selected node turns to the camera, and back to its floor. */
-  billboard: { ms: 340, ease: 'inOutCubic' },
+  billboard: { ms: 280, ease: 'cameraGlide' },
 }
 
 /** Turning the camera about what it looks at, and coming closer, with the arrows and with Shift and the drag. */
@@ -329,7 +338,7 @@ export const ORBIT = {
   /** How much closer an arrow brings the camera, as a share of the distance (further is the other way). */
   dolly: 1.25,
   /** How far Mod and an arrow pans the camera, as a share of the height that it sees. */
-  pan: 0.2,
+  pan: 0.14,
   /** Degrees of yaw and of tilt for a pixel of a drag with Shift. */
   perPixel: 0.3,
 }
